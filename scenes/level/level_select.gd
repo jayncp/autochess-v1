@@ -23,6 +23,7 @@ var _peek := CardPeek.new()
 
 func _ready() -> void:
 	add_child(_peek)
+	GameMenu.add_gear(self, open_menu)
 	_build_tabs()
 	_rebuild()
 	resized.connect(_layout)
@@ -31,6 +32,14 @@ func _ready() -> void:
 
 func _on_back_button_pressed() -> void:
 	back_to_menu.emit()
+
+
+## 齿轮菜单；从菜单里打开设置清除了闯关记录，关掉设置时刷新已通关的样子
+func open_menu() -> GameMenu:
+	var menu := GameMenu.open(self)
+	menu.back_pressed.connect(_on_back_button_pressed)
+	menu.settings_closed.connect(_rebuild)
+	return menu
 
 
 ## 展开或收起一个关卡的详情

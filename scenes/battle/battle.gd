@@ -1,6 +1,7 @@
 extends Control
 ## 战斗界面：上面一排是对方，下面一排是我方，卡牌占满宽度；中间一带左边是交战位标记，
 ## 中间是状态（开战前"开始战斗"，战斗中阶段名和计数，结束后胜负和"返回"），右边是速度和跳过。
+## 右上角齿轮菜单（返回开战前的页面；菜单打开时回放照常推进）。
 ## 布局按画布大小算；播放逻辑在 battle_manager，这里只管位置和状态的显示。
 
 ## 卡牌最大缩放；两排卡离上下边的距离
@@ -31,9 +32,16 @@ func _ready() -> void:
 	move_child(_ally_tag, $cards.get_index())
 	add_child(_peek)
 	$cards.peek = _peek
+	GameMenu.add_gear(self, open_menu)
 	resized.connect(_layout)
 	_layout()
 	show_ready()
+
+
+func open_menu() -> GameMenu:
+	var menu := GameMenu.open(self)
+	menu.back_pressed.connect(func(): _manager.back_to_last_scene.emit())
+	return menu
 
 
 ## 第 side 方第 n 个位置的中心
@@ -42,7 +50,8 @@ func slot_position(side: int, n: int) -> Vector2:
 
 
 func _layout() -> void:
-	_columns = BoardLayout.columns(BoardLayout.TAG_COLUMN, size.x - RIGHT_MARGIN, MAX_SCALE)
+	# 右边给右上角的齿轮让出地方
+	_columns = BoardLayout.columns(BoardLayout.TAG_COLUMN, size.x - RIGHT_MARGIN - GameMenu.GEAR_SIZE - 10, MAX_SCALE)
 	card_scale = _columns.scale
 	var height := BoardLayout.card_height(card_scale, false)
 	row_gap = minf(MAX_GAP, size.y - 2 * EDGE - 2 * height)

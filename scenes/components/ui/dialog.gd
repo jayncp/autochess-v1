@@ -160,11 +160,12 @@ static func _rule_texture() -> GradientTexture2D:
 	return texture
 
 
-## 对话框的框：两侧中间各一枚菱形，顶部中间一枚徽记（emblem 为假时没有，比如细看面板）
+## 对话框的框：两侧中间各一枚菱形，顶部中间一枚徽记（emblem 为假时没有，比如细看面板；emblem_icon 是徽记里的图标，比如菜单的齿轮）
 class Box extends PanelContainer:
 	const GOLD := Color("ffd98a")
 
 	var emblem := true
+	var emblem_icon: Texture2D
 
 	func _draw() -> void:
 		var y := size.y / 2
@@ -174,10 +175,14 @@ class Box extends PanelContainer:
 		if not emblem:
 			return
 		var top := Vector2(size.x / 2, 0)
-		_diamond(top, 46, Color.BLACK)
-		_diamond(top, 42, GOLD)
-		_diamond(top, 38, Color("3d2a0b"))
-		_diamond(top, 12, Color("ffe7a8"))
+		var d := 62.0 if emblem_icon else 46.0
+		_diamond(top, d, Color.BLACK)
+		_diamond(top, d - 4, GOLD)
+		_diamond(top, d - 8, Color("3d2a0b"))
+		if emblem_icon:
+			draw_texture_rect(emblem_icon, Rect2(top - Vector2(13, 13), Vector2(26, 26)), false, Color("ffe7a8"))
+		else:
+			_diamond(top, 12, Color("ffe7a8"))
 
 	func _diamond(center: Vector2, d: float, color: Color) -> void:
 		var r := d / 2

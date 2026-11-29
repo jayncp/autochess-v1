@@ -340,6 +340,10 @@ func _screens() -> void:
 	sandbox.select_slot(2, 2)
 	await _frames(5)
 	await _shot("sandbox")
+	var menu: GameMenu = sandbox.open_menu()
+	await _frames(5)
+	await _shot("menu")
+	menu.free()
 	var cell: Control = sandbox.get_node("Picker")._cells["soldier"]
 	sandbox._peek.show_card("soldier", "", cell.get_global_rect())
 	await _frames(3)
@@ -364,6 +368,13 @@ func _screens() -> void:
 	battle_manager._on_start_battle_pressed_battle()
 	await create_timer(2.2).timeout
 	await _shot("battle_mid")
+	# 战斗中：菜单 → 设置盖在上面（回放照常推进）
+	var battle_menu: GameMenu = manager.get_node("main").open_menu()
+	var settings_layer := battle_menu.open_settings()
+	await _frames(5)
+	await _shot("settings_overlay")
+	settings_layer.free()
+	battle_menu.free()
 	var front = battle_manager.player_battle_fields[2][0]
 	var live_detail: CardDetail = manager.get_node("main/cards").open_detail(front)
 	await _frames(5)

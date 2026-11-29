@@ -756,6 +756,8 @@ func _run_smoke() -> void:
 	await _check_sandbox(sandbox)
 	for slot in [[1, 0, "tiger_man", "lionheart"], [2, 0, "porcupine", "holy_shield"], [2, 1, "fairy", ""]]:
 		sandbox.set_unit(slot[0], slot[1], slot[2], slot[3])
+	await _check_menu(manager, sandbox)
+	await _check_battle_menu(manager, sandbox)
 	sandbox.get_node("%Compact").button_pressed = false
 	sandbox._on_start_battle_pressed()
 	await _play_battle_and_return(manager)
@@ -1117,6 +1119,87 @@ func _check_lineup_rules(manager: Node) -> void:
 	sorted.sort()
 	if numbers != sorted:
 		_failures.append("[smoke-lineup] 整理手牌后应按序号排列，实际 %s" % [numbers])
+
+
+## 齿轮菜单和 Esc：齿轮在右上角；Esc 先关面板，再开菜单、关菜单；菜单 → 设置盖在上面，Esc 关掉设置回到菜单，阵容还在
+func _check_menu(manager: Node, page: Control) -> void:
+	var fail := func(text: String) -> void: _failures.append("[smoke-menu] " + text)
+	var menus := func() -> Array: return page.find_children("*", "GameMenu", true, false).filter(func(m): return not m.is_queued_for_deletion())
+	var gear: Button = page.get_node("Gear")
+	if gear.get_global_rect().end.x < page.size.x - 40 or gear.get_global_rect().position.y > 40:
+		fail.call("齿轮应在右上角，实际 %s" % gear.get_global_rect())
+	var lineups: Dictionary = page.lineups.duplicate(true)
+	CardDetail.open(page, "soldier", "")
+	manager.back()
+	await _frames(1)
+	if not page.find_children("*", "CardDetail", true, false).is_empty() or not menus.call().is_empty():
+		fail.call("有面板时 Esc 应只关面板")
+	manager.back()
+	if menus.call().size() != 1:
+		fail.call("没有面板时 Esc 应打开菜单")
+		return
+	var menu: GameMenu = menus.call()[0]
+	var items: Array = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
+	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.common.back"]:
+		fail.call("菜单项应是 继续、设置、返回，实际 %s" % [items])
+	menu.find_child("Settings", true, false).pressed.emit()
+	var layers := page.find_children("SettingsLayer", "", true, false)
+	if layers.size() != 1 or menu.visible:
+		fail.call("菜单里的设置应盖在当前页面上面打开，菜单藏起来")
+	else:
+		var settings: SettingsScene = layers[0].get_child(0)
+		if settings.get_node("Background").visible or manager.current_scene != page:
+			fail.call("盖着的设置不应换场景、不应有自己的背景")
+		var speed := GameSettings.speed
+		settings.set_speed(2.0)
+		settings.set_speed(speed)
+		manager.back()
+		await _frames(1)
+		if is_instance_valid(layers[0]) or menus.call().size() != 1 or not menu.visible:
+			fail.call("Esc 应先关掉设置、回到菜单")
+	manager.back()
+	await _frames(1)
+	if not menus.call().is_empty():
+		fail.call("再按 Esc 应关掉菜单")
+	if page.lineups != lineups:
+		fail.call("开关菜单和设置后阵容应不变")
+	gear.pressed.emit()
+	menu = menus.call()[0] if menus.call().size() == 1 else null
+	if menu == null:
+		fail.call("点齿轮应打开菜单")
+		return
+	menu.find_child("Continue", true, false).pressed.emit()
+	await _frames(1)
+	if not menus.call().is_empty():
+		fail.call("“继续”应关掉菜单")
+
+
+## 战斗中打开菜单：回放照常推进（不暂停）；菜单里"返回"中途回到开战前的页面，不报错
+func _check_battle_menu(manager: Node, page: Control) -> void:
+	var fail := func(text: String) -> void: _failures.append("[smoke-battle-menu] " + text)
+	page._on_start_battle_pressed()
+	await _frames(2)
+	var battle: Control = manager.get_node("main")
+	var battle_manager: Node = battle.get_node("battle_manager")
+	battle_manager.battle_speed = 2.0
+	battle_manager._on_start_battle_pressed_battle()
+	await _frames(2)
+	var menu: GameMenu = battle.open_menu()
+	var shown := func() -> Array: return [battle.get_node("%PhaseLabel").text, battle.get_node("%Sub").text, battle_manager.winner]
+	var before: Array = shown.call()
+	await create_timer(1.5).timeout
+	if paused or shown.call() == before:
+		fail.call("菜单打开时战斗应照常推进，实际停在 %s" % [before])
+	var layer := menu.open_settings()
+	await create_timer(0.3).timeout
+	layer.close()
+	await _frames(1)
+	if battle_manager.winner != 0:
+		fail.call("测试要在战斗中途返回，战斗已经结束了（调慢速度）")
+	menu.find_child("Back", true, false).pressed.emit()
+	await _frames(3)
+	if manager.has_node("main") or not page.visible or manager.current_scene != page:
+		fail.call("菜单里的“返回”应回到开战前的页面")
 
 
 ## 细看面板：带装备的角色有"组成"，点小卡看单张、返回；按钮先关面板再执行；点框外、叉、Esc 关闭；打开时快看消失

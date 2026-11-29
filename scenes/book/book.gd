@@ -30,6 +30,7 @@ var _peek := CardPeek.new()
 
 func _ready() -> void:
 	add_child(_peek)
+	GameMenu.add_gear(self, open_menu)
 	_build_filters()
 	_build_cards()
 	for key in SORTS:
@@ -47,6 +48,12 @@ func _ready() -> void:
 
 func _on_back_button_pressed() -> void:
 	back_to_menu.emit()
+
+
+func open_menu() -> GameMenu:
+	var menu := GameMenu.open(self)
+	menu.back_pressed.connect(_on_back_button_pressed)
+	return menu
 
 
 func toggle_filter(group: String, value) -> void:
@@ -287,8 +294,10 @@ func _layout() -> void:
 	var card_scale := (right - left - (columns - 1) * GAP) / columns / CardFace.WIDTH
 	$Rail.position = Vector2.ZERO
 	$Rail.size = Vector2(rail, size.y)
+	# 顶栏右边给齿轮让出地方
+	var head_right := size.x - GameMenu.GEAR_INSET.x - GameMenu.GEAR_SIZE - 24
 	$Head.position = Vector2(left, 3)
-	$Head.size = Vector2(right - left, 70)
+	$Head.size = Vector2(head_right - left, 70)
 	$Scroll.position = Vector2(left, HEAD)
 	$Scroll.size = Vector2(size.x - 20 - left, size.y - HEAD)
 	$Fade.position = Vector2(rail, size.y - 120)

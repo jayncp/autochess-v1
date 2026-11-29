@@ -19,6 +19,8 @@ ui.menu.lan,线下对战
 ui.menu.book,图鉴模式
 ui.menu.settings,设置
 ui.menu.locked,未开放
+ui.game_menu.title,菜单
+ui.game_menu.continue,继续
 ui.board.enemy,对方
 ui.board.ally,我方
 ui.board.front,交战位

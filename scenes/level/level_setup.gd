@@ -1,6 +1,6 @@
 extends Control
 ## 闯关布阵（构筑阶段）：上面一排是对方，中间一排是我方的卡位，底部一整行是手牌；
-## 右列是关卡名（和对方一排对齐）、上场计数、"开始战斗"、紧凑模式开关、整理手牌（和我方一排对齐）。
+## 右列是关卡名（和对方一排对齐）、上场计数、"开始战斗"、紧凑模式开关、整理手牌（和我方一排对齐）。右上角齿轮菜单（返回关卡选择）。
 ## 布局按画布大小算，多出来的高度给手牌；紧凑模式下双方队列换成紧凑卡，腾出的高度也给手牌。拖放规则在 advanced_card_manager。
 
 signal back_to_level_select
@@ -16,8 +16,6 @@ const GAP_COLUMN_HAND := 16.0
 ## 手牌最大缩放；紧凑模式下队列的缩放要保证手牌至少能按 HAND_MIN 显示
 const HAND_MAX := 1.0
 const HAND_MIN := 0.87
-## 返回按钮下面才放对方的旗子
-const BACK_BOTTOM := 92.0
 
 var level_id
 ## 卡位上限（关卡数据的 slots，默认 7）
@@ -46,6 +44,7 @@ func _ready() -> void:
 	add_child(_ally_tag)
 	add_child(_peek)
 	_cards.peek = _peek
+	GameMenu.add_gear(self, open_menu)
 	_cards.lineup_changed.connect(_update_count)
 	%Compact.button_pressed = global_var.compact_mode
 	%Compact.toggled.connect(_on_compact_toggled)
@@ -56,6 +55,12 @@ func _ready() -> void:
 
 func _on_back_button_pressed() -> void:
 	back_to_level_select.emit()
+
+
+func open_menu() -> GameMenu:
+	var menu := GameMenu.open(self)
+	menu.back_pressed.connect(_on_back_button_pressed)
+	return menu
 
 
 func _on_compact_toggled(on: bool) -> void:
@@ -143,8 +148,7 @@ func _layout() -> void:
 	_hand.layout(hand_y, 40, size.x - 40, hand_scale)
 
 	var tag_x := (BoardLayout.TAG_COLUMN - SideTag.WIDTH) / 2 + 8
-	var enemy_top := maxf(enemy_y, BACK_BOTTOM)
-	_enemy_tag.position = Vector2(tag_x, enemy_top + (enemy_y + enemy_height - enemy_top - _enemy_tag.size.y) / 2)
+	_enemy_tag.position = Vector2(tag_x, enemy_y + (enemy_height - _enemy_tag.size.y) / 2)
 	_ally_tag.position = Vector2(tag_x, ally_y + (row_height - _ally_tag.size.y) / 2)
 	var front: Control = $FrontMark
 	front.size = front.get_combined_minimum_size()

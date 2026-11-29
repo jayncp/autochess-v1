@@ -1,14 +1,13 @@
 extends Control
 ## 科研模式：双方都可以自由摆阵（上面一排是对方，下面一排是我方），然后开战。
 ## 点卡位选中，下面的选卡区就为它选卡；也可以把卡从选卡区拖到任意卡位，或把场上的卡拖出去（拖放见 sandbox_board）。
-## 右列：标题、开始战斗、交换双方、清空全部、阵容码、紧凑模式。布局按画布大小算；紧凑模式下双方队列换成紧凑卡，选卡区放大。
+## 右列：标题、开始战斗、交换双方、清空全部、阵容码、紧凑模式；右上角齿轮菜单（返回主菜单）。布局按画布大小算；紧凑模式下双方队列换成紧凑卡，选卡区放大。
 
 signal back_to_menu
 signal start_battle
 
 const MARGIN := 14.0
 const GAP_ROWS := 22.0
-const BACK_BOTTOM := 92.0
 
 ## 双方阵容：1 是对方（上面一排），2 是我方；每个卡位是 [角色 id, 装备 id] 或 []
 var lineups := {1: [], 2: []}
@@ -39,6 +38,7 @@ func _ready() -> void:
 	add_child(_peek)
 	_board.peek = _peek
 	_picker.attach_peek(_peek)
+	GameMenu.add_gear(self, open_menu)
 	_picker.picked.connect(pick)
 	_picker.detail_requested.connect(func(id: String):
 		var character: bool = CardDB.card(id).type == "character"
@@ -54,6 +54,12 @@ func _ready() -> void:
 
 func _on_back_button_pressed() -> void:
 	back_to_menu.emit()
+
+
+func open_menu() -> GameMenu:
+	var menu := GameMenu.open(self)
+	menu.back_pressed.connect(_on_back_button_pressed)
+	return menu
 
 
 # ---------- 阵容 ----------
@@ -203,8 +209,7 @@ func _layout() -> void:
 	_board.picker_look = [picker_scale, not full]
 
 	var tag_x := (BoardLayout.TAG_COLUMN - SideTag.WIDTH) / 2 + 8
-	var enemy_top := maxf(tops[1], BACK_BOTTOM)
-	_enemy_tag.position = Vector2(tag_x, enemy_top + (tops[1] + row_height - enemy_top - _enemy_tag.size.y) / 2)
+	_enemy_tag.position = Vector2(tag_x, tops[1] + (row_height - _enemy_tag.size.y) / 2)
 	_ally_tag.position = Vector2(tag_x, tops[2] + (row_height - _ally_tag.size.y) / 2)
 	var column: Control = $RightColumn
 	column.size = column.get_combined_minimum_size()
