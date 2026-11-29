@@ -4,6 +4,7 @@ extends Node2D
 ## - 按下卡牌开始拖动：卡牌抬起、发光，原位置留下半透明的影子（科研模式从选卡区拖出的卡没有影子，原卡还在选卡区里）；
 ##   动了之后跟着指针走，经过的卡位高亮；
 ## - 松开时交给子类按规则处理（drop_card）；按下后几乎没动就松开算"点一下"（tap_card），不改变布阵；
+## - 不能拖的卡（敌方）只能点一下、长按；PC 右键直接打开细看面板（open_detail）；
 ## - PC 悬停、手机长按（按住不动）时快看（peek）；长按看过再松开不算点一下。
 ## 卡牌和卡位用物理拾取：卡牌的 Area2D 在层 1，卡位在层 2。界面上的按钮先拿到输入，所以按下用 _unhandled_input。
 
@@ -28,25 +29,50 @@ var _grab_offset := Vector2.ZERO
 var _moved := false
 var _ghost: CardFace = null
 var _hover_slot = null
+## 按住的不能拖的卡（敌方）：只能点一下、长按快看
+var _held = null
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or card_being_dragged:
+	if not is_visible_in_tree() or card_being_dragged or not (event is InputEventMouseButton and event.pressed):
 		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		var card = raycast_check_for_card()
+	var card = raycast_check_for_card()
+	if event.button_index == MOUSE_BUTTON_RIGHT:
+		if card:
+			get_viewport().set_input_as_handled()
+			if peek:
+				peek.cancel()
+			open_detail(card)
+	elif event.button_index == MOUSE_BUTTON_LEFT:
 		if card and can_pick(card):
 			get_viewport().set_input_as_handled()
 			start_drag(card)
-		elif card == null:
+		elif card:
+			get_viewport().set_input_as_handled()
+			_held = card
+			_press_position = get_global_mouse_position()
+			if peek:
+				peek.press_on(card.card_id, card.equip_id, _rect(card))
+		else:
 			var slot = raycast_check_for_card_slot()
 			if slot:
 				tap_slot(slot)
 
 
 func _input(event: InputEvent) -> void:
-	if card_being_dragged and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+	if _held and event is InputEventMouseMotion and get_global_mouse_position().distance_to(_press_position) > TAP_DISTANCE:
+		_held = null
+		if peek:
+			peek.cancel()
+	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed):
+		return
+	if card_being_dragged:
 		finish_drag()
+	elif _held:
+		var card = _held
+		_held = null
+		if not (peek and peek.press_off()) and is_instance_valid(card):
+			tap_card(card)
 
 
 func _process(_delta: float) -> void:
@@ -86,9 +112,21 @@ func drop_card(_slot) -> void:
 	pass
 
 
-## 按下又松开、几乎没动：默认放回原处
+## 按下又松开、几乎没动：默认放回原处，打开细看面板
 func tap_card(card) -> void:
-	return_card(card)
+	if can_pick(card):
+		return_card(card)
+	open_detail(card)
+
+
+## 细看面板（点一下、PC 右键），按钮见 detail_actions
+func open_detail(card) -> CardDetail:
+	return CardDetail.open(get_parent(), card.card_id, card.equip_id, {"actions": detail_actions(card)})
+
+
+## 细看面板右下角的按钮（CardDetail.Action）
+func detail_actions(_card) -> Array:
+	return []
 
 
 ## 点了空卡位（没有卡的地方）

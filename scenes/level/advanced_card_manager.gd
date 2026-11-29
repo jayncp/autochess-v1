@@ -1,6 +1,7 @@
 extends BoardDrag
 ## 闯关布阵的拖放规则（docs/design/game-design.md 第 7 节「布阵交互」）。拖动的公共部分见 BoardDrag。
 ## 卡牌的样子由布阵界面给出：队列（lineup_look）、手牌（由 player_hand 设置）；拖到队列上方时变成队列的样式。
+## 点卡打开细看面板：手牌的角色"上场"（放到第一个空卡位，没有空位时灰掉）、带装备的多一个"拆开"；场上的卡"回手牌"（同拖到格子以外）；对方的卡没有按钮。
 
 const DEFAULT_CARD_MOVE_SPEED = 0.1
 ## 场上互换时，被换的卡移到原位置的时长
@@ -27,6 +28,51 @@ func _ready() -> void:
 		card.is_enemy_card = true
 		add_child(card)
 		enemy_cards.append(card)
+
+
+func detail_actions(card) -> Array:
+	if card.is_enemy_card:
+		return []
+	if card.card_slot_card_is_in != null:
+		return [CardDetail.Action.new("ui.level_setup.to_hand", to_hand.bind(card))]
+	var actions := []
+	if card.card_id:
+		actions.append(CardDetail.Action.new("ui.level_setup.deploy", deploy.bind(card), first_empty_slot() == null, true))
+	if card.card_id and card.equip_id:
+		actions.append(CardDetail.Action.new("ui.level_setup.split", split.bind(card)))
+	return actions
+
+
+## 第一个空着的、解锁了的卡位；没有为 null
+func first_empty_slot():
+	for slot in $"../player_card_slots".get_children():
+		if slot.interactable and slot.card_in_slot == null:
+			return slot
+	return null
+
+
+## 手牌的角色上场：放到第一个空卡位
+func deploy(card) -> void:
+	var slot = first_empty_slot()
+	if slot and is_instance_valid(card) and card.card_slot_card_is_in == null:
+		place_card(card, slot)
+		lineup_changed.emit()
+
+
+## 带装备的手牌拆成角色、装备两张
+func split(card) -> void:
+	if is_instance_valid(card):
+		drop_outside(card)
+
+
+## 场上的卡回手牌（和拖到格子以外一样，带装备的拆开）
+func to_hand(card) -> void:
+	if not is_instance_valid(card) or card.card_slot_card_is_in == null:
+		return
+	card.card_slot_card_is_in.card_in_slot = null
+	card.card_slot_card_is_in = null
+	drop_outside(card)
+	lineup_changed.emit()
 
 
 func drag_look(at: Vector2) -> Array:

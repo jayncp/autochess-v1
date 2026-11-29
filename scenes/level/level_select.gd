@@ -1,6 +1,6 @@
 extends Control
 ## 关卡选择：标签页分教学关、解谜关（教学关还没有）；一行三个关卡，点关卡直接进入，点右边的箭头展开详情（同时只展开一个），
-## 详情横跨整行、插在这一行下面，内容是敌方阵容（放不下时左右拖动；PC 悬停、手机长按头像快看）和"进入关卡"。
+## 详情横跨整行、插在这一行下面，内容是敌方阵容（放不下时左右拖动；PC 悬停、手机长按头像快看，点头像或装备圈打开细看面板）和"进入关卡"。
 ## 布局按画布大小算（列表放在背景图的告示板上），画布宽度随屏幕变化时也适用。
 
 signal back_to_menu
@@ -41,6 +41,11 @@ func toggle_level(level_id: String) -> void:
 
 func enter_level(level_id: String) -> void:
 	select_level.emit(level_id)
+
+
+## 对方阵容里的一个单位（或它的装备）：细看面板，没有按钮
+func open_detail(card_id: String, equip_id: String) -> CardDetail:
+	return CardDetail.open(self, card_id, equip_id)
 
 
 func _layout() -> void:
@@ -140,9 +145,11 @@ func _detail(level_id: String, tile: LevelTile) -> Control:
 	units_margin.add_child(units)
 	for i in level.enemy.size():
 		var portrait := UnitPortrait.new(level.enemy[i][0], level.enemy[i][1], i + 1)
-		_peek.watch(portrait.head, portrait.card_id, portrait.equip_id)
+		var open_unit := open_detail.bind(portrait.card_id, portrait.equip_id)
+		_peek.watch(portrait.head, portrait.card_id, portrait.equip_id, open_unit, open_unit)
 		if portrait.ring:
-			_peek.watch(portrait.ring, "", portrait.equip_id)
+			var open_equip := open_detail.bind("", portrait.equip_id)
+			_peek.watch(portrait.ring, "", portrait.equip_id, open_equip, open_equip)
 		units.add_child(portrait)
 	var fade := TextureRect.new()
 	fade.texture = _fade_texture()

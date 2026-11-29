@@ -1,7 +1,7 @@
 class_name CardDetail
 extends Modal
 ## 细看面板：点一张卡打开（图鉴、闯关布阵、科研模式、战斗、关卡选择的头像），规范见 docs/design/art-direction.md 5.10。
-## 整屏压暗，居中的框：左边大卡，右边卡名、种族和星级、时机和词条的说明；右上角叉，点框外关闭。三种内容：
+## 整屏压暗，居中的框：左边大卡，右边卡名、种族和星级、时机和词条的说明；右上角叉，点框外关闭；打开时 0.12 秒淡入。三种内容：
 ## - 单张：一张角色或一件装备；
 ## - 带装备的角色：大卡是合起来的样子，右边多一行"组成"（角色、装备两张小卡），点小卡看单张，单张里有返回（只钻这一层）；
 ## - 战斗中（live）：大卡是点开那一刻的实时状态，"组成"里是原始的角色卡（和装备卡）。
@@ -18,6 +18,7 @@ const GAP := 56
 ## 面板离屏幕上下边至少这么多；说明太多时说明那一块滚动
 const SCREEN_MARGIN := 40.0
 const KEY_WIDTH := 120.0
+const FADE_IN := 0.12
 const GOLD := Color("ffd98a")
 const GOLD_TEXT := Color("f3e6c4")
 const SANS := preload("res://assets/fonts/sans.tres")
@@ -75,6 +76,11 @@ static func open(parent: Node, card_id_: String, equip_id_: String, options := {
 	detail._build()
 	parent.add_child(detail)
 	return detail
+
+
+func _ready() -> void:
+	modulate.a = 0
+	create_tween().tween_property(self, "modulate:a", 1.0, FADE_IN)
 
 
 ## 看单张（点"组成"里的小卡）；空字符串回到打开的那张

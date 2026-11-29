@@ -370,6 +370,12 @@ func _build_stage(setup: Node) -> void:
 		await _frames(3)
 		await _shot(shot[0])
 	cards.peek.hide_card()
+	# 细看面板：手牌（上场）；场上带装备的卡（回手牌）
+	for shot in [["level_detail_hand", find.call("maneater")], ["level_detail_lineup", slots[0].card_in_slot]]:
+		var detail: CardDetail = cards.open_detail(shot[1])
+		await create_timer(0.2).timeout
+		await _shot(shot[0])
+		detail.free()
 	var dragged = find.call("maneater")
 	cards.start_drag(dragged)
 	dragged.set_look(cards.lineup_look[0], cards.lineup_look[1])

@@ -770,6 +770,7 @@ func _run_smoke() -> void:
 	manager.current_scene.enter_level(LevelDB.all().keys()[0])
 	await create_timer(0.3).timeout  # 等手牌入场动画
 	await _check_lineup_rules(manager)
+	await _check_setup_detail(manager.current_scene)
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
 	# 进入时紧凑模式是默认值，临时切换后打完回来保持；赢了才记通关（WINNING 里的关用能赢的摆法）
@@ -893,6 +894,22 @@ func _check_sandbox(sandbox: Node) -> void:
 	board.start_drag(slots[1][3].card_in_slot)
 	board.drop_card(null)
 	expect.call("拖出去移除", 1, 3, [])
+	# 点场上的卡：先选中卡位，再点一次已选中的卡打开细看面板（卸下装备、移除）
+	sandbox.select_slot(1, 0)
+	board.start_drag(slots[2][0].card_in_slot)
+	board.finish_drag()
+	if sandbox.selected != [2, 0] or not sandbox.find_children("*", "CardDetail", true, false).is_empty():
+		_failures.append("[smoke-sandbox] 点没选中的卡应只选中卡位")
+	board.start_drag(slots[2][0].card_in_slot)
+	board.finish_drag()
+	var details := sandbox.find_children("*", "CardDetail", true, false)
+	var actions: Array = details[0].find_children("*", "UiButton", true, false).map(func(b): return b.text) if details.size() == 1 else []
+	if actions != ["ui.sandbox.unequip", "ui.sandbox.remove"]:
+		_failures.append("[smoke-sandbox] 再点一次已选中的卡应打开面板（卸下装备、移除），实际 %s" % [actions])
+	else:
+		details[0].find_children("*", "UiButton", true, false)[0].pressed.emit()
+		expect.call("面板里卸下装备", 2, 0, ["soldier", ""])
+		sandbox.set_unit(2, 0, "soldier", "iron_sword")
 	sandbox.swap_sides()
 	expect.call("交换双方", 1, 0, ["soldier", "iron_sword"])
 	sandbox._on_start_battle_pressed()
@@ -991,6 +1008,19 @@ func _check_level_select(select: Node) -> void:
 		var portraits := select.find_children("*", "UnitPortrait", true, false)
 		if portraits.size() != LevelDB.level(id).enemy.size():
 			_failures.append("[smoke-levels] 展开 %s 应显示 %d 个敌方单位，实际 %d 个" % [id, LevelDB.level(id).enemy.size(), portraits.size()])
+	# 点头像（按下又松开）：细看面板是这个单位（带装备的是合起来的）；点装备圈是单独的装备
+	var portrait: UnitPortrait = select.find_children("*", "UnitPortrait", true, false).filter(func(u): return u.ring != null)[0]
+	for target in [[portrait.head, portrait.card_id, portrait.equip_id], [portrait.ring, "", portrait.equip_id]]:
+		for pressed in [true, false]:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = pressed
+			target[0].gui_input.emit(click)
+		var details := select.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
+		if details.size() != 1 or [details[0].card_id, details[0].equip_id] != [target[1], target[2]]:
+			_failures.append("[smoke-levels] 点头像或装备圈应打开 %s" % [target.slice(1)])
+		for detail in details:
+			detail.close()
 	select.toggle_level(ids[-1])
 	if not select.find_children("*", "UnitPortrait", true, false).is_empty():
 		_failures.append("[smoke-levels] 再点一次应该收起详情")
@@ -1174,6 +1204,93 @@ func _check_peek(peek: CardPeek) -> void:
 	if peek.visible:
 		fail.call("手机上悬停（触摸模拟的鼠标经过）不应出现")
 	global_var.touch = touch
+
+
+## 闯关布阵的细看面板（接着 _check_lineup_rules：第 1 位半精灵人，其余空着）：
+## 手牌的角色"上场"到第一个空卡位，带装备的多一个"拆开"；场上的卡"回手牌"；对方的卡没有按钮；没有空位时"上场"灰掉
+func _check_setup_detail(setup: Node) -> void:
+	var fail := func(text: String) -> void: _failures.append("[smoke-setup-detail] " + text)
+	var cards: Node = setup.get_node("advanced_card_manager")
+	var s: Array = setup.get_node("player_card_slots").get_children()
+	# 点一下：按下又松开、没动
+	var tap := func(card: Node) -> CardDetail:
+		if cards.can_pick(card):
+			cards.start_drag(card)
+			cards.finish_drag()
+		else:
+			cards.tap_card(card)
+		var open := setup.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
+		return open[0] if open.size() == 1 else null
+	var buttons := func(detail: CardDetail) -> Dictionary:
+		var found := {}
+		for button in detail.find_children("*", "UiButton", true, false):
+			found[button.text] = button
+		return found
+	var detail: CardDetail = tap.call(_hand_card(setup, "vulture"))
+	if detail == null:
+		fail.call("点手牌应打开细看面板")
+		return
+	var found: Dictionary = buttons.call(detail)
+	if found.keys() != ["ui.level_setup.deploy"] or found["ui.level_setup.deploy"].disabled:
+		fail.call("手牌的角色应只有可以按的“上场”，实际 %s" % [found.keys()])
+		detail.close()
+		return
+	found["ui.level_setup.deploy"].pressed.emit()
+	await _frames(1)
+	if s[1].card_in_slot == null or s[1].card_in_slot.card_id != "vulture":
+		fail.call("“上场”应放到第一个空卡位（第 2 位）")
+		return
+	detail = tap.call(s[1].card_in_slot)
+	found = buttons.call(detail)
+	if found.keys() != ["ui.level_setup.to_hand"]:
+		fail.call("场上的卡应只有“回手牌”，实际 %s" % [found.keys()])
+	else:
+		found["ui.level_setup.to_hand"].pressed.emit()
+		await _frames(1)
+		if s[1].card_in_slot != null or _hand_card(setup, "vulture") == null:
+			fail.call("“回手牌”后第 2 位应空着、秃鹫回到手牌")
+	# 带装备的手牌：半精灵人装上战旗，再被秃鹫占位，整张回手
+	_drag(setup, _hand_card(setup, "war_banner"), s[0])
+	_drag(setup, _hand_card(setup, "vulture"), s[0])
+	await _frames(1)
+	var combined: Node = null
+	for card in setup.get_node("player_hand").player_hand:
+		if card.card_id == "half_elf" and card.equip_id == "war_banner":
+			combined = card
+	if combined == null:
+		fail.call("被占位的带装备的卡应整张回手")
+		return
+	detail = tap.call(combined)
+	found = buttons.call(detail)
+	if found.keys() != ["ui.level_setup.deploy", "ui.level_setup.split"]:
+		fail.call("带装备的手牌应有“上场”“拆开”，实际 %s" % [found.keys()])
+		detail.close()
+	else:
+		found["ui.level_setup.split"].pressed.emit()
+		await _frames(1)
+		if _hand_card(setup, "half_elf") == null or _hand_card(setup, "war_banner") == null:
+			fail.call("“拆开”后手牌里应有半精灵人和战旗两张")
+	# 对方的卡：没有按钮，不会进手牌
+	var enemy: Node = cards.enemy_cards[0]
+	detail = tap.call(enemy)
+	if detail == null or not buttons.call(detail).is_empty() or enemy in setup.get_node("player_hand").player_hand:
+		fail.call("对方的卡应打开没有按钮的面板，也不进手牌")
+	if detail:
+		detail.close()
+	# 没有空位：卡位都占满（这一关 7 个卡位），"上场"灰掉
+	for slot in s:
+		if slot.card_in_slot == null:
+			var spare: Array = setup.get_node("player_hand").player_hand.filter(func(c): return c.card_id != "" and c.equip_id == "")
+			if spare.is_empty():
+				break
+			cards.place_card(spare[0], slot)
+	var left: Array = setup.get_node("player_hand").player_hand.filter(func(c): return c.card_id != "")
+	if s.all(func(slot): return slot.card_in_slot != null) and not left.is_empty():
+		detail = tap.call(left[0])
+		if not buttons.call(detail)["ui.level_setup.deploy"].disabled:
+			fail.call("没有空位时“上场”应灰掉")
+		detail.close()
+	await _frames(1)
 
 
 func _expect_compact(scene: Node, on: bool, label: String) -> void:

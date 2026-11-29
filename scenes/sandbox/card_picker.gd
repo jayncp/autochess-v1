@@ -2,9 +2,10 @@ class_name CardPicker
 extends PanelContainer
 ## 科研模式的选卡区：标签页分角色、装备，可以按星级、种族（只有角色）筛选，也可以搜索；下面一排卡横向滚动。
 ## 点卡发出 picked；按住往上拖发出 drag_started（科研模式在指针处生成一张卡接着拖）；
-## 右上角是"为 我方 第 3 位 选择角色"和"移除"/"卸下装备"。PC 悬停、手机长按快看（attach_peek 接上页面的 CardPeek）。
+## 右上角是"为 我方 第 3 位 选择角色"和"移除"/"卸下装备"。PC 悬停、手机长按快看（attach_peek 接上页面的 CardPeek），PC 右键发出 detail_requested。
 
 signal picked(id: String)
+signal detail_requested(id: String)
 signal drag_started(id: String)
 signal action_pressed
 signal tab_changed
@@ -158,7 +159,7 @@ func attach_peek(peek: CardPeek) -> void:
 	_peek = peek
 	for id in _cells:
 		var character: bool = CardDB.card(id).type == "character"
-		peek.watch(_cells[id], id if character else "", "" if character else id, _tap.bind(id))
+		peek.watch(_cells[id], id if character else "", "" if character else id, _tap.bind(id), detail_requested.emit.bind(id))
 
 
 func set_tab(type: String) -> void:

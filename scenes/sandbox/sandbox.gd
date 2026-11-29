@@ -40,6 +40,9 @@ func _ready() -> void:
 	_board.peek = _peek
 	_picker.attach_peek(_peek)
 	_picker.picked.connect(pick)
+	_picker.detail_requested.connect(func(id: String):
+		var character: bool = CardDB.card(id).type == "character"
+		CardDetail.open(self, id if character else "", "" if character else id))
 	_picker.drag_started.connect(_board.start_drag_new)
 	_picker.action_pressed.connect(_on_picker_action)
 	_picker.tab_changed.connect(refresh)
