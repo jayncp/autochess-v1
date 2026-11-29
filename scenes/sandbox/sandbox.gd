@@ -38,7 +38,7 @@ func _ready() -> void:
 	_board.peek = _peek
 	_picker.attach_peek(_peek)
 	GameMenu.add_gear(self, open_menu)
-	_picker.tapped.connect(open_picker_detail)
+	_picker.tapped.connect(open_picker_detail.bind(true))
 	_picker.detail_requested.connect(open_picker_detail)
 	_picker.drag_started.connect(_board.start_drag_new)
 	_picker.tab_changed.connect(refresh)
@@ -106,10 +106,21 @@ func _on_clear_pressed() -> void:
 		clear_all()
 
 
-## 选卡区的卡的细看面板（没有按钮）
-func open_picker_detail(id: String) -> CardDetail:
+## 选卡区的卡的细看面板（没有按钮）；点一下打开的（double）角色可以双击上场
+func open_picker_detail(id: String, double := false) -> CardDetail:
 	var character: bool = CardDB.card(id).type == "character"
-	return CardDetail.open(self, id if character else "", "" if character else id)
+	var options := {"default": deploy_picked.bind(id)} if character and double else {}
+	return CardDetail.open(self, id if character else "", "" if character else id, options)
+
+
+## 双击选卡区的角色：放到右上角选的那一方的第一个空卡位；没有空位时选卡区那张牌抖一下
+func deploy_picked(id: String) -> void:
+	var side: int = _picker.side
+	var index: int = lineups[side].find([])
+	if index < 0:
+		CardDetail.shake(_picker.cell(id))
+	else:
+		place(side, index, id)
 
 
 ## 阵容码面板：打开时是选卡区右上角选的那一方，可以导出、导入

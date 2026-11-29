@@ -6,7 +6,7 @@ extends Node2D
 ##   这次能放的区域（drop_zones，带动作名），其余压暗；
 ## - 松开：指针在哪个区域上，就把那个区域的 target 交给子类按规则放下（drop_card）；不在任何区域上是 null；
 ##   拖回原来的卡位、PC 右键、Esc（SceneManager 先问 cancel_drag）是取消，放回原处；
-## - 按下后几乎没动就松开算"点一下"（tap_card），不改变布阵；长按看过再松开不算；
+## - 按下后几乎没动就松开算"点一下"（tap_card），不改变布阵，打开细看面板；紧接着再点一下是双击（default_action）；长按看过再松开不算；
 ## - 不能拖的卡（敌方）只能点一下、长按；PC 右键直接打开细看面板（open_detail）。
 ## 卡牌和卡位用物理拾取：卡牌的 Area2D 在层 1，卡位在层 2。界面上的按钮先拿到输入，所以按下用 _unhandled_input；
 ## 移动和松开用 _input（从选卡区拖出时按下的是界面上的卡，移动和松开事件不会到 _unhandled_input）。
@@ -126,9 +126,9 @@ func tap_card(card) -> void:
 	open_detail(card)
 
 
-## 细看面板（点一下、PC 右键），按钮见 detail_actions；未知的牌打不开，抖一下
+## 细看面板（点一下、PC 右键），按钮见 detail_actions，双击的默认动作见 default_action；未知的牌打不开，抖一下
 func open_detail(card) -> CardDetail:
-	var detail := CardDetail.open(get_parent(), card.card_id, card.equip_id, {"actions": detail_actions(card)})
+	var detail := CardDetail.open(get_parent(), card.card_id, card.equip_id, {"actions": detail_actions(card), "default": default_action(card)})
 	if detail == null:
 		CardDetail.shake(card)
 	return detail
@@ -137,6 +137,11 @@ func open_detail(card) -> CardDetail:
 ## 细看面板右下角的按钮（CardDetail.Action）
 func detail_actions(_card) -> Array:
 	return []
+
+
+## 双击这张卡的默认动作（细看面板接到第二下时执行）；没有为空的 Callable
+func default_action(_card) -> Callable:
+	return Callable()
 
 
 ## 点了空卡位（没有卡的地方）

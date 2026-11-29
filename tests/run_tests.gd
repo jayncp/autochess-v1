@@ -955,8 +955,24 @@ func _check_sandbox(sandbox: Node) -> void:
 	var details := sandbox.find_children("*", "CardDetail", true, false)
 	if details.size() != 1 or details[0].card_id != "tiger" or not details[0].find_children("*", "UiButton", true, false).is_empty():
 		_failures.append("[smoke-sandbox] 点选卡区的卡应打开没有按钮的细看面板")
-	for detail in details:
+	# 双击选卡区的角色：放到右上角选的一方的第一个空卡位；切到对方就放到对方；装备、右键打开的面板双击没有作用
+	_second_tap(details[0])
+	expect.call("双击选卡区的角色", 2, 1, ["tiger", ""])
+	picker.set_side(1)
+	_second_tap(sandbox.open_picker_detail("toad", true))
+	expect.call("切到对方再双击", 1, 0, ["toad", ""])
+	var equip_detail: CardDetail = sandbox.open_picker_detail("iron_sword", true)
+	_second_tap(equip_detail)
+	var right_detail: CardDetail = sandbox.open_picker_detail("tiger")
+	_second_tap(right_detail)
+	if equip_detail.is_queued_for_deletion() or right_detail.is_queued_for_deletion() or sandbox.lineups[1][1] != []:
+		_failures.append("[smoke-sandbox] 双击装备、右键打开的面板应没有作用")
+	for detail in [equip_detail, right_detail]:
 		detail.free()
+	picker.set_side(2)
+	sandbox.set_unit(2, 1, "")
+	sandbox.set_unit(1, 0, "")
+	await _frames(1)
 	# 点场上的卡：直接打开细看面板（卸下装备、移除）
 	board.start_drag(slots[2][0].card_in_slot)
 	board.finish_drag()
@@ -1499,7 +1515,29 @@ func _check_setup_detail(setup: Node) -> void:
 		fail.call("对方的卡应打开没有按钮的面板，也不进手牌")
 	if detail:
 		detail.close()
-	# 没有空位：卡位都占满（这一关 7 个卡位），"上场"灰掉
+	# 双击：手牌的角色上场到第一个空卡位（第 2 位）；装备、场上的卡双击没有作用（面板开着）；第二下来得太晚不算
+	detail = tap.call(_hand_card(setup, "maneater"))
+	_second_tap(detail)
+	await _frames(1)
+	if s[1].card_in_slot == null or s[1].card_in_slot.card_id != "maneater" or is_instance_valid(detail) and not detail.is_queued_for_deletion():
+		fail.call("双击手牌的角色应关掉面板、上场到第 2 位")
+	for card in [_hand_card(setup, "war_banner"), s[1].card_in_slot]:
+		detail = tap.call(card)
+		_second_tap(detail)
+		if detail.is_queued_for_deletion() or s[1].card_in_slot.card_id != "maneater":
+			fail.call("双击装备、场上的卡应没有作用")
+		detail.close()
+		await _frames(1)
+	detail = tap.call(_hand_card(setup, "half_elf"))
+	detail._double_until = Time.get_ticks_msec() - 1
+	_second_tap(detail)
+	if detail.is_queued_for_deletion() or s[2].card_in_slot != null:
+		fail.call("第二下超过 %s 秒不算双击" % CardDetail.DOUBLE_TAP)
+	detail.close()
+	await _frames(1)
+	# 没有空位：卡位都占满（这一关 7 个卡位，手牌的角色不够，先多发几张），"上场"灰掉
+	for id in ["toad", "fairy", "wisp", "soldier"]:
+		cards.add_card_to_hand_by_id(id)
 	for slot in s:
 		if slot.card_in_slot == null:
 			var spare: Array = setup.get_node("player_hand").player_hand.filter(func(c): return c.card_id != "" and c.equip_id == "")
@@ -1511,7 +1549,11 @@ func _check_setup_detail(setup: Node) -> void:
 		detail = tap.call(left[0])
 		if not buttons.call(detail)["ui.level_setup.deploy"].disabled:
 			fail.call("没有空位时“上场”应灰掉")
-		detail.close()
+		_second_tap(detail)
+		if not left[0].has_meta("shake") or left[0] not in setup.get_node("player_hand").player_hand:
+			fail.call("没有空位时双击，牌应抖一下、留在手牌")
+	else:
+		fail.call("没能把卡位占满")
 	await _frames(1)
 
 
@@ -1545,6 +1587,14 @@ func _check_cleared_tiles(select: Node, label: String) -> void:
 	for i in tiles.size():
 		if tiles[i].cleared != SaveData.is_cleared(ids[i]):
 			_failures.append("[smoke-records] %s：关卡 %s 的已通关样式和存档不一致" % [label, ids[i]])
+
+
+## 细看面板打开后紧接着在同一位置再点一下（双击的第二下）
+func _second_tap(detail: CardDetail) -> void:
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	detail._input(press)
 
 
 ## 模拟玩家把卡拖到某个格子（null 表示空白处：右列下面，不在任何区域里）：按下、移过去、松开

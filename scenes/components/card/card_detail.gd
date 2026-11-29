@@ -9,7 +9,9 @@ extends Modal
 ## 未知的牌（CardFace.UNKNOWN）：未知的角色、单独的未知装备打不开（open 返回 null，调用方让牌抖一下，见 shake）；
 ## 角色已知、装备未知时照常打开，大卡的装备框是问号，"组成"里的装备是问号、点了抖一下，说明只有角色的。
 ## 给以后留的位置（现在空着、不显示）：大卡上方 above_card（"原版 / 觉醒后"切换）、卡名下面 status（"已有、牌库"）和 change（"觉醒：变了什么"）。
-## 用法：CardDetail.open(页面, card_id, equip_id, {"actions": [CardDetail.Action...], "live": 战斗中的卡面, "pause_below": false})
+## 双击：打开它的页面可以给一个默认动作（default，比如手牌的角色上场）。点一下照常立刻打开面板；DOUBLE_TAP 秒内、
+## 同一位置（不超过点一下的距离）的第二下落在面板上，面板关掉并执行默认动作。PC 的鼠标双击和手机的两次点按走同一条路。没给就没有双击。
+## 用法：CardDetail.open(页面, card_id, equip_id, {"actions": [CardDetail.Action...], "default": Callable, "live": 战斗中的卡面, "pause_below": false})
 
 ## 大卡的缩放、面板的宽：PC、手机各一套
 const BIG := {false: 1.36, true: 1.42}
@@ -21,6 +23,8 @@ const GAP := 56
 const SCREEN_MARGIN := 40.0
 const KEY_WIDTH := 120.0
 const FADE_IN := 0.12
+## 双击：第二下离打开面板的那一下不超过这么多秒
+const DOUBLE_TAP := 0.3
 const GOLD := Color("ffd98a")
 const GOLD_TEXT := Color("f3e6c4")
 const SANS := preload("res://assets/fonts/sans.tres")
@@ -36,6 +40,8 @@ var equip_id := ""
 ## 战斗中的卡面（实时状态）；不是战斗时为 null
 var live: CardFace
 var actions: Array[Action] = []
+## 双击执行的默认动作；没有为空的 Callable
+var default_action := Callable()
 ## 看单张时是哪一张（角色或装备的 id）；空字符串表示看的是打开的那张
 var single := ""
 
@@ -50,6 +56,9 @@ var _right := VBoxContainer.new()
 var _big := CardFace.new()
 var _gloss_scroll: ScrollContainer
 var _gloss: VBoxContainer
+## 双击的第二下要在这个时刻（毫秒）之前、落在 _double_at 附近
+var _double_until := 0
+var _double_at := Vector2.ZERO
 
 
 ## 右下角的一个动作按钮：文字（翻译 key）、点了做什么、能不能按、是不是主要按钮（金色）、按钮下面的小字
@@ -76,6 +85,7 @@ static func open(parent: Node, card_id_: String, equip_id_: String, options := {
 	detail.equip_id = equip_id_
 	detail.live = options.get("live")
 	detail.actions.assign(options.get("actions", []))
+	detail.default_action = options.get("default", Callable())
 	detail.pause_below = options.get("pause_below", false)
 	detail._build()
 	parent.add_child(detail)
@@ -85,6 +95,22 @@ static func open(parent: Node, card_id_: String, equip_id_: String, options := {
 func _ready() -> void:
 	modulate.a = 0
 	create_tween().tween_property(self, "modulate:a", 1.0, FADE_IN)
+	if default_action.is_valid():
+		_double_until = Time.get_ticks_msec() + roundi(DOUBLE_TAP * 1000)
+		_double_at = get_global_mouse_position()
+
+
+## 双击的第二下（落在面板的任何地方都算，所以在 _input 里先看）：关掉面板，执行默认动作。只认紧接着的那一下
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed) or _double_until == 0:
+		return
+	var second := Time.get_ticks_msec() <= _double_until and get_global_mouse_position().distance_to(_double_at) <= CardPeek.TAP_DISTANCE
+	_double_until = 0
+	if second:
+		get_viewport().set_input_as_handled()
+		var action := default_action
+		close()
+		action.call()
 
 
 ## 能不能打开（快看也按这个）：未知的角色、单独的未知装备不能

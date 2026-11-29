@@ -4,6 +4,7 @@ extends BoardDrag
 ## 拖动时能放的区域：手牌的角色（带不带装备）是空卡位"上场"、有人的卡位"替换"；手牌的装备是有角色的卡位"装备"；
 ## 场上的卡是别的卡位"移到这里"、"互换"；都可以放回手牌那一排。没解锁的卡位不亮；大图放在对方那一排。
 ## 点卡打开细看面板：手牌的角色"上场"（放到第一个空卡位，没有空位时灰掉）、带装备的多一个"拆开"；场上的卡"回手牌"（同拖到格子以外）；对方的卡没有按钮。
+## 双击手牌的角色（带不带装备）上场到第一个空卡位，没有空位时牌抖一下；装备、场上的卡、对方的卡双击没有作用。
 
 const DEFAULT_CARD_MOVE_SPEED = 0.1
 ## 场上互换时，被换的卡移到原位置的时长
@@ -44,6 +45,20 @@ func detail_actions(card) -> Array:
 	if card.card_id and card.equip_id:
 		actions.append(CardDetail.Action.new("ui.level_setup.split", split.bind(card)))
 	return actions
+
+
+func default_action(card) -> Callable:
+	if card.is_enemy_card or card.card_slot_card_is_in != null or card.card_id == "":
+		return Callable()
+	return deploy_or_shake.bind(card)
+
+
+## 双击手牌的角色：上场；没有空位时牌抖一下
+func deploy_or_shake(card) -> void:
+	if first_empty_slot() == null:
+		CardDetail.shake(card)
+	else:
+		deploy(card)
 
 
 ## 第一个空着的、解锁了的卡位；没有为 null
