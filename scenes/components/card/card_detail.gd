@@ -1,7 +1,7 @@
 class_name CardDetail
 extends Modal
 ## 细看面板：点一张卡打开（图鉴、闯关布阵、科研模式、战斗、关卡选择的头像），规范见 docs/design/art-direction.md 5.10。
-## 整屏压暗，居中的框：左边大卡，右边卡名、种族和星级、时机和词条的说明；右上角叉，点框外关闭；打开时 0.12 秒淡入。三种内容：
+## 整屏压暗，居中的框：左边大卡，右边卡名、种族和星级、时机和词条的说明；右上角叉，点框外关闭；打开时淡入、框从稍小放大。三种内容：
 ## - 单张：一张角色或一件装备；
 ## - 带装备的角色：大卡是合起来的样子，右边多一行"组成"（角色、装备两张小卡），点小卡看单张，单张里有返回（只钻这一层）；
 ## - 战斗中（live）：大卡是点开那一刻的实时状态，"组成"里是原始的角色卡（和装备卡）。
@@ -11,6 +11,7 @@ extends Modal
 ## 给以后留的位置（现在空着、不显示）：大卡上方 above_card（"原版 / 觉醒后"切换）、卡名下面 status（"已有、牌库"）和 change（"觉醒：变了什么"）。
 ## 双击：打开它的页面可以给一个默认动作（default，比如手牌的角色上场）。点一下照常立刻打开面板；DOUBLE_TAP 秒内、
 ## 同一位置（不超过点一下的距离）的第二下落在面板上，面板关掉并执行默认动作。PC 的鼠标双击和手机的两次点按走同一条路。没给就没有双击。
+## 能双击的面板淡入得慢一点：先停 SOFT_DELAY 秒，再由弱到强（开头几乎看不见），点得快的双击几乎看不到面板。
 ## 用法：CardDetail.open(页面, card_id, equip_id, {"actions": [CardDetail.Action...], "default": Callable, "live": 战斗中的卡面, "pause_below": false})
 
 ## 大卡的缩放、面板的宽：PC、手机各一套
@@ -23,6 +24,11 @@ const GAP := 56
 const SCREEN_MARGIN := 40.0
 const KEY_WIDTH := 120.0
 const FADE_IN := 0.12
+## 能双击的面板：先停这么久再淡入，淡入用 SOFT_FADE 秒、开头很慢
+const SOFT_DELAY := 0.08
+const SOFT_FADE := 0.2
+## 框打开时从这个大小放大到原大
+const POP_SCALE := 0.94
 ## 双击：第二下离打开面板的那一下不超过这么多秒
 const DOUBLE_TAP := 0.3
 const GOLD := Color("ffd98a")
@@ -93,11 +99,25 @@ static func open(parent: Node, card_id_: String, equip_id_: String, options := {
 
 
 func _ready() -> void:
+	var soft := default_action.is_valid()
+	var delay := SOFT_DELAY if soft else 0.0
+	var fade := SOFT_FADE if soft else FADE_IN
 	modulate.a = 0
-	create_tween().tween_property(self, "modulate:a", 1.0, FADE_IN)
-	if default_action.is_valid():
+	_box.scale = Vector2.ONE * POP_SCALE
+	_box.resized.connect(func(): _box.pivot_offset = _box.size / 2)
+	var tween := create_tween().set_parallel()
+	tween.tween_property(self, "modulate:a", 1.0, fade).set_delay(delay) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN if soft else Tween.EASE_OUT)
+	tween.tween_property(_box, "scale", Vector2.ONE, fade + 0.04).set_delay(delay) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if soft:
 		_double_until = Time.get_ticks_msec() + roundi(DOUBLE_TAP * 1000)
 		_double_at = get_global_mouse_position()
+
+
+## 打开到完全显示要多久（截图等它）
+static func open_time() -> float:
+	return SOFT_DELAY + SOFT_FADE + 0.04
 
 
 ## 双击的第二下（落在面板的任何地方都算，所以在 _input 里先看）：关掉面板，执行默认动作。只认紧接着的那一下

@@ -6,6 +6,10 @@ limit := "timeout 600"
 run:
     {{godot}} --path .
 
+# 在电脑上按手机的样子运行：窗口是手机的比例（2376 × 1080 缩小一半，可以给别的大小），按手机操作（鼠标模拟触摸，长按快看），模拟安全区
+run-phone size="1188x540":
+    {{godot}} --path . --resolution {{size}} -- --phone
+
 # 全部测试：数据检查、战斗用例（含镜像检查、事件自洽）、回放检查、冒烟流程，再跑 Rust 版的测试
 test:
     {{limit}} {{godot}} --headless --path . --script res://tests/run_tests.gd

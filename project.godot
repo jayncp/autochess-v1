@@ -18,9 +18,9 @@ config/name="自走棋v1"
 run/main_scene="res://scenes/app/scene_manager.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="niuma_autochess"
+config/quit_on_go_back=false
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
-config/quit_on_go_back=false
 
 [display]
 

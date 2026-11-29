@@ -1605,7 +1605,7 @@ func _check_safe_area(manager: Node) -> void:
 	var window_size := root.size
 	root.size = Vector2i(2376, 1080)
 	global_var.touch = true
-	SafeArea.simulated = {"left": 132.0, "top": 0.0, "right": 132.0, "bottom": 50.0}
+	SafeArea.simulated = SafeArea.MOCKUP
 	var hit := func(control: Control) -> Rect2:
 		var r := Rect2(-control.hit_pad, control.size + control.hit_pad * 2) if control is HitButton else HitButton.hit_rect(control, true)
 		return Rect2(control.global_position + r.position, r.size)

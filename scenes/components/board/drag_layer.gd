@@ -3,8 +3,9 @@ extends Control
 ## 拖动层：拖着一张卡时盖在页面上，由 BoardDrag 打开、关掉（样稿 design-workspace/mockups/shop/drag_*.png）。
 ## - 这次能放的区域（zones）：卡位是金色虚线，动作名写在卡位中间偏下；一排（手牌、选卡区）是银色或红色虚线，动作名在右端；
 ##   指针在哪个上面，哪个实线发光、字变大。区域以外压暗（drag_dim.gdshader 挖掉区域）。
-## - 大图：这张牌的完整卡，放在 band 那一排（这次不能投放的一排）离指针远的一侧，下沿压一条"当前卡牌"。
-##   一排的区域和大图重叠时让开大图：大图不挡亮着的区域。
+## - 大图：这张牌的完整卡，和快看一样大（BIG_SCALE），放在 band 那一排（这次不能投放的一排）离指针远的一侧、贴着屏幕那一边
+##   （band 在上半边就顶着它的上沿，在下半边就贴着它的下沿），比这一排高的部分伸到旁边一排；下沿压一条"当前卡牌"。
+##   指针总在另一半边，大图不挡指针所在的区域；一排的区域（手牌、选卡区）和大图重叠时让开大图。
 ## - 跟手的小卡：手机在手指上方 FINGER_GAP，PC 在光标处；不出安全区。
 ## 区域是字典：rect（画布坐标）、label（动作名的翻译 key）、target（松手时交给 BoardDrag.drop_card 的东西）、
 ## style（slot 卡位、hand 手牌那一排、remove 移除；空字符串是不画的区域，比如原来的卡位：松在那里是放回原处）。
@@ -31,9 +32,11 @@ const HOT_LABEL_SIZE := 34
 const FOLLOW_SCALE := {false: 0.42, true: 0.46}
 const FINGER_GAP := 60.0
 const TILT := -5.0
-## 大图：最大缩放，离屏幕（安全区）边的距离
-const BIG_MAX := 0.8
+## 大图：缩放（和快看一样大，看得清卡面），离屏幕（安全区）边的距离
+const BIG_SCALE := CardPeek.MIN_SCALE
 const EDGE := 24.0
+## "当前卡牌"压在大图下沿：往下伸出这么多
+const CAPTION_BELOW := 16.0
 const MARGIN := 6.0
 const DIM := Color(0.012, 0.02, 0.055, 0.5)
 
@@ -90,7 +93,7 @@ func _build(card_id: String, equip_id: String) -> void:
 	add_child(_marks)
 	_big.show_cards(card_id, equip_id)
 	_big.shadow = true
-	_big.display_scale = minf(BIG_MAX, _band.size.y / BoardLayout.card_height(1, false))
+	_big.display_scale = minf(BIG_SCALE, (_bounds.size.y - 2 * EDGE) / BoardLayout.card_height(1, false))
 	add_child(_big)
 	_caption.draw.connect(_draw_caption)
 	add_child(_caption)
@@ -134,7 +137,8 @@ func _place_big(left: bool) -> void:
 	big_left = left
 	var half := _big.get_size() / 2
 	var x := _bounds.position.x + EDGE + half.x if left else _bounds.end.x - EDGE - half.x
-	_big.position = Vector2(x, _band.get_center().y)
+	var y := _band.position.y + half.y if _band.get_center().y < _bounds.get_center().y else _band.end.y - CAPTION_BELOW - half.y
+	_big.position = Vector2(x, clampf(y, _bounds.position.y + MARGIN + half.y, _bounds.end.y - CAPTION_BELOW - MARGIN - half.y))
 	var big := Rect2(_big.position - half, half * 2).grow(MARGIN * 2)
 	for i in zones.size():
 		var rect := _rects[i]
@@ -213,7 +217,7 @@ func _draw_caption() -> void:
 	var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var pill := Vector2(width + 36, font_size * 1.25 + 6)
 	var bottom := _big.position.y + _big.get_size().y / 2
-	_pill(_caption, Rect2(Vector2(_big.position.x - pill.x / 2, bottom - 16), pill), text, font_size,
+	_pill(_caption, Rect2(Vector2(_big.position.x - pill.x / 2, bottom + CAPTION_BELOW - pill.y), pill), text, font_size,
 		Color(0.03, 0.04, 0.094, 0.92), Color("ffe7a8"), Color(1, 0.851, 0.541, 0.7), false)
 
 

@@ -2,10 +2,13 @@ class_name SafeArea
 ## 手机的安全区（刘海、圆角、底部横条）：四边这么宽之内不放按钮、文字、图标，判定范围也不算；背景和色块可以铺到边
 ## （docs/design/art-direction.md 5.1）。
 ## 从系统读（DisplayServer.get_display_safe_area，换算到画布）；PC 是 0。左右取两边较宽的一边：横屏转过来刘海换了边，布局不用变。
-## 截图工具设 simulated 按样稿的数模拟（左右 132、底部 50），并能把安全区外画成斜纹（overlay）。
+## 截图工具和 just run-phone 按样稿的数模拟（MOCKUP：左右 132、底部 50）；截图还能把安全区外画成斜纹（overlay）。
 
-## 截图用：非空时代替系统的值，键是 left、top、right、bottom
-static var simulated := {}
+## 样稿按 iPhone 横屏估的安全区
+const MOCKUP := {"left": 132.0, "top": 0.0, "right": 132.0, "bottom": 50.0}
+
+## 非空时代替系统的值，键是 left、top、right、bottom（截图、just run-phone）
+static var simulated: Dictionary = MOCKUP if global_var.phone_preview else {}
 
 
 ## 安全区四边的宽（画布坐标）

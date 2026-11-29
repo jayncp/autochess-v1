@@ -21,7 +21,7 @@ func _initialize() -> void:
 	# 手机宽度（2376）按手机的样子画：细看面板、菜单项更大，按钮的点击范围扩到 110
 	global_var.touch = width > 2100
 	if global_var.touch and not (args.size() > 3 and args[3] == "nosafe"):
-		SafeArea.simulated = {"left": 132.0, "top": 0.0, "right": 132.0, "bottom": 50.0}
+		SafeArea.simulated = SafeArea.MOCKUP
 	_view.size = Vector2i(width, height)
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(_view)
@@ -301,16 +301,16 @@ func _screens() -> void:
 	book._special_menu.hide()
 	book.reset_filters()
 	var detail: CardDetail = book.open_detail("porcupine")
-	await create_timer(0.2).timeout
+	await create_timer(CardDetail.open_time() + 0.05).timeout
 	await _shot("book_detail")
 	detail.free()
 	detail = CardDetail.open(book, "tiger_man", "war_banner")
 	detail.show_single("war_banner")
-	await create_timer(0.2).timeout
+	await create_timer(CardDetail.open_time() + 0.05).timeout
 	await _shot("detail_single")
 	detail.free()
 	detail = CardDetail.open(book, "soldier", CardFace.UNKNOWN)
-	await create_timer(0.2).timeout
+	await create_timer(CardDetail.open_time() + 0.05).timeout
 	await _shot("detail_unknown_equip")
 	detail.free()
 	book._on_back_button_pressed()
@@ -444,7 +444,7 @@ func _build_stage(setup: Node) -> void:
 	# 细看面板：手牌（上场）；场上带装备的卡（回手牌）
 	for shot in [["level_detail_hand", find.call("maneater")], ["level_detail_lineup", slots[0].card_in_slot]]:
 		var detail: CardDetail = cards.open_detail(shot[1])
-		await create_timer(0.2).timeout
+		await create_timer(CardDetail.open_time() + 0.05).timeout
 		await _shot(shot[0])
 		detail.free()
 	# 拖动中：手牌的角色停在第 4 位上；手牌的装备停在第 1 位上；场上的卡停在第 2 位上（左半边，大图在右边）

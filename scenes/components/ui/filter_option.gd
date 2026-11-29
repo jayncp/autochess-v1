@@ -28,7 +28,9 @@ func _init(spec_: Dictionary, height := 48.0, box := true) -> void:
 	if not box:
 		var none := PlaceholderTexture2D.new()
 		none.size = Vector2.ZERO
-		for icon in ["checked", "unchecked", "checked_disabled", "unchecked_disabled"]:
+		# 放进 ButtonGroup 单选时用的是 radio_* 图标，也要去掉
+		for icon in ["checked", "unchecked", "checked_disabled", "unchecked_disabled",
+				"radio_checked", "radio_unchecked", "radio_checked_disabled", "radio_unchecked_disabled"]:
 			add_theme_icon_override(icon, none)
 		add_theme_constant_override("h_separation", 0)
 		left = BOXLESS_LEFT
