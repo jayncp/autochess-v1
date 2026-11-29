@@ -26,6 +26,11 @@ func layout(top: float, left: float, right: float, hand_scale: float) -> void:
 	update_hand_positions(0)
 
 
+## 手牌这一排在画布上的范围（拖动时的"放回手牌"区域），上下各多出一点
+func row_rect() -> Rect2:
+	return Rect2(_left, _top - 12, _right - _left, BoardLayout.card_height(card_scale, false) + 24)
+
+
 func add_card_to_hand(card, speed):
 	card.set_look(card_scale, false)
 	card.face.shadow = true

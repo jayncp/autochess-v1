@@ -1,7 +1,7 @@
 class_name CardSlot
 extends Node2D
 ## 卡位，原点在中心：可用的是金色虚线框加位置号；没解锁的是暗色斜纹加锁和"未解锁"；
-## 拖卡经过时金框高亮；科研模式里选中时外面一圈金色光。大小由界面的布局设置（size），点击区域跟着变。
+## 科研模式里选中时外面一圈金色光（拖动时的高亮和动作名在拖动层 DragLayer 里）。大小由界面的布局设置（size），点击区域跟着变。
 
 const GOLD := Color("ffd98a")
 const RADIUS := 12.0
@@ -23,10 +23,6 @@ var locked := false:
 	set(value):
 		locked = value
 		interactable = not value
-		queue_redraw()
-var hover := false:
-	set(value):
-		hover = value
 		queue_redraw()
 var selected := false:
 	set(value):
@@ -66,11 +62,7 @@ func _draw() -> void:
 		_centered(SANS, tr("ui.board.locked"), Vector2(0, size.y / 2 - size.y * 0.1), maxi(12, roundi(size.x * 0.085)), Color(1, 1, 1, 0.35))
 		return
 	draw_style_box(_box(Color(0.04, 0.055, 0.13, 0.35), Color.TRANSPARENT, 0), rect)
-	if hover:
-		_glow(rect, 22, 0.6)
-		draw_style_box(_box(Color(GOLD, 0.12), GOLD, 2), rect)
-	else:
-		_dashed(rect.grow(-1), Color(GOLD, 0.5))
+	DragLayer.dashed_rect(self, rect.grow(-1), Color(GOLD, 0.5), 1.5, RADIUS)
 	if number > 0:
 		_centered(SERIF, str(number), Vector2.ZERO, roundi(size.x * 0.2), Color(GOLD, 0.45))
 
@@ -92,18 +84,6 @@ func _glow(rect: Rect2, glow_size: int, alpha: float) -> void:
 	box.shadow_color = Color(1, 0.84, 0.47, alpha)
 	box.shadow_size = glow_size
 	draw_style_box(box, rect)
-
-
-## 虚线圆角框：四条边画虚线，四个角画实线圆弧
-func _dashed(rect: Rect2, color: Color) -> void:
-	var r := RADIUS
-	var a := rect.position
-	var b := rect.end
-	for edge in [[Vector2(a.x + r, a.y), Vector2(b.x - r, a.y)], [Vector2(b.x, a.y + r), Vector2(b.x, b.y - r)],
-			[Vector2(b.x - r, b.y), Vector2(a.x + r, b.y)], [Vector2(a.x, b.y - r), Vector2(a.x, a.y + r)]]:
-		draw_dashed_line(edge[0], edge[1], color, 1.5, 7)
-	for corner in [[Vector2(a.x + r, a.y + r), PI], [Vector2(b.x - r, a.y + r), -PI / 2], [Vector2(b.x - r, b.y - r), 0.0], [Vector2(a.x + r, b.y - r), PI / 2]]:
-		draw_arc(corner[0], r, corner[1], corner[1] + PI / 2, 8, color, 1.5, true)
 
 
 func _centered(font: Font, text: String, center: Vector2, font_size: int, color: Color) -> void:

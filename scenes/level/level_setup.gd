@@ -134,7 +134,8 @@ func _layout() -> void:
 		enemy[i].set_look(enemy_scale, compact)
 		enemy[i].position = Vector2(columns.center.call(i), enemy_y + enemy_height / 2)
 	_cards.lineup_look = [card_scale, compact]
-	_cards.lineup_band = Vector2(ally_y - GAP_ENEMY_ALLY, ally_y + row_height + hand_gap / 2)
+	# 拖动时的大图放在对方一排（上到屏幕顶，下到我方一排）
+	_cards.preview = Rect2(0, MARGIN / 2, size.x, ally_y - MARGIN)
 	var slots := $player_card_slots.get_children()
 	for i in slots.size():
 		var slot: CardSlot = slots[i]

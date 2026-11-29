@@ -1,15 +1,13 @@
 extends BoardDrag
 ## 科研模式的拖放：阵容在 sandbox.gd 里（lineups），这里按阵容摆卡，拖放后改阵容再重摆。
-## - 从选卡区拖出的卡：放到卡位上就为那个卡位选这张卡（和在选卡区点卡一样），放到别处作废；
-## - 场上的卡：拖到另一个卡位互换（空的就移过去），拖到卡位以外移除；
+## - 从选卡区拖出的卡（双方都可以）：角色是空卡位"上场"、有人的卡位"替换"（装备保留）；装备是有角色的卡位"装备"（已有就换掉）；放到别处作废；
+## - 场上的卡：拖到另一个卡位"移到这里"、"互换"，拖到选卡区那一排"移除"，松在空白处放回原处；
+## - 大图放在选卡区那一排（拖场上的卡时"移除"区域让开大图）；
 ## - 点卡或空卡位：选中这个卡位；再点一次已选中的卡打开细看面板（卸下装备、移除）。PC 右键直接打开。
 
 @onready var sandbox = $".."
-## 队列里卡牌的样子：[缩放, 是否紧凑卡]；队列所在的竖直范围，拖到这里时卡牌变成队列的样式
+## 队列里卡牌的样子：[缩放, 是否紧凑卡]
 var lineup_look := [0.6, false]
-var lineup_band := Vector2(0, 0)
-## 选卡区里卡牌的样子
-var picker_look := [0.6, true]
 
 
 ## 按阵容摆卡：先清掉，再按每个卡位的内容生成
@@ -33,41 +31,60 @@ func render(slots: Dictionary) -> void:
 			add_child(card)
 
 
-## 从选卡区拖出一张卡：在指针处生成，接着拖（原卡还在选卡区，不留影子）
+## 从选卡区拖出一张卡：在指针处生成（不显示，原卡还在选卡区，不留影子），一按下就开始拖动
 func start_drag_new(id: String) -> void:
 	var card = load_card.generate_single_card(id)
 	card.set_meta("picked", id)
-	card.set_look(picker_look[0], picker_look[1])
 	card.position = get_global_mouse_position()
 	add_child(card)
 	start_drag(card, false)
-	_moved = true
-	if peek:
-		peek.cancel()
+	begin_drag()
+	layer.point(card.position)
 
 
-func drag_look(at: Vector2) -> Array:
-	if at.y >= lineup_band.x and at.y <= lineup_band.y:
-		return lineup_look
-	return picker_look
+func drop_zones(card) -> Array:
+	var picked: String = card.get_meta("picked", "")
+	var character: bool = picked != "" and CardDB.card(picked).type == "character"
+	var zones := []
+	for side in [1, 2]:
+		for slot in sandbox._slots[side]:
+			if slot == drag_origin_slot:
+				continue
+			var filled: bool = not sandbox.lineups[side][slot.get_meta("index")].is_empty()
+			var label := ""
+			if picked == "":
+				label = "ui.drop.swap" if filled else "ui.drop.move"
+			elif character:
+				label = "ui.drop.replace" if filled else "ui.drop.deploy"
+			elif filled:
+				label = "ui.drop.equip"
+			if label:
+				zones.append({"rect": slot_rect(slot), "label": label, "target": slot, "style": "slot"})
+	if picked == "":
+		zones.append({"rect": preview_band(), "label": "ui.drop.remove", "target": "remove", "style": "remove"})
+	return zones
 
 
-func drop_card(slot) -> void:
+## 选卡区那一排
+func preview_band() -> Rect2:
+	return sandbox.get_node("Picker").get_global_rect()
+
+
+## target：卡位，或者 "remove"（选卡区那一排）、null（空白处）
+func drop_card(target) -> void:
 	var card = card_being_dragged
 	var origin = drag_origin_slot
 	end_drag()
-	if slot != null and not slot.interactable:
-		slot = null
+	var slot: CardSlot = target if target is CardSlot else null
 	if card.has_meta("picked"):
 		card.queue_free()
 		if slot:
-			sandbox.select_slot(slot.get_meta("side"), slot.get_meta("index"))
-			sandbox.pick(card.get_meta("picked"))
-	elif slot == null:
-		sandbox.set_unit(origin.get_meta("side"), origin.get_meta("index"), "", "")
-	elif slot != origin:
+			sandbox.place(slot.get_meta("side"), slot.get_meta("index"), card.get_meta("picked"))
+	elif slot and slot != origin:
 		sandbox.move_unit(origin.get_meta("side"), origin.get_meta("index"), slot.get_meta("side"), slot.get_meta("index"))
 		sandbox.select_slot(slot.get_meta("side"), slot.get_meta("index"))
+	elif target is String and target == "remove":
+		sandbox.set_unit(origin.get_meta("side"), origin.get_meta("index"), "", "")
 	sandbox.refresh()
 	lineup_changed.emit()
 

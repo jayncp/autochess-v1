@@ -78,13 +78,18 @@ func select_slot(side: int, index: int) -> void:
 	refresh()
 
 
-## 为选中的卡位选一张卡：角色替换角色（装备保留），装备装到角色身上（没有角色时不能装）
+## 为选中的卡位选一张卡（见 place）
 func pick(id: String) -> void:
-	var unit: Array = lineups[selected[0]][selected[1]]
+	place(selected[0], selected[1], id)
+
+
+## 把一张卡放到卡位上：角色替换角色（装备保留），装备装到角色身上（没有角色时不能装，已有装备就换掉）
+func place(side: int, index: int, id: String) -> void:
+	var unit: Array = lineups[side][index]
 	if CardDB.card(id).type == "character":
-		lineups[selected[0]][selected[1]] = [id, unit[1] if unit else ""]
+		lineups[side][index] = [id, unit[1] if unit else ""]
 	elif unit:
-		lineups[selected[0]][selected[1]] = [unit[0], id]
+		lineups[side][index] = [unit[0], id]
 	refresh()
 
 
@@ -200,11 +205,9 @@ func _layout() -> void:
 			slot.size = Vector2(columns.width, row_height)
 			slot.position = Vector2(columns.center.call(i), tops[side] + row_height / 2)
 	_board.lineup_look = [card_scale, compact]
-	_board.lineup_band = Vector2(0, picker_top - GAP_ROWS / 2)
 	_picker.position = Vector2(30, picker_top)
 	_picker.size = Vector2(size.x - 60, picker_height)
 	_picker.layout(picker_scale, not full)
-	_board.picker_look = [picker_scale, not full]
 
 	var tag_x := (BoardLayout.TAG_COLUMN - SideTag.WIDTH) / 2 + 8
 	_enemy_tag.position = Vector2(tag_x, tops[1] + (row_height - _enemy_tag.size.y) / 2)

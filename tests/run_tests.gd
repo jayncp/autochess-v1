@@ -897,24 +897,58 @@ func _check_sandbox(sandbox: Node) -> void:
 		_failures.append("[smoke-sandbox] 切回角色页后应只显示动物")
 	picker._toggle_race("beast")
 	var board: Node = sandbox.get_node("board")
-	# 从选卡区拖出的卡不留影子（原卡还在选卡区）
-	board.start_drag_new("soldier")
-	if board._ghost != null:
-		_failures.append("[smoke-sandbox] 从选卡区拖出的卡不应留下影子")
-	board.drop_card(null)
 	var slots: Dictionary = sandbox._slots
+	var all_slots: Array = slots[1] + slots[2]
+	var picker_point: Vector2 = picker.get_global_rect().position + picker.size * Vector2(0.3, 0.5)
+	var blank := Vector2(sandbox.size.x - 20, slots[2][0].global_position.y)
+	# 拖动：从选卡区拖出的卡一按下就开始拖动，不留影子（原卡还在选卡区）；角色是空卡位"上场"、有人的"替换"，双方都可以
+	board.start_drag_new("soldier")
+	if board.layer == null or board.card_being_dragged.visible:
+		_failures.append("[smoke-sandbox] 从选卡区拖出：应一按下就开始拖动，不留影子")
+	var labels := {}
+	for i in all_slots.size():
+		labels[i] = "ui.drop.replace" if i == 7 else "ui.drop.deploy"
+	_expect_zones(board, all_slots, labels, "科研：拖选卡区的角色")
+	board.drag_to(blank)
+	board.finish_drag()
+	expect.call("选卡区的卡松在空白处作废", 2, 1, [])
+	board.start_drag_new("holy_shield")
+	_expect_zones(board, all_slots, {7: "ui.drop.equip"}, "科研：拖选卡区的装备（只有有角色的卡位）")
+	board.drag_to(slots[2][0].global_position)
+	board.finish_drag()
+	expect.call("选卡区的装备拖到角色身上：换装备", 2, 0, ["soldier", "holy_shield"])
+	board.start_drag_new("tiger")
+	board.drag_to(slots[2][0].global_position)
+	board.finish_drag()
+	expect.call("选卡区的角色拖到有人的卡位：替换，装备保留", 2, 0, ["tiger", "holy_shield"])
+	sandbox.set_unit(2, 0, "soldier", "iron_sword")
+	# 场上的卡：别的卡位"移到这里"、"互换"，选卡区那一排"移除"；松在空白处放回原处
 	board.start_drag(slots[2][0].card_in_slot)
-	board.drop_card(slots[1][3])
+	board.drag_to(slots[1][3].global_position)
+	labels = {"remove": "ui.drop.remove"}
+	for i in all_slots.size():
+		if i != 7:
+			labels[i] = "ui.drop.move"
+	_expect_zones(board, all_slots, labels, "科研：拖场上的卡")
+	board.finish_drag()
 	expect.call("拖到对方空卡位", 1, 3, ["soldier", "iron_sword"])
 	expect.call("原来的卡位空了", 2, 0, [])
 	sandbox.set_unit(2, 0, "paladin")
 	board.start_drag(slots[2][0].card_in_slot)
-	board.drop_card(slots[1][3])
+	board.drag_to(slots[1][3].global_position)
+	board.finish_drag()
 	expect.call("互换", 2, 0, ["soldier", "iron_sword"])
 	expect.call("互换", 1, 3, ["paladin", ""])
 	board.start_drag(slots[1][3].card_in_slot)
-	board.drop_card(null)
-	expect.call("拖出去移除", 1, 3, [])
+	board.drag_to(blank)
+	board.finish_drag()
+	expect.call("松在空白处放回原处", 1, 3, ["paladin", ""])
+	board.start_drag(slots[1][3].card_in_slot)
+	board.drag_to(picker_point)
+	if board.layer.hot.get("style") != "remove":
+		_failures.append("[smoke-sandbox] 拖到选卡区那一排应是“移除”")
+	board.finish_drag()
+	expect.call("拖到选卡区移除", 1, 3, [])
 	# 点场上的卡：先选中卡位，再点一次已选中的卡打开细看面板（卸下装备、移除）
 	sandbox.select_slot(1, 0)
 	board.start_drag(slots[2][0].card_in_slot)
@@ -1098,14 +1132,36 @@ func _check_lineup_rules(manager: Node) -> void:
 	await _frames(1)
 	if manager.has_node("main"):
 		_failures.append("[smoke-lineup] 一个角色都没上场也开始了战斗")
-	# 拖动中鼠标移出卡牌区域（移动太快时会发生），卡牌仍要在最上层
+	for dialog in setup.find_children("*", "Dialog", true, false):
+		dialog._close(true)
+	await _frames(1)
+	# 拖动：移动超过点一下的距离才打开拖动层；能放的卡位写着动作名；右键、Esc 取消，放回手牌
 	var cards: Node = setup.get_node("advanced_card_manager")
 	var dragged := _hand_card(setup, "vulture")
 	cards.start_drag(dragged)
-	cards.on_hovered_off_card(dragged)
-	if dragged.z_index != 1001:
-		_failures.append("[smoke-lineup] 拖动中触发鼠标离开后，卡牌图层降到了 %d" % dragged.z_index)
-	cards.drop_card(null)
+	if cards.layer != null:
+		_failures.append("[smoke-drag] 还没移动就打开了拖动层")
+	cards.drag_to(s[0].global_position)
+	var deploy_all := {"hand": "ui.drop.hand"}
+	for i in s.size():
+		deploy_all[i] = "ui.drop.deploy"
+	_expect_zones(cards, s, deploy_all, "闯关：拖手牌的角色，队列空着")
+	if cards.layer.hot.get("target") != s[0] or dragged.modulate.a >= 1:
+		_failures.append("[smoke-drag] 指针所在的卡位应发光，原卡留下半透明的影子")
+	cards.cancel_drag()
+	await _frames(1)
+	if cards.layer != null or dragged not in setup.get_node("player_hand").player_hand or dragged.modulate != Color.WHITE:
+		_failures.append("[smoke-drag] 取消拖动后应关掉拖动层，卡回到手牌")
+	cards.start_drag(dragged)
+	cards.drag_to(s[2].global_position)
+	manager.back()
+	await _frames(1)
+	if cards.card_being_dragged != null or dragged not in setup.get_node("player_hand").player_hand or Modal.top(self) != null:
+		_failures.append("[smoke-drag] 拖动中 Esc 应先取消拖动，不打开菜单")
+	cards.start_drag(_hand_card(setup, "war_banner"))
+	cards.drag_to(s[0].global_position)
+	_expect_zones(cards, s, {"hand": "ui.drop.hand"}, "闯关：拖装备，队列空着（空卡位不亮）")
+	cards.cancel_drag()
 	var steps := [
 		["war_banner", 0, [[]], "装备不能单独上场"],
 		["vulture", 0, [["vulture", ""]], "角色放入空格"],
@@ -1130,6 +1186,33 @@ func _check_lineup_rules(manager: Node) -> void:
 	for id in ["war_banner", "maneater", "vulture", "spiked_gauntlet"]:
 		if _hand_card(setup, id) == null:
 			_failures.append("[smoke-lineup] %s 应该回到手牌" % id)
+	# 区域和动作名：第 1 位半精灵人。手牌的角色：有人"替换"、空的"上场"；装备：只有有人的"装备"；场上的卡：别的卡位"移到这里"、"互换"，原来的卡位不亮
+	var labels := {"hand": "ui.drop.hand", 0: "ui.drop.replace"}
+	for i in range(1, s.size()):
+		labels[i] = "ui.drop.deploy"
+	cards.start_drag(_hand_card(setup, "maneater"))
+	cards.drag_to(s[1].global_position)
+	_expect_zones(cards, s, labels, "闯关：拖手牌的角色")
+	cards.cancel_drag()
+	cards.start_drag(_hand_card(setup, "spiked_gauntlet"))
+	cards.drag_to(s[1].global_position)
+	_expect_zones(cards, s, {"hand": "ui.drop.hand", 0: "ui.drop.equip"}, "闯关：拖手牌的装备")
+	cards.cancel_drag()
+	_drag(setup, _hand_card(setup, "maneater"), s[3])
+	labels = {"hand": "ui.drop.hand", 3: "ui.drop.swap"}
+	for i in range(1, s.size()):
+		if i != 3:
+			labels[i] = "ui.drop.move"
+	cards.start_drag(s[0].card_in_slot)
+	cards.drag_to(s[1].global_position)
+	_expect_zones(cards, s, labels, "闯关：拖场上的卡")
+	cards.drag_to(cards.player_hand_reference.row_rect().get_center())
+	cards.finish_drag()
+	await _frames(1)
+	if s[0].card_in_slot != null or _hand_card(setup, "half_elf") == null:
+		_failures.append("[smoke-lineup] 场上的卡拖到手牌那一排应回手")
+	_drag(setup, s[3].card_in_slot, null)
+	_drag(setup, _hand_card(setup, "half_elf"), s[0])
 	# 整理手牌：按图鉴的默认顺序（卡牌序号）
 	var hand: Node = setup.get_node("player_hand")
 	hand.sort_hand()
@@ -1459,11 +1542,25 @@ func _check_cleared_tiles(select: Node, label: String) -> void:
 			_failures.append("[smoke-records] %s：关卡 %s 的已通关样式和存档不一致" % [label, ids[i]])
 
 
-## 模拟玩家把卡拖到某个格子（null 表示格子以外）
+## 模拟玩家把卡拖到某个格子（null 表示空白处：右列下面，不在任何区域里）：按下、移过去、松开
 func _drag(setup: Node, card: Node, slot: Node) -> void:
 	var cards: Node = setup.get_node("advanced_card_manager")
 	cards.start_drag(card)
-	cards.drop_card(slot)
+	cards.drag_to(slot.global_position if slot else Vector2(setup.size.x - 20, setup.size.y / 2))
+	cards.finish_drag()
+
+
+## 拖动层里亮着的区域和动作名：卡位按序号，一排按 target（"hand"、"remove"）；不画的区域（原来的卡位）不算
+func _expect_zones(board: Node, slots: Array, expect: Dictionary, label: String) -> void:
+	var got := {}
+	if board.layer == null:
+		_failures.append("[smoke-drag] %s：没有打开拖动层" % label)
+		return
+	for zone in board.layer.zones:
+		if zone.style != "":
+			got[slots.find(zone.target) if zone.target is CardSlot else zone.target] = zone.label
+	if got != expect:
+		_failures.append("[smoke-drag] %s：期望 %s，实际 %s" % [label, expect, got])
 
 
 func _hand_card(setup: Node, id: String) -> Node:

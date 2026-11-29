@@ -351,6 +351,20 @@ func _screens() -> void:
 	await _frames(3)
 	await _shot("sandbox_peek")
 	sandbox._peek.hide_card()
+	# 拖动中：选卡区的角色停在我方第 5 位上；场上的卡停在选卡区（右半边，大图在左边）
+	var board: Node = sandbox.get_node("board")
+	board.start_drag_new("soldier")
+	board.drag_to(sandbox._slots[2][4].position - Vector2(0, sandbox._slots[2][4].size.y * 0.22))
+	await _frames(5)
+	await _shot("sandbox_drag")
+	board.cancel_drag()
+	board.start_drag(sandbox._slots[1][2].card_in_slot)
+	var picker: Control = sandbox.get_node("Picker")
+	board.drag_to(picker.get_global_rect().position + picker.size * Vector2(0.7, 0.5))
+	await _frames(5)
+	await _shot("sandbox_drag_lineup")
+	board.cancel_drag()
+	await _frames(3)
 	await _lineup_code_shots(sandbox)
 	_set_compact(sandbox, true)
 	sandbox.get_node("Picker").set_tab("equipment")
@@ -428,16 +442,15 @@ func _build_stage(setup: Node) -> void:
 		await create_timer(0.2).timeout
 		await _shot(shot[0])
 		detail.free()
-	var dragged = find.call("maneater")
-	cards.start_drag(dragged)
-	dragged.set_look(cards.lineup_look[0], cards.lineup_look[1])
-	dragged.position = slots[3].position + Vector2(26, 20)
-	slots[3].hover = true
-	await _frames(5)
-	await _shot("level_drag")
-	cards.drop_card(null)
-	slots[3].hover = false
-	await create_timer(0.3).timeout
+	# 拖动中：手牌的角色停在第 4 位上；手牌的装备停在第 1 位上；场上的卡停在第 2 位上（左半边，大图在右边）
+	for shot in [["level_drag", find.call("maneater"), slots[3]], ["level_drag_equip", find.call("spiked_gauntlet"), slots[0]],
+			["level_drag_lineup", slots[2].card_in_slot, slots[1]]]:
+		cards.start_drag(shot[1])
+		cards.drag_to(shot[2].position - Vector2(0, shot[2].size.y * 0.22))
+		await _frames(5)
+		await _shot(shot[0])
+		cards.cancel_drag()
+		await create_timer(0.3).timeout
 	_set_compact(setup, true)
 	await create_timer(0.3).timeout
 	await _shot("level_compact")
