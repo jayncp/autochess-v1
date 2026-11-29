@@ -1171,6 +1171,28 @@ func _check_detail(page: Control) -> void:
 	await _frames(1)
 	if is_instance_valid(detail):
 		fail.call("点右上角的叉应关掉面板")
+	# 未知的牌：未知的角色、单独的未知装备打不开，也没有快看；角色已知、装备未知的照常打开，组成里的装备点不开
+	var U := CardFace.UNKNOWN
+	if CardDetail.open(page, U, "") != null or CardDetail.open(page, U, U) != null or CardDetail.open(page, "", U) != null:
+		fail.call("未知的牌不应打开面板")
+	peek.show_card(U, "", Rect2(800, 500, 250, 350))
+	if peek.visible:
+		fail.call("未知的牌不应有快看")
+	peek.show_card("soldier", U, Rect2(800, 500, 250, 350))
+	if not peek.visible:
+		fail.call("角色已知、装备未知的应有快看")
+	peek.hide_card()
+	detail = CardDetail.open(page, "soldier", U)
+	part = detail.find_child("Part_unknown", true, false) if detail else null
+	if part == null:
+		fail.call("角色已知、装备未知时应打开面板，组成里有问号")
+	else:
+		release.call(part)
+		if detail.single != "":
+			fail.call("组成里未知的装备不应能看单张")
+		if detail._gloss.get_child_count() != CardDetail.card_terms(CardDB.card("soldier")).size():
+			fail.call("装备未知时说明应只有角色的")
+		detail.close()
 
 
 ## 快看：长按到时间才出现，松开时报告是长按（不算点一下）；短按不出现；PC 悬停停一会儿才出现，移开消失

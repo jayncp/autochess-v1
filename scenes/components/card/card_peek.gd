@@ -4,6 +4,7 @@ extends Control
 ## 位置：在卡的上方，水平居中对着这张卡，不出屏幕；上方放不下（队列里的卡）就从这张卡的下边往上展开（盖住它自己），顶到屏幕上边为止。
 ## 从不放在下方和左右：最下面一排（手牌、选卡区）和同一排的其他卡都不会被挡住。
 ## 大小是被查看的卡的 1.3 倍，在 1.15 到 1.3 之间。盖住整个界面，不接收输入；有盖着的一层（Modal）时不出现，打开那一层时消失。
+## 未知的牌没有快看（和细看面板一样按 CardDetail.can_open；角色已知、装备未知的照常）。
 ## 用法：页面放一个 CardPeek。Control 做的卡（图鉴、选卡区、头像）用 watch() 接上；卡牌节点（布阵、战斗）由拖放、点卡的脚本
 ## 调 hover_on / hover_off（悬停）和 press_on / press_off（按住）。
 
@@ -96,7 +97,7 @@ func watch(control: Control, card_id: String, equip_id: String, on_tap := Callab
 
 ## 立刻显示；anchor 是被查看的卡在画布上的范围，source 见 hover_on
 func show_card(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null) -> void:
-	if Modal.top(get_tree()) != null:
+	if Modal.top(get_tree()) != null or not CardDetail.can_open(card_id, equip_id):
 		return
 	_face.show_cards(card_id, equip_id)
 	if source and source.live:

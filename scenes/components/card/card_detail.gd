@@ -6,6 +6,8 @@ extends Modal
 ## - 带装备的角色：大卡是合起来的样子，右边多一行"组成"（角色、装备两张小卡），点小卡看单张，单张里有返回（只钻这一层）；
 ## - 战斗中（live）：大卡是点开那一刻的实时状态，"组成"里是原始的角色卡（和装备卡）。
 ## 右下角的动作按钮由打开它的页面给（Action），点了先关面板再执行；看单张时不显示。
+## 未知的牌（CardFace.UNKNOWN）：未知的角色、单独的未知装备打不开（open 返回 null，调用方让牌抖一下，见 shake）；
+## 角色已知、装备未知时照常打开，大卡的装备框是问号，"组成"里的装备是问号、点了抖一下，说明只有角色的。
 ## 给以后留的位置（现在空着、不显示）：大卡上方 above_card（"原版 / 觉醒后"切换）、卡名下面 status（"已有、牌库"）和 change（"觉醒：变了什么"）。
 ## 用法：CardDetail.open(页面, card_id, equip_id, {"actions": [CardDetail.Action...], "live": 战斗中的卡面, "pause_below": false})
 
@@ -67,6 +69,8 @@ class Action:
 
 
 static func open(parent: Node, card_id_: String, equip_id_: String, options := {}) -> CardDetail:
+	if not can_open(card_id_, equip_id_):
+		return null
 	var detail := CardDetail.new()
 	detail.card_id = card_id_
 	detail.equip_id = equip_id_
@@ -81,6 +85,23 @@ static func open(parent: Node, card_id_: String, equip_id_: String, options := {
 func _ready() -> void:
 	modulate.a = 0
 	create_tween().tween_property(self, "modulate:a", 1.0, FADE_IN)
+
+
+## 能不能打开（快看也按这个）：未知的角色、单独的未知装备不能
+static func can_open(card_id_: String, equip_id_: String) -> bool:
+	return card_id_ != CardFace.UNKNOWN and (card_id_ != "" or equip_id_ != CardFace.UNKNOWN) and (card_id_ != "" or equip_id_ != "")
+
+
+## 打不开的牌（未知的牌）点了抖一下；item 是卡牌节点或头像
+static func shake(item: CanvasItem) -> void:
+	if item.has_meta("shake"):
+		return
+	var x: float = item.position.x
+	var tween := item.create_tween()
+	item.set_meta("shake", tween)
+	for offset in [-10.0, 8.0, -5.0, 3.0, 0.0]:
+		tween.tween_property(item, "position:x", x + offset, 0.045)
+	tween.finished.connect(func(): item.remove_meta("shake"))
 
 
 ## 看单张（点"组成"里的小卡）；空字符串回到打开的那张
@@ -135,10 +156,11 @@ func _render() -> void:
 	_gloss_scroll = ScrollContainer.new()
 	var shown_card := card_id if single == "" else (single if CardDB.card(single).type == "character" else "")
 	var shown_equip := equip_id if single == "" else (single if CardDB.card(single).type == "equipment" else "")
+	var known_equip := "" if shown_equip == CardFace.UNKNOWN else shown_equip
 	_big.show_cards(shown_card, shown_equip)
 	if live and single == "":
 		_big.copy_live(live)
-	var main := CardDB.card(shown_card if shown_card else shown_equip)
+	var main := CardDB.card(shown_card if shown_card else known_equip)
 
 	_right.add_child(_head(main))
 	status.visible = false
@@ -147,7 +169,7 @@ func _render() -> void:
 		_right.add_child(_composition())
 	change.visible = false
 	_right.add_child(change)
-	_right.add_child(_glossary(_terms(shown_card, shown_equip)))
+	_right.add_child(_glossary(_terms(shown_card, known_equip)))
 	var spacer := Control.new()
 	spacer.size_flags_vertical = SIZE_EXPAND_FILL
 	_right.add_child(spacer)
@@ -243,7 +265,7 @@ func _composition() -> HBoxContainer:
 	row.add_child(_part(card_id, "", tr("ui.book.character")))
 	if equip_id:
 		row.add_child(_label("+", SANS_BOLD, 34, Color(1, 1, 1, 0.55)))
-		row.add_child(_part("", equip_id, tr("ui.book.equipment")))
+		row.add_child(_part("", equip_id, tr("ui.book.equipment" if equip_id != CardFace.UNKNOWN else "ui.card.unknown")))
 	var hint := Label.new()
 	hint.theme_type_variation = &"HintLabel"
 	hint.text = "ui.detail.drill_hint"
@@ -259,12 +281,16 @@ func _part(part_card: String, part_equip: String, caption: String) -> VBoxContai
 	face.display_scale = SMALL
 	face.show_cards(part_card, part_equip)
 	var holder := _holder(face)
-	holder.name = "Part_" + (part_card if part_card else part_equip)
+	var part_id := part_card if part_card else part_equip
+	holder.name = "Part_" + ("unknown" if part_id == CardFace.UNKNOWN else part_id)
 	holder.mouse_filter = MOUSE_FILTER_STOP
 	holder.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	holder.gui_input.connect(func(event: InputEvent):
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-			show_single(part_card if part_card else part_equip))
+			if part_equip == CardFace.UNKNOWN:
+				shake(holder)
+			else:
+				show_single(part_card if part_card else part_equip))
 	box.add_child(holder)
 	var label := _label(caption, SANS_MEDIUM, 20, Color(1, 1, 1, 0.7))
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

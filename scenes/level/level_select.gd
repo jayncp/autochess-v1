@@ -43,9 +43,12 @@ func enter_level(level_id: String) -> void:
 	select_level.emit(level_id)
 
 
-## 对方阵容里的一个单位（或它的装备）：细看面板，没有按钮
-func open_detail(card_id: String, equip_id: String) -> CardDetail:
-	return CardDetail.open(self, card_id, equip_id)
+## 对方阵容里的一个单位（或它的装备）：细看面板，没有按钮；未知的打不开，头像抖一下
+func open_detail(card_id: String, equip_id: String, item: CanvasItem = null) -> CardDetail:
+	var detail := CardDetail.open(self, card_id, equip_id)
+	if detail == null and item:
+		CardDetail.shake(item)
+	return detail
 
 
 func _layout() -> void:
@@ -145,10 +148,10 @@ func _detail(level_id: String, tile: LevelTile) -> Control:
 	units_margin.add_child(units)
 	for i in level.enemy.size():
 		var portrait := UnitPortrait.new(level.enemy[i][0], level.enemy[i][1], i + 1)
-		var open_unit := open_detail.bind(portrait.card_id, portrait.equip_id)
+		var open_unit := open_detail.bind(portrait.card_id, portrait.equip_id, portrait.head)
 		_peek.watch(portrait.head, portrait.card_id, portrait.equip_id, open_unit, open_unit)
 		if portrait.ring:
-			var open_equip := open_detail.bind("", portrait.equip_id)
+			var open_equip := open_detail.bind("", portrait.equip_id, portrait.ring)
 			_peek.watch(portrait.ring, "", portrait.equip_id, open_equip, open_equip)
 		units.add_child(portrait)
 	var fade := TextureRect.new()

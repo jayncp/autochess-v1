@@ -119,9 +119,12 @@ func tap_card(card) -> void:
 	open_detail(card)
 
 
-## 细看面板（点一下、PC 右键），按钮见 detail_actions
+## 细看面板（点一下、PC 右键），按钮见 detail_actions；未知的牌打不开，抖一下
 func open_detail(card) -> CardDetail:
-	return CardDetail.open(get_parent(), card.card_id, card.equip_id, {"actions": detail_actions(card)})
+	var detail := CardDetail.open(get_parent(), card.card_id, card.equip_id, {"actions": detail_actions(card)})
+	if detail == null:
+		CardDetail.shake(card)
+	return detail
 
 
 ## 细看面板右下角的按钮（CardDetail.Action）

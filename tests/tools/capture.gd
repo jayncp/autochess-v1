@@ -177,6 +177,18 @@ func _card_pages() -> void:
 		{"card": "demo_hero", "equip": "demo_gear", "compact": true},
 	]
 	await _card_page("cards_compact", [["多种族背景", multi], ["紧凑卡", compact]])
+
+	# 未知的牌（冒险模式查看对手时的信息遮挡）：各种大小，和"角色已知、装备未知"
+	var U := CardFace.UNKNOWN
+	var unknown_full := [{"card": U, "caption": "未知的角色"}, {"card": U, "equip": U, "caption": "角色、装备都未知"}, {"equip": U, "caption": "未知的装备"},
+		{"card": "soldier", "equip": U, "caption": "角色已知、装备未知"}, {"card": "tiger_man", "equip": U, "caption": "2★ 角色、装备未知"}]
+	unknown_full = unknown_full.map(func(spec): return spec.merged({"scale": 0.8}))
+	var unknown_small := [{"card": U, "compact": true, "scale": 0.8, "caption": "紧凑卡"}, {"card": "soldier", "equip": U, "compact": true, "scale": 0.8},
+		{"equip": U, "compact": true, "scale": 0.8},
+		{"card": U, "scale": 0.6, "caption": "0.6 倍"}, {"card": "soldier", "equip": U, "scale": 0.6}, {"card": U, "scale": 0.3, "caption": "0.3 倍"}, {"card": "soldier", "equip": U, "scale": 0.3}]
+	var portraits := [{"portrait": [U, ""], "caption": "未知"}, {"portrait": [U, U], "caption": "角色、装备都未知"},
+		{"portrait": ["soldier", U], "caption": "装备未知"}, {"portrait": ["tiger_man", "war_banner"], "caption": "都已知（对照）"}]
+	await _card_page("cards_unknown", [["未知的牌：完整卡（0.8 倍）", unknown_full], ["紧凑卡（0.8 倍）、更小", unknown_small], ["关卡里的头像", portraits]])
 	CardDB.all().erase("demo_hero")
 	CardDB.all().erase("demo_gear")
 	TranslationServer.remove_translation(names)
@@ -210,21 +222,35 @@ func _card_page(name: String, rows: Array) -> void:
 	page.free()
 
 
-## 一张卡加说明文字；spec 见 _card_pages（star、races 临时覆盖卡牌数据，live 是战斗实时状态）
+## 一张卡加说明文字；spec 见 _card_pages（star、races 临时覆盖卡牌数据，live 是战斗实时状态，scale 是缩放，portrait 是 [角色, 装备] 的头像）
 func _card_cell(spec: Dictionary) -> Control:
+	if spec.has("portrait"):
+		var unit := VBoxContainer.new()
+		unit.add_theme_constant_override("separation", 12)
+		var margin := MarginContainer.new()
+		margin.add_theme_constant_override("margin_left", 30)
+		margin.add_theme_constant_override("margin_top", 16)
+		margin.add_child(UnitPortrait.new(spec.portrait[0], spec.portrait[1], 1))
+		unit.add_child(margin)
+		var label := Label.new()
+		label.theme_type_variation = &"HintLabel"
+		label.text = spec.get("caption", "")
+		unit.add_child(label)
+		return unit
 	var face := CardFace.new()
-	face.display_scale = 1.0
+	face.display_scale = spec.get("scale", 1.0)
 	face.compact = spec.get("compact", false)
-	var id: String = spec.get("card", spec.get("equip"))
-	var original := CardDB.card(id)
 	if spec.has("star") or spec.has("races"):
+		var original := CardDB.card(spec.get("card", spec.get("equip")))
 		var data := original.duplicate(true)
 		data.star = spec.get("star", data.star)
 		if spec.has("races"):
 			data.races = spec.races
 		CardDB.add_cards([data])
-	face.show_cards(spec.get("card", ""), spec.get("equip", ""))
-	CardDB.add_cards([original])
+		face.show_cards(spec.get("card", ""), spec.get("equip", ""))
+		CardDB.add_cards([original])
+	else:
+		face.show_cards(spec.get("card", ""), spec.get("equip", ""))
 	if spec.has("live"):
 		face.start_live(CardDB.combine(spec.card, spec.get("equip", "")))
 		var state: Dictionary = spec.live
@@ -270,9 +296,18 @@ func _screens() -> void:
 	book._special_menu.hide()
 	book.reset_filters()
 	var detail: CardDetail = book.open_detail("porcupine")
-	await _frames(5)
+	await create_timer(0.2).timeout
 	await _shot("book_detail")
-	detail.close()
+	detail.free()
+	detail = CardDetail.open(book, "tiger_man", "war_banner")
+	detail.show_single("war_banner")
+	await create_timer(0.2).timeout
+	await _shot("detail_single")
+	detail.free()
+	detail = CardDetail.open(book, "soldier", CardFace.UNKNOWN)
+	await create_timer(0.2).timeout
+	await _shot("detail_unknown_equip")
+	detail.free()
 	book._on_back_button_pressed()
 	await _frames(3)
 
