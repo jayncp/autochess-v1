@@ -1,0 +1,441 @@
+class_name CardDetail
+extends Modal
+## 细看面板：点一张卡打开（图鉴、闯关布阵、科研模式、战斗、关卡选择的头像），规范见 docs/design/art-direction.md 5.10。
+## 整屏压暗，居中的框：左边大卡，右边卡名、种族和星级、时机和词条的说明；右上角叉，点框外关闭。三种内容：
+## - 单张：一张角色或一件装备；
+## - 带装备的角色：大卡是合起来的样子，右边多一行"组成"（角色、装备两张小卡），点小卡看单张，单张里有返回（只钻这一层）；
+## - 战斗中（live）：大卡是点开那一刻的实时状态，"组成"里是原始的角色卡（和装备卡）。
+## 右下角的动作按钮由打开它的页面给（Action），点了先关面板再执行；看单张时不显示。
+## 给以后留的位置（现在空着、不显示）：大卡上方 above_card（"原版 / 觉醒后"切换）、卡名下面 status（"已有、牌库"）和 change（"觉醒：变了什么"）。
+## 用法：CardDetail.open(页面, card_id, equip_id, {"actions": [CardDetail.Action...], "live": 战斗中的卡面, "pause_below": false})
+
+## 大卡的缩放、面板的宽：PC、手机各一套
+const BIG := {false: 1.36, true: 1.42}
+const WIDTH := {false: 1320.0, true: 1440.0}
+const SMALL := 0.3
+const PADDING := {"left": 52, "top": 44, "right": 56, "bottom": 44}
+const GAP := 56
+## 面板离屏幕上下边至少这么多；说明太多时说明那一块滚动
+const SCREEN_MARGIN := 40.0
+const KEY_WIDTH := 120.0
+const GOLD := Color("ffd98a")
+const GOLD_TEXT := Color("f3e6c4")
+const SANS := preload("res://assets/fonts/sans.tres")
+const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
+const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
+const SERIF := preload("res://assets/fonts/serif.tres")
+const DIAMOND := preload("res://assets/ui/theme/diamond.png")
+const BACK_ICON := preload("res://assets/ui/icons/back.png")
+
+## 打开的卡：角色（可以为空）和装备（可以为空）
+var card_id := ""
+var equip_id := ""
+## 战斗中的卡面（实时状态）；不是战斗时为 null
+var live: CardFace
+var actions: Array[Action] = []
+## 看单张时是哪一张（角色或装备的 id）；空字符串表示看的是打开的那张
+var single := ""
+
+## 给以后留的位置：大卡上方、卡名下面两行
+var above_card := VBoxContainer.new()
+var status := HBoxContainer.new()
+var change := HBoxContainer.new()
+
+var _box := Dialog.Box.new()
+var _left := VBoxContainer.new()
+var _right := VBoxContainer.new()
+var _big := CardFace.new()
+var _gloss_scroll: ScrollContainer
+var _gloss: VBoxContainer
+
+
+## 右下角的一个动作按钮：文字（翻译 key）、点了做什么、能不能按、是不是主要按钮（金色）、按钮下面的小字
+class Action:
+	var text: String
+	var on_press: Callable
+	var disabled: bool
+	var primary: bool
+	var note: String
+
+	func _init(text_: String, on_press_: Callable, disabled_ := false, primary_ := false, note_ := "") -> void:
+		text = text_
+		on_press = on_press_
+		disabled = disabled_
+		primary = primary_
+		note = note_
+
+
+static func open(parent: Node, card_id_: String, equip_id_: String, options := {}) -> CardDetail:
+	var detail := CardDetail.new()
+	detail.card_id = card_id_
+	detail.equip_id = equip_id_
+	detail.live = options.get("live")
+	detail.actions.assign(options.get("actions", []))
+	detail.pause_below = options.get("pause_below", false)
+	detail._build()
+	parent.add_child(detail)
+	return detail
+
+
+## 看单张（点"组成"里的小卡）；空字符串回到打开的那张
+func show_single(id: String) -> void:
+	single = id
+	_render()
+
+
+func _build() -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.027, 0.063, 0.78)
+	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	dim.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	center.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(center)
+	_box.theme_type_variation = &"DialogPanel"
+	_box.emblem = false
+	_box.mouse_filter = MOUSE_FILTER_STOP
+	_box.custom_minimum_size.x = WIDTH[global_var.touch]
+	center.add_child(_box)
+	var margin := MarginContainer.new()
+	for side in PADDING:
+		margin.add_theme_constant_override("margin_" + side, PADDING[side])
+	_box.add_child(margin)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", GAP)
+	margin.add_child(row)
+
+	_left.add_theme_constant_override("separation", 22)
+	above_card.visible = false
+	_left.add_child(above_card)
+	_big.display_scale = BIG[global_var.touch]
+	_left.add_child(_holder(_big))
+	row.add_child(_left)
+	_right.add_theme_constant_override("separation", 18)
+	_right.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(_right)
+	Dialog.add_close_button(_box, close)
+	_render()
+
+
+## 按现在看的是哪一张重排右边：卡名、组成、说明、按钮
+func _render() -> void:
+	for child in _right.get_children():
+		_right.remove_child(child)
+		if child not in [status, change]:
+			child.queue_free()
+	_gloss = VBoxContainer.new()
+	_gloss_scroll = ScrollContainer.new()
+	var shown_card := card_id if single == "" else (single if CardDB.card(single).type == "character" else "")
+	var shown_equip := equip_id if single == "" else (single if CardDB.card(single).type == "equipment" else "")
+	_big.show_cards(shown_card, shown_equip)
+	if live and single == "":
+		_big.copy_live(live)
+	var main := CardDB.card(shown_card if shown_card else shown_equip)
+
+	_right.add_child(_head(main))
+	status.visible = false
+	_right.add_child(status)
+	if single == "" and card_id and (equip_id or live):
+		_right.add_child(_composition())
+	change.visible = false
+	_right.add_child(change)
+	_right.add_child(_glossary(_terms(shown_card, shown_equip)))
+	var spacer := Control.new()
+	spacer.size_flags_vertical = SIZE_EXPAND_FILL
+	_right.add_child(spacer)
+	if single == "" and not actions.is_empty():
+		_right.add_child(_actions())
+	_fit.call_deferred()
+
+
+## 这一张用到的时机和词条：战斗中按实时状态，带装备的按合起来的，单张按卡面
+func _terms(shown_card: String, shown_equip: String) -> Array:
+	if live and single == "":
+		return terms(live.live.timings, live.live.base_skills, live.live.special_skills)
+	if shown_card and shown_equip:
+		var merged := CardDB.combine(shown_card, shown_equip)
+		return terms(merged.timings, merged.base_skills, merged.special_skills)
+	return card_terms(CardDB.card(shown_card if shown_card else shown_equip))
+
+
+## 说明太多、面板比屏幕高时，说明那一块滚动
+func _fit() -> void:
+	if not is_inside_tree():
+		return
+	_gloss_scroll.custom_minimum_size.y = 0
+	var room := get_viewport_rect().size.y - 2 * SCREEN_MARGIN - _box.get_combined_minimum_size().y
+	_gloss_scroll.custom_minimum_size.y = clampf(_gloss.get_combined_minimum_size().y, 0, maxf(120, room))
+
+
+## 右边一列的宽
+func _right_width() -> float:
+	return WIDTH[global_var.touch] - PADDING.left - PADDING.right - GAP - CardFace.WIDTH * BIG[global_var.touch]
+
+
+## 点框外关闭
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		close()
+
+
+# ---------- 右边 ----------
+
+## 卡名（看单张时前面一个返回）和"人族、动物 · 2★ 角色"
+func _head(main: Dictionary) -> HBoxContainer:
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 20)
+	if single != "":
+		var back := Button.new()
+		back.theme_type_variation = &"IconButton"
+		back.icon = BACK_ICON
+		back.expand_icon = true
+		back.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		back.focus_mode = FOCUS_NONE
+		back.custom_minimum_size = Vector2(54, 54)
+		back.size_flags_vertical = SIZE_SHRINK_CENTER
+		back.pressed.connect(show_single.bind(""))
+		UiButton.pad_hit(back)
+		head.add_child(back)
+	var name_label := Label.new()
+	name_label.theme_type_variation = &"TitleLabel"
+	name_label.text = tr("card." + main.id)
+	name_label.size_flags_vertical = SIZE_SHRINK_END
+	var gold := ShaderMaterial.new()
+	gold.shader = Dialog.GOLD_TEXT_SHADER
+	gold.set_shader_parameter("height", 64.0)
+	name_label.material = gold
+	head.add_child(name_label)
+	var meta: String
+	if main.type == "character":
+		var races := CardDB.sorted_races(main.races).map(func(r): return tr("race." + r))
+		meta = tr("ui.detail.meta_character") % [tr("ui.card.separator").join(races), main.star]
+	else:
+		meta = tr("ui.detail.meta_equipment") % main.star
+	var meta_label := _label(meta, SANS_MEDIUM, 22, Color(1, 0.94, 0.84, 0.65))
+	meta_label.size_flags_vertical = SIZE_SHRINK_END
+	var lift := StyleBoxEmpty.new()
+	lift.content_margin_bottom = 10  # 和卡名的基线大致对齐
+	meta_label.add_theme_stylebox_override("normal", lift)
+	head.add_child(meta_label)
+	# 右边给叉留出地方
+	var spacer := Control.new()
+	spacer.custom_minimum_size.x = 60
+	spacer.size_flags_horizontal = SIZE_EXPAND_FILL
+	head.add_child(spacer)
+	return head
+
+
+## "组成"：角色、装备两张小卡（战斗中没带装备时只有角色），点小卡看单张
+func _composition() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 22)
+	var title := _label(tr("ui.detail.composition"), SERIF, 24, GOLD_TEXT)
+	title.custom_minimum_size.x = 76
+	row.add_child(title)
+	row.add_child(_part(card_id, "", tr("ui.book.character")))
+	if equip_id:
+		row.add_child(_label("+", SANS_BOLD, 34, Color(1, 1, 1, 0.55)))
+		row.add_child(_part("", equip_id, tr("ui.book.equipment")))
+	var hint := Label.new()
+	hint.theme_type_variation = &"HintLabel"
+	hint.text = "ui.detail.drill_hint"
+	row.add_child(hint)
+	return row
+
+
+## 一张小卡加下面的说明；点了看单张
+func _part(part_card: String, part_equip: String, caption: String) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	var face := CardFace.new()
+	face.display_scale = SMALL
+	face.show_cards(part_card, part_equip)
+	var holder := _holder(face)
+	holder.name = "Part_" + (part_card if part_card else part_equip)
+	holder.mouse_filter = MOUSE_FILTER_STOP
+	holder.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	holder.gui_input.connect(func(event: InputEvent):
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			show_single(part_card if part_card else part_equip))
+	box.add_child(holder)
+	var label := _label(caption, SANS_MEDIUM, 20, Color(1, 1, 1, 0.7))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(label)
+	return box
+
+
+## 说明：标题加一条条说明；太多时滚动
+func _glossary(items: Array) -> VBoxContainer:
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 4)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	var diamond := TextureRect.new()
+	diamond.texture = DIAMOND
+	diamond.modulate = GOLD
+	diamond.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	diamond.custom_minimum_size = Vector2(12, 12)
+	diamond.size_flags_vertical = SIZE_SHRINK_CENTER
+	head.add_child(diamond)
+	head.add_child(_label(tr("ui.detail.glossary"), SERIF, 22, GOLD_TEXT))
+	column.add_child(head)
+	_gloss_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_gloss.add_theme_constant_override("separation", 0)
+	_gloss.size_flags_horizontal = SIZE_EXPAND_FILL
+	for term in items:
+		_gloss.add_child(_term(term))
+	_gloss_scroll.add_child(_gloss)
+	column.add_child(_gloss_scroll)
+	return column
+
+
+## 一条说明：左边是时机（图标加名称）、基础技能方块或特殊技能，右边是说明，下面一条细线
+func _term(term: Array) -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 0)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	box.add_child(Dialog.gap(14))
+	box.add_child(row)
+	box.add_child(Dialog.gap(14))
+	var line := ColorRect.new()
+	line.color = Color(GOLD, 0.18)
+	line.custom_minimum_size.y = 1
+	box.add_child(line)
+
+	var key := HBoxContainer.new()
+	key.custom_minimum_size.x = KEY_WIDTH
+	key.add_theme_constant_override("separation", 6)
+	key.size_flags_vertical = SIZE_SHRINK_BEGIN
+	var description := ""
+	var amount = term[2].get("amount") if term[2] is Dictionary else term[2]
+	match term[0]:
+		"timing":
+			var color: Color = CardFace.TIMING_COLORS[term[1]]
+			var icon := TextureRect.new()
+			icon.texture = load("res://assets/ui/icons/%s.png" % term[1])
+			icon.modulate = color
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.custom_minimum_size = Vector2(28, 28)
+			icon.size_flags_vertical = SIZE_SHRINK_CENTER
+			key.add_child(icon)
+			key.add_child(_label(tr("timing." + term[1]), SANS_BOLD, 26, color))
+			description = tr("timing_desc." + term[1])
+		"base":
+			key.add_child(Chip.new([tr("keyword." + term[1]), str(term[2]), CardFace.CHIP_COLORS[term[1]], false], 24))
+			description = tr("keyword_desc." + term[1]).replace("N", str(amount))
+		"special":
+			key.add_child(_label(load_card.one_skill_text(term[1], term[2]), SANS_BOLD, 26, Color.WHITE))
+			description = tr("keyword_desc." + term[1])
+			if amount != null:
+				description = description.replace("N", str(amount))
+	row.add_child(key)
+	var text := _label(description, SANS, 27, Color(1, 1, 1, 0.92))
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	# 自动换行的字要先定宽，第一帧的高度才对
+	text.custom_minimum_size.x = _right_width() - 18 - maxf(KEY_WIDTH, key.get_combined_minimum_size().x)
+	row.add_child(text)
+	return box
+
+
+## 右下角的动作按钮，靠右排开
+func _actions() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override("separation", 40)
+	for action in actions:
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override("separation", 8)
+		var button := UiButton.new()
+		button.text = action.text
+		button.custom_minimum_size = Vector2(240, 84)
+		button.add_theme_font_size_override("font_size", 32)
+		button.disabled = action.disabled
+		if action.primary:
+			button.theme_type_variation = &"PrimaryButton"
+		button.pressed.connect(func():
+			close()
+			action.on_press.call())
+		column.add_child(button)
+		if action.note:
+			var note := Label.new()
+			note.theme_type_variation = &"HintLabel"
+			note.text = action.note
+			note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			column.add_child(note)
+		row.add_child(column)
+	return row
+
+
+# ---------- 说明的内容 ----------
+
+## 时机（包括带时机的特殊技能的时机）、基础技能、特殊技能，按显示顺序：[类型, id, 数值]。
+## 描述型特殊技能卡面上已经是整句，不列
+static func terms(timings: Array, base: Dictionary, specials: Dictionary) -> Array:
+	var all_timings := timings.duplicate()
+	for value in specials.values():
+		if value is Dictionary and value.has("timings"):
+			all_timings.append_array(value.timings)
+	var result := []
+	for timing in CardDB.TIMINGS.filter(func(t): return t in all_timings):
+		result.append(["timing", timing, null])
+	for skill in CardDB.sorted_skills(base):
+		result.append(["base", skill, base[skill]])
+	for skill in CardDB.sorted_skills(specials):
+		if skill not in CardDB.DESCRIPTIVE_SPECIALS:
+			result.append(["special", skill, specials[skill]])
+	return result
+
+
+## 一张卡（卡面上印的）用到的：两格的时机合起来，两格同名的基础技能相加
+static func card_terms(data: Dictionary) -> Array:
+	var timings := []
+	for slot in CardDB.TIMING_SLOTS:
+		if data.get(slot) is Array:
+			timings.append_array(data[slot])
+	var base := {}
+	for slot in CardDB.SKILL_SLOTS:
+		if data.get(slot) is Dictionary:
+			for skill in data[slot]:
+				base[skill] = base.get(skill, 0) + data[slot][skill]
+	return terms(timings, base, data.special_skills if data.get("special_skills") is Dictionary else {})
+
+
+# ---------- 工具 ----------
+
+func _holder(face: CardFace) -> Control:
+	var holder := Control.new()
+	holder.custom_minimum_size = face.get_size()
+	holder.mouse_filter = MOUSE_FILTER_IGNORE
+	holder.size_flags_horizontal = SIZE_SHRINK_CENTER
+	face.position = face.get_size() / 2
+	holder.add_child(face)
+	return holder
+
+
+func _label(text: String, font: Font, font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_override("font", font)
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return label
+
+
+## 一个基础技能方块（和卡面上的一样）
+class Chip extends Control:
+	var chip: Array
+	var px: int
+
+	func _init(chip_: Array, px_: int) -> void:
+		chip = chip_
+		px = px_
+		custom_minimum_size = Vector2(CardFace.chip_width(chip, px), roundf(px * 1.5))
+		size_flags_vertical = SIZE_SHRINK_CENTER
+
+	func _draw() -> void:
+		CardFace.draw_chip(self, chip, Rect2(Vector2.ZERO, size), px)

@@ -1,5 +1,6 @@
 extends Node2D
-## 战斗界面的卡牌都放在这里：点卡（按下又松开、几乎没动）打开查看；PC 悬停、手机长按快看（实时状态）。
+## 战斗界面的卡牌都放在这里：点卡（按下又松开、几乎没动；PC 也可以右键）打开细看面板，大卡是实时状态；PC 悬停、手机长按快看（也是实时状态）。
+## 面板打开时战斗照常进行。
 ## 卡牌用物理拾取（Area2D 在层 1），界面上的按钮先拿到输入，所以用 _unhandled_input。
 
 const COLLISION_MASK_CARD := 1
@@ -27,6 +28,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		_press = Vector2.INF
 		if peek:
 			peek.cancel()
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+		var target = card_at(get_global_mouse_position())
+		if target:
+			get_viewport().set_input_as_handled()
+			if peek:
+				peek.cancel()
+			open_detail(target)
+		return
 	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
 		return
 	var card = card_at(get_global_mouse_position())
@@ -43,9 +52,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func open_detail(card) -> CardDetail:
-	var detail := CardDetail.new(card.face, card.card_id, card.equip_id)
-	get_parent().add_child(detail)
-	return detail
+	return CardDetail.open(get_parent(), card.card_id, card.equip_id, {"live": card.face})
 
 
 func card_at(at: Vector2):

@@ -269,9 +269,10 @@ func _screens() -> void:
 	await _shot("book_filter")
 	book._special_menu.hide()
 	book.reset_filters()
-	book.open_zoom("porcupine")
+	var detail: CardDetail = book.open_detail("porcupine")
 	await _frames(5)
-	await _shot("book_zoom")
+	await _shot("book_detail")
+	detail.close()
 	book._on_back_button_pressed()
 	await _frames(3)
 
@@ -329,10 +330,10 @@ func _screens() -> void:
 	await create_timer(2.2).timeout
 	await _shot("battle_mid")
 	var front = battle_manager.player_battle_fields[2][0]
-	var detail: CardDetail = manager.get_node("main/cards").open_detail(front)
+	var live_detail: CardDetail = manager.get_node("main/cards").open_detail(front)
 	await _frames(5)
 	await _shot("battle_detail")
-	detail.free()
+	live_detail.free()
 	battle_manager._on_skip_button_pressed()
 	await _frames(5)
 	await _shot("battle_end")

@@ -21,6 +21,15 @@ func _ready() -> void:
 	load_menu_scene()
 
 
+## Esc：有盖着的一层（对话框、面板）就关掉最上面的
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		var top := Modal.top(get_tree())
+		if top:
+			get_viewport().set_input_as_handled()
+			top.close()
+
+
 func load_menu_scene() -> void:
 	if current_scene:
 		current_scene.queue_free()

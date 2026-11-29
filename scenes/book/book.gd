@@ -1,5 +1,5 @@
 extends Control
-## 图鉴：左侧筛选栏，右侧卡牌网格（上下滚动），点卡放大并列出词条说明（CardZoom）；PC 悬停、手机长按快看。
+## 图鉴：左侧筛选栏，右侧卡牌网格（上下滚动）；点卡（PC 也可以右键）打开细看面板（CardDetail），PC 悬停、手机长按快看。
 ## 筛选：组内满足任一、组间同时满足，没勾的组不限制；类型默认两种都勾上。
 ## 搜索匹配卡名、种族、时机、技能和效果文字。布局按画布宽度算，宽屏时侧栏加宽、网格多一列。
 
@@ -80,8 +80,9 @@ func reset_filters() -> void:
 	_sync_options()
 
 
-func open_zoom(id: String) -> void:
-	add_child(CardZoom.new(id))
+func open_detail(id: String) -> CardDetail:
+	var character: bool = CardDB.card(id).type == "character"
+	return CardDetail.open(self, id if character else "", "" if character else id)
 
 
 # ---------- 筛选 ----------
@@ -167,7 +168,7 @@ func _group_title(key: String) -> Control:
 func _used_skills() -> Array:
 	var used := {}
 	for data in CardDB.all().values():
-		for term in CardZoom.terms(data):
+		for term in CardDetail.card_terms(data):
 			used[term[1]] = true
 		if data.get("special_skills") is Dictionary:
 			for skill in data.special_skills:
@@ -187,7 +188,7 @@ func _sync_options() -> void:
 
 func _matches(id: String) -> bool:
 	var data := CardDB.card(id)
-	var terms := CardZoom.terms(data)
+	var terms := CardDetail.card_terms(data)
 	var of_kind := func(kind: String): return terms.filter(func(t): return t[0] == kind).map(func(t): return t[1])
 	return data.type in filters.types \
 		and _any(filters.stars, [data.star]) \
@@ -269,9 +270,9 @@ func _build_cards() -> void:
 		var cell := Control.new()
 		cell.mouse_filter = MOUSE_FILTER_PASS
 		cell.add_child(face)
-		# 点卡放大：按下和松开的位置差不多才算点击（拖动是在滚动网格）
+		# 点卡打开细看面板：按下和松开的位置差不多才算点击（拖动是在滚动网格）
 		var character: bool = CardDB.card(id).type == "character"
-		_peek.watch(cell, id if character else "", "" if character else id, open_zoom.bind(id))
+		_peek.watch(cell, id if character else "", "" if character else id, open_detail.bind(id), open_detail.bind(id))
 		_grid.add_child(cell)
 		_cells[id] = cell
 

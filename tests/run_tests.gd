@@ -833,6 +833,7 @@ func _run_smoke() -> void:
 	await _frames(2)
 	_check_book(manager.current_scene)
 	await _check_peek(manager.current_scene._peek)
+	await _check_detail(manager.current_scene)
 	await _frames(2)
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
@@ -1031,9 +1032,10 @@ func _check_book(book: Node) -> void:
 	var strengths: Array = book.shown.map(func(id): return CardDB.card(id).get("strength", 0))
 	if strengths[0] != strengths.max():
 		_failures.append("[smoke-book] 按战斗力排序，第一张应是最高的")
-	book.open_zoom("porcupine")
-	if book.find_children("*", "CardZoom", true, false).size() != 1:
-		_failures.append("[smoke-book] 点卡应该打开放大")
+	var detail: CardDetail = book.open_detail("porcupine")
+	if book.find_children("*", "CardDetail", true, false).size() != 1:
+		_failures.append("[smoke-book] 点卡应该打开细看面板")
+	detail.close()
 
 
 ## 布阵交互规则（docs/design/game-design.md 第 7 节），用第一关的手牌：
@@ -1085,6 +1087,60 @@ func _check_lineup_rules(manager: Node) -> void:
 	sorted.sort()
 	if numbers != sorted:
 		_failures.append("[smoke-lineup] 整理手牌后应按序号排列，实际 %s" % [numbers])
+
+
+## 细看面板：带装备的角色有"组成"，点小卡看单张、返回；按钮先关面板再执行；点框外、叉、Esc 关闭；打开时快看消失
+func _check_detail(page: Control) -> void:
+	var fail := func(text: String) -> void: _failures.append("[smoke-detail] " + text)
+	var release := func(target: Control) -> void:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		target.gui_input.emit(click)
+	var pressed := []
+	var detail := CardDetail.open(page, "tiger_man", "war_banner", {"actions": [CardDetail.Action.new("ui.sandbox.remove", func(): pressed.append(1))]})
+	await _frames(1)
+	var part: Control = detail.find_child("Part_war_banner", true, false)
+	if part == null or detail.find_child("Part_tiger_man", true, false) == null:
+		fail.call("带装备的角色应有组成：角色、装备两张小卡")
+		detail.close()
+		return
+	release.call(part)
+	if detail.single != "war_banner" or detail._big._character or detail._big._equipment.get("id") != "war_banner":
+		fail.call("点装备的小卡应看单张装备，实际 %s" % detail.single)
+	if not detail.find_children("*", "UiButton", true, false).is_empty():
+		fail.call("看单张时不应有动作按钮")
+	detail.show_single("")
+	await _frames(1)
+	if detail._big._character.get("id") != "tiger_man" or detail._big._equipment.get("id") != "war_banner":
+		fail.call("返回后应看合起来的那张")
+	var buttons := detail.find_children("*", "UiButton", true, false)
+	if buttons.size() != 1:
+		fail.call("应有 1 个动作按钮，实际 %d 个" % buttons.size())
+	else:
+		buttons[0].pressed.emit()
+		await _frames(1)
+		if pressed != [1] or is_instance_valid(detail):
+			fail.call("点动作按钮应先关面板再执行")
+	# 点框外、右上角的叉关闭；单张没有组成
+	detail = CardDetail.open(page, "soldier", "")
+	if detail.find_child("Part_soldier", true, false) != null:
+		fail.call("单张不应有组成")
+	var outside := InputEventMouseButton.new()
+	outside.button_index = MOUSE_BUTTON_LEFT
+	detail._gui_input(outside)
+	await _frames(1)
+	if is_instance_valid(detail):
+		fail.call("点框外应关掉面板")
+	detail = CardDetail.open(page, "", "iron_sword")
+	var peek: CardPeek = page.find_children("*", "CardPeek", true, false)[0]
+	peek.show_card("soldier", "", Rect2(800, 500, 250, 350))
+	if peek.visible:
+		fail.call("面板开着时不应出现快看")
+	var close: Button = detail.find_children("*", "Button", true, false).filter(func(b): return b.icon == Dialog.CLOSE_ICON)[0]
+	close.pressed.emit()
+	await _frames(1)
+	if is_instance_valid(detail):
+		fail.call("点右上角的叉应关掉面板")
 
 
 ## 快看：长按到时间才出现，松开时报告是长按（不算点一下）；短按不出现；PC 悬停停一会儿才出现，移开消失
