@@ -72,8 +72,8 @@ func _check_data() -> void:
 		else:
 			keys.append("keyword." + skill)
 			keys.append("keyword_desc." + skill)
-			# 飘字的饰板（just art 生成）：基础技能是端饰和中段，词条是圆章、中段和尖头
-			var parts := ["cap_", "mid_"] if skill in CardDB.BASE_SKILLS else ["medal_", "kmid_", "ktip_"]
+			# 飘字的饰板（just art 生成）：基础技能是端饰和中段，词条是圆章、中段和尖头；财富沿用钱币形的端饰
+			var parts := ["cap_", "mid_"] if skill in CardDB.BASE_SKILLS or skill == "wealth" else ["medal_", "kmid_", "ktip_"]
 			for part in parts:
 				if not ResourceLoader.exists("res://assets/ui/fx/%s%s.png" % [part, skill]):
 					_failures.append("[data] 缺少飘字贴图：%s%s.png" % [part, skill])
@@ -339,6 +339,8 @@ func _event_marks(events: Array) -> Array:
 				marks[f.kind if e.type == "special" else f.kind + "@" + e.type] = true
 			if f.has("again"):
 				marks["again"] = true
+			if f.kind == "wealth":
+				marks["wealth"] = true
 			# 描述型特殊技能加的战斗力、造成的伤害，记效果的 id
 			if f.kind == "buff" and f.skill in CardDB.DESCRIPTIVE_SPECIALS:
 				marks[f.skill] = true
@@ -389,11 +391,11 @@ func _test_event_details() -> void:
 	var cleared: Array = events.call("rule-clear").filter(func(e): return e.type == "special" and e.skill == "clear_skills")[0].effects
 	if cleared.map(func(f): return [f.unit, f.skills]) != [["2-0", ["rally"]], ["2-1", ["rage"]]]:
 		_failures.append("[unit-events] 美杜莎入场应清除 2-0 的集结、2-1 的狂暴，实际 %s" % [cleared])
-	# 尤姆卡克斯：财富也加，没有技能的不加
+	# 尤姆卡克斯：没有基础技能的不加，财富是特殊技能也不加
 	var raised: Array = events.call("rule-raise-all").filter(func(e): return e.type == "special").map(
 		func(e): return e.effects.map(func(f): return [f.unit, f.skill, f.value]))
-	if raised != [[["1-0", "rally", 3], ["1-0", "inspire", 4], ["1-1", "wealth", 3]]]:
-		_failures.append("[unit-events] 尤姆卡克斯应加集结、振奋、财富，实际 %s" % [raised])
+	if raised != [[["1-0", "rally", 3], ["1-0", "inspire", 4]]]:
+		_failures.append("[unit-events] 尤姆卡克斯应只加集结、振奋，实际 %s" % [raised])
 	# 萨满：两下腐蚀都结算完才加，中间数值不变；士兵没有腐蚀，不加
 	var beat: Array = events.call("rule-raise-after-trigger").filter(func(e): return e.type == "beat" and e.skill == "corrode")[0].effects
 	var order := beat.map(func(f): return [f.kind, f.unit, f.get("value", f.get("amount"))])
@@ -446,11 +448,13 @@ func _test_skill_text() -> void:
 		[load_card.special_skill_text({"gain_all_if_outnumbered": {"timings": ["on_enter"], "amount": 15}}), "入场：对方角色多于己方时，己方全体战斗力 +15"],
 		[load_card.special_skill_text({"lethal": null, "execute": {"timings": ["on_enter"]}}), "致命；入场：对方交战位战斗力高于自身时，对其造成致命伤害"],
 		[load_card.special_skill_text({"shelter": 1, "halve_pre_battle_damage": null}), "庇护1；战前时点受到的伤害减半"],
+		[load_card.special_skill_text({"halve_noncombat_damage": null}), "受到的非战斗伤害减半"],
 		[load_card.special_skill_text({"extra_round": {"scope": "self_and_second", "timing": "pre_battle"}}), "自身和开战时位于己方第 2 位的角色，战前多触发一轮"],
 		[load_card.special_skill_text({"extra_round": {"scope": "self_and_front", "timing": "on_engage"}}), "自身和前一位，交战多触发一轮"],
 		[load_card.special_skill_text({"sturdy": 4, "grant": {"timings": ["on_engage"], "target": "self", "skill": "sturdy", "amount": 1}}), "坚固4；交战：自身获得坚固1"],
 		[load_card.special_skill_text({"grant": {"timings": ["pre_battle"], "target": "next_two", "skill": "lethal", "amount": null}}), "战前：下两位获得致命"],
-		[load_card.base_skill_text({"wealth": 1, "support": 3, "rage": 2}), "狂暴2、支援3、财富1"],
+		[load_card.base_skill_text({"corrode": 1, "support": 3, "rage": 2}), "狂暴2、支援3、腐蚀1"],
+		[load_card.special_skill_text({"wealth": {"timings": ["on_enter"], "amount": 2}}), "入场：财富2"],
 		[load_card.special_skill_text({"shelter": 1, "sturdy": 4}), "坚固4；庇护1"],
 	]
 	for c in cases:
@@ -516,7 +520,10 @@ func _run_replay_checks() -> void:
 				["tiger", "tiger_tail_whip"], ["arbiter", ""]],
 			[["snow_yak", ""], ["king_cobra", ""], ["forest_archer", ""], ["king_cobra", "iron_sword"], ["king_cobra", ""],
 				["white_wolf_king", "iron_sword"], ["tiger", "legion_shield"]], -1,
-			["on_trigger_boost", "on_resolve_gain", "on_enemy_resolve_gain_all", "gain_all_if_outnumbered", "execute", "execute@immune", "halved", "round", "grant"]],
+			["on_trigger_boost", "on_resolve_gain", "on_enemy_resolve_gain_all", "gain_all_if_outnumbered", "execute", "execute@immune", "halved", "round"]],
+		# 财富：战前、入场、交战三种时机，角色和装备都有
+		["wealth", [["mimic", ""], ["golden_elf", "clover"], ["leopard", "necklace"]], [["soldier", "ring"], ["tiger", ""], ["fortune_god", ""]], -1,
+			["wealth"]],
 	]
 	for c in cases:
 		if c.size() > 4:

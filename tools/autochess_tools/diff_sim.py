@@ -23,8 +23,9 @@ SHOW = 5
 
 
 def outcome(row: dict) -> tuple:
-    """胜负、原因、双方幸存者的战斗力（Godot 写出的数可能是小数，统一成整数）"""
-    return int(row["winner"]), row["reason"], [int(x) for x in row["p1"]], [int(x) for x in row["p2"]]
+    """胜负、原因、双方幸存者的战斗力、双方的财富（Godot 写出的数可能是小数，统一成整数）"""
+    survivors = [int(x) for x in row["p1"]], [int(x) for x in row["p2"]]
+    return int(row["winner"]), row["reason"], *survivors, [int(x) for x in row["wealth"]]
 
 
 def normalize(trace: Sequence) -> list:

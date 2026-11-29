@@ -1,7 +1,7 @@
 //! 批量模拟的命令行，输入输出和 `cli/sim.gd` 一样：
 //! 读 JSONL，每行一场 `{"p1": [[角色 id, 装备 id], ...], "p2": [...]}`，可带 `"id"`；
-//! 写 JSONL，每行一个结果 `{"id", "winner", "reason", "p1", "p2"}`，顺序和输入一致。
-//! winner：1/2 = 该方胜，3 = 平局；reason：wipe（全灭）/ no_death（连续无人阵亡）；p1/p2 是双方幸存单位的战斗力。
+//! 写 JSONL，每行一个结果 `{"id", "winner", "reason", "p1", "p2", "wealth"}`，顺序和输入一致。
+//! winner：1/2 = 该方胜，3 = 平局；reason：wipe（全灭）/ no_death（连续无人阵亡）；p1/p2 是双方幸存单位的战斗力；wealth 是双方各得的财富。
 //!
 //! 用法：engine-cli <输入.jsonl> <输出.jsonl> [--cards <额外卡牌.json>] [--trace] [--threads N]
 //! - `--cards`：额外的卡牌（JSON 数组，字段同 data/cards.json），同 id 覆盖原卡，只在本次有效
@@ -128,8 +128,7 @@ fn parse_battle(deck: &Deck, line: &str) -> Result<Battle, String> {
 /// 一行结果
 fn row(battle: &Battle, outcome: &Outcome, trace: Option<&[TraceStep]>) -> String {
     let strengths = |side: usize| outcome.survivors(side).iter().map(|u| u.strength).collect::<Vec<_>>();
-    let mut row =
-        json!({"winner": outcome.winner, "reason": outcome.reason.id(), "p1": strengths(0), "p2": strengths(1)});
+    let mut row = json!({"winner": outcome.winner, "reason": outcome.reason.id(), "p1": strengths(0), "p2": strengths(1), "wealth": outcome.wealth});
     if let Some(id) = &battle.id {
         row["id"] = id.clone();
     }

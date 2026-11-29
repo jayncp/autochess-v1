@@ -8,11 +8,12 @@
 //! 结算时释放 GIL，多核并行（rayon），结果顺序和输入一致。
 
 mod economy;
+mod lobby;
 mod search;
 
 use autochess_core::{Deck, MAX_UNITS, Outcome, Pick, VERSION, simulate};
-use numpy::ndarray::Array2;
-use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray3, PyUntypedArrayMethods};
+use numpy::ndarray::{Array2, Array3, Array4};
+use numpy::{IntoPyArray, PyArray1, PyArray2, PyArray3, PyArray4, PyReadonlyArray3, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use rayon::prelude::*;
@@ -158,6 +159,84 @@ impl Engine {
         Ok(matrix.into_pyarray(py))
     }
 
+    /// 整局模拟（试验，见 lobby.rs）：量每种 target 打法，把它放进一局，其余玩家按 weights 抽，各打 games 局。
+    /// policies 每项是（过渡阵容 [[角色, 装备]]，目标阵容几套，第几回合转向，留多少金币，第几回合起不留，
+    /// 第几回合起要升到 2…7 级，凑几回合不到一半就换备选）；points[名次 - 1] 是这个名次的得分。
+    /// 返回（打法数, 5）：平均得分、平均名次、进前一半的比例、拿第一的比例、平均打到第几回合
+    #[allow(clippy::too_many_arguments)]
+    fn rank<'py>(
+        &self,
+        py: Python<'py>,
+        rules: &Rules,
+        policies: Vec<PolicyRow>,
+        weights: Vec<f64>,
+        targets: Vec<usize>,
+        games: usize,
+        players: usize,
+        points: Vec<f64>,
+        seed: u64,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let policies = self.policies(rules, policies)?;
+        if weights.len() != policies.len() || targets.iter().any(|&t| t >= weights.len()) || points.len() != players {
+            return Err(PyValueError::new_err("weights 要和打法一样多，targets 是打法的编号，points 每个名次一项"));
+        }
+        if players < 2 || weights.iter().sum::<f64>() <= 0.0 {
+            return Err(PyValueError::new_err("至少两个玩家；weights 不能全是 0"));
+        }
+        let (deck, catalog, market) = (&self.deck, &rules.catalog, &rules.market);
+        let found = py.detach(|| {
+            lobby::evaluate(deck, catalog, market, &policies, &weights, &targets, games, players, &points, seed)
+        });
+        let flat: Vec<f64> = found.iter().flatten().copied().collect();
+        let matrix =
+            Array2::from_shape_vec((found.len(), 5), flat).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(matrix.into_pyarray(py))
+    }
+
+    /// 整局模拟（试验）：打 games 局，玩家都按 weights 抽，记下 marks 这几个回合各人的阵容。
+    /// 返回（各玩家的 [打法, 名次, 打到第几回合, 有几个回合想要的牌在牌库里一张不剩]，形状（局数, 人数, 4）；
+    /// 每局的长短；每局第一个人出局的回合；
+    /// 各人各回合档的 [阵容 7×2 格, 等级, 金币, 在凑第几套目标（-1 是过渡阵容）, 到这时为止财富给的金币]，形状（局数, 人数, 档数, 18），出局了的全是 -1）
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn matches<'py>(
+        &self,
+        py: Python<'py>,
+        rules: &Rules,
+        policies: Vec<PolicyRow>,
+        weights: Vec<f64>,
+        games: usize,
+        players: usize,
+        marks: Vec<i32>,
+        seed: u64,
+    ) -> PyResult<(
+        Bound<'py, PyArray3<i32>>,
+        Bound<'py, PyArray1<i32>>,
+        Bound<'py, PyArray1<i32>>,
+        Bound<'py, PyArray4<i32>>,
+    )> {
+        let policies = self.policies(rules, policies)?;
+        if weights.len() != policies.len() || players < 2 || weights.iter().sum::<f64>() <= 0.0 {
+            return Err(PyValueError::new_err("weights 要和打法一样多、不能全是 0；至少两个玩家"));
+        }
+        let (deck, catalog, market) = (&self.deck, &rules.catalog, &rules.market);
+        let found =
+            py.detach(|| lobby::lobbies(deck, catalog, market, &policies, &weights, games, players, &marks, seed));
+        let mut seats = Vec::with_capacity(games * players * 4);
+        let mut snaps = Vec::with_capacity(games * players * marks.len() * lobby::SNAP);
+        for (chosen, game) in &found {
+            for (policy, (place, out, starved)) in chosen.iter().zip(&game.seats) {
+                seats.extend([*policy as i32, *place as i32, *out, *starved]);
+            }
+            snaps.extend(&game.snaps);
+        }
+        let shape = |e: numpy::ndarray::ShapeError| PyValueError::new_err(e.to_string());
+        let seats = Array3::from_shape_vec((games, players, 4), seats).map_err(shape)?;
+        let snaps = Array4::from_shape_vec((games, players, marks.len(), lobby::SNAP), snaps).map_err(shape)?;
+        let rounds: Vec<i32> = found.iter().map(|(_, game)| game.rounds).collect();
+        let first: Vec<i32> = found.iter().map(|(_, game)| game.first).collect();
+        Ok((seats.into_pyarray(py), rounds.into_pyarray(py), first.into_pyarray(py), snaps.into_pyarray(py)))
+    }
+
     /// 并行爬山（试验，见 search.rs）：starts、opponents 的格式同 simulate_ids；keeps 是各起点必须带的卡（-1 不限）；
     /// star、limit 按卡牌编号给星级和同名上限；options 是（卡位数, 总星上限）。
     /// gold 给了就按金币约束（limit、options、max_equips 不用）：（经济系统, 预算, 各卡的原卡编号, 角色的另一个形态或 -1, 算已有的觉醒牌的最高星级）。
@@ -214,6 +293,30 @@ impl Engine {
 }
 
 impl Engine {
+    fn policies(&self, rules: &Rules, rows: Vec<PolicyRow>) -> PyResult<Vec<lobby::Policy>> {
+        let catalog = &rules.catalog;
+        let cards = self.deck.cards().count();
+        if catalog.base.len() != cards {
+            return Err(PyValueError::new_err("rules 里各卡的信息要和引擎的卡一样多"));
+        }
+        let good = |lineup: &Vec<[i32; 2]>| {
+            lineup.len() <= MAX_UNITS
+                && lineup.iter().all(|&[c, e]| {
+                    (0..cards as i32).contains(&c)
+                        && catalog.kind[c as usize] == 0
+                        && (e == -1 || (0..cards as i32).contains(&e) && catalog.kind[e as usize] == 1)
+                })
+        };
+        rows.into_iter()
+            .map(|(early, targets, switch, reserve, allin, levels, patience)| {
+                if !good(&early) || !targets.iter().all(good) {
+                    return Err(PyValueError::new_err(format!("阵容最多 {MAX_UNITS} 个 [角色, 装备]，装备没有是 -1")));
+                }
+                Ok(lobby::Policy { early, targets, switch, reserve, allin, levels, patience })
+            })
+            .collect()
+    }
+
     /// 阵容数组（形状 (套数, 位置数 ≤7, 2)，角色 -1 的位置跳过）拆成一套一套
     fn lineups(&self, array: &PyReadonlyArray3<'_, i32>) -> PyResult<Vec<search::Lineup>> {
         let width = array.shape()[1];
@@ -238,6 +341,94 @@ fn in_pool<T: Send>(threads: usize, work: impl FnOnce() -> T + Send) -> PyResult
 fn row(outcome: &Outcome) -> Row {
     let strengths = |side: usize| outcome.survivors(side).iter().map(|u| u.strength).collect();
     (outcome.winner, outcome.reason.id(), strengths(0), strengths(1))
+}
+
+/// 一种打法（见 lobby.rs 的 Policy）：（过渡阵容，目标阵容几套，第几回合转向，留多少金币，第几回合起不留，
+/// 第几回合起要升到 2…7 级，凑几回合不到一半就换备选）
+type PolicyRow = (Vec<[i32; 2]>, Vec<Vec<[i32; 2]>>, i32, i32, i32, [i32; 6], i32);
+
+/// 整局模拟的规则（试验，见 lobby.rs）：经济表里的数和各卡的信息
+#[pyclass(frozen, module = "autochess_engine")]
+struct Rules {
+    market: lobby::Market,
+    catalog: lobby::Catalog,
+}
+
+#[pymethods]
+impl Rules {
+    /// 经济的数同 economy.model.Economy 的同名字段（streaks 是 [连胜, 连败]）；bench 是备战席的格数；
+    /// kind、star、base、twin、usable、special、wealth 按卡牌编号给：类型（0 角色 / 1 装备）、星级、原卡的编号、
+    /// 原卡的觉醒版（没有是 -1）、会不会进商店、有没有特殊技能、是不是财富牌
+    #[new]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        odds: Vec<[f64; 5]>,
+        slots: Vec<usize>,
+        xp: Vec<i32>,
+        copies: [[i32; 5]; 2],
+        shop: [usize; 2],
+        round_xp: i32,
+        round_gold: i32,
+        start_gold: i32,
+        refresh: i32,
+        sell: i32,
+        interest: Vec<(i32, i32)>,
+        auctions: Vec<(i32, usize, usize)>,
+        talents: Vec<i32>,
+        talent_sets: Vec<(f64, Vec<i32>)>,
+        life: f64,
+        damage: [f64; 3],
+        win_gold: i32,
+        streaks: [Vec<i32>; 2],
+        bench: usize,
+        max_round: i32,
+        kind: Vec<usize>,
+        star: Vec<usize>,
+        base: Vec<usize>,
+        twin: Vec<i32>,
+        usable: Vec<bool>,
+        special: Vec<bool>,
+        wealth: Vec<bool>,
+    ) -> PyResult<Self> {
+        let cards = kind.len();
+        if odds.len() != 7 || slots.len() != 7 || xp.len() != 6 {
+            return Err(PyValueError::new_err("odds、slots 要 7 级，xp 要 6 项"));
+        }
+        if [star.len(), base.len(), twin.len(), usable.len(), special.len(), wealth.len()] != [cards; 6]
+            || kind.iter().any(|&k| k > 1)
+            || star.iter().any(|&s| !(1..=5).contains(&s))
+            || base.iter().any(|&b| b >= cards)
+            || twin.iter().any(|&t| t < -1 || t >= cards as i32)
+        {
+            return Err(PyValueError::new_err("各卡的信息要一样长，类型 0 / 1，星级 1–5，编号在范围内"));
+        }
+        if talent_sets.iter().any(|(_, gold)| gold.len() != talents.len()) {
+            return Err(PyValueError::new_err("每种天赋组合要和拿天赋的回合一样多"));
+        }
+        let market = lobby::Market {
+            odds,
+            slots,
+            xp,
+            copies,
+            shop,
+            round_xp,
+            round_gold,
+            start_gold,
+            refresh,
+            sell,
+            interest,
+            auctions,
+            talents,
+            talent_sets,
+            life,
+            damage,
+            win_gold,
+            streaks,
+            bench,
+            max_round,
+        };
+        Ok(Rules { market, catalog: lobby::Catalog { kind, star, base, twin, usable, special, wealth } })
+    }
 }
 
 /// 经济系统（试验，见 economy.rs）：算凑齐一套阵容的期望花费，和 tools 里 economy.model.Plan 的口径相同
@@ -280,6 +471,7 @@ impl Prices {
 fn autochess_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Engine>()?;
     m.add_class::<Prices>()?;
+    m.add_class::<Rules>()?;
     // 和 BattleSim.VERSION 相同
     m.add("VERSION", VERSION)?;
     Ok(())

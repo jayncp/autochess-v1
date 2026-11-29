@@ -35,7 +35,7 @@
 - 词条：带数值的写正整数（如庇护的层数 `{"shelter": 2}`），不带数值的（如致命）写 `null`。
 - 带参数的写成字典，参数见 `CardDB.SPECIAL_PARAMS`：
   - `timings`：带时机的特殊技能在哪些时机生效，如 `{"awaken": {"timings": ["pre_battle"]}}`；
-  - `skill`、`amount`：作用于哪个基础技能、数值，如队长 `{"on_trigger_boost": {"skill": "rally", "amount": 2}}`；神佑的层数也是 `amount`：`{"bless": {"timings": ["on_enter"], "amount": 2}}`；
+  - `skill`、`amount`：作用于哪个基础技能、数值，如队长 `{"on_trigger_boost": {"skill": "rally", "amount": 2}}`；神佑的层数、财富的金币数也是 `amount`：`{"bless": {"timings": ["on_enter"], "amount": 2}}`、`{"wealth": {"timings": ["on_enter"], "amount": 2}}`；
   - `scope`：范围，`self`（自身）、`allies`（己方全体）、`first`（开战时位于己方第 1 位的角色）、`self_and_second`（自身和开战时位于己方第 2 位的角色）、`self_and_front`（自身和前一位）；`timing`：作用于哪个时机。如精灵公主 `{"extra_round": {"scope": "first", "timing": "pre_battle"}}`；
   - `target`：对象，`self`（自身）、`next`（下一位）、`next_two`（下两位）、`allies`（己方全体）、`enemies`（对方全体）、`enemy_first_two`（对方前两位）。获得的 `skill` 可以是基础技能或词条，没有数值的词条 `amount` 写 `null`，如彼岸花妖 `{"grant": {"timings": ["pre_battle"], "target": "next_two", "skill": "lethal", "amount": null}}`；
   - `skill` 写 `"any"` 表示任意 / 所有基础技能（星辰法师、尤姆卡克斯）；

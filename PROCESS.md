@@ -25,11 +25,12 @@
 - 经济系统的初步建立和摸底（issue #46，记录 `docs/plans/economy-survey.md`，规则和结论 `docs/design/economy.md`）：经济表 `docs/design/economic-system.xlsx`（等级、商店、利息、天赋、拍卖），估算工具 `just economy`（一套阵容的期望花费、第几回合凑齐）；用均衡阵容摸底后定了商店 4 角色 + 2 装备、升级经验 5/10/25/30/45/60。
 - 按金币约束搜索阵容、卡牌觉醒的第一轮测试（issue #48，记录 `docs/plans/gold-search.md`，规则 `docs/design/awakening.md`）：期望花费的动态规划和按金币约束的爬山进了 Rust 版，搜索工具 `just balance gold`（可限时、续跑）；觉醒按"战力、基础技能、特殊技能各 ×1.5 / ×2"给每张角色定了方案（`tools/balance/awaken-templates.json`，数值在设计表的"觉醒"页），五轮测试后各回合档都有可选的觉醒牌、没有必选的。只做了 Rust 版和工具。
 - 带商店的构筑页面的样稿和交互规则（`docs/plans/shop-build-ui.md`，样稿在仓库外的 `../design-workspace/`）。
+- 实战测试（issue #50，记录 `docs/plans/route-sim.md`，定版那一轮的报告 `docs/design/lobby-report-2026-11-29.md`）：整局模拟 `just balance lobby run / report / check`（8 人照经济表打完整局，按名次演化）；财富改成带时机的特殊技能，军团圣盾改成"受到的非战斗伤害减半"，鹦鹉、圣狮、精灵祭司的觉醒方案，商店概率，大王花、噬心药剂、精灵头纱、冲锋战鼓的数值；这一版卡牌数据定版。
 
 ## 待办
-- [ ] 实战模拟：按回合买牌、升级、带着已有的牌往后打，用来细调觉醒和经济；之后统一阶段搜索、按金币搜索、实战模拟的流程和标准
+- 整局模拟留下的：5★ 装备集中、没人用的那批牌、盾和大当不了主体系（先给真人试玩）；存钱走不通、到 7 级的人少、财富和天赋的配合（和天赋系统一起重测）；统一阶段搜索、按金币搜索、整局模拟的流程和标准
 - [ ] 商店构筑页面的开发（先在冒险模式里试用商店）；游戏里实现觉醒（GDScript 版补 `times` 和两个新范围，阵容码加 `*`）
-- [ ] 冒险模式（设计中）
+- [ ] 冒险模式（规则已讨论，计划 `docs/plans/adventure-mode.md` 是讨论稿，还没开工）
 - [ ] 卡图
 - 之后再定：构筑阶段的拖放反馈、音效；Android 的存档导入导出；正式发布前定 Android 包名（现在是占位的 `com.example.autochess`，改了存档会丢）
   - 备选工具（用户需要时再做）：设计表导入脚本（"设计中"的行 → `data/cards.json` + 中文名）

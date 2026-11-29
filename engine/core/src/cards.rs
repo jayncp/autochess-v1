@@ -25,7 +25,7 @@ const CLEAR: &str = "clear";
 
 /// 基础技能：每种技能有没有、数值多少（GDScript 里是 `{技能 id: 数值}` 的字典）
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub struct BaseSkills([Option<i32>; 7]);
+pub struct BaseSkills([Option<i32>; 6]);
 
 impl BaseSkills {
     pub fn get(&self, skill: BaseSkill) -> Option<i32> {
@@ -297,7 +297,7 @@ impl Deck {
             }
         }
         let special = overlay(c.special_skills, e.map(|e| e.special_skills)).unwrap_or_default();
-        let mut sums = [0; 7];
+        let mut sums = [0; 6];
         for k in 0..2 {
             let Some(skills) = overlay(c.skill_slots[k], e.map(|e| e.skill_slots[k])) else {
                 continue;

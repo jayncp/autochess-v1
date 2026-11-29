@@ -19,6 +19,9 @@ def test_load() -> None:
     assert list(eco.slots) == sorted(eco.slots)
     assert eco.interest_on(0) == 0 and eco.interest_on(10**6) == max(amount for _, amount in eco.interest)
     assert abs(sum(chance for chance, _ in eco.talent_sets) - 1) < 1e-9
+    # 赢一场 +1；连胜、连败从第 2 场起有额外的，场数超出表格的按最后一格
+    assert [eco.battle_gold(True, n) for n in (1, 2, 3, 4, 9)] == [1, 2, 3, 4, 4]
+    assert [eco.battle_gold(False, n) for n in (1, 2, 3, 4, 9)] == [0, 1, 2, 3, 3]
 
 
 def test_single_card() -> None:
@@ -61,7 +64,7 @@ def test_timed() -> None:
     for reserve in (0, 30):
         for _ in range(200):
             run = simulate(plan, rng, timed=True, reserve=reserve)
-            income = eco.start_gold + eco.round_gold * (run.round - 1) + run.interest
+            income = eco.start_gold + eco.round_gold * (run.round - 1) + run.interest + run.battle
             income += max(sum(combo) for _, combo in eco.talent_sets)
             assert 1 <= run.round < 400 and run.gold <= income
             assert reserve or run.interest <= eco.interest_on(eco.round_gold) * run.round

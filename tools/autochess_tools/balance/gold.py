@@ -23,6 +23,7 @@ import signal
 import sys
 import time
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,8 +36,8 @@ from autochess_tools.balance.meta import MAX_UNITS, STAGES, Cards, Lineup, Meta,
 from autochess_tools.economy.model import KINDS, Economy, load, prices
 from autochess_tools.sim import engine
 
-BUDGETS = {5: 55, 8: 115, 11: 165, 14: 220, 17: 265, 20: 310}
-"""第几回合 -> 预算：期望花费这么多的阵容平均在这个回合凑齐（按回合发钱的模拟标定）"""
+BUDGETS = {int(turn): gold for turn, gold in json.loads((DATA / "budgets.json").read_text()).items()}
+"""第几回合 -> 预算：期望花费这么多的阵容平均在这个回合凑齐（economy.budget 标定，改了经济表要重跑）"""
 OUT = DATA / "runs" / "gold"
 INF = float("inf")
 
@@ -44,17 +45,24 @@ INF = float("inf")
 class GoldCards(Cards):
     """正式数据的卡加上全部角色的觉醒版。"""
 
-    def __init__(self, rule: tuple[float, float, float] | Path = (2, 2, 2)) -> None:
+    def __init__(
+        self,
+        rule: tuple[float, float, float] | Path = (2, 2, 2),
+        changed: Sequence[data.Card] = (),
+        economy: bool = False,
+    ) -> None:
         """rule：觉醒后战力、基础技能、特殊技能的倍数（见 awaken.awakened）；
-        或者一个文件 {角色 id: 三个倍数}，各卡用各自的觉醒方案。"""
-        cards = data.cards()
+        或者一个文件 {角色 id: 三个倍数}，各卡用各自的觉醒方案。
+        changed：临时改过的卡（同 id 覆盖原卡），不动正式数据；觉醒版按改过的卡生成。
+        economy：经济卡（带财富的）也算能用的牌，整局模拟用。"""
+        cards = data.cards() | {card["id"]: card for card in changed}
         chosen = json.loads(rule.read_text()) if isinstance(rule, Path) else {}
-        extra = [
+        extra = [*changed] + [
             awakened(card, *(chosen[i] if isinstance(rule, Path) else rule))
             for i, card in cards.items()
             if card["type"] == "character"
         ]
-        self.engine = engine(extra)
+        self.engine = engine(extra)  # changed 里和正式卡同 id 的会盖掉原卡
         self.ids = self.engine.ids()
         index = {card: k for k, card in enumerate(self.ids)}
         self.base = [index[i.removesuffix(SUFFIX)] for i in self.ids]
@@ -66,7 +74,9 @@ class GoldCards(Cards):
                 self.twin[k], self.twin[b] = b, k
         self.star = [cards[self.ids[b]]["star"] for b in self.base]
         self.kind = [cards[self.ids[b]]["type"] for b in self.base]
-        self.usable = [not data.economy(self.ids[b]) for b in self.base]
+        self.cards = cards
+        """各卡的数据（改过的盖掉原卡），按 id 查"""
+        self.usable = [economy or not data.economy(self.ids[b]) for b in self.base]
 
     def awake(self, k: int) -> bool:
         return self.base[k] != k

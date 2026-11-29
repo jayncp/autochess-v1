@@ -371,10 +371,19 @@ func play_round(e: Dictionary, actors: Array, timing: String) -> void:
 ## 特殊技能的一步：
 ## - 唤醒：发动者弹"唤醒"、特殊技能栏亮起，一道光连到下一位，下一位出列；返回出列的卡，它们的拍播完后收回；
 ## - 神佑：发动者弹"神佑"、特殊技能栏亮起，一道金光连到下一位，下一位弹"庇护"、罩上保护罩；
+## - 财富：特殊技能栏亮起，金币从卡上弹起，弹金色的"财富 N"；
 ## - 描述型（获得、复制、清除、改数值、加战斗力、造成伤害）：见 _play_effect
 func play_special(e: Dictionary) -> Array:
 	if e.skill in CardDB.DESCRIPTIVE_SPECIALS:
 		await _play_effect(e)
+		return []
+	if e.skill == "wealth":
+		for f in e.effects:
+			var source = _cards[f.source]
+			_light_special(source)
+			_spawn(FxEffect.Kind.COINS, 0.7, {to = source})
+			_land(f, PACE.fly_self)
+		await wait(PACE.fly_self + _read())
 		return []
 	if e.skill == "bless":
 		for f in e.effects:
@@ -493,8 +502,6 @@ func play_beat(e: Dictionary) -> void:
 				if not helpers.is_empty() and _detail() == 2:
 					_spawn(FxEffect.Kind.SPARKS, fly, {to = caster, helpers = helpers, color = RALLY_SPARK})
 				_spawn_later(fly, FxEffect.Kind.BURST, 0.4, {to = caster, color = color})
-			"wealth":
-				_spawn(FxEffect.Kind.COINS, 0.7, {to = caster})
 	var last := fly
 	var defended := 0.0
 	var raised := {}
@@ -911,7 +918,7 @@ func _fly_time(skill: String, casters: Array) -> float:
 	if _detail() < 2:
 		return 0.0
 	match skill:
-		"rage", "wealth":
+		"rage":
 			return PACE.fly_self
 		"rally":
 			return PACE.fly if casters.any(func(card): return not _rally_helpers(card).is_empty()) else PACE.fly_self

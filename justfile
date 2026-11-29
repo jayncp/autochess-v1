@@ -75,7 +75,7 @@ experiment name:
 
 # 数值试验（tools/autochess_tools/balance/<模块>.py）：run 六个阶段的阵容搜索，stage 单个阶段，check 复核一张卡，
 # compare 比较两份报告，trend 趋势页，sheet 读写试验表，usage 把出场率填进设计表；
-# gold 按金币约束的阵容搜索（带卡牌觉醒），gold_trend 它的趋势页。用法见 tools/README.md
+# gold 按金币约束的阵容搜索（带卡牌觉醒），gold_trend 它的趋势页；lobby 整局模拟（run 演化、report 出报告、check 定点检查一处数据改动）。用法见 tools/README.md
 balance module *args:
     cd tools && uv run --group balance python -m autochess_tools.balance.{{module}} {{args}}
 
