@@ -105,6 +105,6 @@ art:
 theme:
     {{limit}} {{godot}} --headless --path . --script res://cli/build_theme.gd
 
-# 界面截图：各界面截到指定目录（默认 /tmp/autochess_shots），默认 1920 × 1080，手机用 2376 宽。需要窗口
-shots out="/tmp/autochess_shots" width="1920" height="1080":
-    {{limit}} {{godot}} --path . --script res://tests/tools/capture.gd -- {{out}} {{width}} {{height}}
+# 界面截图：各界面截到指定目录（默认 /tmp/autochess_shots），默认 1920 × 1080，手机用 2376 宽（按样稿模拟安全区，第四个参数 nosafe 不模拟）。需要窗口
+shots out="/tmp/autochess_shots" width="1920" height="1080" safe="":
+    {{limit}} {{godot}} --path . --script res://tests/tools/capture.gd -- {{out}} {{width}} {{height}} {{safe}}

@@ -10,6 +10,12 @@ const SIZE := 10.0
 	set(value):
 		diamonds = value
 		queue_redraw()
+## 手机上点击范围扩到 HitButton.HIT（图形不变；相邻的按钮由页面留够空）
+@export var touch_hit := false
+
+
+func _has_point(point: Vector2) -> bool:
+	return HitButton.hit_rect(self, touch_hit).has_point(point)
 
 
 func _draw() -> void:

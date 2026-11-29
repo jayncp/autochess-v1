@@ -44,6 +44,8 @@ func _ready() -> void:
 	add_child(_ally_tag)
 	add_child(_peek)
 	_cards.peek = _peek
+	# 手机上右列按钮的点击范围扩到 110，按钮之间留够空、点击范围不重叠
+	HitButton.space_column($RightColumn)
 	GameMenu.add_gear(self, open_menu)
 	_cards.lineup_changed.connect(_update_count)
 	resized.connect(_layout)
@@ -100,17 +102,19 @@ func _update_count() -> void:
 
 ## 对方、我方、手牌三行上下居中排开；我方一排的缩放受宽度和高度限制；
 ## 多出来的高度给手牌（最大 1），再给对方一排（最大和我方一样大）。紧凑模式下队列是紧凑卡，手牌更大；
-## 这时我方一排比右列矮，手牌往下让，不压住右列的按钮
+## 这时我方一排比右列矮，手牌往下让，不压住右列的按钮。都排在安全区里面（背景铺到边）
 func _layout() -> void:
 	var compact := GameSettings.compact
+	var safe := SafeArea.margins(get_viewport())
+	var height: float = size.y - safe.top - safe.bottom
 	var full := BoardLayout.card_height(1, false)
 	var short := BoardLayout.card_height(1, true)
 	var fit: float
 	if compact:
-		fit = (size.y - 2 * MARGIN - GAP_ENEMY_ALLY - GAP_ALLY_HAND - full * HAND_MIN) / (2 * short)
+		fit = (height - 2 * MARGIN - GAP_ENEMY_ALLY - GAP_ALLY_HAND - full * HAND_MIN) / (2 * short)
 	else:
-		fit = (size.y - 2 * MARGIN - full * ENEMY_SCALE - GAP_ENEMY_ALLY - GAP_ALLY_HAND) / 2 / full
-	var columns := BoardLayout.columns(BoardLayout.TAG_COLUMN, size.x - BoardLayout.RIGHT_COLUMN, fit)
+		fit = (height - 2 * MARGIN - full * ENEMY_SCALE - GAP_ENEMY_ALLY - GAP_ALLY_HAND) / 2 / full
+	var columns := BoardLayout.columns(safe.left + BoardLayout.TAG_COLUMN, size.x - safe.right - BoardLayout.RIGHT_COLUMN, fit)
 	var card_scale: float = columns.scale
 	var row_height := BoardLayout.card_height(card_scale, compact)
 	var enemy_scale := card_scale if compact else minf(ENEMY_SCALE, card_scale)
@@ -119,13 +123,13 @@ func _layout() -> void:
 	var column_height: float = $RightColumn.get_combined_minimum_size().y
 	var hand_gap := maxf(GAP_ALLY_HAND, (column_height - row_height) / 2 + GAP_COLUMN_HAND)
 	# 多出来的高度先给手牌（最大 HAND_MAX），再给对方一排（最大和我方一样大），剩下的上下平分
-	var room := size.y - 2 * MARGIN - enemy_height - GAP_ENEMY_ALLY - row_height - hand_gap
+	var room := height - 2 * MARGIN - enemy_height - GAP_ENEMY_ALLY - row_height - hand_gap
 	var hand_scale := minf(HAND_MAX, room / full)
 	if not compact:
 		enemy_scale = minf(card_scale, enemy_scale + (room - full * hand_scale) / full)
 		enemy_height = BoardLayout.card_height(enemy_scale, compact)
 	var used := enemy_height + GAP_ENEMY_ALLY + row_height + hand_gap + full * hand_scale
-	var enemy_y := (size.y - used) / 2
+	var enemy_y: float = safe.top + (height - used) / 2
 	var ally_y := enemy_y + enemy_height + GAP_ENEMY_ALLY
 	var hand_y := ally_y + row_height + hand_gap
 
@@ -135,7 +139,7 @@ func _layout() -> void:
 		enemy[i].position = Vector2(columns.center.call(i), enemy_y + enemy_height / 2)
 	_cards.lineup_look = [card_scale, compact]
 	# 拖动时的大图放在对方一排（上到屏幕顶，下到我方一排）
-	_cards.preview = Rect2(0, MARGIN / 2, size.x, ally_y - MARGIN)
+	_cards.preview = Rect2(0, safe.top + MARGIN / 2, size.x, ally_y - safe.top - MARGIN)
 	var slots := $player_card_slots.get_children()
 	for i in slots.size():
 		var slot: CardSlot = slots[i]
@@ -144,15 +148,15 @@ func _layout() -> void:
 		if slot.card_in_slot:
 			slot.card_in_slot.set_look(card_scale, compact)
 			slot.card_in_slot.move_to(slot.position, 0)
-	_hand.layout(hand_y, 40, size.x - 40, hand_scale)
+	_hand.layout(hand_y, safe.left + 40, size.x - safe.right - 40, hand_scale)
 
-	var tag_x := (BoardLayout.TAG_COLUMN - SideTag.WIDTH) / 2 + 8
+	var tag_x: float = safe.left + (BoardLayout.TAG_COLUMN - SideTag.WIDTH) / 2 + 8
 	_enemy_tag.position = Vector2(tag_x, enemy_y + (enemy_height - _enemy_tag.size.y) / 2)
 	_ally_tag.position = Vector2(tag_x, ally_y + (row_height - _ally_tag.size.y) / 2)
 	var front: Control = $FrontMark
 	front.size = front.get_combined_minimum_size()
 	front.position = Vector2(columns.center.call(0) - front.size.x / 2, enemy_y + enemy_height + 2)
-	var right_center: float = (columns.right + size.x) / 2
+	var right_center: float = (columns.right + size.x - safe.right) / 2
 	_center(%Name.get_parent(), Vector2(right_center, enemy_y + enemy_height / 2))
 	_center($RightColumn, Vector2(right_center, ally_y + row_height / 2))
 

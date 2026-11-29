@@ -111,7 +111,7 @@ func preview_band() -> Rect2:
 
 ## 安全区（跟手的小卡、大图不出去）
 func safe_rect() -> Rect2:
-	return get_viewport_rect()
+	return SafeArea.rect(get_viewport())
 
 
 ## 把正在拖动的卡放下：target 是松手处区域的 target（卡位、子类定的区域名），不在任何区域上是 null；开头要调用 end_drag()

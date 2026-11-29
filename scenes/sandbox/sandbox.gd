@@ -36,6 +36,7 @@ func _ready() -> void:
 	add_child(_ally_tag)
 	add_child(_peek)
 	_board.peek = _peek
+	HitButton.space_column($RightColumn)
 	_picker.attach_peek(_peek)
 	GameMenu.add_gear(self, open_menu)
 	_picker.tapped.connect(open_picker_detail.bind(true))
@@ -52,6 +53,7 @@ func _ready() -> void:
 
 func _on_back_button_pressed() -> void:
 	back_to_menu.emit()
+
 
 
 func open_menu() -> GameMenu:
@@ -157,17 +159,19 @@ func refresh() -> void:
 
 ## 两排卡位和选卡区上下排开，共享高度：卡位的缩放受宽度和高度限制；
 ## 选卡区的卡填满剩下的高度（最大缩放 1），放得下和队列一样大的完整卡就用完整卡，否则用紧凑卡；
-## 卡已经最大还有空余时，选卡区收紧，整体上下居中
+## 卡已经最大还有空余时，选卡区收紧，整体上下居中。都排在安全区里面（背景铺到边）
 func _layout() -> void:
 	var compact := GameSettings.compact
+	var safe := SafeArea.margins(get_viewport())
+	var height: float = size.y - safe.top - safe.bottom
 	var row_unit := BoardLayout.card_height(1, compact)
-	var picker_head: float = CardPicker.HEAD_HEIGHT
-	var fit := (size.y - 2 * MARGIN - 2 * GAP_ROWS - picker_head - 30) / (2 * row_unit + BoardLayout.card_height(1, true))
-	var columns := BoardLayout.columns(BoardLayout.TAG_COLUMN, size.x - BoardLayout.RIGHT_COLUMN, fit)
+	var picker_head := CardPicker.head_height()
+	var fit := (height - 2 * MARGIN - 2 * GAP_ROWS - picker_head - 30) / (2 * row_unit + BoardLayout.card_height(1, true))
+	var columns := BoardLayout.columns(safe.left + BoardLayout.TAG_COLUMN, size.x - safe.right - BoardLayout.RIGHT_COLUMN, fit)
 	var card_scale: float = columns.scale
 	var row_height := row_unit * card_scale
 
-	var picker_height := size.y - 2 * MARGIN - 2 * (row_height + GAP_ROWS)
+	var picker_height := height - 2 * MARGIN - 2 * (row_height + GAP_ROWS)
 	var room := picker_height - picker_head - 22
 	var picker_scale := minf(1.0, room / BoardLayout.card_height(1, false))
 	var full := picker_scale >= card_scale
@@ -175,7 +179,7 @@ func _layout() -> void:
 		picker_scale = minf(1.0, room / BoardLayout.card_height(1, true))
 	var spare := maxf(0, room - BoardLayout.card_height(picker_scale, not full))
 	picker_height -= spare
-	var top := MARGIN + spare / 2
+	var top: float = safe.top + MARGIN + spare / 2
 	var tops := {1: top, 2: top + row_height + GAP_ROWS}
 	var picker_top: float = tops[2] + row_height + GAP_ROWS
 
@@ -185,14 +189,17 @@ func _layout() -> void:
 			slot.size = Vector2(columns.width, row_height)
 			slot.position = Vector2(columns.center.call(i), tops[side] + row_height / 2)
 	_board.lineup_look = [card_scale, compact]
-	_picker.position = Vector2(30, picker_top)
-	_picker.size = Vector2(size.x - 60, picker_height)
+	_picker.position = Vector2(safe.left + 30, picker_top)
+	_picker.size = Vector2(size.x - safe.left - safe.right - 60, picker_height)
 	_picker.layout(picker_scale, not full)
 
-	var tag_x := (BoardLayout.TAG_COLUMN - SideTag.WIDTH) / 2 + 8
+	var tag_x: float = safe.left + (BoardLayout.TAG_COLUMN - SideTag.WIDTH) / 2 + 8
 	_enemy_tag.position = Vector2(tag_x, tops[1] + (row_height - _enemy_tag.size.y) / 2)
 	_ally_tag.position = Vector2(tag_x, tops[2] + (row_height - _ally_tag.size.y) / 2)
 	var column: Control = $RightColumn
 	column.size = column.get_combined_minimum_size()
-	column.position = Vector2((columns.right + size.x) / 2, tops[1] + row_height + GAP_ROWS / 2) - column.size / 2
+	# 右列和两排的分界居中对齐，但不压住右上角的齿轮
+	var gear_bottom: float = safe.top + HitButton.top_inset() + GameMenu.GEAR_SIZE + 10
+	column.position = Vector2((columns.right + size.x - safe.right - column.size.x) / 2,
+		maxf(gear_bottom, tops[1] + row_height + GAP_ROWS / 2 - column.size.y / 2))
 	refresh()

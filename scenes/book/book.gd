@@ -287,19 +287,23 @@ func _build_cards() -> void:
 ## 侧栏宽度、网格列数和卡牌缩放按画布宽度算
 func _layout() -> void:
 	var wide := size.x >= WIDE
-	var rail := 520.0 if wide else 470.0
+	# 侧栏（左上角的返回和筛选）整个挪进安全区，底色铺到屏幕边
+	var safe := SafeArea.margins(get_viewport())
+	$Rail/Margin.add_theme_constant_override("margin_left", 26 + roundi(safe.left))
+	$Rail/Margin.add_theme_constant_override("margin_top", roundi(HitButton.top_inset() + safe.top) + 2)
+	var rail: float = (520.0 if wide else 470.0) + safe.left
 	var columns := 6 if wide else 5
 	var left := rail + 40
-	var right := size.x - 50
+	var right: float = size.x - 50 - safe.right
 	var card_scale := (right - left - (columns - 1) * GAP) / columns / CardFace.WIDTH
 	$Rail.position = Vector2.ZERO
 	$Rail.size = Vector2(rail, size.y)
 	# 顶栏右边给齿轮让出地方
-	var head_right := size.x - GameMenu.GEAR_INSET.x - GameMenu.GEAR_SIZE - 24
+	var head_right: float = size.x - safe.right - GameMenu.GEAR_INSET.x - GameMenu.GEAR_SIZE - 24
 	$Head.position = Vector2(left, 3)
 	$Head.size = Vector2(head_right - left, 70)
 	$Scroll.position = Vector2(left, HEAD)
-	$Scroll.size = Vector2(size.x - 20 - left, size.y - HEAD)
+	$Scroll.size = Vector2(size.x - 20 - safe.right - left, size.y - HEAD)
 	$Fade.position = Vector2(rail, size.y - 120)
 	$Fade.size = Vector2(size.x - rail, 120)
 	_grid.columns = columns

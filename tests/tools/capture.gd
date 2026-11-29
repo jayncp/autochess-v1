@@ -1,6 +1,7 @@
 extends SceneTree
 ## 界面截图：把各界面截到指定目录，用来对照样稿、给用户看。需要窗口（不能 --headless）。
-## 用法：just shots <输出目录> [宽度] [高度]，默认 1920 × 1080，手机用 2376（宽度超过 2100 时按手机画）；更高的屏幕比如 1920 × 1200（16:10）、1920 × 1440（4:3）
+## 用法：just shots <输出目录> [宽度] [高度] [安全区]，默认 1920 × 1080，手机用 2376（宽度超过 2100 时按手机画）；更高的屏幕比如 1920 × 1200（16:10）、1920 × 1440（4:3）。
+## 按手机画时按样稿的数模拟安全区（左右 132、底部 50，SafeArea.simulated），第四个参数给 nosafe 不模拟；*_safe 几页把安全区外画成斜纹
 ## 截图：主菜单、主题控件、对话框；卡牌一览（cards_*，缩放 1，和样稿 cards.html 的几页对应）；用到卡牌的各界面（含科研模式的阵容码面板）；设置
 ## 设置和存档用截图专用的文件，不读写玩家的存档
 
@@ -19,6 +20,8 @@ func _initialize() -> void:
 	SaveData.path = "user://capture_save.json"
 	# 手机宽度（2376）按手机的样子画：细看面板、菜单项更大，按钮的点击范围扩到 110
 	global_var.touch = width > 2100
+	if global_var.touch and not (args.size() > 3 and args[3] == "nosafe"):
+		SafeArea.simulated = {"left": 132.0, "top": 0.0, "right": 132.0, "bottom": 50.0}
 	_view.size = Vector2i(width, height)
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(_view)
@@ -341,6 +344,7 @@ func _screens() -> void:
 		sandbox.set_unit(slot[0], slot[1], slot[2], slot[3])
 	await _frames(5)
 	await _shot("sandbox")
+	await _safe_shot(sandbox, "sandbox_safe")
 	var menu: GameMenu = sandbox.open_menu()
 	await _frames(5)
 	await _shot("menu")
@@ -430,6 +434,7 @@ func _build_stage(setup: Node) -> void:
 		cards.drop_card(slots[step[1]])
 	await create_timer(0.3).timeout  # 等手牌归位的动画
 	await _shot("level")
+	await _safe_shot(setup, "level_safe")
 	# 快看：手牌的放大卡在上方；我方一排、对方一排的卡
 	for shot in [["level_peek_hand", hand[0]], ["level_peek_lineup", slots[1].card_in_slot], ["level_peek_enemy", cards.enemy_cards[1]]]:
 		cards.peek.show_card(shot[1].card_id, shot[1].equip_id, cards._rect(shot[1]))
@@ -520,6 +525,16 @@ func _lineup_code_shots(sandbox: Node) -> void:
 	for side in saved:
 		sandbox.lineups[side] = saved[side]
 	sandbox.refresh()
+
+
+## 带安全区标注的一页：安全区外画成斜纹（只在模拟了安全区时）
+func _safe_shot(page: Control, name: String) -> void:
+	if SafeArea.simulated.is_empty():
+		return
+	var overlay := SafeArea.overlay(page)
+	await _frames(3)
+	await _shot(name)
+	overlay.free()
 
 
 ## 紧凑模式（齿轮菜单里的开关；截图用自己的设置文件）

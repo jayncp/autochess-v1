@@ -27,6 +27,9 @@ func _ready() -> void:
 	_build_tabs()
 	_rebuild()
 	resized.connect(_layout)
+	# 左上角的返回在安全区里面
+	var safe := SafeArea.margins(get_viewport())
+	$Head.position = Vector2($Head.position.x + safe.left, HitButton.top_inset() + safe.top)
 	_layout()
 
 

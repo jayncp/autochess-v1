@@ -4,6 +4,7 @@ extends PanelContainer
 ## 点卡发出 tapped（科研模式打开细看面板，双击上场），PC 右键发出 detail_requested；按住往上拖、或者长按出了快看之后往任意方向拖，
 ## 发出 drag_started（科研模式在指针处生成一张卡接着拖）。PC 悬停、手机长按快看（attach_peek 接上页面的 CardPeek）。
 ## 右上角是"我方 / 对方"切换（双击放到哪一方，side_changed）；"原版 / 觉醒"切换的位置留着（variant_toggle，觉醒那一步加）。
+## 顶栏：标签页在左、切换在右，中间的筛选和搜索放不下时左右拖动（手机上点击范围扩到 110 以后放不下，右边渐隐）。
 
 signal tapped(id: String)
 signal detail_requested(id: String)
@@ -11,7 +12,10 @@ signal drag_started(id: String)
 signal tab_changed
 signal side_changed(side: int)
 
-const HEAD_HEIGHT := 76.0
+## 顶栏的高（含下面的空）：手机上顶栏一行高 HitButton.HIT，每个标签、勾选块、搜索框的点击范围都是 110
+const HEAD_HEIGHT := {false: 76.0, true: 126.0}
+## 顶栏里相邻两个之间的空；手机上勾选块至少 HIT - HEAD_GAP 宽，点击范围各 110、正好不重叠
+const HEAD_GAP := 14.0
 const GAP := 18.0
 const DRAG_DISTANCE := 16.0
 
@@ -34,7 +38,7 @@ var _races := {}
 var _sides := {}  # 1、2 -> 勾选块
 var _row := HBoxContainer.new()
 var _scroll := ScrollContainer.new()
-var _fade := TextureRect.new()
+var _fade: TextureRect
 var _press := {}  # 按住的卡：id、位置、是否已经拖出
 var _peek: CardPeek
 
@@ -43,9 +47,10 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
 	add_child(column)
+	var touch := global_var.touch
 	var head := HBoxContainer.new()
-	head.custom_minimum_size.y = HEAD_HEIGHT - 16
-	head.add_theme_constant_override("separation", 14)
+	head.custom_minimum_size.y = HEAD_HEIGHT[touch] - 16
+	head.add_theme_constant_override("separation", HEAD_GAP)
 	column.add_child(head)
 
 	var group := ButtonGroup.new()
@@ -54,12 +59,28 @@ func _ready() -> void:
 		button.button_group = group
 		button.button_pressed = type == tab
 		button.pressed.connect(set_tab.bind(type))
+		_fit_hit(button)
 		head.add_child(button)
 		_tabs[type] = button
+	# 中间的筛选和搜索：放不下时左右拖动，右边渐隐
+	var filter_strip := Control.new()
+	filter_strip.size_flags_horizontal = SIZE_EXPAND_FILL
+	filter_strip.custom_minimum_size.y = head.custom_minimum_size.y
+	head.add_child(filter_strip)
+	var filter_scroll := ScrollContainer.new()
+	filter_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	filter_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	filter_scroll.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	filter_strip.add_child(filter_scroll)
+	var filters := HBoxContainer.new()
+	filters.add_theme_constant_override("separation", HEAD_GAP)
+	filters.size_flags_vertical = SIZE_EXPAND_FILL
+	filter_scroll.add_child(filters)
 	# 星级、种族的勾选块不画勾选框（星级到 5★ 以后一行放不下），勾上时是金框
 	var all := FilterOption.new({"text": tr("ui.sandbox.all_stars")}, 44, false)
 	all.pressed.connect(_clear_stars)
-	head.add_child(all)
+	_fit_hit(all)
+	filters.add_child(all)
 	_stars[0] = all
 	var star_values := {}
 	for data in CardDB.all().values():
@@ -68,14 +89,16 @@ func _ready() -> void:
 		if star_values.has(star):
 			var option := FilterOption.new({"stars": star}, 44, false)
 			option.pressed.connect(_toggle_star.bind(star))
-			head.add_child(option)
+			_fit_hit(option)
+			filters.add_child(option)
 			_stars[star] = option
 	for race in CardDB.RACES:
 		var option := FilterOption.new({"icon": race, "tint": CardFace.RACE_COLORS[race]}, 44, false)
 		option.pressed.connect(_toggle_race.bind(race))
-		head.add_child(option)
+		_fit_hit(option)
+		filters.add_child(option)
 		_races[race] = option
-	var search_box := LineEdit.new()
+	var search_box := SearchBox.new()
 	search_box.theme_type_variation = &"SearchEdit"
 	search_box.placeholder_text = "ui.sandbox.search_hint"
 	search_box.custom_minimum_size = Vector2(260, 48)
@@ -90,11 +113,13 @@ func _ready() -> void:
 	icon.size = Vector2(26, 26)
 	icon.mouse_filter = MOUSE_FILTER_IGNORE
 	search_box.add_child(icon)
-	head.add_child(search_box)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = SIZE_EXPAND_FILL
-	spacer.mouse_filter = MOUSE_FILTER_IGNORE
-	head.add_child(spacer)
+	filters.add_child(search_box)
+	var filter_fade := _fade_texture()
+	filter_fade.set_anchors_and_offsets_preset(PRESET_RIGHT_WIDE)
+	filter_fade.offset_left = -60
+	filter_strip.add_child(filter_fade)
+	var filter_bar := filter_scroll.get_h_scroll_bar()
+	filter_bar.changed.connect(func(): filter_fade.visible = filter_bar.max_value > filter_bar.page + 1)
 	variant_toggle.visible = false
 	head.add_child(variant_toggle)
 	var sides := ButtonGroup.new()
@@ -103,6 +128,7 @@ func _ready() -> void:
 		option.button_group = sides
 		option.button_pressed = value == side
 		option.pressed.connect(set_side.bind(value))
+		_fit_hit(option)
 		head.add_child(option)
 		_sides[value] = option
 
@@ -120,12 +146,7 @@ func _ready() -> void:
 	_row.add_theme_constant_override("separation", GAP)
 	_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	margin.add_child(_row)
-	var gradient := Gradient.new()
-	gradient.colors = PackedColorArray([Color(0.03, 0.035, 0.094, 0), Color(0.03, 0.035, 0.094, 0.95)])
-	_fade.texture = GradientTexture2D.new()
-	_fade.texture.gradient = gradient
-	_fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_fade.mouse_filter = MOUSE_FILTER_IGNORE
+	_fade = _fade_texture()
 	_fade.set_anchors_and_offsets_preset(PRESET_RIGHT_WIDE)
 	_fade.offset_left = -70
 	_fade.offset_bottom = -12
@@ -148,6 +169,39 @@ func _ready() -> void:
 		_cells[id] = cell
 	_sync_filters()
 	layout(card_scale, compact)
+
+
+## 顶栏的高（含下面的空）
+static func head_height() -> float:
+	return HEAD_HEIGHT[global_var.touch]
+
+
+## 右边渐隐（放不下时盖在一排的右端）
+func _fade_texture() -> TextureRect:
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([Color(0.03, 0.035, 0.094, 0), Color(0.03, 0.035, 0.094, 0.95)])
+	var fade := TextureRect.new()
+	fade.texture = GradientTexture2D.new()
+	fade.texture.gradient = gradient
+	fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fade.mouse_filter = MOUSE_FILTER_IGNORE
+	return fade
+
+
+## 手机上：点击范围扩到 110，勾选块至少 HIT - HEAD_GAP 宽（和旁边的点击范围不重叠），图形竖着居中
+func _fit_hit(control: Control) -> void:
+	control.set("touch_hit", true)
+	if not global_var.touch:
+		return
+	control.size_flags_vertical = SIZE_SHRINK_CENTER
+	if control is FilterOption:
+		control.custom_minimum_size.x = maxf(control.custom_minimum_size.x, HitButton.HIT - HEAD_GAP)
+
+
+## 搜索框：手机上点击范围扩到 110
+class SearchBox extends LineEdit:
+	func _has_point(point: Vector2) -> bool:
+		return HitButton.hit_rect(self, true).has_point(point)
 
 
 ## 快看：悬停、长按；点一下发出 tapped，PC 右键发出 detail_requested

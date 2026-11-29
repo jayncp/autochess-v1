@@ -12,6 +12,8 @@ const CONTENT_RIGHT := 14.0
 const BOXLESS_LEFT := 10.0
 
 var spec: Dictionary
+## 手机上点击范围扩到 HitButton.HIT（图形不变；相邻的由页面留够空）
+var touch_hit := false
 var _font_size: int
 var _icon_size: float
 
@@ -33,6 +35,10 @@ func _init(spec_: Dictionary, height := 48.0, box := true) -> void:
 	# 星星挤一点：图鉴筛选栏里一行放得下四个"★★★★"
 	var right := 8.0 if spec.has("stars") else CONTENT_RIGHT
 	custom_minimum_size = Vector2(left + _content_width() + right, height)
+
+
+func _has_point(point: Vector2) -> bool:
+	return HitButton.hit_rect(self, touch_hit).has_point(point)
 
 
 func _content_width() -> float:

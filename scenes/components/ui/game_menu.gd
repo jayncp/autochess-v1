@@ -19,7 +19,7 @@ const ITEM_HEIGHT := {false: 76.0, true: 96.0}
 const GEAR := preload("res://assets/ui/icons/gear.png")
 const PLAY := preload("res://assets/ui/icons/play.png")
 const BACK := preload("res://assets/ui/icons/back.png")
-## 齿轮按钮：边长、离屏幕右边和上边（和左上角的返回对称）
+## 齿轮按钮：边长、离屏幕右边和上边（和左上角的返回对称；手机上离上边见 HitButton.top_inset）
 const GEAR_SIZE := 66.0
 const GEAR_INSET := Vector2(25, 16)
 
@@ -32,15 +32,16 @@ static func open(parent: Node, compact_item := false, pause_below_ := false) -> 
 	return menu
 
 
-## 右上角的齿轮：每个页面位置相同；手机上点击范围扩到 HitButton.HIT
+## 右上角的齿轮：每个页面位置相同，在安全区里面；手机上点击范围扩到 HitButton.HIT
 static func add_gear(page: Control, on_press: Callable) -> Button:
 	var button := HitButton.make(GEAR, GEAR_SIZE)
+	var safe := SafeArea.margins(page.get_viewport())
 	button.name = "Gear"
 	button.set_anchors_preset(PRESET_TOP_RIGHT)
-	button.offset_left = -GEAR_INSET.x - GEAR_SIZE
-	button.offset_right = -GEAR_INSET.x
-	button.offset_top = GEAR_INSET.y
-	button.offset_bottom = GEAR_INSET.y + GEAR_SIZE
+	button.offset_left = -GEAR_INSET.x - safe.right - GEAR_SIZE
+	button.offset_right = -GEAR_INSET.x - safe.right
+	button.offset_top = HitButton.top_inset() + safe.top
+	button.offset_bottom = HitButton.top_inset() + safe.top + GEAR_SIZE
 	button.pressed.connect(on_press)
 	page.add_child(button)
 	return button
