@@ -339,7 +339,6 @@ func _screens() -> void:
 		[2, 0, "tiger_man", "war_banner"], [2, 1, "fairy", "holy_water"], [2, 2, "wisp", ""]]
 	for slot in lineup:
 		sandbox.set_unit(slot[0], slot[1], slot[2], slot[3])
-	sandbox.select_slot(2, 2)
 	await _frames(5)
 	await _shot("sandbox")
 	var menu: GameMenu = sandbox.open_menu()

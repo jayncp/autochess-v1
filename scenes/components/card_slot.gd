@@ -1,7 +1,7 @@
 class_name CardSlot
 extends Node2D
 ## 卡位，原点在中心：可用的是金色虚线框加位置号；没解锁的是暗色斜纹加锁和"未解锁"；
-## 科研模式里选中时外面一圈金色光（拖动时的高亮和动作名在拖动层 DragLayer 里）。大小由界面的布局设置（size），点击区域跟着变。
+## 拖动时的高亮和动作名在拖动层 DragLayer 里。大小由界面的布局设置（size），点击区域跟着变。
 
 const GOLD := Color("ffd98a")
 const RADIUS := 12.0
@@ -23,10 +23,6 @@ var locked := false:
 	set(value):
 		locked = value
 		interactable = not value
-		queue_redraw()
-var selected := false:
-	set(value):
-		selected = value
 		queue_redraw()
 var size := Vector2(180, 252):
 	set(value):
@@ -51,9 +47,6 @@ func _ready() -> void:
 
 func _draw() -> void:
 	var rect := Rect2(-size / 2, size)
-	if selected:
-		_glow(rect, 26, 0.6)
-		draw_style_box(_box(Color.TRANSPARENT, GOLD, 3), rect.grow(3))
 	if locked:
 		draw_style_box(_box(Color(0.03, 0.04, 0.09, 0.35), Color(1, 1, 1, 0.12), 2), rect)
 		draw_texture_rect(_stripes, rect.grow(-2), true)
@@ -75,15 +68,6 @@ func _box(fill: Color, border: Color, width: int) -> StyleBoxFlat:
 	box.set_corner_radius_all(roundi(RADIUS))
 	box.draw_center = fill.a > 0
 	return box
-
-
-func _glow(rect: Rect2, glow_size: int, alpha: float) -> void:
-	var box := StyleBoxFlat.new()
-	box.draw_center = false
-	box.set_corner_radius_all(roundi(RADIUS))
-	box.shadow_color = Color(1, 0.84, 0.47, alpha)
-	box.shadow_size = glow_size
-	draw_style_box(box, rect)
 
 
 func _centered(font: Font, text: String, center: Vector2, font_size: int, color: Color) -> void:

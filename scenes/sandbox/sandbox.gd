@@ -1,6 +1,7 @@
 extends Control
 ## 科研模式：双方都可以自由摆阵（上面一排是对方，下面一排是我方），然后开战。
-## 点卡位选中，下面的选卡区就为它选卡；也可以把卡从选卡区拖到任意卡位，或把场上的卡拖出去（拖放见 sandbox_board）。
+## 从选卡区把卡拖到任意卡位，场上的卡拖到别的卡位或拖回选卡区移除（拖放见 sandbox_board）；点卡打开细看面板。
+## 选卡区右上角的"我方 / 对方"决定双击选卡区的角色时放到哪一方，阵容码面板也默认打开这一方。
 ## 右列：标题、开始战斗、交换双方、清空全部、阵容码；右上角齿轮菜单（紧凑模式、返回主菜单）。布局按画布大小算；紧凑模式下双方队列换成紧凑卡，选卡区放大。
 
 signal back_to_menu
@@ -11,8 +12,6 @@ const GAP_ROWS := 22.0
 
 ## 双方阵容：1 是对方（上面一排），2 是我方；每个卡位是 [角色 id, 装备 id] 或 []
 var lineups := {1: [], 2: []}
-## 选中的卡位 [阵营, 序号]
-var selected := [2, 0]
 
 @onready var _board = $board
 @onready var _picker: CardPicker = $Picker
@@ -39,12 +38,9 @@ func _ready() -> void:
 	_board.peek = _peek
 	_picker.attach_peek(_peek)
 	GameMenu.add_gear(self, open_menu)
-	_picker.picked.connect(pick)
-	_picker.detail_requested.connect(func(id: String):
-		var character: bool = CardDB.card(id).type == "character"
-		CardDetail.open(self, id if character else "", "" if character else id))
+	_picker.tapped.connect(open_picker_detail)
+	_picker.detail_requested.connect(open_picker_detail)
 	_picker.drag_started.connect(_board.start_drag_new)
-	_picker.action_pressed.connect(_on_picker_action)
 	_picker.tab_changed.connect(refresh)
 	resized.connect(_layout)
 	# 从战斗回来时重新布局（战斗里可能切了紧凑模式）
@@ -71,16 +67,6 @@ func open_menu() -> GameMenu:
 func set_unit(side: int, index: int, card_id: String, equip_id := "") -> void:
 	lineups[side][index] = [card_id, equip_id] if card_id else []
 	refresh()
-
-
-func select_slot(side: int, index: int) -> void:
-	selected = [side, index]
-	refresh()
-
-
-## 为选中的卡位选一张卡（见 place）
-func pick(id: String) -> void:
-	place(selected[0], selected[1], id)
 
 
 ## 把一张卡放到卡位上：角色替换角色（装备保留），装备装到角色身上（没有角色时不能装，已有装备就换掉）
@@ -120,23 +106,19 @@ func _on_clear_pressed() -> void:
 		clear_all()
 
 
-## 阵容码面板：打开时是选中的卡位所在的一方，可以导出、导入
+## 选卡区的卡的细看面板（没有按钮）
+func open_picker_detail(id: String) -> CardDetail:
+	var character: bool = CardDB.card(id).type == "character"
+	return CardDetail.open(self, id if character else "", "" if character else id)
+
+
+## 阵容码面板：打开时是选卡区右上角选的那一方，可以导出、导入
 func open_lineup_code() -> LineupCodePanel:
-	var panel := LineupCodePanel.open(self, lineups, selected[0], true)
+	var panel := LineupCodePanel.open(self, lineups, _picker.side, true)
 	panel.imported.connect(func(side: int, slots: Array):
 		lineups[side] = slots.duplicate(true)
 		refresh())
 	return panel
-
-
-## 选卡区的按钮：角色页是"移除"，装备页是"卸下装备"
-func _on_picker_action() -> void:
-	var unit: Array = lineups[selected[0]][selected[1]]
-	if _picker.tab == "character":
-		lineups[selected[0]][selected[1]] = []
-	elif unit:
-		lineups[selected[0]][selected[1]] = [unit[0], ""]
-	refresh()
 
 
 ## 战斗阵容：按卡位从左到右，跳过空的
@@ -156,22 +138,9 @@ func _on_start_battle_pressed() -> void:
 	start_battle.emit()
 
 
-## 按阵容重摆卡牌，更新选中的卡位和选卡区的提示
+## 按阵容重摆卡牌
 func refresh() -> void:
 	_board.render(_slots)
-	for side in [1, 2]:
-		for i in BoardLayout.SLOTS:
-			_slots[side][i].selected = selected == [side, i]
-	var unit: Array = lineups[selected[0]][selected[1]]
-	var side_name := tr("ui.board.enemy" if selected[0] == 1 else "ui.board.ally")
-	var slot_name := "[color=#ffd98a][b]%s[/b][/color]" % (tr("ui.sandbox.slot") % [side_name, selected[1] + 1])
-	_picker.equipment_enabled = not unit.is_empty()
-	if _picker.tab == "character":
-		_picker.set_target(tr("ui.sandbox.for_character") % slot_name, tr("ui.sandbox.remove"), not unit.is_empty())
-	elif unit.is_empty():
-		_picker.set_target(tr("ui.sandbox.no_character") % slot_name, tr("ui.sandbox.unequip"), false)
-	else:
-		_picker.set_target(tr("ui.sandbox.for_equipment") % slot_name, tr("ui.sandbox.unequip"), unit[1] != "")
 	_picker.refresh_cards()
 
 

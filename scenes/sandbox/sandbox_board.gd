@@ -3,7 +3,7 @@ extends BoardDrag
 ## - 从选卡区拖出的卡（双方都可以）：角色是空卡位"上场"、有人的卡位"替换"（装备保留）；装备是有角色的卡位"装备"（已有就换掉）；放到别处作废；
 ## - 场上的卡：拖到另一个卡位"移到这里"、"互换"，拖到选卡区那一排"移除"，松在空白处放回原处；
 ## - 大图放在选卡区那一排（拖场上的卡时"移除"区域让开大图）；
-## - 点卡或空卡位：选中这个卡位；再点一次已选中的卡打开细看面板（卸下装备、移除）。PC 右键直接打开。
+## - 点场上的卡（或 PC 右键）打开细看面板（卸下装备、移除）；点空卡位没有作用。
 
 @onready var sandbox = $".."
 ## 队列里卡牌的样子：[缩放, 是否紧凑卡]
@@ -82,22 +82,10 @@ func drop_card(target) -> void:
 			sandbox.place(slot.get_meta("side"), slot.get_meta("index"), card.get_meta("picked"))
 	elif slot and slot != origin:
 		sandbox.move_unit(origin.get_meta("side"), origin.get_meta("index"), slot.get_meta("side"), slot.get_meta("index"))
-		sandbox.select_slot(slot.get_meta("side"), slot.get_meta("index"))
 	elif target is String and target == "remove":
 		sandbox.set_unit(origin.get_meta("side"), origin.get_meta("index"), "", "")
 	sandbox.refresh()
 	lineup_changed.emit()
-
-
-func tap_card(card) -> void:
-	var slot = card.card_slot_card_is_in
-	if slot and sandbox.selected == [slot.get_meta("side"), slot.get_meta("index")]:
-		open_detail(card)
-		sandbox.refresh()
-		return
-	if slot:
-		sandbox.select_slot(slot.get_meta("side"), slot.get_meta("index"))
-	sandbox.refresh()
 
 
 ## 场上的卡：卸下装备（带装备时）、移除
@@ -113,11 +101,6 @@ func detail_actions(card) -> Array:
 		actions.append(CardDetail.Action.new("ui.sandbox.unequip", func(): sandbox.set_unit(side, index, card_id, "")))
 	actions.append(CardDetail.Action.new("ui.sandbox.remove", func(): sandbox.set_unit(side, index, "")))
 	return actions
-
-
-func tap_slot(slot) -> void:
-	sandbox.select_slot(slot.get_meta("side"), slot.get_meta("index"))
-	sandbox.refresh()
 
 
 func return_card(_card) -> void:

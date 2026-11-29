@@ -861,7 +861,7 @@ func _run_smoke() -> void:
 	print("冒烟流程：完成")
 
 
-## 科研模式：为选中的卡位选卡（角色替换角色、装备装到角色身上），拖动互换、拖出移除，交换双方、清空
+## 科研模式：放卡（角色替换角色、装备装到角色身上），拖动的区域和动作名、互换、拖到选卡区移除、空白处放回，点卡打开细看面板，交换双方、清空
 func _check_sandbox(sandbox: Node) -> void:
 	var expect := func(label: String, side: int, index: int, unit: Array) -> void:
 		if sandbox.lineups[side][index] != unit:
@@ -875,16 +875,17 @@ func _check_sandbox(sandbox: Node) -> void:
 			_failures.append("[smoke-layout] 科研模式%s：右列（底边 %d）压住了选卡区（顶边 %d）" % ["紧凑模式" if compact else "", column.end.y, sandbox.get_node("Picker").position.y])
 	GameSettings.compact = false
 	sandbox._layout()
-	sandbox.select_slot(2, 0)
-	sandbox.pick("tiger")
-	expect.call("选角色", 2, 0, ["tiger", ""])
-	sandbox.pick("iron_sword")
-	expect.call("选装备", 2, 0, ["tiger", "iron_sword"])
-	sandbox.pick("soldier")
+	# 没有"选中的卡位"了：卡位没有选中的样子，选卡区右上角是"我方 / 对方"
+	if sandbox._slots[2][0].get("selected") != null:
+		_failures.append("[smoke-sandbox] 卡位不应再有选中的样子")
+	sandbox.place(2, 0, "tiger")
+	expect.call("放角色", 2, 0, ["tiger", ""])
+	sandbox.place(2, 0, "iron_sword")
+	expect.call("放装备", 2, 0, ["tiger", "iron_sword"])
+	sandbox.place(2, 0, "soldier")
 	expect.call("换角色，装备保留", 2, 0, ["soldier", "iron_sword"])
-	sandbox.select_slot(2, 1)
-	sandbox.pick("holy_shield")
-	expect.call("空卡位不能选装备", 2, 1, [])
+	sandbox.place(2, 1, "holy_shield")
+	expect.call("空卡位不能放装备", 2, 1, [])
 	# 种族只筛角色：勾了种族再切到装备页，装备照常显示；切回角色页种族筛选还在
 	var picker: CardPicker = sandbox.get_node("Picker")
 	var shown := func() -> Array: return picker._cells.keys().filter(func(id): return picker._cells[id].visible)
@@ -949,18 +950,20 @@ func _check_sandbox(sandbox: Node) -> void:
 		_failures.append("[smoke-sandbox] 拖到选卡区那一排应是“移除”")
 	board.finish_drag()
 	expect.call("拖到选卡区移除", 1, 3, [])
-	# 点场上的卡：先选中卡位，再点一次已选中的卡打开细看面板（卸下装备、移除）
-	sandbox.select_slot(1, 0)
-	board.start_drag(slots[2][0].card_in_slot)
-	board.finish_drag()
-	if sandbox.selected != [2, 0] or not sandbox.find_children("*", "CardDetail", true, false).is_empty():
-		_failures.append("[smoke-sandbox] 点没选中的卡应只选中卡位")
-	board.start_drag(slots[2][0].card_in_slot)
-	board.finish_drag()
+	# 点选卡区的卡：细看面板，没有按钮
+	picker.tapped.emit("tiger")
 	var details := sandbox.find_children("*", "CardDetail", true, false)
+	if details.size() != 1 or details[0].card_id != "tiger" or not details[0].find_children("*", "UiButton", true, false).is_empty():
+		_failures.append("[smoke-sandbox] 点选卡区的卡应打开没有按钮的细看面板")
+	for detail in details:
+		detail.free()
+	# 点场上的卡：直接打开细看面板（卸下装备、移除）
+	board.start_drag(slots[2][0].card_in_slot)
+	board.finish_drag()
+	details = sandbox.find_children("*", "CardDetail", true, false)
 	var actions: Array = details[0].find_children("*", "UiButton", true, false).map(func(b): return b.text) if details.size() == 1 else []
 	if actions != ["ui.sandbox.unequip", "ui.sandbox.remove"]:
-		_failures.append("[smoke-sandbox] 再点一次已选中的卡应打开面板（卸下装备、移除），实际 %s" % [actions])
+		_failures.append("[smoke-sandbox] 点场上的卡应打开面板（卸下装备、移除），实际 %s" % [actions])
 	else:
 		details[0].find_children("*", "UiButton", true, false)[0].pressed.emit()
 		expect.call("面板里卸下装备", 2, 0, ["soldier", ""])
@@ -979,14 +982,15 @@ func _check_sandbox(sandbox: Node) -> void:
 	await _check_lineup_code(sandbox)
 
 
-## 科研模式的阵容码：打开时是选中的卡位所在的一方；复制、清空、再导入，阵容和原来一样；导入到已有阵容的一方先确认；
+## 科研模式的阵容码：打开时是选卡区右上角选的那一方；复制、清空、再导入，阵容和原来一样；导入到已有阵容的一方先确认；
 ## 带问题的文字：认不出的卡位空着，说明列在文本框下面；一个角色都认不出时不导入；切换一方；点框外、右上角的叉都能关闭
 func _check_lineup_code(sandbox: Node) -> void:
 	var fail := func(text: String) -> void: _failures.append("[smoke-lineup-code] " + text)
 	var dialogs := func(panel: Node) -> Array: return panel.find_children("*", "Dialog", true, false)
 	var lineup := [["parrot", "lionheart"], ["soldier", ""], ["soldier", ""], ["clockwork_witch", "iron_sword"], [], [], []]
 	sandbox.lineups[2] = lineup.duplicate(true)
-	sandbox.select_slot(2, 0)
+	var picker: CardPicker = sandbox.get_node("Picker")
+	picker.set_side(2)
 	var panel: LineupCodePanel = sandbox.open_lineup_code()
 	var code := panel.code
 	if panel.side != 2 or code != "鹦鹉+狮心 / 士兵 / 士兵 / 千机魔女+铁剑":
@@ -1037,10 +1041,11 @@ func _check_lineup_code(sandbox: Node) -> void:
 	await _frames(1)
 	if sandbox.lineups[1] != lineup or sandbox.lineups[2] != partial:
 		fail.call("切到对方导入，应只改对方")
-	sandbox.select_slot(1, 3)
+	picker.set_side(1)
 	panel = sandbox.open_lineup_code()
 	if panel.side != 1 or panel.code != code:
-		fail.call("选中对方的卡位时应打开对方，实际第 %d 方：%s" % [panel.side, panel.code])
+		fail.call("选卡区切到对方时应打开对方，实际第 %d 方：%s" % [panel.side, panel.code])
+	picker.set_side(2)
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	panel._gui_input(click)

@@ -53,10 +53,6 @@ ui.sandbox.swap,交换双方
 ui.sandbox.clear,清空全部
 ui.sandbox.clear_confirm,确定要清空双方的阵容吗？
 ui.sandbox.need_both,双方都至少要上场一个角色
-ui.sandbox.slot,%s 第 %d 位
-ui.sandbox.for_character,为 %s 选择角色
-ui.sandbox.for_equipment,为 %s 选择装备
-ui.sandbox.no_character,%s 还没有角色
 ui.sandbox.remove,移除
 ui.sandbox.unequip,卸下装备
 ui.sandbox.all_stars,全部星级

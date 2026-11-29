@@ -1,14 +1,15 @@
 class_name CardPicker
 extends PanelContainer
 ## 科研模式的选卡区：标签页分角色、装备，可以按星级、种族（只有角色）筛选，也可以搜索；下面一排卡横向滚动。
-## 点卡发出 picked；按住往上拖发出 drag_started（科研模式在指针处生成一张卡接着拖）；
-## 右上角是"为 我方 第 3 位 选择角色"和"移除"/"卸下装备"。PC 悬停、手机长按快看（attach_peek 接上页面的 CardPeek），PC 右键发出 detail_requested。
+## 点卡发出 tapped（科研模式打开细看面板，双击上场），PC 右键发出 detail_requested；按住往上拖、或者长按出了快看之后往任意方向拖，
+## 发出 drag_started（科研模式在指针处生成一张卡接着拖）。PC 悬停、手机长按快看（attach_peek 接上页面的 CardPeek）。
+## 右上角是"我方 / 对方"切换（双击放到哪一方，side_changed）；"原版 / 觉醒"切换的位置留着（variant_toggle，觉醒那一步加）。
 
-signal picked(id: String)
+signal tapped(id: String)
 signal detail_requested(id: String)
 signal drag_started(id: String)
-signal action_pressed
 signal tab_changed
+signal side_changed(side: int)
 
 const HEAD_HEIGHT := 76.0
 const GAP := 18.0
@@ -21,15 +22,16 @@ var search := ""
 ## 选卡区里卡牌的样子
 var card_scale := 0.6
 var compact := true
-## 装备能不能点（选中的卡位还没有角色时不能装备）
-var equipment_enabled := true
+## 双击放到哪一方：1 对方，2 我方
+var side := 2
+## "原版 / 觉醒"切换的位置（这一阶段空着、不显示）
+var variant_toggle := HBoxContainer.new()
 
 var _cells := {}  # id -> 格子
 var _tabs := {}
 var _stars := {}  # 星级 -> 勾选块；0 是"全部星级"
 var _races := {}
-var _target := RichTextLabel.new()
-var _action := UiButton.new()
+var _sides := {}  # 1、2 -> 勾选块
 var _row := HBoxContainer.new()
 var _scroll := ScrollContainer.new()
 var _fade := TextureRect.new()
@@ -93,22 +95,16 @@ func _ready() -> void:
 	spacer.size_flags_horizontal = SIZE_EXPAND_FILL
 	spacer.mouse_filter = MOUSE_FILTER_IGNORE
 	head.add_child(spacer)
-	_target.bbcode_enabled = true
-	_target.fit_content = true
-	_target.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_target.scroll_active = false
-	_target.size_flags_vertical = SIZE_SHRINK_CENTER
-	_target.mouse_filter = MOUSE_FILTER_IGNORE
-	_target.add_theme_font_size_override("normal_font_size", 22)
-	_target.add_theme_font_size_override("bold_font_size", 22)
-	_target.add_theme_font_override("bold_font", preload("res://assets/fonts/sans_bold.tres"))
-	_target.add_theme_color_override("default_color", Color(1, 0.94, 0.84, 0.85))
-	head.add_child(_target)
-	_action.theme_type_variation = &"SmallButton"
-	_action.custom_minimum_size.y = 54
-	_action.size_flags_vertical = SIZE_SHRINK_CENTER
-	_action.pressed.connect(func(): action_pressed.emit())
-	head.add_child(_action)
+	variant_toggle.visible = false
+	head.add_child(variant_toggle)
+	var sides := ButtonGroup.new()
+	for value in [2, 1]:
+		var option := FilterOption.new({"text": tr("ui.board.ally" if value == 2 else "ui.board.enemy")}, 44, false)
+		option.button_group = sides
+		option.button_pressed = value == side
+		option.pressed.connect(set_side.bind(value))
+		head.add_child(option)
+		_sides[value] = option
 
 	# 卡牌一排：放不下时左右拖动，右边渐隐
 	var strip := Control.new()
@@ -154,12 +150,17 @@ func _ready() -> void:
 	layout(card_scale, compact)
 
 
-## 快看：悬停、长按；点一下是选卡
+## 快看：悬停、长按；点一下发出 tapped，PC 右键发出 detail_requested
 func attach_peek(peek: CardPeek) -> void:
 	_peek = peek
 	for id in _cells:
 		var character: bool = CardDB.card(id).type == "character"
-		peek.watch(_cells[id], id if character else "", "" if character else id, _tap.bind(id), detail_requested.emit.bind(id))
+		peek.watch(_cells[id], id if character else "", "" if character else id, tapped.emit.bind(id), detail_requested.emit.bind(id))
+
+
+## 选卡区里这张卡（双击没有空位时抖一下）
+func cell(id: String) -> Control:
+	return _cells[id]
 
 
 func set_tab(type: String) -> void:
@@ -169,11 +170,11 @@ func set_tab(type: String) -> void:
 	tab_changed.emit()
 
 
-## 右上角：选卡的对象（BBCode）、按钮文字和能不能按
-func set_target(text: String, action: String, action_enabled: bool) -> void:
-	_target.text = text
-	_action.text = action
-	_action.disabled = not action_enabled
+## 双击放到哪一方（右上角的切换）
+func set_side(value: int) -> void:
+	side = value
+	_sides[value].set_pressed_no_signal(true)
+	side_changed.emit(value)
 
 
 ## 选卡区里卡牌的缩放和是否紧凑卡
@@ -238,17 +239,10 @@ func refresh_cards() -> void:
 			and (tab != "character" or races.is_empty() or races.any(func(r): return r in data.get("races", []))) \
 			and load_card.matches_search(data, search)
 		_cells[id].visible = shown
-		_cells[id].modulate.a = 0.4 if data.type == "equipment" and not equipment_enabled else 1.0
 	_scroll.scroll_horizontal = 0
 
 
-## 点一下：选这张卡（选中的卡位还没有角色时装备不能选）
-func _tap(id: String) -> void:
-	if CardDB.card(id).type == "character" or equipment_enabled:
-		picked.emit(id)
-
-
-## 按住往上拖：拿起这张卡（点一下、快看由 CardPeek.watch 处理）
+## 按住往上拖：拿起这张卡；长按出了快看之后往任意方向拖也是（点一下、快看由 CardPeek.watch 处理）
 func _on_cell_input(event: InputEvent, id: String) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		_press = {"id": id, "position": event.global_position, "dragged": false} if event.pressed else {}
@@ -259,7 +253,9 @@ func _on_cell_input(event: InputEvent, id: String) -> void:
 			return
 		var delta: Vector2 = event.global_position - _press.position
 		# 往上拖（和水平方向夹角大于约 22°）才算拿卡；横着拖是在滚动
-		if delta.y < -DRAG_DISTANCE and -delta.y > absf(delta.x) * 0.4:
+		var upward := delta.y < -DRAG_DISTANCE and -delta.y > absf(delta.x) * 0.4
+		var after_peek: bool = _peek != null and _peek.long_pressed and delta.length() > CardPeek.TAP_DISTANCE
+		if upward or after_peek:
 			_press.dragged = true
 			accept_event()
 			if _peek:
