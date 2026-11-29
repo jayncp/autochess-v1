@@ -6,9 +6,15 @@ extends Node2D
 ##   正在结算的技能方块、正在起作用的特殊技能栏亮起，战斗力变化时跳动，有庇护时罩着保护罩。
 ## 全部在 _draw 里画：布局按缩放 1 写，乘以 display_scale；文字按显示字号栅格化，缩小显示时也清楚。
 ## 卡图背景的渐变是子节点上的着色器（card_background.gdshader）。
+## 未知的牌（id 写 UNKNOWN）：未知的角色、装备是灰蓝底、没有星级、卡图处一个大问号、名字写"未知"、战斗力是"?"；
+## 角色已知、装备未知时照常画角色，装备框里是问号（冒险模式查看对手时的信息遮挡）。
 
 const WIDTH := 300.0
 const RADIUS := 16.0
+## 未知的牌：show_cards 的 id 写这个
+const UNKNOWN := "?"
+const UNKNOWN_BG := Color("4a5476")
+const UNKNOWN_MARK := Color("e8dcc0")
 ## 自动缩字的下限（缩放 1 时的字号）
 const MIN_FONT_SIZE := 8.0
 
@@ -123,6 +129,9 @@ var firing_special := false:
 
 var _character := {}
 var _equipment := {}
+## 未知的角色、未知的装备（_character、_equipment 这时是空的）
+var _unknown_character := false
+var _unknown_equipment := false
 var _origin := {}  # 开战时的实时状态，用来标出战斗中改变的数值
 var _offset := Vector2.ZERO  # 左上角（像素）
 var _background := ColorRect.new()
@@ -179,12 +188,19 @@ func _init() -> void:
 	add_child(_background)
 
 
-## 显示角色（可带装备）或单独的装备，回到构筑阶段的样子
+## 显示角色（可带装备）或单独的装备，回到构筑阶段的样子；id 是 UNKNOWN 时是未知的牌
 func show_cards(card_id: String, equip_id: String) -> void:
-	_character = CardDB.card(card_id) if card_id else {}
-	_equipment = CardDB.card(equip_id) if equip_id else {}
+	_unknown_character = card_id == UNKNOWN
+	_unknown_equipment = equip_id == UNKNOWN
+	_character = CardDB.card(card_id) if card_id and not _unknown_character else {}
+	_equipment = CardDB.card(equip_id) if equip_id and not _unknown_equipment else {}
 	live = {}
 	_refresh()
+
+
+## 整张卡是未知的：未知的角色，或单独一件未知的装备
+func is_unknown() -> bool:
+	return _unknown_character or (_unknown_equipment and _character.is_empty())
 
 
 ## 进入战斗实时状态；unit 是 BattleSim 开战时的单位属性
@@ -266,9 +282,29 @@ func _refresh() -> void:
 
 ## 背景：角色按种族色（多种族按扇区融合），装备按星级色；外圈压暗、圆角在着色器里
 func _update_background() -> void:
-	_background.visible = not (_character.is_empty() and _equipment.is_empty())
-	if _background.visible:
+	_background.visible = not _blank()
+	if is_unknown():
+		apply_unknown_background(_background.material, _background.size, RADIUS * display_scale)
+	elif _background.visible:
 		apply_background(_background.material, _character, _equipment, _background.size, RADIUS * display_scale)
+
+
+## 什么都没有（还没 show_cards）
+func _blank() -> bool:
+	return _character.is_empty() and _equipment.is_empty() and not _unknown_character and not _unknown_equipment
+
+
+## 未知的牌的背景：灰蓝色的径向渐变（头像也用）
+static func apply_unknown_background(shader: ShaderMaterial, size: Vector2, radius: float) -> void:
+	shader.shader = BACKGROUND_SHADER
+	shader.set_shader_parameter("size", size)
+	shader.set_shader_parameter("radius", radius)
+	shader.set_shader_parameter("mode", 0)
+	shader.set_shader_parameter("mid_stop", 0.4)
+	shader.set_shader_parameter("count", 3)
+	var colors := _radial(UNKNOWN_BG, 0.3, 0.08)
+	colors.resize(5)
+	shader.set_shader_parameter("colors", PackedColorArray(colors))
 
 
 ## 设置背景着色器（card_background.gdshader）的参数；装备框、关卡里的头像也用。radius 等于边长一半时是圆
@@ -307,6 +343,9 @@ static func _radial(base: Color, center_white: float, mid_white: float) -> Array
 
 
 func _draw() -> void:
+	if is_unknown():
+		_draw_unknown()
+		return
 	var main := _character if _character else _equipment
 	if main.is_empty():
 		return
@@ -319,14 +358,14 @@ func _draw() -> void:
 	var frame := cached_texture("res://assets/ui/card/%s_%d.png" % ["frame_compact" if compact else "frame", tier])
 	draw_texture_rect(frame, Rect2(-32, -32, WIDTH + 64, layout.height + 64), false)
 	_draw_header(main, tier)
-	if _character and _equipment:
+	if _character and (_equipment or _unknown_equipment):
 		_draw_equip_box(layout)
 	_draw_panels(layout, tier)
 
 
 ## 光晕和投影（StyleBoxFlat 的阴影画成柔和的边）：战前的青色光圈、庇护的保护罩、交战位的红框、拖动和出列的金光、叠压的投影
 func _draw_halo() -> void:
-	if _character.is_empty() and _equipment.is_empty():
+	if _blank():
 		return
 	var rect := Rect2(_offset, get_size())
 	if turn > 0:
@@ -435,9 +474,13 @@ func _draw_header(main: Dictionary, tier: int) -> void:
 			_outline_icon(races[i], Vector2(266.5, 34.5 + i * 33), 29, RACE_COLORS[races[i]])
 
 
-## 角色身上的装备：左侧中部的小框，星级、图标、名称；底色随装备的星级
+## 角色身上的装备：左侧中部的小框，星级、图标、名称；底色随装备的星级。装备未知时是 1★ 的框里一个问号
 func _draw_equip_box(layout: Dictionary) -> void:
 	var box: Rect2 = layout.equip_box
+	if _unknown_equipment:
+		draw_texture_rect(cached_texture("res://assets/ui/card/equip_box_1.png"), box, false)
+		_text("?", SERIF, box.get_center() + Vector2(0, 2), box.size.y * 0.55, UNKNOWN_MARK, 4)
+		return
 	var tier: int = _equipment.star
 	draw_texture_rect(cached_texture("res://assets/ui/card/equip_box_%d.png" % tier), box, false)
 	var x := box.get_center().x
@@ -453,6 +496,34 @@ func _draw_equip_box(layout: Dictionary) -> void:
 		draw_placeholder(self, _equipment, Vector2(x, y + image.y / 2), image.y)
 	y += image.y
 	_text(tr("card." + _equipment.id), SANS_BOLD, Vector2(x, y + layout.equip_name * 0.6), layout.equip_name, Color.WHITE, 3, box.size.x - 6)
+
+
+## 未知的牌：灰蓝底、1★ 的边框和淡淡的法阵，卡图处一个大问号，名字写"未知"，没有星级；面板空着，战斗力是"?"
+func _draw_unknown() -> void:
+	var layout := _layout()
+	var character := _unknown_character
+	_unit_space()
+	var pattern := cached_texture("res://assets/ui/card/%s_1.png" % ("circle" if character else "array"))
+	var center: Vector2 = layout.pattern if character else layout.equip_pattern
+	var size: Vector2 = Vector2.ONE * layout.pattern_size
+	draw_texture_rect(pattern, Rect2(center - size / 2, size), false, Color(1, 1, 1, 0.45))
+	var placeholder: Vector2 = layout.placeholder
+	_text("?", SERIF, placeholder + Vector2(0, 6), layout.placeholder_size * 1.15, UNKNOWN_MARK, 6, 0, true)
+	draw_texture_rect(_fade, Rect2(6, layout.height - layout.fade, WIDTH - 12, layout.fade - 6), false)
+	var frame := cached_texture("res://assets/ui/card/%s_1.png" % ("frame_compact" if compact else "frame"))
+	draw_texture_rect(frame, Rect2(-32, -32, WIDTH + 64, layout.height + 64), false)
+	_text(tr("ui.card.unknown"), SERIF, Vector2(150, 36), 30, Color(1, 1, 1, 0.85), 4, 208, true)
+	if character and _unknown_equipment:
+		_draw_equip_box(layout)
+	var rect: Rect2 = layout.special
+	var mid := rect.get_center()
+	_panel(rect, 1, [Vector2(rect.position.x, mid.y), Vector2(rect.end.x, mid.y)], 0.6)
+	rect = layout.slots
+	_panel(rect, 1, [Vector2(rect.get_center().x, rect.position.y)], 0.6)
+	rect = layout.strength
+	mid = rect.get_center()
+	_panel(rect, 1, [Vector2(mid.x, rect.position.y), Vector2(mid.x, rect.end.y)])
+	_text("?", SANS_BOLD, mid, 46 if character else 36, Color(1, 1, 1, 0.75), 4)
 
 
 # ---------- 面板 ----------

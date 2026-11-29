@@ -1,7 +1,6 @@
 keys,zh_CN
 ui.common.back,返回
 ui.common.none,无
-ui.common.close_hint,点击任意处关闭
 ui.dialog.ok,知道了
 ui.dialog.cancel,取消
 ui.dialog.confirm,确定
@@ -11,6 +10,7 @@ ui.card.separator,、
 ui.card.special_separator,；
 ui.card.timed_special,%s：%s
 ui.card.skill_value,%s值
+ui.card.unknown,未知
 ui.menu.title,牛马自走棋
 ui.menu.sandbox,科研模式
 ui.menu.levels,闯关模式
@@ -19,6 +19,8 @@ ui.menu.lan,线下对战
 ui.menu.book,图鉴模式
 ui.menu.settings,设置
 ui.menu.locked,未开放
+ui.game_menu.title,菜单
+ui.game_menu.continue,继续
 ui.board.enemy,对方
 ui.board.ally,我方
 ui.board.front,交战位
@@ -35,6 +37,9 @@ ui.level_select.enter,进入关卡
 ui.level_setup.subtitle,闯关 · 第 %d 关
 ui.level_setup.need_character,请至少上场一个角色
 ui.level_setup.sort_hand,整理手牌
+ui.level_setup.deploy,上场
+ui.level_setup.split,拆开
+ui.level_setup.to_hand,回手牌
 ui.sandbox.title,科研模式
 ui.sandbox.swap,交换双方
 ui.sandbox.clear,清空全部
@@ -76,7 +81,6 @@ ui.battle.enemy_wiped,对方全部阵亡 · 我方幸存 %d 人
 ui.battle.ally_wiped,我方全部阵亡 · 对方幸存 %d 人
 ui.battle.both_wiped,双方同时全部阵亡
 ui.battle.no_death_draw,连续 %d 次交战无人阵亡
-ui.battle.original,原始卡面
 ui.book.title,图鉴
 ui.book.search_hint,卡名、种族、词条、效果
 ui.book.type,类型
@@ -94,15 +98,15 @@ ui.book.sort_no,排序：序号
 ui.book.sort_star,排序：星级
 ui.book.sort_strength,排序：战斗力
 ui.book.reset,重置筛选
-ui.book.glossary,词条说明
-ui.book.meta_character,%s · %d★ 角色 · No.%d
-ui.book.meta_equipment,%d★ 装备 · No.%d
+ui.detail.composition,组成
+ui.detail.drill_hint,点小卡看单张
+ui.detail.glossary,说明
+ui.detail.meta_character,%s · %d★ 角色
+ui.detail.meta_equipment,%d★ 装备
 ui.settings.title,设置
 ui.settings.battle,战斗
 ui.settings.speed,默认速度
 ui.settings.speed_hint,每场战斗开始时的速度，战斗中可以临时切换
-ui.settings.board,布阵
-ui.settings.compact_hint,进入构筑阶段、科研模式时的状态，进入后可以临时切换
 ui.settings.save,存档
 ui.settings.location,存档位置
 ui.settings.location_hint,设置和闯关记录都存在这个文件夹里

@@ -1,7 +1,10 @@
+class_name SettingsScene
 extends Control
-## 设置：默认速度、默认紧凑模式、存档位置、清除闯关记录。改了立刻生效、立刻保存，没有"保存"按钮。
-## 默认值在进入构筑阶段、科研模式和开战时读（见 GameSettings）。
-## 背景用主菜单的，压暗；内容是居中的一列：分组标题，下面一个面板，面板里一项一行（名称和说明在左，控件在右）。
+## 设置：默认速度、存档位置、清除闯关记录。改了立刻生效、立刻保存，没有"保存"按钮。
+## 默认速度在开战时读（见 GameSettings）；紧凑模式不在这里，在齿轮菜单里。
+## 两种打开方式，内容相同：从主菜单进是一个页面（背景用主菜单的，压暗）；从齿轮菜单进是盖在当前页面上面的一层（open_overlay，
+## 背景是压暗的当前页面，下面的页面照常运行），左上角的返回关掉这一层。
+## 内容是居中的一列：分组标题，下面一个面板，面板里一项一行（名称和说明在左，控件在右）。
 
 signal back_to_menu
 
@@ -13,9 +16,10 @@ const BOLD := preload("res://assets/fonts/sans_bold.tres")
 
 ## PC 上可以复制路径、打开存档文件夹；手机上存档在应用内部，改成一行说明
 var desktop := not OS.has_feature("mobile")
+## 盖在页面上面（从齿轮菜单打开）
+var overlay := false
 
 var _speed_buttons := {}  # 速度 -> 按钮
-var _compact: CheckButton
 var _copy: UiButton
 var _clear: UiButton
 var _cleared_hint: Label
@@ -23,7 +27,23 @@ var _cleared_hint: Label
 @onready var _content: VBoxContainer = %Content
 
 
+## 盖在当前页面上面打开：返回（左上角、Esc）关掉这一层
+static func open_overlay(parent: Node, pause_below := false) -> Modal:
+	var layer := Modal.new()
+	layer.name = "SettingsLayer"
+	layer.pause_below = pause_below
+	var settings: SettingsScene = load("res://scenes/settings/settings.tscn").instantiate()
+	settings.overlay = true
+	settings.back_to_menu.connect(layer.close)
+	layer.add_child(settings)
+	parent.add_child(layer)
+	return layer
+
+
 func _ready() -> void:
+	if overlay:
+		$Background.visible = false
+		$Shade.color = Color(0.02, 0.027, 0.063, 0.9)
 	_build()
 	resized.connect(_layout)
 	_content.minimum_size_changed.connect(_layout)
@@ -38,12 +58,6 @@ func set_speed(speed: float) -> void:
 	GameSettings.speed = speed
 	GameSettings.save()
 	_speed_buttons[speed].button_pressed = true
-
-
-func set_compact(on: bool) -> void:
-	GameSettings.compact = on
-	GameSettings.save()
-	_compact.set_pressed_no_signal(on)
 
 
 func copy_path() -> void:
@@ -98,12 +112,6 @@ func _build() -> void:
 		speeds.add_child(button)
 		_speed_buttons[speed] = button
 	_group("ui.settings.battle", [_row("ui.settings.speed", _hint("ui.settings.speed_hint"), speeds)])
-
-	_compact = CheckButton.new()
-	_compact.focus_mode = FOCUS_NONE
-	_compact.button_pressed = GameSettings.compact
-	_compact.toggled.connect(set_compact)
-	_group("ui.settings.board", [_row("ui.board.compact", _hint("ui.settings.compact_hint"), _compact)])
 
 	# 存档位置：路径框可以选中复制；PC 上还有"复制路径""打开文件夹"
 	var location := VBoxContainer.new()

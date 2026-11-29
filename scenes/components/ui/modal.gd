@@ -1,0 +1,42 @@
+class_name Modal
+extends Control
+## 盖在页面上面的一层：对话框、阵容码面板、细看面板、菜单、盖着的设置。盖住整个屏幕，挡住下面的点击、拖动和快看。
+## 都在 "modal" 组里：Esc / 手机的返回手势先关最上面的一层（SceneManager）；快看在有这一层时不出现。
+## 图层是绝对的 Z（比拖动中的卡高），一层套一层时按场景树的顺序，后打开的在上面。
+## pause_below：下面的页面停不停。现在都传不停（战斗的回放照常推进）；以后做暂停和回放控制时再按模式改。
+
+const GROUP := &"modal"
+const Z := 1500
+
+var pause_below := false
+
+
+func _init() -> void:
+	add_to_group(GROUP)
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_STOP
+	z_as_relative = false
+	z_index = Z
+
+
+## 最上面的一层（正在关的不算）；没有时为 null
+static func top(tree: SceneTree) -> Modal:
+	var open := tree.get_nodes_in_group(GROUP).filter(func(m): return not m.is_queued_for_deletion() and m.is_visible_in_tree())
+	return open[-1] if open else null
+
+
+## 关掉这一层（叉、点框外、Esc）；子类可以改成带结果的关闭
+func close() -> void:
+	queue_free()
+
+
+func _enter_tree() -> void:
+	get_tree().call_group(CardPeek.GROUP, "cancel")
+	if pause_below:
+		process_mode = PROCESS_MODE_ALWAYS
+		get_tree().paused = true
+
+
+func _exit_tree() -> void:
+	if pause_below and not get_tree().get_nodes_in_group(GROUP).any(func(m): return m != self and m.pause_below):
+		get_tree().paused = false

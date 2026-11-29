@@ -1,6 +1,6 @@
 extends Node
 ## 场景切换：主菜单 → 科研模式 / 闯关（关卡选择 → 布阵）/ 图鉴 / 设置。启动时读设置和进度存档。
-## 进入布阵、科研模式时紧凑模式设成默认值；从战斗回来不算重新进入，保持当次临时切的。
+## Esc 和手机的返回手势也在这里（back）。
 ## 开战时战斗场景盖在当前场景上面，当前场景隐藏并停用（停用后它的卡牌不参与物理拾取），战斗结束后回到它。
 
 const MENU := preload("res://scenes/menu/menu.tscn")
@@ -19,6 +19,33 @@ func _ready() -> void:
 	GameSettings.load()
 	SaveData.load()
 	load_menu_scene()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		back()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		back(true)
+
+
+## Esc / 手机的返回手势：有盖着的一层（面板、菜单、设置、对话框）就关掉最上面的；没有就打开当前页面的菜单；
+## 设置页面回主菜单；在主菜单上，返回手势退出游戏（和系统默认的一样）
+func back(gesture := false) -> void:
+	var top := Modal.top(get_tree())
+	if top:
+		top.close()
+		return
+	var page: Node = get_node("main") if has_node("main") else current_scene
+	if page and page.has_method("open_menu"):
+		page.open_menu()
+	elif page is SettingsScene:
+		page.back_to_menu.emit()
+	elif page == null and gesture:
+		get_tree().quit()
 
 
 func load_menu_scene() -> void:
@@ -44,7 +71,6 @@ func _switch(scene: Node) -> void:
 
 
 func _on_to_test_mode() -> void:
-	global_var.compact_mode = GameSettings.compact
 	var sandbox := SANDBOX.instantiate()
 	sandbox.start_battle.connect(_on_start_battle)
 	sandbox.back_to_menu.connect(load_menu_scene)
@@ -59,7 +85,6 @@ func _show_level_select() -> void:
 
 
 func _on_select_level(level_id: String) -> void:
-	global_var.compact_mode = GameSettings.compact
 	var setup := LEVEL_SETUP.instantiate()
 	setup.level_id = level_id
 	setup.back_to_level_select.connect(_show_level_select)

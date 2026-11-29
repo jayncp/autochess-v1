@@ -1,10 +1,9 @@
-[gd_scene load_steps=11 format=3 uid="uid://cpr2agdiwp66v"]
+[gd_scene load_steps=10 format=3 uid="uid://cpr2agdiwp66v"]
 
 [ext_resource type="Script" path="res://scenes/sandbox/sandbox.gd" id="1_2pdes"]
 [ext_resource type="Texture2D" path="res://assets/backgrounds/setup.png" id="2_bg"]
 [ext_resource type="Script" path="res://scenes/sandbox/sandbox_board.gd" id="3_board"]
 [ext_resource type="Script" path="res://scenes/sandbox/card_picker.gd" id="4_picker"]
-[ext_resource type="Texture2D" path="res://assets/ui/icons/back.png" id="6_back"]
 [ext_resource type="Shader" path="res://scenes/components/ui/gold_text.gdshader" id="7_gold"]
 [ext_resource type="Script" path="res://scenes/components/ui/ui_button.gd" id="8_button"]
 
@@ -65,18 +64,6 @@ script = ExtResource("3_board")
 layout_mode = 0
 script = ExtResource("4_picker")
 
-[node name="BackButton" type="Button" parent="."]
-custom_minimum_size = Vector2(66, 66)
-layout_mode = 0
-offset_left = 25.0
-offset_top = 16.0
-offset_right = 91.0
-offset_bottom = 82.0
-theme_type_variation = &"IconButton"
-icon = ExtResource("6_back")
-icon_alignment = 1
-expand_icon = true
-
 [node name="RightColumn" type="VBoxContainer" parent="."]
 layout_mode = 0
 mouse_filter = 2
@@ -123,13 +110,6 @@ theme_type_variation = &"SmallButton"
 text = "ui.lineup_code.title"
 script = ExtResource("8_button")
 
-[node name="Compact" type="CheckButton" parent="RightColumn"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 4
-text = "ui.board.compact"
-
-[connection signal="pressed" from="BackButton" to="." method="_on_back_button_pressed"]
 [connection signal="pressed" from="RightColumn/StartBattle" to="." method="_on_start_battle_pressed"]
 [connection signal="pressed" from="RightColumn/Swap" to="." method="swap_sides"]
 [connection signal="pressed" from="RightColumn/Clear" to="." method="_on_clear_pressed"]

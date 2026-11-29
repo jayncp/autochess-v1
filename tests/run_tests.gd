@@ -735,31 +735,43 @@ func _run_smoke() -> void:
 	for dialog in notices:
 		dialog._close(true)
 
-	# 设置：改默认速度和紧凑模式，立刻保存
+	# 设置：改默认速度，立刻保存；紧凑模式不在设置里（在齿轮菜单里）
 	manager.get_node("MenuScene")._on_settings_pressed()
 	await _frames(2)
 	var settings: Node = manager.current_scene
 	settings.set_speed(0.5)
-	settings.set_compact(true)
 	GameSettings.load()
-	if GameSettings.speed != 0.5 or not GameSettings.compact or not settings._speed_buttons[0.5].button_pressed:
-		_failures.append("[smoke-settings] 改了设置应立刻保存，实际 %s×、%s" % [GameSettings.speed, GameSettings.compact])
+	if GameSettings.speed != 0.5 or not settings._speed_buttons[0.5].button_pressed:
+		_failures.append("[smoke-settings] 改了设置应立刻保存，实际 %s×" % GameSettings.speed)
+	if settings.has_method("set_compact"):
+		_failures.append("[smoke-settings] 紧凑模式应只在齿轮菜单里")
 	settings._on_back_button_pressed()
 	await _frames(2)
 
 	# 科研模式：选卡、拖放规则；设置阵容 → 开始战斗 → 跳过 → 返回 → 主菜单
-	# 紧凑模式进入时是默认值（上面改成了打开）；临时关掉，打完一场回来还关着
+	# 紧凑模式只有一个值：在科研模式的菜单里打开，战斗里也是打开的；战斗里关掉，回到科研模式也是关的
 	manager.get_node("MenuScene")._on_test_mode_pressed()
 	await _frames(2)
 	var sandbox: Node = manager.current_scene
-	_expect_compact(sandbox, true, "进入科研模式")
+	_expect_compact(sandbox, false, "进入科研模式（默认关）")
 	await _check_sandbox(sandbox)
 	for slot in [[1, 0, "tiger_man", "lionheart"], [2, 0, "porcupine", "holy_shield"], [2, 1, "fairy", ""]]:
 		sandbox.set_unit(slot[0], slot[1], slot[2], slot[3])
-	sandbox.get_node("%Compact").button_pressed = false
+	await _check_menu(manager, sandbox)
+	await _check_battle_menu(manager, sandbox)
+	_toggle_compact(sandbox)
+	_expect_compact(sandbox, true, "在科研模式的菜单里打开")
 	sandbox._on_start_battle_pressed()
+	await _frames(2)
+	var battle: Control = manager.get_node("main")
+	var first_card: Node = battle.get_node("battle_manager").player_battle_fields[2][0]
+	if not battle.compact or not first_card.face.compact:
+		_failures.append("[smoke-compact] 科研模式里打开了紧凑模式，战斗也应是紧凑卡")
+	_toggle_compact(battle)
+	if battle.compact or first_card.face.compact:
+		_failures.append("[smoke-compact] 战斗的菜单里关掉，应立刻换成完整卡")
 	await _play_battle_and_return(manager)
-	_expect_compact(sandbox, false, "从战斗回到科研模式")
+	_expect_compact(sandbox, false, "战斗里关掉，回到科研模式")
 	sandbox._on_back_button_pressed()
 	await _frames(2)
 
@@ -770,9 +782,10 @@ func _run_smoke() -> void:
 	manager.current_scene.enter_level(LevelDB.all().keys()[0])
 	await create_timer(0.3).timeout  # 等手牌入场动画
 	await _check_lineup_rules(manager)
+	await _check_setup_detail(manager.current_scene)
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
-	# 进入时紧凑模式是默认值，临时切换后打完回来保持；赢了才记通关（WINNING 里的关用能赢的摆法）
+	# 紧凑模式是记住的值；在布阵的菜单里切换，打完回来还是切过的；赢了才记通关（WINNING 里的关用能赢的摆法）
 	for level_id in LevelDB.all():
 		manager.current_scene.enter_level(level_id)
 		await create_timer(0.3).timeout
@@ -792,10 +805,11 @@ func _run_smoke() -> void:
 			var chars := hand.filter(func(card): return card.card_id != "")
 			for i in chars.size():
 				_drag(setup, chars[i], slots[i])
-		setup.get_node("%Compact").button_pressed = not GameSettings.compact
+		_toggle_compact(setup)
+		var compact_now := GameSettings.compact
 		setup._on_start_battle_pressed()
 		var winner: int = await _play_battle_and_return(manager)
-		_expect_compact(setup, not GameSettings.compact, "从战斗回到构筑阶段")
+		_expect_compact(setup, compact_now, "从战斗回到构筑阶段")
 		if SaveData.is_cleared(level_id) != (winner == 2):
 			_failures.append("[smoke-records] %s：胜负 %d，通关记录 %s" % [level_id, winner, SaveData.is_cleared(level_id)])
 		setup._on_back_button_pressed()
@@ -828,10 +842,17 @@ func _run_smoke() -> void:
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
 
-	# 图鉴：筛选、排序、点卡放大
+	# 图鉴：筛选、排序、点卡放大、快看
 	manager.get_node("MenuScene")._on_book_mode_pressed()
 	await _frames(2)
 	_check_book(manager.current_scene)
+	await _check_peek(manager.current_scene._peek)
+	await _check_detail(manager.current_scene)
+	var book_menu: GameMenu = manager.current_scene.open_menu()
+	var book_items: Array = book_menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
+	if book_items != ["ui.game_menu.continue", "ui.menu.settings", "ui.common.back"]:
+		_failures.append("[smoke-menu] 图鉴的菜单应没有紧凑模式，实际 %s" % [book_items])
+	book_menu.close()
 	await _frames(2)
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
@@ -847,10 +868,13 @@ func _check_sandbox(sandbox: Node) -> void:
 			_failures.append("[smoke-sandbox] %s：%s 第 %d 位应是 %s，实际 %s" % [label, side, index + 1, unit, sandbox.lineups[side][index]])
 	# 右列不压住选卡区，紧凑模式开和关都检查
 	for compact in [false, true]:
-		sandbox.get_node("%Compact").button_pressed = compact
+		GameSettings.compact = compact
+		sandbox._layout()
 		var column: Rect2 = sandbox.get_node("RightColumn").get_rect()
 		if column.end.y > sandbox.get_node("Picker").position.y:
 			_failures.append("[smoke-layout] 科研模式%s：右列（底边 %d）压住了选卡区（顶边 %d）" % ["紧凑模式" if compact else "", column.end.y, sandbox.get_node("Picker").position.y])
+	GameSettings.compact = false
+	sandbox._layout()
 	sandbox.select_slot(2, 0)
 	sandbox.pick("tiger")
 	expect.call("选角色", 2, 0, ["tiger", ""])
@@ -891,6 +915,22 @@ func _check_sandbox(sandbox: Node) -> void:
 	board.start_drag(slots[1][3].card_in_slot)
 	board.drop_card(null)
 	expect.call("拖出去移除", 1, 3, [])
+	# 点场上的卡：先选中卡位，再点一次已选中的卡打开细看面板（卸下装备、移除）
+	sandbox.select_slot(1, 0)
+	board.start_drag(slots[2][0].card_in_slot)
+	board.finish_drag()
+	if sandbox.selected != [2, 0] or not sandbox.find_children("*", "CardDetail", true, false).is_empty():
+		_failures.append("[smoke-sandbox] 点没选中的卡应只选中卡位")
+	board.start_drag(slots[2][0].card_in_slot)
+	board.finish_drag()
+	var details := sandbox.find_children("*", "CardDetail", true, false)
+	var actions: Array = details[0].find_children("*", "UiButton", true, false).map(func(b): return b.text) if details.size() == 1 else []
+	if actions != ["ui.sandbox.unequip", "ui.sandbox.remove"]:
+		_failures.append("[smoke-sandbox] 再点一次已选中的卡应打开面板（卸下装备、移除），实际 %s" % [actions])
+	else:
+		details[0].find_children("*", "UiButton", true, false)[0].pressed.emit()
+		expect.call("面板里卸下装备", 2, 0, ["soldier", ""])
+		sandbox.set_unit(2, 0, "soldier", "iron_sword")
 	sandbox.swap_sides()
 	expect.call("交换双方", 1, 0, ["soldier", "iron_sword"])
 	sandbox._on_start_battle_pressed()
@@ -989,6 +1029,19 @@ func _check_level_select(select: Node) -> void:
 		var portraits := select.find_children("*", "UnitPortrait", true, false)
 		if portraits.size() != LevelDB.level(id).enemy.size():
 			_failures.append("[smoke-levels] 展开 %s 应显示 %d 个敌方单位，实际 %d 个" % [id, LevelDB.level(id).enemy.size(), portraits.size()])
+	# 点头像（按下又松开）：细看面板是这个单位（带装备的是合起来的）；点装备圈是单独的装备
+	var portrait: UnitPortrait = select.find_children("*", "UnitPortrait", true, false).filter(func(u): return u.ring != null)[0]
+	for target in [[portrait.head, portrait.card_id, portrait.equip_id], [portrait.ring, "", portrait.equip_id]]:
+		for pressed in [true, false]:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = pressed
+			target[0].gui_input.emit(click)
+		var details := select.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
+		if details.size() != 1 or [details[0].card_id, details[0].equip_id] != [target[1], target[2]]:
+			_failures.append("[smoke-levels] 点头像或装备圈应打开 %s" % [target.slice(1)])
+		for detail in details:
+			detail.close()
 	select.toggle_level(ids[-1])
 	if not select.find_children("*", "UnitPortrait", true, false).is_empty():
 		_failures.append("[smoke-levels] 再点一次应该收起详情")
@@ -1030,9 +1083,10 @@ func _check_book(book: Node) -> void:
 	var strengths: Array = book.shown.map(func(id): return CardDB.card(id).get("strength", 0))
 	if strengths[0] != strengths.max():
 		_failures.append("[smoke-book] 按战斗力排序，第一张应是最高的")
-	book.open_zoom("porcupine")
-	if book.find_children("*", "CardZoom", true, false).size() != 1:
-		_failures.append("[smoke-book] 点卡应该打开放大")
+	var detail: CardDetail = book.open_detail("porcupine")
+	if book.find_children("*", "CardDetail", true, false).size() != 1:
+		_failures.append("[smoke-book] 点卡应该打开细看面板")
+	detail.close()
 
 
 ## 布阵交互规则（docs/design/game-design.md 第 7 节），用第一关的手牌：
@@ -1086,9 +1140,314 @@ func _check_lineup_rules(manager: Node) -> void:
 		_failures.append("[smoke-lineup] 整理手牌后应按序号排列，实际 %s" % [numbers])
 
 
+## 齿轮菜单和 Esc：齿轮在右上角；Esc 先关面板，再开菜单、关菜单；菜单 → 设置盖在上面，Esc 关掉设置回到菜单，阵容还在
+func _check_menu(manager: Node, page: Control) -> void:
+	var fail := func(text: String) -> void: _failures.append("[smoke-menu] " + text)
+	var menus := func() -> Array: return page.find_children("*", "GameMenu", true, false).filter(func(m): return not m.is_queued_for_deletion())
+	var gear: Button = page.get_node("Gear")
+	if gear.get_global_rect().end.x < page.size.x - 40 or gear.get_global_rect().position.y > 40:
+		fail.call("齿轮应在右上角，实际 %s" % gear.get_global_rect())
+	# 手机上只有图标的按钮点击范围是 110（图形 66 不变），PC 上就是图形
+	var touch := global_var.touch
+	for on in [true, false]:
+		global_var.touch = on
+		var probe := HitButton.make(GameMenu.GEAR, 66)
+		probe.size = Vector2(66, 66)
+		if probe._has_point(Vector2(-20, 33)) != on or probe._has_point(Vector2(-30, 33)):
+			fail.call("%s 上图标按钮的点击范围不对" % ("手机" if on else "PC"))
+		probe.free()
+	global_var.touch = touch
+	var lineups: Dictionary = page.lineups.duplicate(true)
+	CardDetail.open(page, "soldier", "")
+	manager.back()
+	await _frames(1)
+	if not page.find_children("*", "CardDetail", true, false).is_empty() or not menus.call().is_empty():
+		fail.call("有面板时 Esc 应只关面板")
+	manager.back()
+	if menus.call().size() != 1:
+		fail.call("没有面板时 Esc 应打开菜单")
+		return
+	var menu: GameMenu = menus.call()[0]
+	var items: Array = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
+	if items != ["ui.game_menu.continue", "ui.board.compact", "ui.menu.settings", "ui.common.back"]:
+		fail.call("有队列的页面，菜单项应是 继续、紧凑模式、设置、返回，实际 %s" % [items])
+	menu.find_child("Settings", true, false).pressed.emit()
+	var layers := page.find_children("SettingsLayer", "", true, false)
+	if layers.size() != 1 or menu.visible:
+		fail.call("菜单里的设置应盖在当前页面上面打开，菜单藏起来")
+	else:
+		var settings: SettingsScene = layers[0].get_child(0)
+		if settings.get_node("Background").visible or manager.current_scene != page:
+			fail.call("盖着的设置不应换场景、不应有自己的背景")
+		var speed := GameSettings.speed
+		settings.set_speed(2.0)
+		settings.set_speed(speed)
+		manager.back()
+		await _frames(1)
+		if is_instance_valid(layers[0]) or menus.call().size() != 1 or not menu.visible:
+			fail.call("Esc 应先关掉设置、回到菜单")
+	manager.back()
+	await _frames(1)
+	if not menus.call().is_empty():
+		fail.call("再按 Esc 应关掉菜单")
+	if page.lineups != lineups:
+		fail.call("开关菜单和设置后阵容应不变")
+	gear.pressed.emit()
+	menu = menus.call()[0] if menus.call().size() == 1 else null
+	if menu == null:
+		fail.call("点齿轮应打开菜单")
+		return
+	menu.find_child("Continue", true, false).pressed.emit()
+	await _frames(1)
+	if not menus.call().is_empty():
+		fail.call("“继续”应关掉菜单")
+
+
+## 战斗中打开菜单：回放照常推进（不暂停）；菜单里"返回"中途回到开战前的页面，不报错
+func _check_battle_menu(manager: Node, page: Control) -> void:
+	var fail := func(text: String) -> void: _failures.append("[smoke-battle-menu] " + text)
+	page._on_start_battle_pressed()
+	await _frames(2)
+	var battle: Control = manager.get_node("main")
+	var battle_manager: Node = battle.get_node("battle_manager")
+	battle_manager.battle_speed = 2.0
+	battle_manager._on_start_battle_pressed_battle()
+	await _frames(2)
+	var menu: GameMenu = battle.open_menu()
+	var shown := func() -> Array: return [battle.get_node("%PhaseLabel").text, battle.get_node("%Sub").text, battle_manager.winner]
+	var before: Array = shown.call()
+	await create_timer(1.5).timeout
+	if paused or shown.call() == before:
+		fail.call("菜单打开时战斗应照常推进，实际停在 %s" % [before])
+	var layer := menu.open_settings()
+	await create_timer(0.3).timeout
+	layer.close()
+	await _frames(1)
+	if battle_manager.winner != 0:
+		fail.call("测试要在战斗中途返回，战斗已经结束了（调慢速度）")
+	menu.find_child("Back", true, false).pressed.emit()
+	await _frames(3)
+	if manager.has_node("main") or not page.visible or manager.current_scene != page:
+		fail.call("菜单里的“返回”应回到开战前的页面")
+
+
+## 细看面板：带装备的角色有"组成"，点小卡看单张、返回；按钮先关面板再执行；点框外、叉、Esc 关闭；打开时快看消失
+func _check_detail(page: Control) -> void:
+	var fail := func(text: String) -> void: _failures.append("[smoke-detail] " + text)
+	var release := func(target: Control) -> void:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		target.gui_input.emit(click)
+	var pressed := []
+	var detail := CardDetail.open(page, "tiger_man", "war_banner", {"actions": [CardDetail.Action.new("ui.sandbox.remove", func(): pressed.append(1))]})
+	await _frames(1)
+	var part: Control = detail.find_child("Part_war_banner", true, false)
+	if part == null or detail.find_child("Part_tiger_man", true, false) == null:
+		fail.call("带装备的角色应有组成：角色、装备两张小卡")
+		detail.close()
+		return
+	release.call(part)
+	if detail.single != "war_banner" or detail._big._character or detail._big._equipment.get("id") != "war_banner":
+		fail.call("点装备的小卡应看单张装备，实际 %s" % detail.single)
+	if not detail.find_children("*", "UiButton", true, false).is_empty():
+		fail.call("看单张时不应有动作按钮")
+	detail.show_single("")
+	await _frames(1)
+	if detail._big._character.get("id") != "tiger_man" or detail._big._equipment.get("id") != "war_banner":
+		fail.call("返回后应看合起来的那张")
+	var buttons := detail.find_children("*", "UiButton", true, false)
+	if buttons.size() != 1:
+		fail.call("应有 1 个动作按钮，实际 %d 个" % buttons.size())
+	else:
+		buttons[0].pressed.emit()
+		await _frames(1)
+		if pressed != [1] or is_instance_valid(detail):
+			fail.call("点动作按钮应先关面板再执行")
+	# 点框外、右上角的叉关闭；单张没有组成
+	detail = CardDetail.open(page, "soldier", "")
+	if detail.find_child("Part_soldier", true, false) != null:
+		fail.call("单张不应有组成")
+	var outside := InputEventMouseButton.new()
+	outside.button_index = MOUSE_BUTTON_LEFT
+	detail._gui_input(outside)
+	await _frames(1)
+	if is_instance_valid(detail):
+		fail.call("点框外应关掉面板")
+	detail = CardDetail.open(page, "", "iron_sword")
+	var peek: CardPeek = page.find_children("*", "CardPeek", true, false)[0]
+	peek.show_card("soldier", "", Rect2(800, 500, 250, 350))
+	if peek.visible:
+		fail.call("面板开着时不应出现快看")
+	var close: Button = detail.find_children("*", "Button", true, false).filter(func(b): return b.icon == Dialog.CLOSE_ICON)[0]
+	close.pressed.emit()
+	await _frames(1)
+	if is_instance_valid(detail):
+		fail.call("点右上角的叉应关掉面板")
+	# 未知的牌：未知的角色、单独的未知装备打不开，也没有快看；角色已知、装备未知的照常打开，组成里的装备点不开
+	var U := CardFace.UNKNOWN
+	if CardDetail.open(page, U, "") != null or CardDetail.open(page, U, U) != null or CardDetail.open(page, "", U) != null:
+		fail.call("未知的牌不应打开面板")
+	peek.show_card(U, "", Rect2(800, 500, 250, 350))
+	if peek.visible:
+		fail.call("未知的牌不应有快看")
+	peek.show_card("soldier", U, Rect2(800, 500, 250, 350))
+	if not peek.visible:
+		fail.call("角色已知、装备未知的应有快看")
+	peek.hide_card()
+	detail = CardDetail.open(page, "soldier", U)
+	part = detail.find_child("Part_unknown", true, false) if detail else null
+	if part == null:
+		fail.call("角色已知、装备未知时应打开面板，组成里有问号")
+	else:
+		release.call(part)
+		if detail.single != "":
+			fail.call("组成里未知的装备不应能看单张")
+		if detail._gloss.get_child_count() != CardDetail.card_terms(CardDB.card("soldier")).size():
+			fail.call("装备未知时说明应只有角色的")
+		detail.close()
+
+
+## 快看：长按到时间才出现，松开时报告是长按（不算点一下）；短按不出现；PC 悬停停一会儿才出现，移开消失
+func _check_peek(peek: CardPeek) -> void:
+	var fail := func(text: String) -> void: _failures.append("[smoke-peek] " + text)
+	var anchor := Rect2(800, 500, 250, 350)
+	peek.press_on("soldier", "", anchor)
+	await create_timer(CardPeek.LONG_PRESS / 2).timeout
+	if peek.visible or peek.press_off():
+		fail.call("按住不到 %s 秒就松开：不应出现、不算长按" % CardPeek.LONG_PRESS)
+	peek.press_on("soldier", "iron_sword", anchor)
+	await create_timer(CardPeek.LONG_PRESS + 0.1).timeout
+	if not peek.visible:
+		fail.call("长按 %s 秒后应出现" % CardPeek.LONG_PRESS)
+	if not peek.press_off() or peek.visible:
+		fail.call("长按后松开应消失，并报告是长按")
+	var touch := global_var.touch
+	global_var.touch = false
+	peek.hover_on("soldier", "", anchor)
+	if peek.visible:
+		fail.call("悬停应等 %s 秒再出现" % CardPeek.HOVER_DELAY)
+	await create_timer(CardPeek.HOVER_DELAY + 0.1).timeout
+	if not peek.visible:
+		fail.call("悬停 %s 秒后应出现" % CardPeek.HOVER_DELAY)
+	peek.hover_off()
+	if peek.visible:
+		fail.call("移开应消失")
+	global_var.touch = true
+	peek.hover_on("soldier", "", anchor)
+	await create_timer(CardPeek.HOVER_DELAY + 0.1).timeout
+	if peek.visible:
+		fail.call("手机上悬停（触摸模拟的鼠标经过）不应出现")
+	global_var.touch = touch
+
+
+## 闯关布阵的细看面板（接着 _check_lineup_rules：第 1 位半精灵人，其余空着）：
+## 手牌的角色"上场"到第一个空卡位，带装备的多一个"拆开"；场上的卡"回手牌"；对方的卡没有按钮；没有空位时"上场"灰掉
+func _check_setup_detail(setup: Node) -> void:
+	var fail := func(text: String) -> void: _failures.append("[smoke-setup-detail] " + text)
+	var cards: Node = setup.get_node("advanced_card_manager")
+	var s: Array = setup.get_node("player_card_slots").get_children()
+	# 点一下：按下又松开、没动
+	var tap := func(card: Node) -> CardDetail:
+		if cards.can_pick(card):
+			cards.start_drag(card)
+			cards.finish_drag()
+		else:
+			cards.tap_card(card)
+		var open := setup.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
+		return open[0] if open.size() == 1 else null
+	var buttons := func(detail: CardDetail) -> Dictionary:
+		var found := {}
+		for button in detail.find_children("*", "UiButton", true, false):
+			found[button.text] = button
+		return found
+	var detail: CardDetail = tap.call(_hand_card(setup, "vulture"))
+	if detail == null:
+		fail.call("点手牌应打开细看面板")
+		return
+	var found: Dictionary = buttons.call(detail)
+	if found.keys() != ["ui.level_setup.deploy"] or found["ui.level_setup.deploy"].disabled:
+		fail.call("手牌的角色应只有可以按的“上场”，实际 %s" % [found.keys()])
+		detail.close()
+		return
+	found["ui.level_setup.deploy"].pressed.emit()
+	await _frames(1)
+	if s[1].card_in_slot == null or s[1].card_in_slot.card_id != "vulture":
+		fail.call("“上场”应放到第一个空卡位（第 2 位）")
+		return
+	detail = tap.call(s[1].card_in_slot)
+	found = buttons.call(detail)
+	if found.keys() != ["ui.level_setup.to_hand"]:
+		fail.call("场上的卡应只有“回手牌”，实际 %s" % [found.keys()])
+	else:
+		found["ui.level_setup.to_hand"].pressed.emit()
+		await _frames(1)
+		if s[1].card_in_slot != null or _hand_card(setup, "vulture") == null:
+			fail.call("“回手牌”后第 2 位应空着、秃鹫回到手牌")
+	# 带装备的手牌：半精灵人装上战旗，再被秃鹫占位，整张回手
+	_drag(setup, _hand_card(setup, "war_banner"), s[0])
+	_drag(setup, _hand_card(setup, "vulture"), s[0])
+	await _frames(1)
+	var combined: Node = null
+	for card in setup.get_node("player_hand").player_hand:
+		if card.card_id == "half_elf" and card.equip_id == "war_banner":
+			combined = card
+	if combined == null:
+		fail.call("被占位的带装备的卡应整张回手")
+		return
+	detail = tap.call(combined)
+	found = buttons.call(detail)
+	if found.keys() != ["ui.level_setup.deploy", "ui.level_setup.split"]:
+		fail.call("带装备的手牌应有“上场”“拆开”，实际 %s" % [found.keys()])
+		detail.close()
+	else:
+		found["ui.level_setup.split"].pressed.emit()
+		await _frames(1)
+		if _hand_card(setup, "half_elf") == null or _hand_card(setup, "war_banner") == null:
+			fail.call("“拆开”后手牌里应有半精灵人和战旗两张")
+	# 对方的卡：没有按钮，不会进手牌
+	var enemy: Node = cards.enemy_cards[0]
+	detail = tap.call(enemy)
+	if detail == null or not buttons.call(detail).is_empty() or enemy in setup.get_node("player_hand").player_hand:
+		fail.call("对方的卡应打开没有按钮的面板，也不进手牌")
+	if detail:
+		detail.close()
+	# 没有空位：卡位都占满（这一关 7 个卡位），"上场"灰掉
+	for slot in s:
+		if slot.card_in_slot == null:
+			var spare: Array = setup.get_node("player_hand").player_hand.filter(func(c): return c.card_id != "" and c.equip_id == "")
+			if spare.is_empty():
+				break
+			cards.place_card(spare[0], slot)
+	var left: Array = setup.get_node("player_hand").player_hand.filter(func(c): return c.card_id != "")
+	if s.all(func(slot): return slot.card_in_slot != null) and not left.is_empty():
+		detail = tap.call(left[0])
+		if not buttons.call(detail)["ui.level_setup.deploy"].disabled:
+			fail.call("没有空位时“上场”应灰掉")
+		detail.close()
+	await _frames(1)
+
+
+## 紧凑模式：设置里的值和页面的布局（队列是不是紧凑卡）
 func _expect_compact(scene: Node, on: bool, label: String) -> void:
-	if global_var.compact_mode != on or scene.get_node("%Compact").button_pressed != on:
-		_failures.append("[smoke-compact] %s：紧凑模式应是 %s，实际 %s" % [label, on, global_var.compact_mode])
+	var board: Node = scene.get_node("advanced_card_manager") if scene.has_node("advanced_card_manager") else scene.get_node("board")
+	if GameSettings.compact != on or board.lineup_look[1] != on:
+		_failures.append("[smoke-compact] %s：紧凑模式应是 %s，实际设置 %s、队列 %s" % [label, on, GameSettings.compact, board.lineup_look[1]])
+
+
+## 在页面的齿轮菜单里切紧凑模式：立刻存进设置文件
+func _toggle_compact(page: Node) -> void:
+	var menu: GameMenu = page.open_menu()
+	var item: Button = menu.find_child("Compact", true, false)
+	if item == null:
+		_failures.append("[smoke-compact] %s 的菜单里应有紧凑模式" % page.name)
+		menu.close()
+		return
+	var on := not GameSettings.compact
+	item.pressed.emit()
+	menu.close()
+	GameSettings.load()
+	if GameSettings.compact != on:
+		_failures.append("[smoke-compact] 菜单里切了紧凑模式应立刻存进设置文件")
 
 
 ## 关卡选择的已通关样式和存档一致

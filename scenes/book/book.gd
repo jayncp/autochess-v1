@@ -1,5 +1,5 @@
 extends Control
-## 图鉴：左侧筛选栏，右侧卡牌网格（上下滚动），点卡放大并列出词条说明（CardZoom）。
+## 图鉴：左侧筛选栏，右侧卡牌网格（上下滚动）；点卡（PC 也可以右键）打开细看面板（CardDetail），PC 悬停、手机长按快看。
 ## 筛选：组内满足任一、组间同时满足，没勾的组不限制；类型默认两种都勾上。
 ## 搜索匹配卡名、种族、时机、技能和效果文字。布局按画布宽度算，宽屏时侧栏加宽、网格多一列。
 
@@ -22,13 +22,15 @@ var shown: Array = []
 
 var _cells := {}  # id -> 网格里的格子
 var _options := {}  # 组 -> {值: 勾选块}
-var _press := Vector2.INF  # 点卡：按下的位置，松开时没怎么移动才算点击
 var _special_menu: PopupPanel
+var _peek := CardPeek.new()
 
 @onready var _grid: GridContainer = %Grid
 
 
 func _ready() -> void:
+	add_child(_peek)
+	GameMenu.add_gear(self, open_menu)
 	_build_filters()
 	_build_cards()
 	for key in SORTS:
@@ -46,6 +48,12 @@ func _ready() -> void:
 
 func _on_back_button_pressed() -> void:
 	back_to_menu.emit()
+
+
+func open_menu() -> GameMenu:
+	var menu := GameMenu.open(self)
+	menu.back_pressed.connect(_on_back_button_pressed)
+	return menu
 
 
 func toggle_filter(group: String, value) -> void:
@@ -79,8 +87,9 @@ func reset_filters() -> void:
 	_sync_options()
 
 
-func open_zoom(id: String) -> void:
-	add_child(CardZoom.new(id))
+func open_detail(id: String) -> CardDetail:
+	var character: bool = CardDB.card(id).type == "character"
+	return CardDetail.open(self, id if character else "", "" if character else id)
 
 
 # ---------- 筛选 ----------
@@ -166,7 +175,7 @@ func _group_title(key: String) -> Control:
 func _used_skills() -> Array:
 	var used := {}
 	for data in CardDB.all().values():
-		for term in CardZoom.terms(data):
+		for term in CardDetail.card_terms(data):
 			used[term[1]] = true
 		if data.get("special_skills") is Dictionary:
 			for skill in data.special_skills:
@@ -186,7 +195,7 @@ func _sync_options() -> void:
 
 func _matches(id: String) -> bool:
 	var data := CardDB.card(id)
-	var terms := CardZoom.terms(data)
+	var terms := CardDetail.card_terms(data)
 	var of_kind := func(kind: String): return terms.filter(func(t): return t[0] == kind).map(func(t): return t[1])
 	return data.type in filters.types \
 		and _any(filters.stars, [data.star]) \
@@ -268,18 +277,11 @@ func _build_cards() -> void:
 		var cell := Control.new()
 		cell.mouse_filter = MOUSE_FILTER_PASS
 		cell.add_child(face)
-		cell.gui_input.connect(_on_card_input.bind(id))
+		# 点卡打开细看面板：按下和松开的位置差不多才算点击（拖动是在滚动网格）
+		var character: bool = CardDB.card(id).type == "character"
+		_peek.watch(cell, id if character else "", "" if character else id, open_detail.bind(id), open_detail.bind(id))
 		_grid.add_child(cell)
 		_cells[id] = cell
-
-
-## 点卡放大：按下和松开的位置差不多才算点击（拖动是在滚动网格）
-func _on_card_input(event: InputEvent, id: String) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed:
-			_press = event.global_position
-		elif event.global_position.distance_to(_press) < 16:
-			open_zoom(id)
 
 
 ## 侧栏宽度、网格列数和卡牌缩放按画布宽度算
@@ -292,8 +294,10 @@ func _layout() -> void:
 	var card_scale := (right - left - (columns - 1) * GAP) / columns / CardFace.WIDTH
 	$Rail.position = Vector2.ZERO
 	$Rail.size = Vector2(rail, size.y)
+	# 顶栏右边给齿轮让出地方
+	var head_right := size.x - GameMenu.GEAR_INSET.x - GameMenu.GEAR_SIZE - 24
 	$Head.position = Vector2(left, 3)
-	$Head.size = Vector2(right - left, 70)
+	$Head.size = Vector2(head_right - left, 70)
 	$Scroll.position = Vector2(left, HEAD)
 	$Scroll.size = Vector2(size.x - 20 - left, size.y - HEAD)
 	$Fade.position = Vector2(rail, size.y - 120)

@@ -1,6 +1,6 @@
 extends Control
 ## 闯关布阵（构筑阶段）：上面一排是对方，中间一排是我方的卡位，底部一整行是手牌；
-## 右列是关卡名（和对方一排对齐）、上场计数、"开始战斗"、紧凑模式开关、整理手牌（和我方一排对齐）。
+## 右列是关卡名（和对方一排对齐）、上场计数、"开始战斗"、整理手牌（和我方一排对齐）。右上角齿轮菜单（紧凑模式、返回关卡选择）。
 ## 布局按画布大小算，多出来的高度给手牌；紧凑模式下双方队列换成紧凑卡，腾出的高度也给手牌。拖放规则在 advanced_card_manager。
 
 signal back_to_level_select
@@ -16,8 +16,6 @@ const GAP_COLUMN_HAND := 16.0
 ## 手牌最大缩放；紧凑模式下队列的缩放要保证手牌至少能按 HAND_MIN 显示
 const HAND_MAX := 1.0
 const HAND_MIN := 0.87
-## 返回按钮下面才放对方的旗子
-const BACK_BOTTOM := 92.0
 
 var level_id
 ## 卡位上限（关卡数据的 slots，默认 7）
@@ -27,7 +25,7 @@ var slot_limit := BoardLayout.SLOTS
 @onready var _hand = $player_hand
 var _enemy_tag := SideTag.new(tr("ui.board.enemy"), true)
 var _ally_tag := SideTag.new(tr("ui.board.ally"), false)
-var _preview := CardPreview.new()
+var _peek := CardPeek.new()
 
 
 func _ready() -> void:
@@ -44,12 +42,15 @@ func _ready() -> void:
 		$player_card_slots.add_child(slot)
 	add_child(_enemy_tag)
 	add_child(_ally_tag)
-	add_child(_preview)
-	_cards.preview = _preview
+	add_child(_peek)
+	_cards.peek = _peek
+	GameMenu.add_gear(self, open_menu)
 	_cards.lineup_changed.connect(_update_count)
-	%Compact.button_pressed = global_var.compact_mode
-	%Compact.toggled.connect(_on_compact_toggled)
 	resized.connect(_layout)
+	# 从战斗回来时重新布局（战斗里可能切了紧凑模式）
+	visibility_changed.connect(func():
+		if visible:
+			_layout())
 	_layout()
 	_update_count()
 
@@ -58,9 +59,11 @@ func _on_back_button_pressed() -> void:
 	back_to_level_select.emit()
 
 
-func _on_compact_toggled(on: bool) -> void:
-	global_var.compact_mode = on
-	_layout()
+func open_menu() -> GameMenu:
+	var menu := GameMenu.open(self, true)
+	menu.back_pressed.connect(_on_back_button_pressed)
+	menu.compact_changed.connect(_layout)
+	return menu
 
 
 func _on_start_battle_pressed() -> void:
@@ -99,7 +102,7 @@ func _update_count() -> void:
 ## 多出来的高度给手牌（最大 1），再给对方一排（最大和我方一样大）。紧凑模式下队列是紧凑卡，手牌更大；
 ## 这时我方一排比右列矮，手牌往下让，不压住右列的按钮
 func _layout() -> void:
-	var compact: bool = global_var.compact_mode
+	var compact := GameSettings.compact
 	var full := BoardLayout.card_height(1, false)
 	var short := BoardLayout.card_height(1, true)
 	var fit: float
@@ -143,8 +146,7 @@ func _layout() -> void:
 	_hand.layout(hand_y, 40, size.x - 40, hand_scale)
 
 	var tag_x := (BoardLayout.TAG_COLUMN - SideTag.WIDTH) / 2 + 8
-	var enemy_top := maxf(enemy_y, BACK_BOTTOM)
-	_enemy_tag.position = Vector2(tag_x, enemy_top + (enemy_y + enemy_height - enemy_top - _enemy_tag.size.y) / 2)
+	_enemy_tag.position = Vector2(tag_x, enemy_y + (enemy_height - _enemy_tag.size.y) / 2)
 	_ally_tag.position = Vector2(tag_x, ally_y + (row_height - _ally_tag.size.y) / 2)
 	var front: Control = $FrontMark
 	front.size = front.get_combined_minimum_size()

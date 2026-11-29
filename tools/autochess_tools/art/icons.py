@@ -8,6 +8,8 @@
 用法：just art
 """
 
+import math
+
 from autochess_tools.art.render import svg_to_png
 from autochess_tools.data import REPO
 
@@ -15,6 +17,20 @@ SWORD = (
     '<path d="M20.6 7.5 24-1.5l3.4 9V33h-6.8z"/><rect x="12.5" y="32" width="23" height="6" rx="2"/>'
     '<rect x="21.6" y="37.5" width="4.8" height="8" rx="1.2"/><circle cx="24" cy="47.6" r="3.4"/>'
 )
+
+
+
+def gear(teeth: int = 8, outer: float = 21.5, inner: float = 16.5, hole: float = 6.5) -> str:
+    """齿轮：齿顶、齿根各一圈，中间一个圆孔（evenodd 挖空）"""
+    points = []
+    for i in range(teeth):
+        a = 2 * math.pi * i / teeth
+        for angle, r in [(a - 0.34, inner), (a - 0.2, outer), (a + 0.2, outer), (a + 0.34, inner)]:
+            points.append(f"{24 + r * math.cos(angle):.2f} {24 + r * math.sin(angle):.2f}")
+    ring = "M" + " L".join(points) + "Z"
+    circle = f"M{24 + hole} 24a{hole} {hole} 0 1 0 {-2 * hole} 0a{hole} {hole} 0 1 0 {2 * hole} 0z"
+    return f'<path fill-rule="evenodd" d="{ring} {circle}"/>'
+
 
 ICONS = {
     # 人族：燕尾旗
@@ -61,7 +77,7 @@ ICONS = {
     # 交战：交叉双剑
     "on_engage": f'<g transform="translate(24 24) scale(.9) translate(-24 -24) rotate(45 24 24)">{SWORD}</g>'
     f'<g transform="translate(24 24) scale(.9) translate(-24 -24) rotate(-45 24 24)">{SWORD}</g>',
-    # 通用：返回、关闭、锁、搜索、跳过、对号、下拉箭头
+    # 通用：返回、关闭、锁、搜索、跳过、对号、齿轮（菜单、设置）、继续、下拉箭头
     "back": '<path d="M31 6 13 24l18 18 4-4-14-14 14-14z"/>',
     "close": '<path d="M12 8 24 20 36 8l4 4-12 12 12 12-4 4-12-12-12 12-4-4 12-12L8 12z"/>',
     "lock": '<path fill-rule="evenodd" d="M14 20v-6a10 10 0 0 1 20 0v6h3a3 3 0 0 1 3 3v18a3 3 0 0 1-3 3H11a3 3 0 0 1'
@@ -70,6 +86,8 @@ ICONS = {
     'm0 4a12 12 0 1 0 0 24 12 12 0 0 0 0-24z"/>',
     "skip": '<path d="M6 10l16 14-16 14zM24 10l16 14-16 14zM40 10h4v28h-4z"/>',
     "check": '<path d="M18 32.4 9.6 24l-2.8 2.8L18 38 42 14l-2.8-2.8z"/>',
+    "gear": gear(),
+    "play": '<path d="M14 8v32l26-16z"/>',
     "chevron_down": '<path d="M10 16l14 14 14-14 3.5 3.5L24 37 6.5 19.5z"/>',
 }
 ## 压在卡图上的图标（种族、时机），要导出描边版

@@ -1,15 +1,19 @@
 class_name Dialog
-extends Control
-## 对话框：通知（一个"知道了"）或确认（"取消" + "确定"）。盖住整个屏幕，点按钮关闭。
+extends Modal
+## 对话框：通知（一个"知道了"）或确认（"取消" + "确定"）。盖住整个屏幕，点按钮关闭；Esc 等于"取消"。
 ## 通知：Dialog.notice(self, 标题, 正文)
 ## 确认：var ok: bool = await Dialog.confirm(self, 标题, 正文).closed
-## 外框和标题由 frame() 搭，别的面板（阵容码）也可以用它
+## 外框和标题由 frame() 搭，右上角的叉由 add_close_button() 加，别的面板（阵容码、细看面板、菜单）也用
 
 signal closed(confirmed: bool)
 
 const WIDTH := 760.0
 const GOLD := Color("ffd98a")
 const GOLD_TEXT_SHADER := preload("res://scenes/components/ui/gold_text.gdshader")
+const CLOSE_ICON := preload("res://assets/ui/icons/close.png")
+## 右上角的叉：边长、离框的上边和右边
+const CLOSE_SIZE := 54.0
+const CLOSE_INSET := 22.0
 
 
 static func notice(parent: Node, title: String, text: String) -> Dialog:
@@ -48,11 +52,9 @@ func _build(title: String, text: String, ask: bool) -> void:
 		buttons.add_child(_button("ui.dialog.ok", true, true))
 
 
-## 盖住整个屏幕的压暗底和居中的框（标题、分隔线），返回放内容的一列。阵容码面板也用。
+## 盖住整个屏幕的压暗底和居中的框（标题、分隔线），返回放内容的一列。阵容码面板、菜单也用。
 ## 框外的点击交给 overlay 自己（_gui_input）；框里的空白处挡住点击
 static func frame(overlay: Control, title: String, width: float) -> VBoxContainer:
-	overlay.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	overlay.z_index = 100
 	var dim := ColorRect.new()
 	dim.color = Color(0.02, 0.027, 0.063, 0.72)
 	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -112,6 +114,27 @@ func _close(confirmed: bool) -> void:
 	queue_free()
 
 
+func close() -> void:
+	_close(false)
+
+
+## 右上角的叉：盖在框上的一层（不挡点击），叉贴右上角；手机上点击范围扩到 HitButton.HIT
+static func add_close_button(box: Control, on_press: Callable) -> Button:
+	var corner := Control.new()
+	corner.mouse_filter = MOUSE_FILTER_IGNORE
+	corner.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	box.add_child(corner)
+	var button := HitButton.make(CLOSE_ICON, CLOSE_SIZE)
+	button.set_anchors_preset(PRESET_TOP_RIGHT)
+	button.offset_left = -CLOSE_INSET - CLOSE_SIZE
+	button.offset_right = -CLOSE_INSET
+	button.offset_top = CLOSE_INSET
+	button.offset_bottom = CLOSE_INSET + CLOSE_SIZE
+	button.pressed.connect(on_press)
+	corner.add_child(button)
+	return button
+
+
 ## 一段竖直的空白
 static func gap(height: int) -> Control:
 	var spacer := Control.new()
@@ -131,20 +154,29 @@ static func _rule_texture() -> GradientTexture2D:
 	return texture
 
 
-## 对话框的框：两侧中间各一枚菱形，顶部中间一枚徽记
+## 对话框的框：两侧中间各一枚菱形，顶部中间一枚徽记（emblem 为假时没有，比如细看面板；emblem_icon 是徽记里的图标，比如菜单的齿轮）
 class Box extends PanelContainer:
 	const GOLD := Color("ffd98a")
+
+	var emblem := true
+	var emblem_icon: Texture2D
 
 	func _draw() -> void:
 		var y := size.y / 2
 		for x in [0.0, size.x]:
 			_diamond(Vector2(x, y), 16, Color.BLACK)
 			_diamond(Vector2(x, y), 14, GOLD)
+		if not emblem:
+			return
 		var top := Vector2(size.x / 2, 0)
-		_diamond(top, 46, Color.BLACK)
-		_diamond(top, 42, GOLD)
-		_diamond(top, 38, Color("3d2a0b"))
-		_diamond(top, 12, Color("ffe7a8"))
+		var d := 62.0 if emblem_icon else 46.0
+		_diamond(top, d, Color.BLACK)
+		_diamond(top, d - 4, GOLD)
+		_diamond(top, d - 8, Color("3d2a0b"))
+		if emblem_icon:
+			draw_texture_rect(emblem_icon, Rect2(top - Vector2(13, 13), Vector2(26, 26)), false, Color("ffe7a8"))
+		else:
+			_diamond(top, 12, Color("ffe7a8"))
 
 	func _diamond(center: Vector2, d: float, color: Color) -> void:
 		var r := d / 2

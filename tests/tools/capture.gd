@@ -1,6 +1,6 @@
 extends SceneTree
 ## 界面截图：把各界面截到指定目录，用来对照样稿、给用户看。需要窗口（不能 --headless）。
-## 用法：just shots <输出目录> [宽度] [高度]，默认 1920 × 1080，手机用 2376；更高的屏幕比如 1920 × 1200（16:10）、1920 × 1440（4:3）
+## 用法：just shots <输出目录> [宽度] [高度]，默认 1920 × 1080，手机用 2376（宽度超过 2100 时按手机画）；更高的屏幕比如 1920 × 1200（16:10）、1920 × 1440（4:3）
 ## 截图：主菜单、主题控件、对话框；卡牌一览（cards_*，缩放 1，和样稿 cards.html 的几页对应）；用到卡牌的各界面（含科研模式的阵容码面板）；设置
 ## 设置和存档用截图专用的文件，不读写玩家的存档
 
@@ -17,6 +17,8 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	GameSettings.path = "user://capture_settings.cfg"
 	SaveData.path = "user://capture_save.json"
+	# 手机宽度（2376）按手机的样子画：细看面板、菜单项更大，按钮的点击范围扩到 110
+	global_var.touch = width > 2100
 	_view.size = Vector2i(width, height)
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(_view)
@@ -177,6 +179,18 @@ func _card_pages() -> void:
 		{"card": "demo_hero", "equip": "demo_gear", "compact": true},
 	]
 	await _card_page("cards_compact", [["多种族背景", multi], ["紧凑卡", compact]])
+
+	# 未知的牌（冒险模式查看对手时的信息遮挡）：各种大小，和"角色已知、装备未知"
+	var U := CardFace.UNKNOWN
+	var unknown_full := [{"card": U, "caption": "未知的角色"}, {"card": U, "equip": U, "caption": "角色、装备都未知"}, {"equip": U, "caption": "未知的装备"},
+		{"card": "soldier", "equip": U, "caption": "角色已知、装备未知"}, {"card": "tiger_man", "equip": U, "caption": "2★ 角色、装备未知"}]
+	unknown_full = unknown_full.map(func(spec): return spec.merged({"scale": 0.8}))
+	var unknown_small := [{"card": U, "compact": true, "scale": 0.8, "caption": "紧凑卡"}, {"card": "soldier", "equip": U, "compact": true, "scale": 0.8},
+		{"equip": U, "compact": true, "scale": 0.8},
+		{"card": U, "scale": 0.6, "caption": "0.6 倍"}, {"card": "soldier", "equip": U, "scale": 0.6}, {"card": U, "scale": 0.3, "caption": "0.3 倍"}, {"card": "soldier", "equip": U, "scale": 0.3}]
+	var portraits := [{"portrait": [U, ""], "caption": "未知"}, {"portrait": [U, U], "caption": "角色、装备都未知"},
+		{"portrait": ["soldier", U], "caption": "装备未知"}, {"portrait": ["tiger_man", "war_banner"], "caption": "都已知（对照）"}]
+	await _card_page("cards_unknown", [["未知的牌：完整卡（0.8 倍）", unknown_full], ["紧凑卡（0.8 倍）、更小", unknown_small], ["关卡里的头像", portraits]])
 	CardDB.all().erase("demo_hero")
 	CardDB.all().erase("demo_gear")
 	TranslationServer.remove_translation(names)
@@ -210,21 +224,35 @@ func _card_page(name: String, rows: Array) -> void:
 	page.free()
 
 
-## 一张卡加说明文字；spec 见 _card_pages（star、races 临时覆盖卡牌数据，live 是战斗实时状态）
+## 一张卡加说明文字；spec 见 _card_pages（star、races 临时覆盖卡牌数据，live 是战斗实时状态，scale 是缩放，portrait 是 [角色, 装备] 的头像）
 func _card_cell(spec: Dictionary) -> Control:
+	if spec.has("portrait"):
+		var unit := VBoxContainer.new()
+		unit.add_theme_constant_override("separation", 12)
+		var margin := MarginContainer.new()
+		margin.add_theme_constant_override("margin_left", 30)
+		margin.add_theme_constant_override("margin_top", 16)
+		margin.add_child(UnitPortrait.new(spec.portrait[0], spec.portrait[1], 1))
+		unit.add_child(margin)
+		var label := Label.new()
+		label.theme_type_variation = &"HintLabel"
+		label.text = spec.get("caption", "")
+		unit.add_child(label)
+		return unit
 	var face := CardFace.new()
-	face.display_scale = 1.0
+	face.display_scale = spec.get("scale", 1.0)
 	face.compact = spec.get("compact", false)
-	var id: String = spec.get("card", spec.get("equip"))
-	var original := CardDB.card(id)
 	if spec.has("star") or spec.has("races"):
+		var original := CardDB.card(spec.get("card", spec.get("equip")))
 		var data := original.duplicate(true)
 		data.star = spec.get("star", data.star)
 		if spec.has("races"):
 			data.races = spec.races
 		CardDB.add_cards([data])
-	face.show_cards(spec.get("card", ""), spec.get("equip", ""))
-	CardDB.add_cards([original])
+		face.show_cards(spec.get("card", ""), spec.get("equip", ""))
+		CardDB.add_cards([original])
+	else:
+		face.show_cards(spec.get("card", ""), spec.get("equip", ""))
 	if spec.has("live"):
 		face.start_live(CardDB.combine(spec.card, spec.get("equip", "")))
 		var state: Dictionary = spec.live
@@ -269,9 +297,19 @@ func _screens() -> void:
 	await _shot("book_filter")
 	book._special_menu.hide()
 	book.reset_filters()
-	book.open_zoom("porcupine")
-	await _frames(5)
-	await _shot("book_zoom")
+	var detail: CardDetail = book.open_detail("porcupine")
+	await create_timer(0.2).timeout
+	await _shot("book_detail")
+	detail.free()
+	detail = CardDetail.open(book, "tiger_man", "war_banner")
+	detail.show_single("war_banner")
+	await create_timer(0.2).timeout
+	await _shot("detail_single")
+	detail.free()
+	detail = CardDetail.open(book, "soldier", CardFace.UNKNOWN)
+	await create_timer(0.2).timeout
+	await _shot("detail_unknown_equip")
+	detail.free()
 	book._on_back_button_pressed()
 	await _frames(3)
 
@@ -304,13 +342,17 @@ func _screens() -> void:
 	sandbox.select_slot(2, 2)
 	await _frames(5)
 	await _shot("sandbox")
+	var menu: GameMenu = sandbox.open_menu()
+	await _frames(5)
+	await _shot("menu")
+	menu.free()
 	var cell: Control = sandbox.get_node("Picker")._cells["soldier"]
-	sandbox.get_node("Picker").preview_requested.emit("soldier", cell.get_global_rect())
+	sandbox._peek.show_card("soldier", "", cell.get_global_rect())
 	await _frames(3)
-	await _shot("sandbox_preview")
-	sandbox._preview.hide_card()
+	await _shot("sandbox_peek")
+	sandbox._peek.hide_card()
 	await _lineup_code_shots(sandbox)
-	sandbox.get_node("%Compact").button_pressed = true
+	_set_compact(sandbox, true)
 	sandbox.get_node("Picker").set_tab("equipment")
 	await _frames(5)
 	await _shot("sandbox_compact")
@@ -318,21 +360,32 @@ func _screens() -> void:
 	await _frames(3)
 	await _shot("sandbox_compact_lineup_code")
 	panel.close()
-	sandbox.get_node("%Compact").button_pressed = false
+	_set_compact(sandbox, false)
 	sandbox.get_node("Picker").set_tab("character")
 	await _frames(3)
 	sandbox._on_start_battle_pressed()
 	await _frames(5)
 	await _shot("battle_start")
+	_set_compact(manager.get_node("main"), true)
+	await _frames(3)
+	await _shot("battle_compact")
+	_set_compact(manager.get_node("main"), false)
 	var battle_manager: Node = manager.get_node("main/battle_manager")
 	battle_manager._on_start_battle_pressed_battle()
 	await create_timer(2.2).timeout
 	await _shot("battle_mid")
+	# 战斗中：菜单 → 设置盖在上面（回放照常推进）
+	var battle_menu: GameMenu = manager.get_node("main").open_menu()
+	var settings_layer := battle_menu.open_settings()
+	await _frames(5)
+	await _shot("settings_overlay")
+	settings_layer.free()
+	battle_menu.free()
 	var front = battle_manager.player_battle_fields[2][0]
-	var detail: CardDetail = manager.get_node("main/cards").open_detail(front)
+	var live_detail: CardDetail = manager.get_node("main/cards").open_detail(front)
 	await _frames(5)
 	await _shot("battle_detail")
-	detail.free()
+	live_detail.free()
 	battle_manager._on_skip_button_pressed()
 	await _frames(5)
 	await _shot("battle_end")
@@ -363,17 +416,18 @@ func _build_stage(setup: Node) -> void:
 		cards.drop_card(slots[step[1]])
 	await create_timer(0.3).timeout  # 等手牌归位的动画
 	await _shot("level")
-	# 看卡：手牌的放大卡在上方；我方一排的卡
-	cards._show_preview(hand[0])
-	await _frames(3)
-	await _shot("level_preview_hand")
-	cards._show_preview(slots[1].card_in_slot)
-	await _frames(3)
-	await _shot("level_preview_lineup")
-	cards._show_preview(cards.enemy_cards[1])
-	await _frames(3)
-	await _shot("level_preview_enemy")
-	cards.preview.hide_card()
+	# 快看：手牌的放大卡在上方；我方一排、对方一排的卡
+	for shot in [["level_peek_hand", hand[0]], ["level_peek_lineup", slots[1].card_in_slot], ["level_peek_enemy", cards.enemy_cards[1]]]:
+		cards.peek.show_card(shot[1].card_id, shot[1].equip_id, cards._rect(shot[1]))
+		await _frames(3)
+		await _shot(shot[0])
+	cards.peek.hide_card()
+	# 细看面板：手牌（上场）；场上带装备的卡（回手牌）
+	for shot in [["level_detail_hand", find.call("maneater")], ["level_detail_lineup", slots[0].card_in_slot]]:
+		var detail: CardDetail = cards.open_detail(shot[1])
+		await create_timer(0.2).timeout
+		await _shot(shot[0])
+		detail.free()
 	var dragged = find.call("maneater")
 	cards.start_drag(dragged)
 	dragged.set_look(cards.lineup_look[0], cards.lineup_look[1])
@@ -384,18 +438,18 @@ func _build_stage(setup: Node) -> void:
 	cards.drop_card(null)
 	slots[3].hover = false
 	await create_timer(0.3).timeout
-	setup.get_node("%Compact").button_pressed = true
+	_set_compact(setup, true)
 	await create_timer(0.3).timeout
 	await _shot("level_compact")
-	setup.get_node("%Compact").button_pressed = false
+	_set_compact(setup, false)
 	for id in ["fairy", "holy_water", "soldier", "necklace", "wisp", "toad", "iron_sword", "paladin", "porcupine", "holy_shield"]:
 		cards.add_card_to_hand_by_id(id)
 	await create_timer(0.4).timeout
 	await _shot("level_many")
-	setup.get_node("%Compact").button_pressed = true
+	_set_compact(setup, true)
 	await create_timer(0.4).timeout
 	await _shot("level_many_compact")
-	setup.get_node("%Compact").button_pressed = false
+	_set_compact(setup, false)
 
 
 ## 关卡多、阵容长时的样子：临时加几个示例关卡（第 5 关是 7 人阵容），第 1、4 关标成已通关
@@ -440,6 +494,12 @@ func _lineup_code_shots(sandbox: Node) -> void:
 	for side in saved:
 		sandbox.lineups[side] = saved[side]
 	sandbox.refresh()
+
+
+## 紧凑模式（齿轮菜单里的开关；截图用自己的设置文件）
+func _set_compact(page: Node, on: bool) -> void:
+	GameSettings.compact = on
+	page._layout()
 
 
 func _frames(n: int) -> void:

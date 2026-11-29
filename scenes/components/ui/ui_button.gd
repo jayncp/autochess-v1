@@ -25,3 +25,4 @@ func _draw() -> void:
 func _diamond(center: Vector2, d: float, color: Color) -> void:
 	var r := d / 2
 	draw_colored_polygon(PackedVector2Array([center + Vector2(0, -r), center + Vector2(r, 0), center + Vector2(0, r), center + Vector2(-r, 0)]), color)
+

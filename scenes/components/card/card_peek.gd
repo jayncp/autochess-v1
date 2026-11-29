@@ -1,0 +1,139 @@
+class_name CardPeek
+extends Control
+## 快看：PC 悬停约 0.15 秒、手机长按约 0.4 秒，在卡旁放大显示，移开或松开就消失。所有页面的卡都用它（图鉴、选卡区、布阵、战斗、关卡选择的头像）。
+## 位置：在卡的上方，水平居中对着这张卡，不出屏幕；上方放不下（队列里的卡）就从这张卡的下边往上展开（盖住它自己），顶到屏幕上边为止。
+## 从不放在下方和左右：最下面一排（手牌、选卡区）和同一排的其他卡都不会被挡住。
+## 大小是被查看的卡的 1.3 倍，在 1.15 到 1.3 之间。盖住整个界面，不接收输入；有盖着的一层（Modal）时不出现，打开那一层时消失。
+## 未知的牌没有快看（和细看面板一样按 CardDetail.can_open；角色已知、装备未知的照常）。
+## 用法：页面放一个 CardPeek。Control 做的卡（图鉴、选卡区、头像）用 watch() 接上；卡牌节点（布阵、战斗）由拖放、点卡的脚本
+## 调 hover_on / hover_off（悬停）和 press_on / press_off（按住）。
+
+const HOVER_DELAY := 0.15
+const LONG_PRESS := 0.4
+## 按下后移动超过这么多就不算点一下、也不算长按（在拖动或滚动）
+const TAP_DISTANCE := 12.0
+const MIN_SCALE := 1.15
+const MAX_SCALE := 1.3
+const ENLARGE := 1.3
+const GAP := 16.0
+const MARGIN := 12.0
+const GROUP := &"card_peek"
+
+## 这次按住已经显示过快看（长按）：松开时不算点一下
+var long_pressed := false
+
+var _face := CardFace.new()
+## 等着显示的卡：card_id、equip_id、anchor（卡在画布上的范围）、source、due（到这个时刻显示，毫秒）、press（是不是长按）
+var _pending := {}
+
+
+func _init() -> void:
+	add_to_group(GROUP)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	z_index = 2000
+	visible = false
+	_face.shadow = true
+	add_child(_face)
+	set_process(false)
+
+
+## PC 悬停：停 HOVER_DELAY 秒再显示；快看已经开着时（从一张卡移到旁边一张）立刻换。
+## source 是战斗中的卡面：快看显示它的实时状态
+func hover_on(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null) -> void:
+	if global_var.touch:
+		return
+	_schedule(card_id, equip_id, anchor, 0.0 if visible else HOVER_DELAY, false, source)
+
+
+func hover_off() -> void:
+	cancel()
+
+
+## 按住一张卡：按住 LONG_PRESS 秒不动就显示（手机的快看；PC 上也可以）
+func press_on(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null) -> void:
+	long_pressed = false
+	hide_card()
+	_schedule(card_id, equip_id, anchor, LONG_PRESS, true, source)
+
+
+## 松开：快看消失；返回这次是不是长按（是的话调用方不当成点一下）
+func press_off() -> bool:
+	var was_long := long_pressed
+	long_pressed = false
+	cancel()
+	return was_long
+
+
+## 不显示了（移开、开始拖动、滚动）
+func cancel() -> void:
+	_pending = {}
+	set_process(false)
+	hide_card()
+
+
+## 接上一个 Control 做的卡（图鉴、选卡区、头像）：悬停、长按快看；左键点一下（没怎么动、不是长按）调 on_tap，PC 右键调 on_secondary。
+## 卡的 mouse_filter 要是 PASS 或 STOP（在滚动区域里用 PASS，拖动照样能滚）
+func watch(control: Control, card_id: String, equip_id: String, on_tap := Callable(), on_secondary := Callable()) -> void:
+	var press := {}
+	control.mouse_entered.connect(func(): hover_on(card_id, equip_id, control.get_global_rect()))
+	control.mouse_exited.connect(hover_off)
+	control.gui_input.connect(func(event: InputEvent):
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and on_secondary.is_valid():
+			cancel()
+			on_secondary.call()
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				press["at"] = event.global_position
+				press_on(card_id, equip_id, control.get_global_rect())
+			elif press.has("at"):
+				var moved: bool = event.global_position.distance_to(press.at) > TAP_DISTANCE
+				press.clear()
+				if not press_off() and not moved and on_tap.is_valid():
+					on_tap.call()
+		elif event is InputEventMouseMotion and press.has("at") and event.global_position.distance_to(press.at) > TAP_DISTANCE:
+			cancel())
+
+
+## 立刻显示；anchor 是被查看的卡在画布上的范围，source 见 hover_on
+func show_card(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null) -> void:
+	if Modal.top(get_tree()) != null or not CardDetail.can_open(card_id, equip_id):
+		return
+	_face.show_cards(card_id, equip_id)
+	if source and source.live:
+		_face.copy_live(source)
+	var full := BoardLayout.card_height(1, false)
+	_face.display_scale = clampf(anchor.size.x / CardFace.WIDTH * ENLARGE, MIN_SCALE, MAX_SCALE)
+	var height := full * _face.display_scale
+	var top := anchor.position.y - GAP - height
+	if top < MARGIN:
+		top = maxf(MARGIN, anchor.end.y - height)
+	if top + height > size.y - MARGIN:
+		height = size.y - MARGIN - top
+		_face.display_scale = height / full
+	var width := CardFace.WIDTH * _face.display_scale
+	var x := clampf(anchor.get_center().x, width / 2 + MARGIN, size.x - width / 2 - MARGIN)
+	_face.position = Vector2(x, top + height / 2)
+	visible = true
+
+
+func hide_card() -> void:
+	visible = false
+
+
+func _schedule(card_id: String, equip_id: String, anchor: Rect2, delay: float, press: bool, source: CardFace) -> void:
+	_pending = {"card_id": card_id, "equip_id": equip_id, "anchor": anchor, "source": source,
+		"due": Time.get_ticks_msec() + delay * 1000, "press": press}
+	set_process(true)
+	if delay <= 0:
+		_process(0)
+
+
+func _process(_delta: float) -> void:
+	if _pending.is_empty() or Time.get_ticks_msec() < _pending.due:
+		return
+	var source = _pending.source
+	show_card(_pending.card_id, _pending.equip_id, _pending.anchor, source if is_instance_valid(source) else null)
+	long_pressed = visible and _pending.press
+	_pending = {}
+	set_process(false)
