@@ -418,7 +418,8 @@ func _screens() -> void:
 	manager.free()
 
 
-## 闯关布阵：摆上几张卡；拖动中（停在第 4 个卡位上方）；紧凑模式；手牌很多时叠压（也看紧凑模式下手牌不压住右列）
+## 闯关布阵：摆上几张卡；快看、细看面板；拖动中（手牌的角色、装备，场上的卡）；紧凑模式；
+## 手牌里带装备的角色和它的快看、8 张、12 张（也看紧凑模式下手牌不压住右列）
 func _build_stage(setup: Node) -> void:
 	var cards: Node = setup.get_node("advanced_card_manager")
 	var slots: Array = setup.get_node("player_card_slots").get_children()
@@ -454,7 +455,20 @@ func _build_stage(setup: Node) -> void:
 	await create_timer(0.3).timeout
 	await _shot("level_compact")
 	_set_compact(setup, false)
-	for id in ["fairy", "holy_water", "soldier", "necklace", "wisp", "toad", "iron_sword", "paladin", "porcupine", "holy_shield"]:
+	# 手牌：仙女占了第 1 位，带战旗的虎人整张回手（后面叠着战旗）；8 张整排缩小；12 张叠压
+	cards.add_card_to_hand_by_id("fairy")
+	cards.start_drag(find.call("fairy"))
+	cards.drop_card(slots[0])
+	for id in ["holy_water", "soldier", "necklace", "wisp", "toad"]:
+		cards.add_card_to_hand_by_id(id)
+	await create_timer(0.4).timeout
+	await _shot("level_hand_8")
+	var combined = find.call("tiger_man")
+	cards.peek.show_card(combined.card_id, combined.equip_id, cards._rect(combined), null, true)
+	await _frames(3)
+	await _shot("level_peek_equip")
+	cards.peek.hide_card()
+	for id in ["iron_sword", "paladin", "porcupine", "holy_shield"]:
 		cards.add_card_to_hand_by_id(id)
 	await create_timer(0.4).timeout
 	await _shot("level_many")

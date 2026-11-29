@@ -783,6 +783,7 @@ func _run_smoke() -> void:
 	await create_timer(0.3).timeout  # 等手牌入场动画
 	await _check_lineup_rules(manager)
 	await _check_setup_detail(manager.current_scene)
+	_check_hand(manager.current_scene)
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
 	# 紧凑模式是记住的值；在布阵的菜单里切换，打完回来还是切过的；赢了才记通关（WINNING 里的关用能赢的摆法）
@@ -1498,6 +1499,8 @@ func _check_setup_detail(setup: Node) -> void:
 	if combined == null:
 		fail.call("被占位的带装备的卡应整张回手")
 		return
+	if combined.behind == null or combined.behind.position != Vector2(combined.BEHIND, -combined.BEHIND):
+		fail.call("手牌里带装备的角色后面应叠着装备牌、往右上错开")
 	detail = tap.call(combined)
 	found = buttons.call(detail)
 	if found.keys() != ["ui.level_setup.deploy", "ui.level_setup.split"]:
@@ -1555,6 +1558,42 @@ func _check_setup_detail(setup: Node) -> void:
 	else:
 		fail.call("没能把卡位占满")
 	await _frames(1)
+
+
+## 手牌的排法：8 张、12 张。都在这一排里、贴着底、不超过牌少时的大小；8 张只整排缩小（不小于 0.8 倍）；
+## 12 张叠压：不小于 0.68 倍，每张露出的不少于七成、也不少于卡名的右端。场上的卡没有叠在后面的装备牌
+func _check_hand(setup: Node) -> void:
+	var fail := func(text: String) -> void: _failures.append("[smoke-hand] " + text)
+	var hand: Node = setup.get_node("player_hand")
+	var cards: Node = setup.get_node("advanced_card_manager")
+	var extra := ["toad", "fairy", "wisp", "soldier", "paladin", "porcupine", "holy_water", "necklace", "iron_sword", "holy_shield", "tiger", "angel"]
+	for count in [8, 12]:
+		while hand.player_hand.size() > count:
+			var card = hand.player_hand.back()
+			hand.remove_card_from_hand(card)
+			card.free()
+		while hand.player_hand.size() < count:
+			cards.add_card_to_hand_by_id(extra.pop_front())
+		var plan: Dictionary = hand.arrangement()
+		var s0: float = hand.card_scale
+		var width: float = CardFace.WIDTH * plan.scale
+		var row: Rect2 = hand.row_rect().grow_individual(0, -12, 0, -12)
+		for card in hand.player_hand:
+			var rect := Rect2(card.starting_position - card.face.get_size() / 2, card.face.get_size())
+			if rect.position.x < row.position.x - 0.5 or rect.end.x > row.end.x + 0.5 or absf(rect.end.y - row.end.y) > 0.5:
+				fail.call("%d 张：牌应在这一排里、贴着底，实际 %s，这一排 %s" % [count, rect, row])
+				break
+		if plan.scale > s0 + 0.001:
+			fail.call("%d 张：不应比牌少时大" % count)
+		if count == 8 and plan.scale < 0.8 * s0 - 0.001:
+			fail.call("8 张应只整排缩小（不小于 0.8 倍），实际 %.2f 倍" % (plan.scale / s0))
+		if count == 12:
+			var longest: float = hand.player_hand.map(func(c): return CardFace.name_width(c.card_id if c.card_id else c.equip_id)).max()
+			var need: float = maxf(0.7 * width, (CardFace.WIDTH / 2 + longest / 2) * plan.scale)
+			if plan.scale < 0.68 * s0 - 0.001 or plan.step < need - 0.5:
+				fail.call("12 张：不小于 0.68 倍、每张露出 %d 以上，实际 %.2f 倍、露出 %d" % [need, plan.scale / s0, plan.step])
+	if cards.get_parent().get_node("player_card_slots").get_children().any(func(slot): return slot.card_in_slot and slot.card_in_slot.behind):
+		fail.call("场上的卡不应叠着装备牌")
 
 
 ## 紧凑模式：设置里的值和页面的布局（队列是不是紧凑卡）

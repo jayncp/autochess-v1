@@ -17,6 +17,9 @@ const UNKNOWN_BG := Color("4a5476")
 const UNKNOWN_MARK := Color("e8dcc0")
 ## 自动缩字的下限（缩放 1 时的字号）
 const MIN_FONT_SIZE := 8.0
+## 卡名：字号、最宽（缩放 1，居中在卡的正中）
+const NAME_SIZE := 30
+const NAME_WIDTH := 208.0
 
 ## 完整卡、紧凑卡的布局（缩放 1）。卡图按比例放进框里、靠底居中；法阵给中心和边长
 const LAYOUTS := {
@@ -261,6 +264,11 @@ func set_firing(timing: String) -> void:
 	queue_redraw()
 
 
+## 卡名在缩放 1 时的宽度（太长的会缩小到 NAME_WIDTH）：手牌叠压时要露出居中的卡名
+static func name_width(id: String) -> float:
+	return minf(NAME_WIDTH, SERIF.get_string_size(TranslationServer.translate("card." + id), HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x)
+
+
 ## 显示尺寸（像素）
 func get_size() -> Vector2:
 	return Vector2(WIDTH, _layout().height) * display_scale
@@ -467,7 +475,7 @@ func _draw_contained(texture: Texture2D, box: Rect2) -> void:
 func _draw_header(main: Dictionary, tier: int) -> void:
 	for i in tier:
 		_text("★", SANS, Vector2(31.5, 31.5 + i * 23), 23, PRISM_STARS[i] if tier == 5 else TIER_STAR[tier], 3)
-	_text(tr("card." + main.id), SERIF, Vector2(150, 36), 30, Color.WHITE, 4, 208, true)
+	_text(tr("card." + main.id), SERIF, Vector2(150, 36), NAME_SIZE, Color.WHITE, 4, NAME_WIDTH, true)
 	if _character:
 		var races := CardDB.sorted_races(_character.races)
 		for i in races.size():

@@ -61,7 +61,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_held = card
 			_press_position = get_global_mouse_position()
 			if peek:
-				peek.press_on(card.card_id, card.equip_id, _rect(card))
+				peek.press_on(card.card_id, card.equip_id, _rect(card), null, card.behind != null)
 		else:
 			var slot = raycast_check_for_card_slot()
 			if slot:
@@ -164,7 +164,7 @@ func start_drag(card, ghost := true) -> void:
 	_press_position = get_global_mouse_position()
 	_pointer = _press_position
 	if peek:
-		peek.press_on(card.card_id, card.equip_id, _rect(card))
+		peek.press_on(card.card_id, card.equip_id, _rect(card), null, card.behind != null)
 	# 从卡位拿起：记下来源卡位（互换时要把对方移过去），并清空卡位
 	drag_origin_slot = card.card_slot_card_is_in
 	if drag_origin_slot != null:
@@ -268,7 +268,7 @@ func connect_card_signals(card) -> void:
 ## PC 悬停快看；手机靠长按（触摸会模拟鼠标经过，CardPeek 在手机上不理悬停）
 func on_hovered_over_card(card) -> void:
 	if card_being_dragged == null and peek:
-		peek.hover_on(card.card_id, card.equip_id, _rect(card))
+		peek.hover_on(card.card_id, card.equip_id, _rect(card), null, card.behind != null)
 
 
 ## 离开一张卡：叠压的手牌下面还有别的卡，就换成那一张

@@ -17,6 +17,11 @@ var old_z_index
 ## 敌方的卡，不能拖动
 var is_enemy_card = false
 
+## 手牌里带装备的角色：那件装备的牌叠在后面、往右上错开 BEHIND 露出边框（稍暗）；没有为 null（set_behind）
+var behind: CardFace
+const BEHIND := 16.0
+const BEHIND_TINT := Color(0.68, 0.68, 0.72)
+
 ## 卡面（第一次取时记下来：阵亡烧散时卡面会被挪进 CanvasGroup）
 var face: CardFace:
 	get:
@@ -58,7 +63,34 @@ func set_look(display_scale: float, compact: bool) -> void:
 		return
 	face.display_scale = display_scale
 	face.compact = compact
-	$Area2D/CollisionShape2D.shape.size = face.get_size()
+	_fit_behind()
+
+
+## 手牌里带装备的角色叠着那件装备的牌（on 为真且带装备时）；点击区域连露出的边框一起算
+func set_behind(on: bool) -> void:
+	if on and card_id and equip_id:
+		if behind == null:
+			behind = CardFace.new()
+			behind.modulate = BEHIND_TINT
+			add_child(behind)
+			move_child(behind, 0)
+		behind.show_cards("", equip_id)
+	elif behind:
+		behind.queue_free()
+		behind = null
+	_fit_behind()
+
+
+func _fit_behind() -> void:
+	var shape: CollisionShape2D = $Area2D/CollisionShape2D
+	shape.shape.size = face.get_size()
+	shape.position = Vector2.ZERO
+	if behind:
+		behind.display_scale = face.display_scale
+		behind.compact = face.compact
+		behind.position = Vector2(BEHIND, -BEHIND)
+		shape.shape.size += Vector2.ONE * BEHIND
+		shape.position = Vector2(BEHIND, -BEHIND) / 2
 
 
 func _on_area_2d_mouse_entered() -> void:
