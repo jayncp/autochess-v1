@@ -735,33 +735,43 @@ func _run_smoke() -> void:
 	for dialog in notices:
 		dialog._close(true)
 
-	# 设置：改默认速度和紧凑模式，立刻保存
+	# 设置：改默认速度，立刻保存；紧凑模式不在设置里（在齿轮菜单里）
 	manager.get_node("MenuScene")._on_settings_pressed()
 	await _frames(2)
 	var settings: Node = manager.current_scene
 	settings.set_speed(0.5)
-	settings.set_compact(true)
 	GameSettings.load()
-	if GameSettings.speed != 0.5 or not GameSettings.compact or not settings._speed_buttons[0.5].button_pressed:
-		_failures.append("[smoke-settings] 改了设置应立刻保存，实际 %s×、%s" % [GameSettings.speed, GameSettings.compact])
+	if GameSettings.speed != 0.5 or not settings._speed_buttons[0.5].button_pressed:
+		_failures.append("[smoke-settings] 改了设置应立刻保存，实际 %s×" % GameSettings.speed)
+	if settings.has_method("set_compact"):
+		_failures.append("[smoke-settings] 紧凑模式应只在齿轮菜单里")
 	settings._on_back_button_pressed()
 	await _frames(2)
 
 	# 科研模式：选卡、拖放规则；设置阵容 → 开始战斗 → 跳过 → 返回 → 主菜单
-	# 紧凑模式进入时是默认值（上面改成了打开）；临时关掉，打完一场回来还关着
+	# 紧凑模式只有一个值：在科研模式的菜单里打开，战斗里也是打开的；战斗里关掉，回到科研模式也是关的
 	manager.get_node("MenuScene")._on_test_mode_pressed()
 	await _frames(2)
 	var sandbox: Node = manager.current_scene
-	_expect_compact(sandbox, true, "进入科研模式")
+	_expect_compact(sandbox, false, "进入科研模式（默认关）")
 	await _check_sandbox(sandbox)
 	for slot in [[1, 0, "tiger_man", "lionheart"], [2, 0, "porcupine", "holy_shield"], [2, 1, "fairy", ""]]:
 		sandbox.set_unit(slot[0], slot[1], slot[2], slot[3])
 	await _check_menu(manager, sandbox)
 	await _check_battle_menu(manager, sandbox)
-	sandbox.get_node("%Compact").button_pressed = false
+	_toggle_compact(sandbox)
+	_expect_compact(sandbox, true, "在科研模式的菜单里打开")
 	sandbox._on_start_battle_pressed()
+	await _frames(2)
+	var battle: Control = manager.get_node("main")
+	var first_card: Node = battle.get_node("battle_manager").player_battle_fields[2][0]
+	if not battle.compact or not first_card.face.compact:
+		_failures.append("[smoke-compact] 科研模式里打开了紧凑模式，战斗也应是紧凑卡")
+	_toggle_compact(battle)
+	if battle.compact or first_card.face.compact:
+		_failures.append("[smoke-compact] 战斗的菜单里关掉，应立刻换成完整卡")
 	await _play_battle_and_return(manager)
-	_expect_compact(sandbox, false, "从战斗回到科研模式")
+	_expect_compact(sandbox, false, "战斗里关掉，回到科研模式")
 	sandbox._on_back_button_pressed()
 	await _frames(2)
 
@@ -775,7 +785,7 @@ func _run_smoke() -> void:
 	await _check_setup_detail(manager.current_scene)
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
-	# 进入时紧凑模式是默认值，临时切换后打完回来保持；赢了才记通关（WINNING 里的关用能赢的摆法）
+	# 紧凑模式是记住的值；在布阵的菜单里切换，打完回来还是切过的；赢了才记通关（WINNING 里的关用能赢的摆法）
 	for level_id in LevelDB.all():
 		manager.current_scene.enter_level(level_id)
 		await create_timer(0.3).timeout
@@ -795,10 +805,11 @@ func _run_smoke() -> void:
 			var chars := hand.filter(func(card): return card.card_id != "")
 			for i in chars.size():
 				_drag(setup, chars[i], slots[i])
-		setup.get_node("%Compact").button_pressed = not GameSettings.compact
+		_toggle_compact(setup)
+		var compact_now := GameSettings.compact
 		setup._on_start_battle_pressed()
 		var winner: int = await _play_battle_and_return(manager)
-		_expect_compact(setup, not GameSettings.compact, "从战斗回到构筑阶段")
+		_expect_compact(setup, compact_now, "从战斗回到构筑阶段")
 		if SaveData.is_cleared(level_id) != (winner == 2):
 			_failures.append("[smoke-records] %s：胜负 %d，通关记录 %s" % [level_id, winner, SaveData.is_cleared(level_id)])
 		setup._on_back_button_pressed()
@@ -837,6 +848,11 @@ func _run_smoke() -> void:
 	_check_book(manager.current_scene)
 	await _check_peek(manager.current_scene._peek)
 	await _check_detail(manager.current_scene)
+	var book_menu: GameMenu = manager.current_scene.open_menu()
+	var book_items: Array = book_menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
+	if book_items != ["ui.game_menu.continue", "ui.menu.settings", "ui.common.back"]:
+		_failures.append("[smoke-menu] 图鉴的菜单应没有紧凑模式，实际 %s" % [book_items])
+	book_menu.close()
 	await _frames(2)
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
@@ -852,10 +868,13 @@ func _check_sandbox(sandbox: Node) -> void:
 			_failures.append("[smoke-sandbox] %s：%s 第 %d 位应是 %s，实际 %s" % [label, side, index + 1, unit, sandbox.lineups[side][index]])
 	# 右列不压住选卡区，紧凑模式开和关都检查
 	for compact in [false, true]:
-		sandbox.get_node("%Compact").button_pressed = compact
+		GameSettings.compact = compact
+		sandbox._layout()
 		var column: Rect2 = sandbox.get_node("RightColumn").get_rect()
 		if column.end.y > sandbox.get_node("Picker").position.y:
 			_failures.append("[smoke-layout] 科研模式%s：右列（底边 %d）压住了选卡区（顶边 %d）" % ["紧凑模式" if compact else "", column.end.y, sandbox.get_node("Picker").position.y])
+	GameSettings.compact = false
+	sandbox._layout()
 	sandbox.select_slot(2, 0)
 	sandbox.pick("tiger")
 	expect.call("选角色", 2, 0, ["tiger", ""])
@@ -1140,8 +1159,8 @@ func _check_menu(manager: Node, page: Control) -> void:
 		return
 	var menu: GameMenu = menus.call()[0]
 	var items: Array = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
-	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.common.back"]:
-		fail.call("菜单项应是 继续、设置、返回，实际 %s" % [items])
+	if items != ["ui.game_menu.continue", "ui.board.compact", "ui.menu.settings", "ui.common.back"]:
+		fail.call("有队列的页面，菜单项应是 继续、紧凑模式、设置、返回，实际 %s" % [items])
 	menu.find_child("Settings", true, false).pressed.emit()
 	var layers := page.find_children("SettingsLayer", "", true, false)
 	if layers.size() != 1 or menu.visible:
@@ -1398,9 +1417,27 @@ func _check_setup_detail(setup: Node) -> void:
 	await _frames(1)
 
 
+## 紧凑模式：设置里的值和页面的布局（队列是不是紧凑卡）
 func _expect_compact(scene: Node, on: bool, label: String) -> void:
-	if global_var.compact_mode != on or scene.get_node("%Compact").button_pressed != on:
-		_failures.append("[smoke-compact] %s：紧凑模式应是 %s，实际 %s" % [label, on, global_var.compact_mode])
+	var board: Node = scene.get_node("advanced_card_manager") if scene.has_node("advanced_card_manager") else scene.get_node("board")
+	if GameSettings.compact != on or board.lineup_look[1] != on:
+		_failures.append("[smoke-compact] %s：紧凑模式应是 %s，实际设置 %s、队列 %s" % [label, on, GameSettings.compact, board.lineup_look[1]])
+
+
+## 在页面的齿轮菜单里切紧凑模式：立刻存进设置文件
+func _toggle_compact(page: Node) -> void:
+	var menu: GameMenu = page.open_menu()
+	var item: Button = menu.find_child("Compact", true, false)
+	if item == null:
+		_failures.append("[smoke-compact] %s 的菜单里应有紧凑模式" % page.name)
+		menu.close()
+		return
+	var on := not GameSettings.compact
+	item.pressed.emit()
+	menu.close()
+	GameSettings.load()
+	if GameSettings.compact != on:
+		_failures.append("[smoke-compact] 菜单里切了紧凑模式应立刻存进设置文件")
 
 
 ## 关卡选择的已通关样式和存档一致

@@ -1,7 +1,7 @@
 class_name SettingsScene
 extends Control
-## 设置：默认速度、默认紧凑模式、存档位置、清除闯关记录。改了立刻生效、立刻保存，没有"保存"按钮。
-## 默认值在进入构筑阶段、科研模式和开战时读（见 GameSettings）。
+## 设置：默认速度、存档位置、清除闯关记录。改了立刻生效、立刻保存，没有"保存"按钮。
+## 默认速度在开战时读（见 GameSettings）；紧凑模式不在这里，在齿轮菜单里。
 ## 两种打开方式，内容相同：从主菜单进是一个页面（背景用主菜单的，压暗）；从齿轮菜单进是盖在当前页面上面的一层（open_overlay，
 ## 背景是压暗的当前页面，下面的页面照常运行），左上角的返回关掉这一层。
 ## 内容是居中的一列：分组标题，下面一个面板，面板里一项一行（名称和说明在左，控件在右）。
@@ -20,7 +20,6 @@ var desktop := not OS.has_feature("mobile")
 var overlay := false
 
 var _speed_buttons := {}  # 速度 -> 按钮
-var _compact: CheckButton
 var _copy: UiButton
 var _clear: UiButton
 var _cleared_hint: Label
@@ -59,12 +58,6 @@ func set_speed(speed: float) -> void:
 	GameSettings.speed = speed
 	GameSettings.save()
 	_speed_buttons[speed].button_pressed = true
-
-
-func set_compact(on: bool) -> void:
-	GameSettings.compact = on
-	GameSettings.save()
-	_compact.set_pressed_no_signal(on)
 
 
 func copy_path() -> void:
@@ -119,12 +112,6 @@ func _build() -> void:
 		speeds.add_child(button)
 		_speed_buttons[speed] = button
 	_group("ui.settings.battle", [_row("ui.settings.speed", _hint("ui.settings.speed_hint"), speeds)])
-
-	_compact = CheckButton.new()
-	_compact.focus_mode = FOCUS_NONE
-	_compact.button_pressed = GameSettings.compact
-	_compact.toggled.connect(set_compact)
-	_group("ui.settings.board", [_row("ui.board.compact", _hint("ui.settings.compact_hint"), _compact)])
 
 	# 存档位置：路径框可以选中复制；PC 上还有"复制路径""打开文件夹"
 	var location := VBoxContainer.new()

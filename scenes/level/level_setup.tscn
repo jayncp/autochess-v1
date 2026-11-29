@@ -171,12 +171,6 @@ theme_type_variation = &"PrimaryButton"
 text = "ui.battle.start"
 script = ExtResource("9_button")
 
-[node name="Compact" type="CheckButton" parent="RightColumn"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 4
-text = "ui.board.compact"
-
 [node name="SortHand" type="Button" parent="RightColumn"]
 custom_minimum_size = Vector2(0, 54)
 layout_mode = 2

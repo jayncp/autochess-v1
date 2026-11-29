@@ -1,7 +1,7 @@
 extends Control
 ## 战斗界面：上面一排是对方，下面一排是我方，卡牌占满宽度；中间一带左边是交战位标记，
 ## 中间是状态（开战前"开始战斗"，战斗中阶段名和计数，结束后胜负和"返回"），右边是速度和跳过。
-## 右上角齿轮菜单（返回开战前的页面；菜单打开时回放照常推进）。
+## 右上角齿轮菜单（紧凑模式、返回开战前的页面；菜单打开时回放照常推进）。紧凑模式下两排是紧凑卡。
 ## 布局按画布大小算；播放逻辑在 battle_manager，这里只管位置和状态的显示。
 
 ## 卡牌最大缩放；两排卡离上下边的距离
@@ -13,6 +13,8 @@ const MAX_GAP := 420.0
 const TIMING_COLORS := {"pre_battle": Color("33d0e2"), "on_enter": Color("66cc4c"), "on_engage": Color("f0503f")}
 
 var card_scale := 0.6
+## 紧凑模式（GameSettings.compact，布局时读）
+var compact := false
 ## 两排卡之间的空隙（像素），卡牌出列、对撞的距离按它算
 var row_gap := 300.0
 
@@ -39,8 +41,9 @@ func _ready() -> void:
 
 
 func open_menu() -> GameMenu:
-	var menu := GameMenu.open(self)
+	var menu := GameMenu.open(self, true)
 	menu.back_pressed.connect(func(): _manager.back_to_last_scene.emit())
+	menu.compact_changed.connect(_layout)
 	return menu
 
 
@@ -53,7 +56,8 @@ func _layout() -> void:
 	# 右边给右上角的齿轮让出地方
 	_columns = BoardLayout.columns(BoardLayout.TAG_COLUMN, size.x - RIGHT_MARGIN - GameMenu.GEAR_SIZE - 10, MAX_SCALE)
 	card_scale = _columns.scale
-	var height := BoardLayout.card_height(card_scale, false)
+	compact = GameSettings.compact
+	var height := BoardLayout.card_height(card_scale, compact)
 	row_gap = minf(MAX_GAP, size.y - 2 * EDGE - 2 * height)
 	var top := (size.y - 2 * height - row_gap) / 2
 	_rows = {1: top + height / 2, 2: size.y - top - height / 2}

@@ -1,7 +1,7 @@
 extends Control
 ## 科研模式：双方都可以自由摆阵（上面一排是对方，下面一排是我方），然后开战。
 ## 点卡位选中，下面的选卡区就为它选卡；也可以把卡从选卡区拖到任意卡位，或把场上的卡拖出去（拖放见 sandbox_board）。
-## 右列：标题、开始战斗、交换双方、清空全部、阵容码、紧凑模式；右上角齿轮菜单（返回主菜单）。布局按画布大小算；紧凑模式下双方队列换成紧凑卡，选卡区放大。
+## 右列：标题、开始战斗、交换双方、清空全部、阵容码；右上角齿轮菜单（紧凑模式、返回主菜单）。布局按画布大小算；紧凑模式下双方队列换成紧凑卡，选卡区放大。
 
 signal back_to_menu
 signal start_battle
@@ -46,9 +46,11 @@ func _ready() -> void:
 	_picker.drag_started.connect(_board.start_drag_new)
 	_picker.action_pressed.connect(_on_picker_action)
 	_picker.tab_changed.connect(refresh)
-	%Compact.button_pressed = global_var.compact_mode
-	%Compact.toggled.connect(_on_compact_toggled)
 	resized.connect(_layout)
+	# 从战斗回来时重新布局（战斗里可能切了紧凑模式）
+	visibility_changed.connect(func():
+		if visible:
+			_layout())
 	_layout()
 
 
@@ -57,8 +59,9 @@ func _on_back_button_pressed() -> void:
 
 
 func open_menu() -> GameMenu:
-	var menu := GameMenu.open(self)
+	var menu := GameMenu.open(self, true)
 	menu.back_pressed.connect(_on_back_button_pressed)
+	menu.compact_changed.connect(_layout)
 	return menu
 
 
@@ -167,16 +170,11 @@ func refresh() -> void:
 	_picker.refresh_cards()
 
 
-func _on_compact_toggled(on: bool) -> void:
-	global_var.compact_mode = on
-	_layout()
-
-
 ## 两排卡位和选卡区上下排开，共享高度：卡位的缩放受宽度和高度限制；
 ## 选卡区的卡填满剩下的高度（最大缩放 1），放得下和队列一样大的完整卡就用完整卡，否则用紧凑卡；
 ## 卡已经最大还有空余时，选卡区收紧，整体上下居中
 func _layout() -> void:
-	var compact: bool = global_var.compact_mode
+	var compact := GameSettings.compact
 	var row_unit := BoardLayout.card_height(1, compact)
 	var picker_head: float = CardPicker.HEAD_HEIGHT
 	var fit := (size.y - 2 * MARGIN - 2 * GAP_ROWS - picker_head - 30) / (2 * row_unit + BoardLayout.card_height(1, true))

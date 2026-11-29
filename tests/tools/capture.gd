@@ -350,7 +350,7 @@ func _screens() -> void:
 	await _shot("sandbox_peek")
 	sandbox._peek.hide_card()
 	await _lineup_code_shots(sandbox)
-	sandbox.get_node("%Compact").button_pressed = true
+	_set_compact(sandbox, true)
 	sandbox.get_node("Picker").set_tab("equipment")
 	await _frames(5)
 	await _shot("sandbox_compact")
@@ -358,12 +358,16 @@ func _screens() -> void:
 	await _frames(3)
 	await _shot("sandbox_compact_lineup_code")
 	panel.close()
-	sandbox.get_node("%Compact").button_pressed = false
+	_set_compact(sandbox, false)
 	sandbox.get_node("Picker").set_tab("character")
 	await _frames(3)
 	sandbox._on_start_battle_pressed()
 	await _frames(5)
 	await _shot("battle_start")
+	_set_compact(manager.get_node("main"), true)
+	await _frames(3)
+	await _shot("battle_compact")
+	_set_compact(manager.get_node("main"), false)
 	var battle_manager: Node = manager.get_node("main/battle_manager")
 	battle_manager._on_start_battle_pressed_battle()
 	await create_timer(2.2).timeout
@@ -432,18 +436,18 @@ func _build_stage(setup: Node) -> void:
 	cards.drop_card(null)
 	slots[3].hover = false
 	await create_timer(0.3).timeout
-	setup.get_node("%Compact").button_pressed = true
+	_set_compact(setup, true)
 	await create_timer(0.3).timeout
 	await _shot("level_compact")
-	setup.get_node("%Compact").button_pressed = false
+	_set_compact(setup, false)
 	for id in ["fairy", "holy_water", "soldier", "necklace", "wisp", "toad", "iron_sword", "paladin", "porcupine", "holy_shield"]:
 		cards.add_card_to_hand_by_id(id)
 	await create_timer(0.4).timeout
 	await _shot("level_many")
-	setup.get_node("%Compact").button_pressed = true
+	_set_compact(setup, true)
 	await create_timer(0.4).timeout
 	await _shot("level_many_compact")
-	setup.get_node("%Compact").button_pressed = false
+	_set_compact(setup, false)
 
 
 ## 关卡多、阵容长时的样子：临时加几个示例关卡（第 5 关是 7 人阵容），第 1、4 关标成已通关
@@ -488,6 +492,12 @@ func _lineup_code_shots(sandbox: Node) -> void:
 	for side in saved:
 		sandbox.lineups[side] = saved[side]
 	sandbox.refresh()
+
+
+## 紧凑模式（齿轮菜单里的开关；截图用自己的设置文件）
+func _set_compact(page: Node, on: bool) -> void:
+	GameSettings.compact = on
+	page._layout()
 
 
 func _frames(n: int) -> void:

@@ -1,6 +1,6 @@
 extends Control
 ## 闯关布阵（构筑阶段）：上面一排是对方，中间一排是我方的卡位，底部一整行是手牌；
-## 右列是关卡名（和对方一排对齐）、上场计数、"开始战斗"、紧凑模式开关、整理手牌（和我方一排对齐）。右上角齿轮菜单（返回关卡选择）。
+## 右列是关卡名（和对方一排对齐）、上场计数、"开始战斗"、整理手牌（和我方一排对齐）。右上角齿轮菜单（紧凑模式、返回关卡选择）。
 ## 布局按画布大小算，多出来的高度给手牌；紧凑模式下双方队列换成紧凑卡，腾出的高度也给手牌。拖放规则在 advanced_card_manager。
 
 signal back_to_level_select
@@ -46,9 +46,11 @@ func _ready() -> void:
 	_cards.peek = _peek
 	GameMenu.add_gear(self, open_menu)
 	_cards.lineup_changed.connect(_update_count)
-	%Compact.button_pressed = global_var.compact_mode
-	%Compact.toggled.connect(_on_compact_toggled)
 	resized.connect(_layout)
+	# 从战斗回来时重新布局（战斗里可能切了紧凑模式）
+	visibility_changed.connect(func():
+		if visible:
+			_layout())
 	_layout()
 	_update_count()
 
@@ -58,14 +60,10 @@ func _on_back_button_pressed() -> void:
 
 
 func open_menu() -> GameMenu:
-	var menu := GameMenu.open(self)
+	var menu := GameMenu.open(self, true)
 	menu.back_pressed.connect(_on_back_button_pressed)
+	menu.compact_changed.connect(_layout)
 	return menu
-
-
-func _on_compact_toggled(on: bool) -> void:
-	global_var.compact_mode = on
-	_layout()
 
 
 func _on_start_battle_pressed() -> void:
@@ -104,7 +102,7 @@ func _update_count() -> void:
 ## 多出来的高度给手牌（最大 1），再给对方一排（最大和我方一样大）。紧凑模式下队列是紧凑卡，手牌更大；
 ## 这时我方一排比右列矮，手牌往下让，不压住右列的按钮
 func _layout() -> void:
-	var compact: bool = global_var.compact_mode
+	var compact := GameSettings.compact
 	var full := BoardLayout.card_height(1, false)
 	var short := BoardLayout.card_height(1, true)
 	var fit: float

@@ -1,7 +1,6 @@
 extends Node
 ## 场景切换：主菜单 → 科研模式 / 闯关（关卡选择 → 布阵）/ 图鉴 / 设置。启动时读设置和进度存档。
 ## Esc 和手机的返回手势也在这里（back）。
-## 进入布阵、科研模式时紧凑模式设成默认值；从战斗回来不算重新进入，保持当次临时切的。
 ## 开战时战斗场景盖在当前场景上面，当前场景隐藏并停用（停用后它的卡牌不参与物理拾取），战斗结束后回到它。
 
 const MENU := preload("res://scenes/menu/menu.tscn")
@@ -72,7 +71,6 @@ func _switch(scene: Node) -> void:
 
 
 func _on_to_test_mode() -> void:
-	global_var.compact_mode = GameSettings.compact
 	var sandbox := SANDBOX.instantiate()
 	sandbox.start_battle.connect(_on_start_battle)
 	sandbox.back_to_menu.connect(load_menu_scene)
@@ -87,7 +85,6 @@ func _show_level_select() -> void:
 
 
 func _on_select_level(level_id: String) -> void:
-	global_var.compact_mode = GameSettings.compact
 	var setup := LEVEL_SETUP.instantiate()
 	setup.level_id = level_id
 	setup.back_to_level_select.connect(_show_level_select)

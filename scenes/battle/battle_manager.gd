@@ -112,7 +112,7 @@ func relayout() -> void:
 	for side in [1, 2]:
 		for n in player_battle_fields[side].size():
 			var card = player_battle_fields[side][n]
-			card.set_look(_ui.card_scale, false)
+			card.set_look(_ui.card_scale, _ui.compact)
 			card.position = _ui.slot_position(side, n)
 
 
