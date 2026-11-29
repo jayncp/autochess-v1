@@ -27,7 +27,7 @@ var slot_limit := BoardLayout.SLOTS
 @onready var _hand = $player_hand
 var _enemy_tag := SideTag.new(tr("ui.board.enemy"), true)
 var _ally_tag := SideTag.new(tr("ui.board.ally"), false)
-var _preview := CardPreview.new()
+var _peek := CardPeek.new()
 
 
 func _ready() -> void:
@@ -44,8 +44,8 @@ func _ready() -> void:
 		$player_card_slots.add_child(slot)
 	add_child(_enemy_tag)
 	add_child(_ally_tag)
-	add_child(_preview)
-	_cards.preview = _preview
+	add_child(_peek)
+	_cards.peek = _peek
 	_cards.lineup_changed.connect(_update_count)
 	%Compact.button_pressed = global_var.compact_mode
 	%Compact.toggled.connect(_on_compact_toggled)

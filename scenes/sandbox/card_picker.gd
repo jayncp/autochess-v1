@@ -2,19 +2,16 @@ class_name CardPicker
 extends PanelContainer
 ## 科研模式的选卡区：标签页分角色、装备，可以按星级、种族（只有角色）筛选，也可以搜索；下面一排卡横向滚动。
 ## 点卡发出 picked；按住往上拖发出 drag_started（科研模式在指针处生成一张卡接着拖）；
-## 右上角是"为 我方 第 3 位 选择角色"和"移除"/"卸下装备"。PC 悬停、手机长按发出 preview_requested。
+## 右上角是"为 我方 第 3 位 选择角色"和"移除"/"卸下装备"。PC 悬停、手机长按快看（attach_peek 接上页面的 CardPeek）。
 
 signal picked(id: String)
 signal drag_started(id: String)
 signal action_pressed
 signal tab_changed
-signal preview_requested(id: String, rect: Rect2)
-signal preview_ended
 
 const HEAD_HEIGHT := 76.0
 const GAP := 18.0
 const DRAG_DISTANCE := 16.0
-const LONG_PRESS := 0.45
 
 var tab := "character"
 var stars := []
@@ -35,7 +32,8 @@ var _action := UiButton.new()
 var _row := HBoxContainer.new()
 var _scroll := ScrollContainer.new()
 var _fade := TextureRect.new()
-var _press := {}  # 按住的卡：id、位置、时间、是否已经拖出
+var _press := {}  # 按住的卡：id、位置、是否已经拖出
+var _peek: CardPeek
 
 
 func _ready() -> void:
@@ -148,15 +146,19 @@ func _ready() -> void:
 		else:
 			face.show_cards("", id)
 		cell.add_child(face)
-		cell.gui_input.connect(_on_cell_input.bind(id, cell))
-		cell.mouse_entered.connect(func():
-			if CardPreview.hover:
-				preview_requested.emit(id, cell.get_global_rect()))
-		cell.mouse_exited.connect(func(): preview_ended.emit())
+		cell.gui_input.connect(_on_cell_input.bind(id))
 		_row.add_child(cell)
 		_cells[id] = cell
 	_sync_filters()
 	layout(card_scale, compact)
+
+
+## 快看：悬停、长按；点一下是选卡
+func attach_peek(peek: CardPeek) -> void:
+	_peek = peek
+	for id in _cells:
+		var character: bool = CardDB.card(id).type == "character"
+		peek.watch(_cells[id], id if character else "", "" if character else id, _tap.bind(id))
 
 
 func set_tab(type: String) -> void:
@@ -239,20 +241,16 @@ func refresh_cards() -> void:
 	_scroll.scroll_horizontal = 0
 
 
-## 点卡、按住往上拖、长按查看
-func _on_cell_input(event: InputEvent, id: String, cell: Control) -> void:
+## 点一下：选这张卡（选中的卡位还没有角色时装备不能选）
+func _tap(id: String) -> void:
+	if CardDB.card(id).type == "character" or equipment_enabled:
+		picked.emit(id)
+
+
+## 按住往上拖：拿起这张卡（点一下、快看由 CardPeek.watch 处理）
+func _on_cell_input(event: InputEvent, id: String) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed:
-			_press = {"id": id, "position": event.global_position, "time": Time.get_ticks_msec(), "dragged": false, "cell": cell}
-			set_process(true)
-		elif _press.get("id") == id:
-			var moved: bool = event.global_position.distance_to(_press.position) > DRAG_DISTANCE
-			if not _press.dragged and not moved and Time.get_ticks_msec() - _press.time < LONG_PRESS * 1000:
-				if CardDB.card(id).type == "character" or equipment_enabled:
-					picked.emit(id)
-			if not CardPreview.hover:
-				preview_ended.emit()
-			_press = {}
+		_press = {"id": id, "position": event.global_position, "dragged": false} if event.pressed else {}
 	elif event is InputEventMouseMotion and _press.get("id") == id:
 		# 拿起来以后不再滚动选卡区（移动事件不传给 ScrollContainer；松开还要传，它才会结束拖动）
 		if _press.dragged:
@@ -263,15 +261,6 @@ func _on_cell_input(event: InputEvent, id: String, cell: Control) -> void:
 		if delta.y < -DRAG_DISTANCE and -delta.y > absf(delta.x) * 0.4:
 			_press.dragged = true
 			accept_event()
-			preview_ended.emit()
+			if _peek:
+				_peek.cancel()
 			drag_started.emit(id)
-
-
-func _process(_delta: float) -> void:
-	if _press.is_empty():
-		set_process(false)
-		return
-	# 手机长按：按住不动显示放大的卡
-	if not _press.dragged and Time.get_ticks_msec() - _press.time >= LONG_PRESS * 1000:
-		preview_requested.emit(_press.id, _press.cell.get_global_rect())
-		set_process(false)

@@ -42,6 +42,8 @@ func start_drag_new(id: String) -> void:
 	add_child(card)
 	start_drag(card, false)
 	_moved = true
+	if peek:
+		peek.cancel()
 
 
 func drag_look(at: Vector2) -> Array:

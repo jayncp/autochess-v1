@@ -19,6 +19,7 @@ var _columns: Dictionary
 var _rows := {1: 0.0, 2: 0.0}  # 两排卡的中心 y
 var _enemy_tag := SideTag.new(tr("ui.board.enemy"), true)
 var _ally_tag := SideTag.new(tr("ui.board.ally"), false)
+var _peek := CardPeek.new()
 
 @onready var _manager = $battle_manager
 
@@ -28,6 +29,8 @@ func _ready() -> void:
 	add_child(_ally_tag)
 	move_child(_enemy_tag, $cards.get_index())
 	move_child(_ally_tag, $cards.get_index())
+	add_child(_peek)
+	$cards.peek = _peek
 	resized.connect(_layout)
 	_layout()
 	show_ready()

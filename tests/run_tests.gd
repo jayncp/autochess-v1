@@ -828,10 +828,11 @@ func _run_smoke() -> void:
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
 
-	# 图鉴：筛选、排序、点卡放大
+	# 图鉴：筛选、排序、点卡放大、快看
 	manager.get_node("MenuScene")._on_book_mode_pressed()
 	await _frames(2)
 	_check_book(manager.current_scene)
+	await _check_peek(manager.current_scene._peek)
 	await _frames(2)
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
@@ -1084,6 +1085,39 @@ func _check_lineup_rules(manager: Node) -> void:
 	sorted.sort()
 	if numbers != sorted:
 		_failures.append("[smoke-lineup] 整理手牌后应按序号排列，实际 %s" % [numbers])
+
+
+## 快看：长按到时间才出现，松开时报告是长按（不算点一下）；短按不出现；PC 悬停停一会儿才出现，移开消失
+func _check_peek(peek: CardPeek) -> void:
+	var fail := func(text: String) -> void: _failures.append("[smoke-peek] " + text)
+	var anchor := Rect2(800, 500, 250, 350)
+	peek.press_on("soldier", "", anchor)
+	await create_timer(CardPeek.LONG_PRESS / 2).timeout
+	if peek.visible or peek.press_off():
+		fail.call("按住不到 %s 秒就松开：不应出现、不算长按" % CardPeek.LONG_PRESS)
+	peek.press_on("soldier", "iron_sword", anchor)
+	await create_timer(CardPeek.LONG_PRESS + 0.1).timeout
+	if not peek.visible:
+		fail.call("长按 %s 秒后应出现" % CardPeek.LONG_PRESS)
+	if not peek.press_off() or peek.visible:
+		fail.call("长按后松开应消失，并报告是长按")
+	var touch := global_var.touch
+	global_var.touch = false
+	peek.hover_on("soldier", "", anchor)
+	if peek.visible:
+		fail.call("悬停应等 %s 秒再出现" % CardPeek.HOVER_DELAY)
+	await create_timer(CardPeek.HOVER_DELAY + 0.1).timeout
+	if not peek.visible:
+		fail.call("悬停 %s 秒后应出现" % CardPeek.HOVER_DELAY)
+	peek.hover_off()
+	if peek.visible:
+		fail.call("移开应消失")
+	global_var.touch = true
+	peek.hover_on("soldier", "", anchor)
+	await create_timer(CardPeek.HOVER_DELAY + 0.1).timeout
+	if peek.visible:
+		fail.call("手机上悬停（触摸模拟的鼠标经过）不应出现")
+	global_var.touch = touch
 
 
 func _expect_compact(scene: Node, on: bool, label: String) -> void:

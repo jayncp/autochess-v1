@@ -1,5 +1,5 @@
 extends Control
-## 图鉴：左侧筛选栏，右侧卡牌网格（上下滚动），点卡放大并列出词条说明（CardZoom）。
+## 图鉴：左侧筛选栏，右侧卡牌网格（上下滚动），点卡放大并列出词条说明（CardZoom）；PC 悬停、手机长按快看。
 ## 筛选：组内满足任一、组间同时满足，没勾的组不限制；类型默认两种都勾上。
 ## 搜索匹配卡名、种族、时机、技能和效果文字。布局按画布宽度算，宽屏时侧栏加宽、网格多一列。
 
@@ -22,13 +22,14 @@ var shown: Array = []
 
 var _cells := {}  # id -> 网格里的格子
 var _options := {}  # 组 -> {值: 勾选块}
-var _press := Vector2.INF  # 点卡：按下的位置，松开时没怎么移动才算点击
 var _special_menu: PopupPanel
+var _peek := CardPeek.new()
 
 @onready var _grid: GridContainer = %Grid
 
 
 func _ready() -> void:
+	add_child(_peek)
 	_build_filters()
 	_build_cards()
 	for key in SORTS:
@@ -268,18 +269,11 @@ func _build_cards() -> void:
 		var cell := Control.new()
 		cell.mouse_filter = MOUSE_FILTER_PASS
 		cell.add_child(face)
-		cell.gui_input.connect(_on_card_input.bind(id))
+		# 点卡放大：按下和松开的位置差不多才算点击（拖动是在滚动网格）
+		var character: bool = CardDB.card(id).type == "character"
+		_peek.watch(cell, id if character else "", "" if character else id, open_zoom.bind(id))
 		_grid.add_child(cell)
 		_cells[id] = cell
-
-
-## 点卡放大：按下和松开的位置差不多才算点击（拖动是在滚动网格）
-func _on_card_input(event: InputEvent, id: String) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed:
-			_press = event.global_position
-		elif event.global_position.distance_to(_press) < 16:
-			open_zoom(id)
 
 
 ## 侧栏宽度、网格列数和卡牌缩放按画布宽度算

@@ -305,10 +305,10 @@ func _screens() -> void:
 	await _frames(5)
 	await _shot("sandbox")
 	var cell: Control = sandbox.get_node("Picker")._cells["soldier"]
-	sandbox.get_node("Picker").preview_requested.emit("soldier", cell.get_global_rect())
+	sandbox._peek.show_card("soldier", "", cell.get_global_rect())
 	await _frames(3)
-	await _shot("sandbox_preview")
-	sandbox._preview.hide_card()
+	await _shot("sandbox_peek")
+	sandbox._peek.hide_card()
 	await _lineup_code_shots(sandbox)
 	sandbox.get_node("%Compact").button_pressed = true
 	sandbox.get_node("Picker").set_tab("equipment")
@@ -363,17 +363,12 @@ func _build_stage(setup: Node) -> void:
 		cards.drop_card(slots[step[1]])
 	await create_timer(0.3).timeout  # 等手牌归位的动画
 	await _shot("level")
-	# 看卡：手牌的放大卡在上方；我方一排的卡
-	cards._show_preview(hand[0])
-	await _frames(3)
-	await _shot("level_preview_hand")
-	cards._show_preview(slots[1].card_in_slot)
-	await _frames(3)
-	await _shot("level_preview_lineup")
-	cards._show_preview(cards.enemy_cards[1])
-	await _frames(3)
-	await _shot("level_preview_enemy")
-	cards.preview.hide_card()
+	# 快看：手牌的放大卡在上方；我方一排、对方一排的卡
+	for shot in [["level_peek_hand", hand[0]], ["level_peek_lineup", slots[1].card_in_slot], ["level_peek_enemy", cards.enemy_cards[1]]]:
+		cards.peek.show_card(shot[1].card_id, shot[1].equip_id, cards._rect(shot[1]))
+		await _frames(3)
+		await _shot(shot[0])
+	cards.peek.hide_card()
 	var dragged = find.call("maneater")
 	cards.start_drag(dragged)
 	dragged.set_look(cards.lineup_look[0], cards.lineup_look[1])

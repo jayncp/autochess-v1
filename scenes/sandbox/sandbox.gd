@@ -20,7 +20,7 @@ var selected := [2, 0]
 var _slots := {1: [], 2: []}
 var _enemy_tag := SideTag.new(tr("ui.board.enemy"), true)
 var _ally_tag := SideTag.new(tr("ui.board.ally"), false)
-var _preview := CardPreview.new()
+var _peek := CardPeek.new()
 
 
 func _ready() -> void:
@@ -36,16 +36,13 @@ func _ready() -> void:
 			_slots[side].append(slot)
 	add_child(_enemy_tag)
 	add_child(_ally_tag)
-	add_child(_preview)
-	_board.preview = _preview
+	add_child(_peek)
+	_board.peek = _peek
+	_picker.attach_peek(_peek)
 	_picker.picked.connect(pick)
 	_picker.drag_started.connect(_board.start_drag_new)
 	_picker.action_pressed.connect(_on_picker_action)
 	_picker.tab_changed.connect(refresh)
-	_picker.preview_requested.connect(func(id, rect):
-		var data := CardDB.card(id)
-		_preview.show_card(id if data.type == "character" else "", "" if data.type == "character" else id, rect))
-	_picker.preview_ended.connect(_preview.hide_card)
 	%Compact.button_pressed = global_var.compact_mode
 	%Compact.toggled.connect(_on_compact_toggled)
 	resized.connect(_layout)

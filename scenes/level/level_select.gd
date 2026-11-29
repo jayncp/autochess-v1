@@ -1,6 +1,6 @@
 extends Control
 ## 关卡选择：标签页分教学关、解谜关（教学关还没有）；一行三个关卡，点关卡直接进入，点右边的箭头展开详情（同时只展开一个），
-## 详情横跨整行、插在这一行下面，内容是敌方阵容（放不下时左右拖动）和"进入关卡"。
+## 详情横跨整行、插在这一行下面，内容是敌方阵容（放不下时左右拖动；PC 悬停、手机长按头像快看）和"进入关卡"。
 ## 布局按画布大小算（列表放在背景图的告示板上），画布宽度随屏幕变化时也适用。
 
 signal back_to_menu
@@ -15,12 +15,14 @@ const MAX_LIST_WIDTH := 1700.0
 const HINT := Color(1, 0.94, 0.84, 0.75)
 
 var _open := ""  # 展开详情的关卡
+var _peek := CardPeek.new()
 
 @onready var _rows: VBoxContainer = %Rows
 @onready var _background: TextureRect = $Background
 
 
 func _ready() -> void:
+	add_child(_peek)
 	_build_tabs()
 	_rebuild()
 	resized.connect(_layout)
@@ -137,7 +139,11 @@ func _detail(level_id: String, tile: LevelTile) -> Control:
 	units.add_theme_constant_override("separation", 40)
 	units_margin.add_child(units)
 	for i in level.enemy.size():
-		units.add_child(UnitPortrait.new(level.enemy[i][0], level.enemy[i][1], i + 1))
+		var portrait := UnitPortrait.new(level.enemy[i][0], level.enemy[i][1], i + 1)
+		_peek.watch(portrait.head, portrait.card_id, portrait.equip_id)
+		if portrait.ring:
+			_peek.watch(portrait.ring, "", portrait.equip_id)
+		units.add_child(portrait)
 	var fade := TextureRect.new()
 	fade.texture = _fade_texture()
 	fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

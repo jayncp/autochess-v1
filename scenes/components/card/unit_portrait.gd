@@ -2,6 +2,7 @@ class_name UnitPortrait
 extends Control
 ## 阵容里的一个单位（关卡详情的敌方阵容用）：角色是圆形头像，装备是完整压在左下角的小圆（和卡面上装备框的位置一致），
 ## 右上角标位置号，下面写角色名。底色、圈的颜色和卡面一致（种族色背景，圈随星级）。
+## 头像（head）、装备圈（ring）可以各自接上快看和点击；它们的 mouse_filter 是 PASS，放在滚动区域里拖动照样能滚。
 
 const SIZE := 120.0  ## 头像直径
 const EQUIP_SIZE := 62.0
@@ -10,20 +11,32 @@ const BADGE := 32.0  ## 位置号的圆
 const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
 const GOLD := Color("ffd98a")
 
+var card_id := ""
+var equip_id := ""
+## 角色的圆头像；装备的小圆（没带装备时为 null）
+var head: Control
+var ring: Control
 
-func _init(card_id: String, equip_id: String, number: int) -> void:
+
+func _init(card_id_: String, equip_id_: String, number: int) -> void:
+	card_id = card_id_
+	equip_id = equip_id_
 	mouse_filter = MOUSE_FILTER_IGNORE
 	custom_minimum_size = Vector2(WIDTH, SIZE + 44)
 	var character := CardDB.card(card_id)
-	add_child(_circle(character, {}, Vector2((WIDTH - SIZE) / 2, 0), SIZE, 3))
+	head = _circle(character, {}, Vector2((WIDTH - SIZE) / 2, 0), SIZE, 3)
+	add_child(head)
 	if equip_id:
-		add_child(_circle({}, CardDB.card(equip_id), Vector2(-14, 70), EQUIP_SIZE, 2.5))
+		ring = _circle({}, CardDB.card(equip_id), Vector2(-14, 70), EQUIP_SIZE, 2.5)
+		add_child(ring)
 	var badge := Control.new()
+	badge.mouse_filter = MOUSE_FILTER_IGNORE
 	badge.position = Vector2(WIDTH - BADGE + 8, -10)
 	badge.size = Vector2(BADGE, BADGE)
 	badge.draw.connect(_draw_badge.bind(badge, number))
 	add_child(badge)
 	var label := Label.new()
+	label.mouse_filter = MOUSE_FILTER_IGNORE
 	label.text = tr("card." + card_id)
 	label.add_theme_font_override("font", SANS_BOLD)
 	label.add_theme_font_size_override("font_size", 21)
@@ -38,12 +51,14 @@ func _init(card_id: String, equip_id: String, number: int) -> void:
 func _circle(character: Dictionary, equipment: Dictionary, at: Vector2, size: float, ring: float) -> Control:
 	var main := character if character else equipment
 	var holder := Control.new()
+	holder.mouse_filter = MOUSE_FILTER_PASS
 	holder.position = at
 	holder.size = Vector2(size, size)
 	holder.draw.connect(func():
 		holder.draw_circle(holder.size / 2, size / 2 + ring + 2, Color.BLACK, true, -1, true)
 		holder.draw_circle(holder.size / 2, size / 2 + ring, CardFace.TIER_LINE[main.star], true, -1, true))
 	var background := ColorRect.new()
+	background.mouse_filter = MOUSE_FILTER_IGNORE
 	background.size = holder.size
 	background.material = ShaderMaterial.new()
 	CardFace.apply_background(background.material, character, equipment, background.size, size / 2)
@@ -52,6 +67,7 @@ func _circle(character: Dictionary, equipment: Dictionary, at: Vector2, size: fl
 	var texture := CardFace.art(main.id)
 	if texture:
 		var image := TextureRect.new()
+		image.mouse_filter = MOUSE_FILTER_IGNORE
 		image.texture = texture
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -61,6 +77,7 @@ func _circle(character: Dictionary, equipment: Dictionary, at: Vector2, size: fl
 		background.add_child(image)
 	else:
 		var placeholder := Control.new()
+		placeholder.mouse_filter = MOUSE_FILTER_IGNORE
 		placeholder.size = holder.size
 		placeholder.draw.connect(func(): CardFace.draw_placeholder(placeholder, main, placeholder.size / 2, size * 0.6))
 		background.add_child(placeholder)
