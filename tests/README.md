@@ -39,11 +39,11 @@
 
 ```json
 {"id": "rule-rally", "note": "说明", "p1": [["t_soldier", ""], ["t_soldier", ""]], "p2": [["t_pixie", ""]],
- "expect": {"winner": 1, "reason": "wipe", "p1": [["t_soldier", 1], ["t_soldier", 3]], "p2": []}}
+ "expect": {"winner": 1, "reason": "wipe", "p1": [["t_soldier", 1], ["t_soldier", 3]], "p2": [], "wealth": [0, 0]}}
 ```
 
 - `p1`、`p2`：双方阵容，`[角色 id, 装备 id]`，装备为空字符串表示不带。
-- `expect`：`winner` 是 1/2/3 = P1 胜 / P2 胜 / 平局；`reason` 是 `wipe`（全灭）或 `no_death`（连续 20 次交战无人阵亡）；`p1`、`p2` 是双方幸存的角色和战斗力，按队列顺序。冒烟用例只有关卡的解有 `expect`，而且只有 `winner`。
+- `expect`：`winner` 是 1/2/3 = P1 胜 / P2 胜 / 平局；`reason` 是 `wipe`（全灭）或 `no_death`（连续 20 次交战无人阵亡）；`p1`、`p2` 是双方幸存的角色和战斗力，按队列顺序；`wealth` 是双方各得的财富。冒烟用例只有关卡的解有 `expect`，而且只有 `winner`。
 - 规则用例的 id 以 `rule-` 开头；`docx-`、`design-` 是早期战斗流程文档的例子和 1★ 的循环克制（数值是测试卡的）。
 
 ## 维护原则

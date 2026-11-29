@@ -44,7 +44,7 @@ const TIMING_COLORS := {"pre_battle": Color("33d0e2"), "on_enter": Color("66cc4c
 ## 基础技能方块：所属种族色的浅色版（湮灭不属于任何种族，用灰紫）
 const CHIP_COLORS := {
 	"rage": Color("ff9d92"), "rally": Color("ffb66e"), "support": Color("8be8f2"), "inspire": Color("ffe07a"),
-	"corrode": Color("a8e68c"), "annihilate": Color("d3cede"), "wealth": Color("fab5dd"),
+	"corrode": Color("a8e68c"), "annihilate": Color("d3cede"),
 }
 ## 按星级（下标是星级）：法阵和面板的线色、星星颜色、装备底色
 const TIER_LINE: Array[Color] = [Color(), Color("b4bcc6"), Color("dcab6a"), Color("eef4ff"), Color("ffd866"), Color("e6d4ff")]

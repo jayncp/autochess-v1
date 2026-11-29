@@ -24,11 +24,11 @@ static func remove_test_cards() -> void:
 		CardDB.all().erase(c.id)
 
 
-## 跑一场：胜负、原因、双方幸存的角色和战斗力（[[角色 id, 战斗力], ...]，按队列顺序），以及事件日志
+## 跑一场：胜负、原因、双方幸存的角色和战斗力（[[角色 id, 战斗力], ...]，按队列顺序）、双方各得的财富，以及事件日志
 static func run(p1: Array, p2: Array) -> Dictionary:
 	var sim := BattleSim.new(p1, p2)
 	sim.run()
-	var result := {"winner": sim.winner, "reason": sim.events[-1].reason, "events": sim.events}
+	var result := {"winner": sim.winner, "reason": sim.events[-1].reason, "wealth": [sim.wealth[1], sim.wealth[2]], "events": sim.events}
 	for side in [1, 2]:
 		result["p%d" % side] = sim.fields[side].map(func(u): return [u.card_id, u.strength])
 	return result
@@ -36,13 +36,16 @@ static func run(p1: Array, p2: Array) -> Dictionary:
 
 ## 交换左右后的期望结果
 static func mirror(result: Dictionary) -> Dictionary:
-	return {"winner": {1: 2, 2: 1, 3: 3}[int(result.winner)], "reason": result.reason, "p1": result.p2, "p2": result.p1}
+	return {"winner": {1: 2, 2: 1, 3: 3}[int(result.winner)], "reason": result.reason, "p1": result.p2, "p2": result.p1,
+		"wealth": [result.wealth[1], result.wealth[0]]}
 
 
-## 只比较结果（胜负、原因、幸存的角色和战斗力），忽略 JSON 读出的 float 与 int 之差。
-## 有一方没有原因时（如场景里显示的结果）不比原因
+## 只比较结果（胜负、原因、幸存的角色和战斗力、财富），忽略 JSON 读出的 float 与 int 之差。
+## 有一方没有原因、财富时（如场景里显示的结果）不比这一项
 static func same(a: Dictionary, b: Dictionary) -> bool:
 	if int(a.winner) != int(b.winner) or a.has("reason") and b.has("reason") and a.reason != b.reason:
+		return false
+	if a.has("wealth") and b.has("wealth") and a.wealth.map(func(n): return int(n)) != b.wealth.map(func(n): return int(n)):
 		return false
 	return _pairs(a.p1) == _pairs(b.p1) and _pairs(a.p2) == _pairs(b.p2)
 
@@ -53,7 +56,7 @@ static func _pairs(units: Array) -> Array:
 
 ## 只有结果，没有事件日志（用来写期望值、打印）
 static func outcome(result: Dictionary) -> Dictionary:
-	return {"winner": result.winner, "reason": result.reason, "p1": result.p1, "p2": result.p2}
+	return {"winner": result.winner, "reason": result.reason, "p1": result.p1, "p2": result.p2, "wealth": result.wealth}
 
 
 ## 事件自洽：从 start 的初始战力出发，按每个效果的增减推演，

@@ -50,7 +50,7 @@ impl Timings {
     }
 }
 
-/// 基础技能（`CardDB.BASE_SKILLS`），顺序就是结算顺序：作用对象由近及远，先加后减，财富最后
+/// 基础技能（`CardDB.BASE_SKILLS`），顺序就是结算顺序：作用对象由近及远，先加后减
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BaseSkill {
     Rage,
@@ -59,18 +59,16 @@ pub enum BaseSkill {
     Inspire,
     Corrode,
     Annihilate,
-    Wealth,
 }
 
 impl BaseSkill {
-    pub const ALL: [BaseSkill; 7] = [
+    pub const ALL: [BaseSkill; 6] = [
         BaseSkill::Rage,
         BaseSkill::Rally,
         BaseSkill::Support,
         BaseSkill::Inspire,
         BaseSkill::Corrode,
         BaseSkill::Annihilate,
-        BaseSkill::Wealth,
     ];
 
     pub fn id(self) -> &'static str {
@@ -81,7 +79,6 @@ impl BaseSkill {
             BaseSkill::Inspire => "inspire",
             BaseSkill::Corrode => "corrode",
             BaseSkill::Annihilate => "annihilate",
-            BaseSkill::Wealth => "wealth",
         }
     }
 
@@ -108,6 +105,8 @@ pub enum Special {
     OnResolveBonus,
     /// 战前时点里受到的伤害减半（过了庇护、坚固之后，四舍五入）
     HalvePreBattleDamage,
+    /// 受到的非战斗伤害（对撞以外的全部伤害）减半，位置同上
+    HalveNoncombatDamage,
     /// 己方角色触发〈技能〉后，己方全体的〈技能〉值 +N
     OnTriggerRaise,
     /// 己方角色结算〈技能〉时，自身战斗力 +N
@@ -128,10 +127,12 @@ pub enum Special {
     DamageHalfStrength,
     /// 〈时机〉对方交战位的战斗力高于自身时，对它造成一次致命伤害（庇护能挡，对免疫致命的是 0 点）
     Execute,
+    /// 〈时机〉财富 N：获得 N 金币，不改战斗力
+    Wealth,
 }
 
 impl Special {
-    pub const COUNT: usize = 27;
+    pub const COUNT: usize = 29;
     pub const ALL: [Special; Special::COUNT] = [
         Special::Backlash,
         Special::Sturdy,
@@ -145,6 +146,7 @@ impl Special {
         Special::OnTriggerGain,
         Special::OnResolveBonus,
         Special::HalvePreBattleDamage,
+        Special::HalveNoncombatDamage,
         Special::OnTriggerRaise,
         Special::OnResolveGain,
         Special::OnEnemyResolveGainAll,
@@ -160,6 +162,7 @@ impl Special {
         Special::GainAllIfOutnumbered,
         Special::DamageHalfStrength,
         Special::Execute,
+        Special::Wealth,
     ];
 
     pub fn id(self) -> &'static str {
@@ -176,6 +179,7 @@ impl Special {
             Special::OnTriggerGain => "on_trigger_gain",
             Special::OnResolveBonus => "on_resolve_bonus",
             Special::HalvePreBattleDamage => "halve_pre_battle_damage",
+            Special::HalveNoncombatDamage => "halve_noncombat_damage",
             Special::OnTriggerRaise => "on_trigger_raise",
             Special::OnResolveGain => "on_resolve_gain",
             Special::OnEnemyResolveGainAll => "on_enemy_resolve_gain_all",
@@ -191,6 +195,7 @@ impl Special {
             Special::GainAllIfOutnumbered => "gain_all_if_outnumbered",
             Special::DamageHalfStrength => "damage_half_strength",
             Special::Execute => "execute",
+            Special::Wealth => "wealth",
         }
     }
 
@@ -208,7 +213,7 @@ impl Special {
         use Param::*;
         match self {
             Special::Awaken => &[Timings],
-            Special::Bless => &[Timings, Amount],
+            Special::Bless | Special::Wealth => &[Timings, Amount],
             Special::OnTriggerGain
             | Special::OnTriggerBoost
             | Special::OnTriggerRaise

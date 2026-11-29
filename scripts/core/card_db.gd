@@ -7,15 +7,17 @@ const TYPES := ["character", "equipment"]
 ## 下面几个列表的顺序就是显示顺序（docs/design/battle-rules.md 第 1 节），卡面、实时状态、图鉴都按它排
 const RACES := ["beast", "human", "elf", "divine", "nature", "treasure"]
 const TIMINGS := ["pre_battle", "on_enter", "on_engage"]
-## 基础技能，也是结算顺序：作用对象由近及远，先加后减，财富最后。BattleSim 按它分拍
-const BASE_SKILLS := ["rage", "rally", "support", "inspire", "corrode", "annihilate", "wealth"]
+## 基础技能，也是结算顺序：作用对象由近及远，先加后减。BattleSim 按它分拍
+const BASE_SKILLS := ["rage", "rally", "support", "inspire", "corrode", "annihilate"]
 ## 特殊技能按所属种族排，同族里词条在前；不属于某个种族的描述型效果在最后，按时点里的步骤排（被动在前）
 const SPECIAL_SKILLS := ["backlash", "sturdy", "assist", "immune_lethal", "on_trigger_boost", "awaken", "shelter", "bless",
-	"lethal", "on_trigger_gain", "on_resolve_bonus", "halve_pre_battle_damage", "on_trigger_raise", "on_resolve_gain",
+	"lethal", "on_trigger_gain", "on_resolve_bonus", "halve_pre_battle_damage", "halve_noncombat_damage", "on_trigger_raise",
+	"on_resolve_gain",
 	"on_enemy_resolve_gain_all", "extra_resolve", "extra_round", "double_skills", "equipment_times", "copy_skills", "grant",
-	"clear_skills", "raise_skills", "gain_skill_sum", "gain_all_if_outnumbered", "damage_half_strength", "execute"]
+	"clear_skills", "raise_skills", "gain_skill_sum", "gain_all_if_outnumbered", "damage_half_strength", "execute", "wealth"]
 ## 描述型特殊技能：一种效果一个 id 加参数，不起词条名，卡面写整句（翻译 key 是 effect.<id>，{参数名} 换成参数）
 const DESCRIPTIVE_SPECIALS := ["on_trigger_boost", "on_trigger_gain", "on_resolve_bonus", "halve_pre_battle_damage",
+	"halve_noncombat_damage",
 	"on_trigger_raise", "on_resolve_gain", "on_enemy_resolve_gain_all", "extra_resolve", "extra_round", "double_skills",
 	"equipment_times", "copy_skills", "grant", "clear_skills", "raise_skills", "gain_skill_sum", "gain_all_if_outnumbered",
 	"damage_half_strength", "execute"]
@@ -43,6 +45,7 @@ const SPECIAL_PARAMS := {
 	"gain_all_if_outnumbered": ["timings", "amount"],
 	"damage_half_strength": ["timings"],
 	"execute": ["timings"],
+	"wealth": ["timings", "amount"],
 }
 ## 被动的范围：自身、己方全体、开战时位于己方第 1 位的角色、自身和开战时位于己方第 2 位的角色、
 ## 自身和队列里的前一位（翻译 key 是 scope.<id>）

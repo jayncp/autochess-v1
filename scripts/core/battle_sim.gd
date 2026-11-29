@@ -2,7 +2,7 @@ class_name BattleSim
 extends RefCounted
 ## 纯逻辑战斗核心：给定双方阵容，一次算完整场战斗，返回结果和事件日志。不依赖场景节点。
 ## 规则见 docs/design/battle-rules.md。
-## 用法：BattleSim.simulate([[角色 id, 装备 id], ...], [...])
+## 用法：BattleSim.simulate([[角色 id, 装备 id], ...], [...])，结果里的 wealth 是双方各得的财富
 ##
 ## 事件日志（单位用"座位-初始序号"标识，如 "1-0"）：
 ## - start：version，p1/p2 为双方单位的初始属性（uid、card_id、equip_id、strength、timings、base_skills、special_skills、
@@ -23,9 +23,9 @@ extends RefCounted
 ##       damage {unit, by（造成伤害的单位：腐蚀、湮灭是发动者，交战是对方交战位，反噬是自己）,
 ##              source（clash/corrode/annihilate/assist/backlash，或造成伤害的特殊技能的 id）, amount, sturdy,
 ##              shelter（是否被庇护挡下）, dealt, strength,
-##              有结算加成（on_resolve_bonus）时还有 boosts（加成来自哪些单位）；战前伤害减半生效时有 halved；
+##              有结算加成（on_resolve_bonus）时还有 boosts（加成来自哪些单位）；减半生效时有 halved；
 ##              致命伤害（execute）打在免疫致命的单位上时 amount 是 0，带 immune}；
-##       wealth {source, unit, amount}（只做特效，不改战力）；awaken {source, unit}（unit 是被唤醒的单位）；
+##       wealth {source, unit, amount}（财富：带时机的特殊技能，不改战力，数值记进结果的 wealth）；awaken {source, unit}（unit 是被唤醒的单位）；
 ##       grant {source, unit, skill, amount, value}（获得技能或词条，value 是获得后的数值，如神佑给的庇护层数；致命这类没有数值的是 null）；
 ##       copy {source, unit, from, skills}（unit 额外获得一份 from 的基础技能，skills 是获得之后 unit 的基础技能）；
 ##       clear {source, unit, skills}（清除了哪些基础技能）；
@@ -33,12 +33,12 @@ extends RefCounted
 ##       strength 是结算后的战力。多一次多出来的结算，效果上带 again（第几次多结算，从 1 起）和 again_by（来自哪个单位）
 
 ## 事件日志的版本，规则或事件格式变化时加一，供以后的重播判断版本是否一致
-const VERSION := 9
+const VERSION := 11
 ## 致命的攻击值
 const LETHAL_ATTACK := 10000
 ## 平局：连续多少次交战无人阵亡
 const NO_DEATH_ENGAGES := 20
-## 一个时点里特殊技能的步骤（battle-rules.md 4.1）：记 → 增 → 删 → 改 → 加 → 减 → 醒，之后才是基础技能。
+## 一个时点里特殊技能的步骤（battle-rules.md 4.1）：记 → 增 → 删 → 改 → 加 → 减 → 醒 → 财，之后才是基础技能。
 ## 每一步列出属于它的带时机的特殊技能，双方同时结算；被动不占步骤，挂在事件上
 ## （_on_resolve、_on_trigger、_after_trigger、_hit、resolve_beats 里的多一次、resolve_timing 里的多一轮、damage 里的减半）
 ## "记"这一步只读取场面（record_special），后面的步骤按记录结算，所以记下的效果也列在它生效的那一步里
@@ -50,6 +50,7 @@ const STEPS := {
 	"gain": ["gain_skill_sum", "gain_all_if_outnumbered"],
 	"damage": ["damage_half_strength", "execute"],
 	"awaken": ["awaken"],
+	"wealth": ["wealth"],
 }
 ## 按方记下持有者的特殊技能：被动（不带时机的描述型特殊技能，挂在事件上）和协战
 const INDEXED := ["on_trigger_gain", "on_trigger_boost", "on_trigger_raise", "on_resolve_gain", "on_resolve_bonus",
@@ -110,6 +111,8 @@ var fields := {1: [], 2: []}
 var events: Array = []
 ## 0 = 未结束，1/2 = 该方胜，3 = 平局
 var winner := 0
+## 双方各得的财富：side -> 数值
+var wealth := {1: 0, 2: 0}
 var _no_death_engages := 0
 ## 双方被动和协战的持有者：side -> {特殊技能 id: [Unit]}，按队列顺序；判死后更新
 var _holders := {1: {}, 2: {}}
@@ -127,7 +130,7 @@ func _init(p1: Array, p2: Array) -> void:
 		_index_holders(side)
 
 
-## 算完整场战斗，返回 {winner, p1, p2, events}；p1/p2 是双方幸存单位的战力
+## 算完整场战斗，返回 {winner, p1, p2, wealth, events}；p1/p2 是双方幸存单位的战力，wealth 是双方各得的财富 [P1, P2]
 static func simulate(p1: Array, p2: Array) -> Dictionary:
 	var sim := BattleSim.new(p1, p2)
 	sim.run()
@@ -135,6 +138,7 @@ static func simulate(p1: Array, p2: Array) -> Dictionary:
 		"winner": sim.winner,
 		"p1": sim.fields[1].map(func(u): return u.strength),
 		"p2": sim.fields[2].map(func(u): return u.strength),
+		"wealth": [sim.wealth[1], sim.wealth[2]],
 		"events": sim.events,
 	}
 
@@ -361,7 +365,7 @@ func record_special(u: Unit, skill: String) -> Variant:
 			# 鹦鹉：对方交战位此刻的基础技能（卡面上的数，千机之匣已经翻倍）
 			return [enemies[0], enemies[0].base_skills.duplicate()] if not enemies.is_empty() else [null, {}]
 		"gain_skill_sum":
-			# 炼药师：己方全体基础技能数值之和（含财富）
+			# 炼药师：己方全体基础技能数值之和
 			var total := 0
 			for partner in fields[u.side]:
 				for s in partner.base_skills:
@@ -465,6 +469,10 @@ func apply_special(u: Unit, skill: String, params: Dictionary, woken: Array) -> 
 				return []
 			woken.append(next)
 			return [{"kind": "awaken", "source": u.uid, "unit": next.uid}]
+		"wealth":
+			# 财富：获得 N 金币，不改战斗力
+			wealth[u.side] += params.amount
+			return [{"kind": "wealth", "source": u.uid, "unit": u.uid, "amount": params.amount}]
 	push_error("BattleSim：未知的带时机的特殊技能 %s" % skill)
 	return []
 
@@ -550,8 +558,6 @@ func apply_skill(u: Unit, skill: String, value: int) -> Array:
 			return [_hit(u, enemies[0], value, skill)] if not enemies.is_empty() else []
 		"annihilate":
 			return enemies.map(func(target): return _hit(u, target, value, skill))
-		"wealth":
-			return [{"kind": "wealth", "source": u.uid, "unit": u.uid, "amount": value}]
 	push_error("BattleSim：未知的基础技能 %s" % skill)
 	return []
 
@@ -600,7 +606,8 @@ func buff(source: Unit, target: Unit, amount: int, skill: String) -> Dictionary:
 
 
 ## 伤害流程：有庇护就挡下这次伤害、消耗一层（先于坚固）→ 否则减去坚固（最低 0）→
-## 战前时点里带"战前时点受到的伤害减半"的再减半（四舍五入）→ 扣战力。by 是造成伤害的单位
+## 减半（四舍五入；带"战前时点受到的伤害减半"的在战前时点里，带"受到的非战斗伤害减半"的对撞以外都算，
+## 两个都符合也只减一次）→ 扣战力。by 是造成伤害的单位
 func damage(target: Unit, amount: int, source: String, by: Unit) -> Dictionary:
 	var sheltered := amount > 0 and target.special_skills.has("shelter")
 	var sturdy := 0
@@ -613,7 +620,9 @@ func damage(target: Unit, amount: int, source: String, by: Unit) -> Dictionary:
 	else:
 		sturdy = target.special_skills.get("sturdy", 0)
 		dealt = maxi(0, amount - sturdy)
-		halved = dealt > 0 and _timing == "pre_battle" and target.special_skills.has("halve_pre_battle_damage")
+		var pre_battle: bool = _timing == "pre_battle" and target.special_skills.has("halve_pre_battle_damage")
+		var noncombat: bool = source != "clash" and target.special_skills.has("halve_noncombat_damage")
+		halved = dealt > 0 and (pre_battle or noncombat)
 		if halved:
 			dealt = roundi(dealt / 2.0)
 	target.strength -= dealt

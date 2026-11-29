@@ -18,7 +18,7 @@ Cargo 工作区，目录里有 `.gdignore`，Godot 不扫描它。
 | `core/src/battle.rs` | 战斗结算，对应 `BattleSim` |
 | `core/tests/cases.rs` | 共用用例：`tests/cases/` 的规则用例和冒烟用例，都检查交换左右后对称；`VERSION` 和 `BattleSim.VERSION` 一致 |
 | `cli/`（crate `autochess-cli`，程序 `engine-cli`） | 批量模拟的命令行，输入输出同 `cli/sim.gd`，多核并行 |
-| `py/`（crate `autochess-py`，Python 模块 `autochess_engine`） | Python 绑定（PyO3），`tools/` 通过它批量模拟；`pyproject.toml` 是 maturin 的配置，`autochess_engine.pyi` 是给类型检查看的接口说明；`src/search.rs` 是数值试验用的阵容搜索（爬山，多核） |
+| `py/`（crate `autochess-py`，Python 模块 `autochess_engine`） | Python 绑定（PyO3），`tools/` 通过它批量模拟；`pyproject.toml` 是 maturin 的配置，`autochess_engine.pyi` 是给类型检查看的接口说明；`src/search.rs` 是数值试验用的阵容搜索（爬山，多核），`src/lobby.rs` 是整局模拟（几个玩家照经济表打完整局，见 `tools/README.md` 的"整局模拟"） |
 | `rust-toolchain.toml` | 固定 Rust 版本和组件，换机器时自动安装同一版 |
 | `rustfmt.toml` | 排版：行宽 120 |
 | `Cargo.lock` | 依赖的确切版本，提交进仓库 |
@@ -50,7 +50,7 @@ macOS（Apple 芯片）和 Linux（x86-64）都能构建、通过测试，不写
 输入输出和 `cli/sim.gd` 一样，是 JSONL：
 
 - 输入每行一场 `{"p1": [[角色 id, 装备 id], ...], "p2": [...]}`，可带 `"id"`（原样写回）；
-- 输出每行一个结果 `{"id", "winner", "reason", "p1", "p2"}`，顺序和输入一致：`winner` 1/2 = 该方胜、3 = 平局，`reason` 是 `wipe`（全灭）或 `no_death`（连续 20 次交战无人阵亡），`p1`、`p2` 是双方幸存角色的战斗力；
+- 输出每行一个结果 `{"id", "winner", "reason", "p1", "p2", "wealth"}`，顺序和输入一致：`winner` 1/2 = 该方胜、3 = 平局，`reason` 是 `wipe`（全灭）或 `no_death`（连续 20 次交战无人阵亡），`p1`、`p2` 是双方幸存角色的战斗力，`wealth` 是双方各得的财富；
 - `--cards <文件>`：额外的卡牌（格式同 `data/cards.json`），同 id 覆盖原卡，只在本次有效；
 - `--trace`：每个结果带简要轨迹 `"trace": [[步骤, [P1 战斗力...], [P2 战斗力...]], ...]`，每一步（`pre_battle` / `enter` / `engage`）判死之后记一条。Godot 版的 `--trace` 由事件日志算出同样的东西，对拍时用来找第一处不同；
 - `--threads N`：线程数，默认用全部核心。
@@ -60,7 +60,7 @@ macOS（Apple 芯片）和 Linux（x86-64）都能构建、通过测试，不写
 ## 对拍（`just diff-sim`）
 
 `tools/autochess_tools/diff_sim.py`：用固定种子生成一批随机对局（`lineups.py`：每方 1–7 人、各星级的正式卡、允许同名卡，一半是机制密集的阵容），
-分别用 Godot 版（多进程）和 Rust 版跑，逐场比较胜负、原因、幸存者的战斗力。不一致时列出前几场的阵容和两边的结果，
+分别用 Godot 版（多进程）和 Rust 版跑，逐场比较胜负、原因、幸存者的战斗力、双方的财富。不一致时列出前几场的阵容和两边的结果，
 再用 `--trace` 跑一遍，指出第一处不同的步骤和那一步双方的战斗力。有不一致时以非 0 退出。
 
 发现不一致，先看是哪一边的问题：是 GDScript 版的 bug 就报告，先定规则再改，并补成规则用例。

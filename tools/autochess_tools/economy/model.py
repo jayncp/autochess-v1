@@ -13,6 +13,7 @@
 - `simulate`：照规则真的抽卡，按 `plan` 的决定花钱。`timed=False` 只数花了多少金币；
   `timed=True` 按回合发金币、经验和利息，得到第几回合凑齐。`reserve` 是存钱的打法：手里留这么多金币吃利息，
   多出来的才拿去升级、刷新（想要的卡出现了照买）；等手里的钱够把剩下的一次凑齐（按 `plan` 的期望）就全部花掉。
+  每回合打一场，输赢各一半，按表格给赢一场的金币和连胜、连败的金币；
   拿天赋的回合直接多给金币（一局按表格的概率抽一种天赋组合）；拍卖的回合，阵容里还缺这个类型、这个星级的卡就按卡价买到一张（不算和别人竞价）。
 """
 
@@ -52,6 +53,8 @@ class Economy:
     round_gold: int
     start_gold: int
     refresh: int
+    sell: int
+    """一张牌卖多少钱"""
     interest: tuple[tuple[int, int], ...]
     """利息：(手里的金币达到多少, 回合结束多给几个)，从低到高"""
     auctions: tuple[tuple[int, int, int], ...]
@@ -60,6 +63,19 @@ class Economy:
     """拿天赋的回合"""
     talent_sets: tuple[tuple[float, tuple[int, ...]], ...]
     """天赋组合：(概率, 各次天赋折合的金币)，一局抽一种"""
+    life: int = 100
+    """玩家的初始生命值"""
+    damage: tuple[float, float, float] = (1, 2, 1)
+    """输一场扣的生命：回合数 × damage[0] + damage[1] + 对方存活的角色数 × damage[2]；平局双方各扣前两项"""
+    win_gold: int = 0
+    """赢一场额外给的金币"""
+    streaks: tuple[tuple[int, ...], tuple[int, ...]] = ((), ())
+    """连胜、连败额外给的金币：streaks[0 连胜 / 1 连败][连续场数 - 1]，场数超出的按最后一格"""
+
+    def battle_gold(self, won: bool, run: int) -> int:
+        """这一场打完给的金币：won 赢了没有，run 是算上这一场连续赢（输）了几场。"""
+        table = self.streaks[not won]
+        return (self.win_gold if won else 0) + (table[min(run, len(table)) - 1] if table else 0)
 
     def interest_on(self, gold: int) -> int:
         return max((amount for least, amount in self.interest if gold >= least), default=0)
@@ -100,6 +116,10 @@ def load(path: Path = WORKBOOK) -> Economy:
     assert abs(sum(chance for chance, _ in talent_sets) - 1) < 1e-9, "天赋组合的概率加起来要是 1"
     assert all(len(combo) == len(talents) for _, combo in talent_sets), "天赋组合的个数要和拿天赋的回合数一样"
     labels = {ws.cell(r, 1).value: r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value}
+    wins, losses = (tuple(gold for (gold,) in block(title, 1)) for title in ("连胜额外给", "连败额外给"))
+    [(win_gold,)] = block("赢一场额外给", 1)
+    [(life,)] = block("玩家生命值", 1)
+    damage = tuple(block(f"输一场扣的生命·{name}", 1)[0][0] for name in ("回合数的倍数", "固定值", "对方每个存活角色"))
 
     def row(label: str, first: int, last: int) -> tuple:
         return tuple(ws.cell(labels[label], c).value for c in range(first, last + 1))
@@ -120,10 +140,15 @@ def load(path: Path = WORKBOOK) -> Economy:
         round_gold=ws.cell(labels["每回合金币"], 2).value,
         start_gold=ws.cell(labels["初始金币"], 2).value,
         refresh=ws.cell(labels["刷新价格"], 2).value,
+        sell=ws.cell(labels["卖出价格"], 2).value,
         interest=tuple(interest),
         auctions=auctions,
         talents=talents,
         talent_sets=talent_sets,
+        life=life,
+        damage=damage,
+        win_gold=win_gold,
+        streaks=(wins, losses),
     )
 
 
@@ -243,6 +268,8 @@ class Run:
     """第几回合凑齐（只在 timed 时有意义）"""
     interest: int = 0
     """一共拿到的利息"""
+    battle: int = 0
+    """一共拿到的战斗的金币（赢一场、连胜、连败）"""
 
 
 def simulate(plan: Plan, rng: random.Random, timed: bool, reserve: int = 0, max_rounds: int = 400) -> Run:
@@ -251,6 +278,7 @@ def simulate(plan: Plan, rng: random.Random, timed: bool, reserve: int = 0, max_
     missing = [need for _, _, need in cards]
     index = plan.start
     level, xp, spent, spent_xp, rolls, interest = 1, 0, 0, 0, 0, 0
+    battle, won, streak = 0, False, 0
     left_price = goal.price
     gold = eco.start_gold if timed else 10**9
     by_group: dict[tuple[int, int], list[int]] = {}
@@ -326,7 +354,7 @@ def simulate(plan: Plan, rng: random.Random, timed: bool, reserve: int = 0, max_
             if not buy():
                 break
             if index == 0 and level >= plan.need_level:
-                return Run(spent, spent_xp, rolls, level, turn, interest)
+                return Run(spent, spent_xp, rolls, level, turn, interest, battle)
             free = gold if gold >= plan.value[level][index] + left_price else gold - reserve
             wait = eco.xp[level - 1] - xp if level < MAX_LEVEL else 0
             if level < MAX_LEVEL and (index == 0 or wait + plan.value[level + 1][index] < plan.roll[level][index]):
@@ -345,7 +373,14 @@ def simulate(plan: Plan, rng: random.Random, timed: bool, reserve: int = 0, max_
         bonus = eco.interest_on(gold) if timed else 0
         interest += bonus
         gold += eco.round_gold + bonus
+        if timed:
+            result = rng.random() < 0.5
+            streak = streak + 1 if result == won else 1
+            won = result
+            prize = eco.battle_gold(won, streak)
+            battle += prize
+            gold += prize
         gain(eco.round_xp)
         if not any(missing[i] for i in shop):  # 没有等着买的卡才换一批，否则相当于锁住商店
             refresh()
-    return Run(spent, spent_xp, rolls, level, max_rounds, interest)
+    return Run(spent, spent_xp, rolls, level, max_rounds, interest, battle)

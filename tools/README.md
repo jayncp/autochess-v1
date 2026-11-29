@@ -43,6 +43,7 @@
 |---|---|
 | `price [阵容目录]` | 给阵容搜索存下的均衡阵容（默认 `balance/pools`）算期望花费、花费的分布、第几回合凑齐，写到 `balance/runs/economy.json`。`--shops 5/1,4/2`、`--round-xp 2,3` 可以一次比较几种商店格子数、每回合经验（其他的数改表格）；`--runs` 每套阵容每种打法模拟几次（默认 500）；`--workers` 进程数（默认一半核心） |
 | `report <输出.html> [结果.json]` | 把结果做成一页图表 |
+| `budget` | 标定各回合的累计预算（期望花费多少的阵容平均在这个回合凑齐），写到 `balance/budgets.json`，按金币约束的搜索从它读。改了经济表里的收入、天赋、概率之后重跑，笔记本上一分多钟 |
 
 `model.py` 是算法：`load()` 读表格，`Plan(经济, target(阵容))` 是动态规划（`.cost` 期望花费），`simulate(plan, rng, timed, reserve)` 照规则抽卡。
 
@@ -59,6 +60,44 @@
 - `just balance gold_trend <输出.html> <说明> <报告目录> <方案.json>`：把六档带 `--forced` 的报告做成一页趋势图（角色分合计、普通、觉醒）。
 - `balance/runs/gold/` 是第一轮定版的存盘和报告（不进 git）。
 - 在服务器上跑：六档各开一个进程，`--threads` 加起来不要超过能用的核心；另外要设 `OPENBLAS_NUM_THREADS`、`OMP_NUM_THREADS`、`MKL_NUM_THREADS`（如 2），不然求均衡时 numpy 每个进程会再开几十个线程。要停就等它跑完当前这一轮（中断信号），或者直接强杀（存盘是上一轮的，不会坏）。要带上 `docs/design/economic-system.xlsx`。
+
+## 整局模拟
+
+几个玩家各按一种打法，照经济表的规则打完整局（共用牌库、刷商店、买牌、升级、合成觉醒、财富给金币、连胜连败、天赋、拍卖、掉血出局），按名次演化出环境。做法、最后一轮的结果、读数时的注意事项见 [`docs/plans/route-sim.md`](../docs/plans/route-sim.md)，最后一轮的完整报告是 [`docs/design/lobby-report-2026-11-29.md`](../docs/design/lobby-report-2026-11-29.md)。
+
+三个命令（`just balance lobby <命令>`，代码在 `autochess_tools/balance/lobby.py`，一局怎么打在 `engine/py/src/lobby.rs`）：
+
+| 命令 | 内容 |
+|---|---|
+| `run [--minutes N] [--seed N] [--threads N] [--out 目录] [--fresh] [--start 目录或文件 ...]` | 演化一个种子。每一轮都存盘（默认 `balance/runs/lobby/<种子>.json`，另有 `<种子>.best.json` 是占比最大的打法和各类代表），到时间或收到中断信号时跑完当前这一轮就停，再跑会接着来。`--start` 把以前留下的打法（存盘目录里的 best 文件）放进开局，只在从头来时有效 |
+| `report --seed 1 2 3 [--out 目录] [--games N] > 目录/all.md` | 从存盘出报告，给几个种子就把它们的环境合在一起。只给一个种子就是那个环境自己的报告 |
+| `check --change 改过的卡.json [--cards id,id] [--seed ...] [--out 目录]` | 定点检查：环境和打法都不动，只换几张卡的数据，看带这些牌的打法名次得分变多少。改过的卡是整张卡的数组（同 `balance/trial.json`）。本地两个种子约 3 分钟 |
+
+**要测一处数值改动时**
+
+1. 先用 `check` 在上一轮的存盘上估轻重（几分钟）。它只说明方向：打法没有重新适应。
+2. 值得的话改 `data/cards.json`（规则改动先按 `engine/README.md` 的流程），再跑完整的一轮。
+3. 完整的一轮照最后一轮的做法：8 个种子各跑各的，一半带着上一轮的 best 文件起步、一半从头来，各 6 小时。在集群上（`tools/` 下，先 `source ../.toolchain/env.sh`）：
+
+   ```sh
+   R=balance/runs/<名字>
+   for s in 1 2 3 4; do nohup uv run --group balance python -m autochess_tools.balance.lobby run --minutes 360 \
+       --seed $s --threads 18 --fresh --out $R --start balance/runs/<上一轮> > $R/$s.log 2>&1 & done
+   for s in 5 6 7 8; do nohup uv run --group balance python -m autochess_tools.balance.lobby run --minutes 360 \
+       --seed $s --threads 18 --fresh --out $R > $R/$s.log 2>&1 & done
+   ```
+
+   跑完出三种报告：`--seed 1 2 3 4 5 6 7 8`（合并）、`--seed 1 2 3 4` 和 `--seed 5 6 7 8`（两种开局的对照）、每个种子单独一份（看各个环境是不是同一套阵容）。时间不够时宁可减少每个种子的时间，不要减少种子数。
+4. 结果取回本地的 `balance/runs/<名字>/`，集群上的删掉。
+
+**读报告时要记住**
+
+- 打法是写死的计划：只凑固定的一套牌，不看对手换阵容、不会临时卖牌、不会故意连败。"凑不出来""没人用"只说明演化没走通，不说明走不通。
+- 演化会收拢：单个种子里总有一套阵容占到两成以上，种子之间互相交换打法时几个环境会变成同一个（所以去掉了交换）。结论要看几个独立的种子是不是一致，不看单个种子的占比。
+- 各回合的出场率表里，"名次"只统计那个回合还活着的玩家，要和表头给的平均比；看一张牌强不强用"每张牌上过场的玩家"那张表（和全体的 4.5 比）。
+- 日志里"新打法最好的名次得分"越接近 0.5 越收敛，六个小时大约到 0.55。
+
+要用到按金币搜索的存盘（`balance/runs/gold/`，当过渡阵容和目标阵容的来源）和 `docs/design/economic-system.xlsx`；在服务器上跑的注意事项同上一节。
 
 ## 数值试验
 

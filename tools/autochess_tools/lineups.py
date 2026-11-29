@@ -17,7 +17,7 @@ EQUIP_RATE = 0.6
 """每个角色带装备的概率"""
 DENSE_RATE = 0.75
 """机制密集的对局里，每个角色、每件装备从带特殊机制的卡里抽的概率"""
-MECHANICS = frozenset({"assist", "immune_lethal", "double_skills", "halve_pre_battle_damage"})
+MECHANICS = frozenset({"assist", "immune_lethal", "double_skills", "halve_pre_battle_damage", "halve_noncombat_damage"})
 """不写参数、但也算特殊机制的特殊技能（写参数的都算）"""
 
 

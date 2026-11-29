@@ -5,7 +5,7 @@
 {"id": "t_butterfly", "no": 0, "type": "character", "star": 1, "races": ["elf"], "strength": 3, "timing_1": ["pre_battle"], "skills_1": {"support": 3}},
 {"id": "t_angel", "no": 0, "type": "character", "star": 1, "races": ["divine"], "strength": 3, "timing_1": ["on_enter"], "skills_1": {"inspire": 1}},
 {"id": "t_sludge", "no": 0, "type": "character", "star": 1, "races": ["nature"], "strength": 4, "timing_1": ["on_enter"], "skills_1": {"corrode": 3}},
-{"id": "t_mimic", "no": 0, "type": "character", "star": 1, "races": ["treasure"], "strength": 3, "timing_1": ["on_enter"], "skills_1": {"wealth": 1}},
+{"id": "t_mimic", "no": 0, "type": "character", "star": 1, "races": ["treasure"], "strength": 3, "special_skills": {"wealth": {"timings": ["on_enter"], "amount": 1}}},
 {"id": "t_tiger_man", "no": 0, "type": "character", "star": 2, "races": ["beast", "human"], "strength": 9, "timing_1": ["on_engage"], "skills_1": {"rage": 2, "rally": 1}},
 {"id": "t_fey_tiger", "no": 0, "type": "character", "star": 2, "races": ["beast", "elf"], "strength": 7, "timing_1": ["pre_battle"], "skills_1": {"rage": 9}},
 {"id": "t_vulture", "no": 0, "type": "character", "star": 2, "races": ["beast", "nature"], "strength": 7, "timing_1": ["on_engage"], "skills_1": {"rage": 3, "corrode": 2}},
@@ -21,7 +21,7 @@
 {"id": "t_lionheart", "no": 0, "type": "equipment", "star": 1, "skills_2": {"rage": 2}},
 {"id": "t_butterfly_wings", "no": 0, "type": "equipment", "star": 1, "skills_2": {"support": 3}},
 {"id": "t_wooden_sword", "no": 0, "type": "equipment", "star": 1, "strength": 5},
-{"id": "t_ring", "no": 0, "type": "equipment", "star": 1, "skills_2": {"wealth": 1}},
+{"id": "t_ring", "no": 0, "type": "equipment", "star": 1, "special_skills": {"wealth": {"timings": ["pre_battle"], "amount": 1}}},
 {"id": "t_spiked_gauntlet", "no": 0, "type": "equipment", "star": 2, "strength": 10, "special_skills": {"backlash": 4}},
 {"id": "t_riot_helmet", "no": 0, "type": "equipment", "star": 2, "special_skills": {"sturdy": 3}},
 {"id": "t_flash_orb", "no": 0, "type": "equipment", "star": 2, "special_skills": {"awaken": {"timings": ["pre_battle"]}}},
@@ -29,8 +29,8 @@
 {"id": "t_iron_sword", "no": 0, "type": "equipment", "star": 2, "strength": 8},
 {"id": "t_hollow", "no": 0, "type": "equipment", "star": 2, "strength": 12, "skills_1": "clear"},
 {"id": "t_holy_water", "no": 0, "type": "equipment", "star": 2, "strength": 3, "timing_2": ["pre_battle"]},
-{"id": "t_necklace", "no": 0, "type": "equipment", "star": 2, "skills_1": {"wealth": 2}},
-{"id": "t_clover", "no": 0, "type": "equipment", "star": 2, "skills_2": {"wealth": 4}},
+{"id": "t_necklace", "no": 0, "type": "equipment", "star": 2, "special_skills": {"wealth": {"timings": ["on_engage"], "amount": 2}}},
+{"id": "t_clover", "no": 0, "type": "equipment", "star": 2, "special_skills": {"wealth": {"timings": ["on_enter"], "amount": 2}}},
 {"id": "t_general", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 15, "skills_1": {"rally": 5}},
 {"id": "t_shelter_sturdy", "no": 0, "type": "character", "star": 3, "races": ["divine"], "strength": 6, "timing_1": ["on_enter"], "special_skills": {"shelter": 1, "sturdy": 4}},
 {"id": "t_shelter_2", "no": 0, "type": "character", "star": 3, "races": ["divine"], "strength": 8, "timing_1": ["on_enter"], "special_skills": {"shelter": 2}},
@@ -88,5 +88,6 @@
 {"id": "t_minotaur", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 10, "timing_1": ["on_engage"], "special_skills": {"sturdy": 4, "grant": {"timings": ["on_engage"], "target": "self", "skill": "sturdy", "amount": 1}}},
 {"id": "t_wolf_king", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 10, "timing_1": ["on_engage"], "skills_1": {"rage": 2}, "special_skills": {"grant": {"timings": ["on_engage"], "target": "self", "skill": "rage", "amount": 3}}},
 {"id": "t_lily_two", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 10, "timing_1": ["pre_battle"], "special_skills": {"grant": {"timings": ["pre_battle"], "target": "next_two", "skill": "lethal", "amount": null}}},
-{"id": "t_witch_3", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 15, "timing_1": ["pre_battle"], "skills_1": {"rally": 2}, "special_skills": {"equipment_times": {"amount": 3}}}
+{"id": "t_witch_3", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 15, "timing_1": ["pre_battle"], "skills_1": {"rally": 2}, "special_skills": {"equipment_times": {"amount": 3}}},
+{"id": "t_ward", "no": 0, "type": "equipment", "star": 4, "special_skills": {"halve_noncombat_damage": null}}
 ]

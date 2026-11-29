@@ -191,6 +191,7 @@ effect.on_resolve_bonus,己方角色结算{skill}时，伤害 +{amount}
 effect.on_resolve_gain,己方角色结算{skill}时，自身战斗力 +{amount}
 effect.on_enemy_resolve_gain_all,对方角色结算{skill}时，己方全体战斗力 +{amount}
 effect.halve_pre_battle_damage,战前时点受到的伤害减半
+effect.halve_noncombat_damage,受到的非战斗伤害减半
 effect.extra_resolve,{scope}{skill}多结算一次
 effect.extra_round,{scope}{timing}多触发一轮
 scope.self,自身

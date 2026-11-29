@@ -30,7 +30,6 @@ SKILLS = {
     "inspire": "振奋",
     "corrode": "腐蚀",
     "annihilate": "湮灭",
-    "wealth": "财富",
 }
 NUMBERS = {1: "一", 2: "两"}
 UNITS = {"extra_resolve": "次", "extra_round": "轮", "copy_skills": "份"}

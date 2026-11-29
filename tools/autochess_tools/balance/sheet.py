@@ -27,7 +27,6 @@ SKILLS = {
     "inspire": "振奋",
     "corrode": "腐蚀",
     "annihilate": "湮灭",
-    "wealth": "财富",
 }
 CLEAR = "空"
 COLUMNS = [

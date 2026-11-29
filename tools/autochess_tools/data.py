@@ -38,9 +38,9 @@ def ids(card_type: str, star: int | None = None) -> list[str]:
 
 
 def economy(card_id: str) -> bool:
-    """经济卡：带财富的卡。不计入平衡均值，也不放进抽样环境。"""
-    card = cards()[card_id]
-    return any(isinstance(slot, dict) and "wealth" in slot for slot in (card.get("skills_1"), card.get("skills_2")))
+    """经济卡：带财富的卡（财富是带时机的特殊技能）。不计入平衡均值，也不放进抽样环境。"""
+    special = cards()[card_id].get("special_skills")
+    return isinstance(special, dict) and "wealth" in special
 
 
 def balance_ids(card_type: str, star: int | None = None) -> list[str]:

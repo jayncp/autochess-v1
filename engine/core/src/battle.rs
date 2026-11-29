@@ -11,7 +11,7 @@ use crate::cards::{BaseSkills, CardIdx, Deck, Params, Pick, SpecialValue, Specia
 use crate::ids::{BaseSkill, Scope, SkillRef, Special, SpecialSet, Target, Timing, Timings};
 
 /// 和 `BattleSim.VERSION` 相同（测试会检查），规则变化时 GDScript 版先加一
-pub const VERSION: i32 = 9;
+pub const VERSION: i32 = 11;
 /// 致命的攻击值
 pub const LETHAL_ATTACK: i32 = 10000;
 /// 平局：连续多少次交战无人阵亡
@@ -19,11 +19,11 @@ pub const NO_DEATH_ENGAGES: u32 = 20;
 /// 一方最多几个单位
 pub const MAX_UNITS: usize = 7;
 
-/// 一个时点里特殊技能的步骤（battle-rules.md 4.1）：记 → 增 → 删 → 改 → 加 → 减 → 醒，之后才是基础技能。
+/// 一个时点里特殊技能的步骤（battle-rules.md 4.1）：记 → 增 → 删 → 改 → 加 → 减 → 醒 → 财，之后才是基础技能。
 /// 每一步列出属于它的带时机的特殊技能，双方同时结算；被动不占步骤，挂在事件上
 /// （`on_resolve`、`on_trigger`、`after_trigger`、`hit`、`resolve_beats` 里的多一次、`resolve_timing` 里的多一轮、`damage` 里的减半）。
 /// "记"这一步只读取场面（`record_special`），后面的步骤按记录结算，所以记下的效果也列在它生效的那一步里
-const STEPS: [(Step, &[Special]); 7] = [
+const STEPS: [(Step, &[Special]); 8] = [
     (
         Step::Record,
         &[
@@ -40,6 +40,7 @@ const STEPS: [(Step, &[Special]); 7] = [
     (Step::Gain, &[Special::GainSkillSum, Special::GainAllIfOutnumbered]),
     (Step::Damage, &[Special::DamageHalfStrength, Special::Execute]),
     (Step::Awaken, &[Special::Awaken]),
+    (Step::Wealth, &[Special::Wealth]),
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -51,6 +52,7 @@ enum Step {
     Gain,
     Damage,
     Awaken,
+    Wealth,
 }
 
 /// 按方记下持有者的特殊技能：被动（不带时机的描述型特殊技能，挂在事件上）和协战
@@ -253,6 +255,8 @@ pub struct Outcome {
     pub reason: Reason,
     survivors: [[Survivor; MAX_UNITS]; 2],
     counts: [u8; 2],
+    /// 双方各得的财富
+    pub wealth: [i32; 2],
 }
 
 impl Outcome {
@@ -298,6 +302,8 @@ pub struct Battle {
     holders: [Holders; 2],
     /// 正在结算的时点，不在时点里（对撞、协战、反噬）是 None（`BattleSim._timing`）
     timing: Option<Timing>,
+    /// 双方各得的财富（`BattleSim.wealth`）
+    wealth: [i32; 2],
     /// 简要轨迹，打开时才记（`simulate_traced`）
     trace: Option<Vec<TraceStep>>,
 }
@@ -313,6 +319,7 @@ impl Battle {
             no_death_engages: 0,
             holders: [Holders::default(); 2],
             timing: None,
+            wealth: [0; 2],
             trace: None,
         };
         for (side, lineup) in [p1, p2].into_iter().enumerate() {
@@ -333,6 +340,7 @@ impl Battle {
             reason: self.reason,
             survivors: [[Survivor::default(); MAX_UNITS]; 2],
             counts: [0; 2],
+            wealth: self.wealth,
         };
         for side in 0..2 {
             for (k, u) in self.fields[side].into_iter().enumerate() {
@@ -461,15 +469,15 @@ impl Battle {
             let lethal = me.special_skills.has(Special::Lethal) && !other.special_skills.has(Special::ImmuneLethal);
             *attack = if lethal { LETHAL_ATTACK } else { me.strength };
         }
-        self.damage(fronts[0], attacks[1]);
-        self.damage(fronts[1], attacks[0]);
+        self.damage(fronts[0], attacks[1], true);
+        self.damage(fronts[1], attacks[0], true);
         if self.holders[0].has(Special::Assist) || self.holders[1].has(Special::Assist) {
             self.assist(fronts);
         }
         for u in fronts {
             if self.unit(u).special_skills.has(Special::Backlash) {
                 let amount = self.unit(u).special_skills.value(Special::Backlash).expect("校验过：反噬是正整数");
-                self.damage(u, amount);
+                self.damage(u, amount, false);
             }
         }
     }
@@ -483,7 +491,7 @@ impl Battle {
                 if let Some(holder) = self.fields[side].get(k)
                     && self.unit(holder).special_skills.has(Special::Assist)
                 {
-                    self.damage(fronts[1 - side], self.unit(holder).strength.max(0));
+                    self.damage(fronts[1 - side], self.unit(holder).strength.max(0), false);
                 }
             }
         }
@@ -630,7 +638,7 @@ impl Battle {
                 records.copy_skills = enemies.first().map(|e| self.unit(e).base_skills).unwrap_or_default();
             }
             Special::GainSkillSum => {
-                // 炼药师：己方全体基础技能数值之和（含财富）
+                // 炼药师：己方全体基础技能数值之和
                 records.skill_sum = self.fields[side].into_iter().map(|p| self.unit(p).base_skills.sum()).sum();
             }
             Special::GainAllIfOutnumbered => {
@@ -742,7 +750,7 @@ impl Battle {
             }
             Special::DamageHalfStrength => {
                 if let Some((target, amount)) = records.half_strength {
-                    self.damage(target, amount);
+                    self.damage(target, amount, false);
                 }
             }
             Special::Execute => {
@@ -750,7 +758,7 @@ impl Battle {
                 if let Some(target) = records.execute
                     && !self.unit(target).special_skills.has(Special::ImmuneLethal)
                 {
-                    self.damage(target, LETHAL_ATTACK);
+                    self.damage(target, LETHAL_ATTACK, false);
                 }
             }
             Special::Awaken => {
@@ -758,6 +766,7 @@ impl Battle {
                     woken.push(next);
                 }
             }
+            Special::Wealth => self.wealth[side] += params.amount(), // 获得 N 金币，不改战斗力
             _ => unreachable!("未知的带时机的特殊技能 {}", skill.id()),
         }
     }
@@ -882,7 +891,6 @@ impl Battle {
                     self.hit(u, t, value, skill);
                 }
             }
-            BaseSkill::Wealth => {} // 只做特效，不改战力
         }
     }
 
@@ -897,7 +905,7 @@ impl Battle {
                 bonus += params.amount();
             }
         }
-        self.damage(target, value + bonus);
+        self.damage(target, value + bonus, false);
     }
 
     /// 获得基础技能或词条：没有的加上，已有的数值相加；没有数值的词条（致命）amount 是 None（battle-rules.md 6.4）。
@@ -936,8 +944,9 @@ impl Battle {
     }
 
     /// 伤害流程：有庇护就挡下这次伤害、消耗一层（先于坚固）→ 否则减去坚固（最低 0）→
-    /// 战前时点里带"战前时点受到的伤害减半"的再减半（四舍五入）→ 扣战力（`BattleSim.damage`）
-    fn damage(&mut self, target: UnitId, amount: i32) {
+    /// 减半（四舍五入；带"战前时点受到的伤害减半"的在战前时点里，带"受到的非战斗伤害减半"的对撞以外都算，
+    /// 两个都符合也只减一次）→ 扣战力（`BattleSim.damage`）。clash：这一下是不是对撞
+    fn damage(&mut self, target: UnitId, amount: i32, clash: bool) {
         let pre_battle = self.timing == Some(Timing::PreBattle);
         let t = self.unit_mut(target);
         let sheltered = amount > 0 && t.special_skills.has(Special::Shelter);
@@ -952,7 +961,9 @@ impl Battle {
         } else {
             let sturdy = t.special_skills.value(Special::Sturdy).unwrap_or(0); // 没有坚固是 0
             dealt = (amount - sturdy).max(0);
-            if pre_battle && t.special_skills.has(Special::HalvePreBattleDamage) {
+            if pre_battle && t.special_skills.has(Special::HalvePreBattleDamage)
+                || !clash && t.special_skills.has(Special::HalveNoncombatDamage)
+            {
                 dealt = round_half(dealt);
             }
         }
