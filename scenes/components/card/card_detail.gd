@@ -215,16 +215,9 @@ func _head(main: Dictionary) -> HBoxContainer:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 20)
 	if single != "":
-		var back := Button.new()
-		back.theme_type_variation = &"IconButton"
-		back.icon = BACK_ICON
-		back.expand_icon = true
-		back.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		back.focus_mode = FOCUS_NONE
-		back.custom_minimum_size = Vector2(54, 54)
+		var back := HitButton.make(BACK_ICON, 54)
 		back.size_flags_vertical = SIZE_SHRINK_CENTER
 		back.pressed.connect(show_single.bind(""))
-		UiButton.pad_hit(back)
 		head.add_child(back)
 	var name_label := Label.new()
 	name_label.theme_type_variation = &"TitleLabel"

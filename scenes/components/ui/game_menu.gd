@@ -32,22 +32,16 @@ static func open(parent: Node, compact_item := false, pause_below_ := false) -> 
 	return menu
 
 
-## 右上角的齿轮：每个页面位置相同；手机上点击范围扩到 UiButton.HIT
+## 右上角的齿轮：每个页面位置相同；手机上点击范围扩到 HitButton.HIT
 static func add_gear(page: Control, on_press: Callable) -> Button:
-	var button := Button.new()
+	var button := HitButton.make(GEAR, GEAR_SIZE)
 	button.name = "Gear"
-	button.theme_type_variation = &"IconButton"
-	button.icon = GEAR
-	button.expand_icon = true
-	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button.focus_mode = FOCUS_NONE
 	button.set_anchors_preset(PRESET_TOP_RIGHT)
 	button.offset_left = -GEAR_INSET.x - GEAR_SIZE
 	button.offset_right = -GEAR_INSET.x
 	button.offset_top = GEAR_INSET.y
 	button.offset_bottom = GEAR_INSET.y + GEAR_SIZE
 	button.pressed.connect(on_press)
-	UiButton.pad_hit(button)
 	page.add_child(button)
 	return button
 

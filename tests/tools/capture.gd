@@ -1,6 +1,6 @@
 extends SceneTree
 ## 界面截图：把各界面截到指定目录，用来对照样稿、给用户看。需要窗口（不能 --headless）。
-## 用法：just shots <输出目录> [宽度] [高度]，默认 1920 × 1080，手机用 2376；更高的屏幕比如 1920 × 1200（16:10）、1920 × 1440（4:3）
+## 用法：just shots <输出目录> [宽度] [高度]，默认 1920 × 1080，手机用 2376（宽度超过 2100 时按手机画）；更高的屏幕比如 1920 × 1200（16:10）、1920 × 1440（4:3）
 ## 截图：主菜单、主题控件、对话框；卡牌一览（cards_*，缩放 1，和样稿 cards.html 的几页对应）；用到卡牌的各界面（含科研模式的阵容码面板）；设置
 ## 设置和存档用截图专用的文件，不读写玩家的存档
 
@@ -17,6 +17,8 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	GameSettings.path = "user://capture_settings.cfg"
 	SaveData.path = "user://capture_save.json"
+	# 手机宽度（2376）按手机的样子画：细看面板、菜单项更大，按钮的点击范围扩到 110
+	global_var.touch = width > 2100
 	_view.size = Vector2i(width, height)
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(_view)

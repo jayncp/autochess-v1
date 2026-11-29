@@ -1147,6 +1147,16 @@ func _check_menu(manager: Node, page: Control) -> void:
 	var gear: Button = page.get_node("Gear")
 	if gear.get_global_rect().end.x < page.size.x - 40 or gear.get_global_rect().position.y > 40:
 		fail.call("齿轮应在右上角，实际 %s" % gear.get_global_rect())
+	# 手机上只有图标的按钮点击范围是 110（图形 66 不变），PC 上就是图形
+	var touch := global_var.touch
+	for on in [true, false]:
+		global_var.touch = on
+		var probe := HitButton.make(GameMenu.GEAR, 66)
+		probe.size = Vector2(66, 66)
+		if probe._has_point(Vector2(-20, 33)) != on or probe._has_point(Vector2(-30, 33)):
+			fail.call("%s 上图标按钮的点击范围不对" % ("手机" if on else "PC"))
+		probe.free()
+	global_var.touch = touch
 	var lineups: Dictionary = page.lineups.duplicate(true)
 	CardDetail.open(page, "soldier", "")
 	manager.back()

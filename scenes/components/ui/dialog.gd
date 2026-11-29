@@ -118,18 +118,13 @@ func close() -> void:
 	_close(false)
 
 
-## 右上角的叉：盖在框上的一层（不挡点击），叉贴右上角；手机上点击范围扩到 UiButton.HIT
+## 右上角的叉：盖在框上的一层（不挡点击），叉贴右上角；手机上点击范围扩到 HitButton.HIT
 static func add_close_button(box: Control, on_press: Callable) -> Button:
 	var corner := Control.new()
 	corner.mouse_filter = MOUSE_FILTER_IGNORE
 	corner.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	box.add_child(corner)
-	var button := Button.new()
-	button.theme_type_variation = &"IconButton"
-	button.icon = CLOSE_ICON
-	button.expand_icon = true
-	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button.focus_mode = FOCUS_NONE
+	var button := HitButton.make(CLOSE_ICON, CLOSE_SIZE)
 	button.set_anchors_preset(PRESET_TOP_RIGHT)
 	button.offset_left = -CLOSE_INSET - CLOSE_SIZE
 	button.offset_right = -CLOSE_INSET
@@ -137,7 +132,6 @@ static func add_close_button(box: Control, on_press: Callable) -> Button:
 	button.offset_bottom = CLOSE_INSET + CLOSE_SIZE
 	button.pressed.connect(on_press)
 	corner.add_child(button)
-	UiButton.pad_hit(button)
 	return button
 
 
