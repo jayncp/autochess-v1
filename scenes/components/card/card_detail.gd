@@ -24,9 +24,9 @@ const GAP := 56
 const SCREEN_MARGIN := 40.0
 const KEY_WIDTH := 120.0
 const FADE_IN := 0.12
-## 能双击的面板：先停这么久再淡入，淡入用 SOFT_FADE 秒、开头很慢
-const SOFT_DELAY := 0.08
-const SOFT_FADE := 0.2
+## 能双击的面板：先停这么久再淡入，淡入用 SOFT_FADE 秒、开头很慢（四次方）
+const SOFT_DELAY := 0.05
+const SOFT_FADE := 0.14
 ## 框打开时从这个大小放大到原大
 const POP_SCALE := 0.94
 ## 双击：第二下离打开面板的那一下不超过这么多秒
@@ -107,7 +107,7 @@ func _ready() -> void:
 	_box.resized.connect(func(): _box.pivot_offset = _box.size / 2)
 	var tween := create_tween().set_parallel()
 	tween.tween_property(self, "modulate:a", 1.0, fade).set_delay(delay) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN if soft else Tween.EASE_OUT)
+		.set_trans(Tween.TRANS_QUART if soft else Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN if soft else Tween.EASE_OUT)
 	tween.tween_property(_box, "scale", Vector2.ONE, fade + 0.04).set_delay(delay) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if soft:
