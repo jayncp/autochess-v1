@@ -35,6 +35,10 @@ level-check *file:
 replay-time *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/replay_time.gd -- {{args}}
 
+# 对局状态的演示：固定的种子按一套简单的打法自动走几个回合，打印每一步的操作、发生了什么和之后的金币、等级、商店、手牌、队列
+run-demo *args:
+    {{limit}} {{godot}} --headless --path . --script res://cli/run_demo.gd -- {{args}}
+
 # 批量模拟（Rust 版，多核）：输入 JSONL 每行 {"p1": [...], "p2": [...]}，输出每行一个结果；--cards <文件> 加额外卡牌，--trace 带简要轨迹，--threads N
 sim input output *flags: rs-build
     engine/target/release/engine-cli {{input}} {{output}} {{flags}}
@@ -91,7 +95,7 @@ awaken *args:
 workbook *args:
     cd tools && uv run --group balance python -m autochess_tools.workbook {{args}}
 
-# 经济系统的估算（tools/autochess_tools/economy/<模块>.py）：price 给均衡阵容算价格和成型回合，report 做成一页图表。
+# 经济系统（tools/autochess_tools/economy/<模块>.py）：export 把游戏要用的数写成 data/economy.json，price 给均衡阵容算价格和成型回合，report 做成一页图表。
 # 规则在 docs/design/economic-system.xlsx，用法见 tools/README.md
 economy module *args:
     cd tools && uv run --group balance python -m autochess_tools.economy.{{module}} {{args}}

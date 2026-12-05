@@ -5,6 +5,7 @@ extends SceneTree
 ## 用法：just test
 
 const Harness := preload("res://tests/battle_harness.gd")
+const RunStateTests := preload("res://tests/run_state_tests.gd")
 ## 回放开头的停顿（battle_manager.PACE.start），不属于任何时点
 const PACE_START := 0.4
 const TIMEOUT_SEC := 300.0
@@ -38,6 +39,7 @@ func _initialize() -> void:
 	await process_frame
 	_check_data()
 	_run_lineup_codes()
+	_failures.append_array(RunStateTests.new().run())
 	# 测试卡（tests/cases/cards.json）只在规则用例、单元测试、回放检查里用，之后移除，不影响数据检查和冒烟流程
 	Harness.add_test_cards()
 	_run_battle_cases()
