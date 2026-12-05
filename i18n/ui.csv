@@ -74,6 +74,7 @@ ui.lineup_code.unknown_equipment,第 %d 位：不认识装备“%s”
 ui.lineup_code.not_equipment,第 %d 位：“%s”不是装备
 ui.lineup_code.extra_equipment,第 %d 位：只能带一件装备，没有带上“%s”
 ui.lineup_code.too_many,最多 %d 个位置，后 %d 个没有导入
+ui.lineup_code.no_awakened,第 %d 位：“%s”没有觉醒版，按原版导入
 ui.battle.start,开始战斗
 ui.battle.speed,%s×
 ui.battle.step,第 %d 步

@@ -106,7 +106,7 @@ func _check_card_names() -> void:
 	var names := {}
 	for id in CardDB.all():
 		var name := tr("card." + id)
-		for mark in ["+", "/", "＋", "／"]:
+		for mark in ["+", "/", "＋", "／", "*", "＊"]:
 			if mark in name:
 				_failures.append("[data] 卡名里不能有 %s：%s（%s）" % [mark, name, id])
 		if names.has(name) or name != id and CardDB.all().has(name):
@@ -182,12 +182,12 @@ func _run_lineup_codes() -> void:
 			_failures.append("%s：读回来再写应不变，实际 %s" % [label, LineupCode.write(result.slots)])
 		undo.call()
 	var characters := CardDB.ids("character")
-	for id in CardDB.all():
-		var lineup := [[id, ""]] if id in characters else [[characters[0], id]]
+	for id in CardDB.all().keys() + CardDB.all_awakened().keys():
+		var lineup := [[id, ""]] if id in characters or CardDB.is_awakened(id) else [[characters[0], id]]
 		var result := LineupCode.read(LineupCode.write(lineup))
 		if result.slots.slice(0, 1) != lineup or not result.problems.is_empty():
 			_failures.append("[lineup-code] %s 写成 %s，读回来是 %s %s" % [id, LineupCode.write(lineup), result.slots[0], result.problems])
-	print("阵容码：%d 条用例（%d 项），全部 %d 张卡写一次再读回来" % [numbers.size(), cases.size(), CardDB.all().size()])
+	print("阵容码：%d 条用例（%d 项），全部 %d 张卡（含觉醒牌）写一次再读回来" % [numbers.size(), cases.size(), CardDB.all().size() + CardDB.all_awakened().size()])
 
 
 ## 阵容码用例的前提：add 加卡（names 是它们的名字），change 改卡的字段，remove 删卡，rename_id 改 id（名字不变），
