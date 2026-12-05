@@ -254,10 +254,17 @@ func _check_merge() -> void:
 	_stock([id, "", "", "", "", ""])
 	board.tap_card(board.shop_cards[0])
 	await runner._frames(1)
-	if state.lineup_slots[0].get("card") != CardDB.awakened_id(id) or board.slots[0].card_in_slot.card_id != CardDB.awakened_id(id):
-		_fail("凑够三张应合成觉醒的，落在场上那张的位置，实际 %s" % [state.lineup_slots[0]])
-	if state.owned(id) != 3 or state.hand.any(func(item): return item.card == id):
-		_fail("合成后另外两张应去掉")
+	if state.lineup_slots[0].get("card") != CardDB.awakened_id(id) or state.owned(id) != 3 or state.hand.any(func(item): return item.card == id):
+		_fail("凑够三张应立刻合成觉醒的，落在场上那张的位置，另外两张去掉，实际 %s" % [state.lineup_slots[0]])
+	# 动画不挡操作：播放中接着刷新
+	page.econ.refresh_pressed.emit()
+	await runner.create_timer(MergeFx.LIFT + MergeFx.FLY + MergeFx.GATHER + MergeFx.POP + 0.6).timeout
+	if board.slots[0].card_in_slot.card_id != CardDB.awakened_id(id) or board.slots[0].card_in_slot.scale != Vector2.ONE:
+		_fail("合成的动画播完，落点应是觉醒的卡面、原大小")
+	var cards := board.get_children().filter(func(c): return "card_id" in c and not c.is_queued_for_deletion())
+	var expect := state.hand.size() + state.lineup().size() + state.shop.filter(func(x): return x != "").size()
+	if cards.size() != expect or board.get_children().any(func(c): return c is MergeFx):
+		_fail("合成的动画播完不应留下多余的卡牌节点，实际 %d 张，应为 %d" % [cards.size(), expect])
 
 
 ## 按钮：刷新（花钱、换一批）、锁定（商店的框变蓝，下一回合不换）、升级、整理手牌
