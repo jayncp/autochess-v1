@@ -35,6 +35,10 @@ level-check *file:
 replay-time *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/replay_time.gd -- {{args}}
 
+# 对局状态的演示：固定的种子按一套简单的打法自动走几个回合，打印每一步的操作、发生了什么和之后的金币、等级、商店、手牌、队列
+run-demo *args:
+    {{limit}} {{godot}} --headless --path . --script res://cli/run_demo.gd -- {{args}}
+
 # 批量模拟（Rust 版，多核）：输入 JSONL 每行 {"p1": [...], "p2": [...]}，输出每行一个结果；--cards <文件> 加额外卡牌，--trace 带简要轨迹，--threads N
 sim input output *flags: rs-build
     engine/target/release/engine-cli {{input}} {{output}} {{flags}}
