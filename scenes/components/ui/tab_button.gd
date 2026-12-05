@@ -8,6 +8,8 @@ const NOTE_FONT := preload("res://assets/fonts/sans_bold.tres")
 const GOLD := Color("ffd98a")
 
 var title := ""
+## 手机上点击范围扩到 HitButton.HIT（图形不变）
+var touch_hit := false
 var note := "":
 	set(value):
 		note = value
@@ -22,6 +24,10 @@ func _init(title_: String, note_: String) -> void:
 	focus_mode = FOCUS_NONE
 	note = note_
 	toggled.connect(func(_on): queue_redraw())
+
+
+func _has_point(point: Vector2) -> bool:
+	return HitButton.hit_rect(self, touch_hit).has_point(point)
 
 
 func _fit() -> void:

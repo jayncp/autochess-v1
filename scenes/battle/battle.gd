@@ -53,8 +53,9 @@ func slot_position(side: int, n: int) -> Vector2:
 
 
 func _layout() -> void:
-	# 右边给右上角的齿轮让出地方
-	_columns = BoardLayout.columns(BoardLayout.TAG_COLUMN, size.x - RIGHT_MARGIN - GameMenu.GEAR_SIZE - 10, MAX_SCALE)
+	# 右边给右上角的齿轮让出地方；齿轮和左列的旗帜在安全区里面
+	var safe := SafeArea.margins(get_viewport())
+	_columns = BoardLayout.columns(safe.left + BoardLayout.TAG_COLUMN, size.x - safe.right - RIGHT_MARGIN - GameMenu.GEAR_SIZE - 10, MAX_SCALE)
 	card_scale = _columns.scale
 	compact = GameSettings.compact
 	var height := BoardLayout.card_height(card_scale, compact)
@@ -62,7 +63,7 @@ func _layout() -> void:
 	var top := (size.y - 2 * height - row_gap) / 2
 	_rows = {1: top + height / 2, 2: size.y - top - height / 2}
 	var middle := size.y / 2
-	var tag_x := (BoardLayout.TAG_COLUMN - SideTag.WIDTH) / 2 + 8
+	var tag_x: float = safe.left + (BoardLayout.TAG_COLUMN - SideTag.WIDTH) / 2 + 8
 	_enemy_tag.position = Vector2(tag_x, _rows[1] - _enemy_tag.size.y / 2)
 	_ally_tag.position = Vector2(tag_x, _rows[2] - _ally_tag.size.y / 2)
 	_center($ClashMark, Vector2(_columns.center.call(0), middle))

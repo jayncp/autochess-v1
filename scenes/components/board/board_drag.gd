@@ -1,36 +1,45 @@
 class_name BoardDrag
 extends Node2D
-## 布阵界面的拖放（构筑阶段、科研模式共用），卡牌是这个节点的子节点：
-## - 按下卡牌开始拖动：卡牌抬起、发光，原位置留下半透明的影子（科研模式从选卡区拖出的卡没有影子，原卡还在选卡区里）；
-##   动了之后跟着指针走，经过的卡位高亮；
-## - 松开时交给子类按规则处理（drop_card）；按下后几乎没动就松开算"点一下"（tap_card），不改变布阵；
-## - 不能拖的卡（敌方）只能点一下、长按；PC 右键直接打开细看面板（open_detail）；
-## - PC 悬停、手机长按（按住不动）时快看（peek）；长按看过再松开不算点一下。
-## 卡牌和卡位用物理拾取：卡牌的 Area2D 在层 1，卡位在层 2。界面上的按钮先拿到输入，所以按下用 _unhandled_input。
+## 布阵界面的拖放（构筑阶段、科研模式共用；以后商店页面接着用），卡牌是这个节点的子节点：
+## - 按下卡牌：先不动（PC 悬停、手机长按快看）；移动超过 TAP_DISTANCE 开始拖动：原卡留在原处变成半透明的影子
+##   （科研模式从选卡区拖出的卡没有影子），页面上盖一层拖动层（DragLayer）：跟手的小卡、这张牌的大图、
+##   这次能放的区域（drop_zones，带动作名），其余压暗；
+## - 松开：指针在哪个区域上，就把那个区域的 target 交给子类按规则放下（drop_card）；不在任何区域上是 null；
+##   拖回原来的卡位、PC 右键、Esc（SceneManager 先问 cancel_drag）是取消，放回原处；
+## - 按下后几乎没动就松开算"点一下"（tap_card），不改变布阵，打开细看面板；紧接着再点一下是双击（default_action）；长按看过再松开不算；
+## - 不能拖的卡（敌方）只能点一下、长按；PC 右键直接打开细看面板（open_detail）。
+## 卡牌和卡位用物理拾取：卡牌的 Area2D 在层 1，卡位在层 2。界面上的按钮先拿到输入，所以按下用 _unhandled_input；
+## 移动和松开用 _input（从选卡区拖出时按下的是界面上的卡，移动和松开事件不会到 _unhandled_input）。
 
 signal lineup_changed
 
+const GROUP := &"board_drag"
 const COLLISION_MASK_CARD := 1
 const COLLISION_MASK_CARD_SLOT := 2
 const TAP_DISTANCE := CardPeek.TAP_DISTANCE
-const LIFT_SCALE := 1.06
-const LIFT_ROTATION := -4.0
-const DRAG_Z := 1001
+## 拖动中原位置的影子
+const GHOST := Color(0.75, 0.75, 0.8, 0.35)
 const MOVE_TIME := 0.12
 
+## 按住的卡（按下以后，还没动时也是）；没有为 null
 var card_being_dragged = null
 ## 被拖动的卡原来所在的卡位（不是从卡位拖出来的为 null）
 var drag_origin_slot = null
 ## 快看，由场景设置
 var peek: CardPeek
+## 拖动层：移动超过 TAP_DISTANCE 之后才有
+var layer: DragLayer
 
 var _press_position := Vector2.ZERO
-var _grab_offset := Vector2.ZERO
-var _moved := false
-var _ghost: CardFace = null
-var _hover_slot = null
+var _pointer := Vector2.ZERO
+## 原位置留不留影子（从选卡区拖出的不留，原卡还在选卡区里）
+var _ghost := true
 ## 按住的不能拖的卡（敌方）：只能点一下、长按快看
 var _held = null
+
+
+func _init() -> void:
+	add_to_group(GROUP)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -52,7 +61,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_held = card
 			_press_position = get_global_mouse_position()
 			if peek:
-				peek.press_on(card.card_id, card.equip_id, _rect(card))
+				peek.press_on(card.card_id, card.equip_id, _rect(card), null, card.behind != null)
 		else:
 			var slot = raycast_check_for_card_slot()
 			if slot:
@@ -60,44 +69,27 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _held and event is InputEventMouseMotion and get_global_mouse_position().distance_to(_press_position) > TAP_DISTANCE:
-		_held = null
-		if peek:
-			peek.cancel()
-	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed):
+	if event is InputEventMouseMotion:
+		if card_being_dragged:
+			drag_to(get_global_mouse_position())
+		elif _held and get_global_mouse_position().distance_to(_press_position) > TAP_DISTANCE:
+			_held = null
+			if peek:
+				peek.cancel()
 		return
-	if card_being_dragged:
-		finish_drag()
-	elif _held:
-		var card = _held
-		_held = null
-		if not (peek and peek.press_off()) and is_instance_valid(card):
-			tap_card(card)
-
-
-func _process(_delta: float) -> void:
-	if card_being_dragged == null:
+	if not event is InputEventMouseButton:
 		return
-	var mouse := get_global_mouse_position()
-	if not _moved:
-		if mouse.distance_to(_press_position) <= TAP_DISTANCE:
-			return
-		_moved = true
-		if peek:
-			peek.cancel()
-	var viewport := get_viewport_rect().size
-	card_being_dragged.position = (mouse + _grab_offset).clamp(Vector2.ZERO, viewport)
-	var look := drag_look(mouse)
-	card_being_dragged.set_look(look[0], look[1])
-	var slot = raycast_check_for_card_slot()
-	if slot and not slot.interactable:
-		slot = null
-	if slot != _hover_slot:
-		if _hover_slot:
-			_hover_slot.hover = false
-		_hover_slot = slot
-		if slot:
-			slot.hover = true
+	if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and card_being_dragged:
+		get_viewport().set_input_as_handled()
+		cancel_drag()
+	elif event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		if card_being_dragged:
+			finish_drag()
+		elif _held:
+			var card = _held
+			_held = null
+			if not (peek and peek.press_off()) and is_instance_valid(card):
+				tap_card(card)
 
 
 # ---------- 子类按规则实现 ----------
@@ -107,8 +99,23 @@ func can_pick(card) -> bool:
 	return not card.is_enemy_card
 
 
-## 把正在拖动的卡放到 slot 上（null 表示格子以外）；开头要调用 end_drag()
-func drop_card(_slot) -> void:
+## 这次拖动能放的区域（DragLayer 的区域字典：rect、label、target、style）；原来的卡位不用列，BoardDrag 自己加
+func drop_zones(_card) -> Array:
+	return []
+
+
+## 放大图的那一排（这次拖动不能投放的一排）
+func preview_band() -> Rect2:
+	return Rect2()
+
+
+## 安全区（跟手的小卡、大图不出去）
+func safe_rect() -> Rect2:
+	return SafeArea.rect(get_viewport())
+
+
+## 把正在拖动的卡放下：target 是松手处区域的 target（卡位、子类定的区域名），不在任何区域上是 null；开头要调用 end_drag()
+func drop_card(_target) -> void:
 	pass
 
 
@@ -119,9 +126,9 @@ func tap_card(card) -> void:
 	open_detail(card)
 
 
-## 细看面板（点一下、PC 右键），按钮见 detail_actions；未知的牌打不开，抖一下
+## 细看面板（点一下、PC 右键），按钮见 detail_actions，双击的默认动作见 default_action；未知的牌打不开，抖一下
 func open_detail(card) -> CardDetail:
-	var detail := CardDetail.open(get_parent(), card.card_id, card.equip_id, {"actions": detail_actions(card)})
+	var detail := CardDetail.open(get_parent(), card.card_id, card.equip_id, {"actions": detail_actions(card), "default": default_action(card)})
 	if detail == null:
 		CardDetail.shake(card)
 	return detail
@@ -132,45 +139,32 @@ func detail_actions(_card) -> Array:
 	return []
 
 
+## 双击这张卡的默认动作（细看面板接到第二下时执行）；没有为空的 Callable
+func default_action(_card) -> Callable:
+	return Callable()
+
+
 ## 点了空卡位（没有卡的地方）
 func tap_slot(_slot) -> void:
 	pass
 
 
-## 拖到 at 时卡牌的样子：[缩放, 是否紧凑卡]，比如拖到队列上方时变成队列的样式
-func drag_look(_at: Vector2) -> Array:
-	return [card_being_dragged.face.display_scale, card_being_dragged.face.compact]
-
-
-## 放回原来的位置（"点一下"或者放不下时）
+## 放回原来的位置（"点一下"、取消拖动）
 func return_card(_card) -> void:
 	pass
 
 
 # ---------- 拖动过程 ----------
 
-## ghost 为假时原位置不留影子
+## 按下一张卡；ghost 为假时原位置不留影子
 func start_drag(card, ghost := true) -> void:
 	card_being_dragged = card
 	card.stop_moving()
-	_moved = false
+	_ghost = ghost
 	_press_position = get_global_mouse_position()
-	_grab_offset = card.position - _press_position
-	card.z_index = DRAG_Z
-	card.scale = Vector2.ONE * LIFT_SCALE
-	card.rotation_degrees = LIFT_ROTATION
-	card.face.glow = true
+	_pointer = _press_position
 	if peek:
-		peek.press_on(card.card_id, card.equip_id, _rect(card))
-	if ghost:
-		_ghost = CardFace.new()
-		_ghost.show_cards(card.card_id, card.equip_id)
-		_ghost.display_scale = card.face.display_scale
-		_ghost.compact = card.face.compact
-		_ghost.position = card.position
-		_ghost.modulate.a = 0.25
-		_ghost.z_index = card.old_z_index if card.old_z_index != null else 0
-		add_child(_ghost)
+		peek.press_on(card.card_id, card.equip_id, _rect(card), null, card.behind != null)
 	# 从卡位拿起：记下来源卡位（互换时要把对方移过去），并清空卡位
 	drag_origin_slot = card.card_slot_card_is_in
 	if drag_origin_slot != null:
@@ -178,10 +172,38 @@ func start_drag(card, ghost := true) -> void:
 		card.card_slot_card_is_in = null
 
 
-## 松开：动过就按规则放下；没动就放回原处，算"点一下"（长按看过的不算）
+## 指针移到 p：离按下的地方超过 TAP_DISTANCE 就开始拖动（打开拖动层），之后小卡跟着走
+func drag_to(p: Vector2) -> void:
+	_pointer = p
+	if layer == null:
+		if p.distance_to(_press_position) <= TAP_DISTANCE:
+			return
+		begin_drag()
+	layer.point(p)
+
+
+## 开始拖动：原卡变成影子，打开拖动层（从选卡区拖出的卡一按下就开始）
+func begin_drag() -> void:
+	if peek:
+		peek.cancel()
+	var card = card_being_dragged
+	if _ghost:
+		card.modulate = GHOST
+	else:
+		card.visible = false
+	var zones := drop_zones(card)
+	if drag_origin_slot:
+		zones.append({"rect": slot_rect(drag_origin_slot), "label": "", "target": drag_origin_slot, "style": ""})
+	layer = DragLayer.open(get_parent(), card.card_id, card.equip_id, zones, preview_band(), safe_rect())
+
+
+## 松开：拖动过就按松手处的区域放下；没动就放回原处，算"点一下"（长按看过的不算）
 func finish_drag() -> void:
-	if _moved:
-		drop_card(raycast_check_for_card_slot())
+	if layer:
+		var zone := layer.zone_at(_pointer)
+		# 卡牌从跟手的小卡那里飞到落点
+		card_being_dragged.position = layer.follow_position()
+		drop_card(zone.get("target"))
 		return
 	var card = card_being_dragged
 	var origin = drag_origin_slot
@@ -196,29 +218,43 @@ func finish_drag() -> void:
 		tap_card(card)
 
 
-## 结束拖动：恢复卡牌的样子，去掉影子和高亮
+## 取消拖动（PC 右键、Esc）：放回原处。没有在拖动时返回 false
+func cancel_drag() -> bool:
+	var card = card_being_dragged
+	if card == null:
+		return false
+	var origin = drag_origin_slot
+	if layer:
+		card.position = layer.follow_position()
+	end_drag()
+	if origin != null:
+		origin.card_in_slot = card
+		card.card_slot_card_is_in = origin
+	return_card(card)
+	return true
+
+
+## 结束拖动：原卡恢复，关掉拖动层和快看
 func end_drag() -> void:
 	var card = card_being_dragged
 	card_being_dragged = null
 	drag_origin_slot = null
-	_moved = false
-	if card:
-		card.scale = Vector2.ONE
-		card.rotation_degrees = 0
-		card.face.glow = false
-		card.z_index = card.old_z_index if card.old_z_index != null else 0
-	if _ghost:
-		_ghost.queue_free()
-		_ghost = null
-	if _hover_slot:
-		_hover_slot.hover = false
-		_hover_slot = null
+	if card and _ghost:
+		card.modulate = Color.WHITE
+	if layer:
+		layer.queue_free()
+		layer = null
 	if peek:
 		peek.cancel()
 
 
 func animate_card_to_position(card, new_position: Vector2, speed := MOVE_TIME) -> void:
 	card.move_to(new_position, speed)
+
+
+## 卡位在画布上的范围
+func slot_rect(slot) -> Rect2:
+	return Rect2(slot.global_position - slot.size / 2, slot.size)
 
 
 # ---------- 快看 ----------
@@ -232,7 +268,7 @@ func connect_card_signals(card) -> void:
 ## PC 悬停快看；手机靠长按（触摸会模拟鼠标经过，CardPeek 在手机上不理悬停）
 func on_hovered_over_card(card) -> void:
 	if card_being_dragged == null and peek:
-		peek.hover_on(card.card_id, card.equip_id, _rect(card))
+		peek.hover_on(card.card_id, card.equip_id, _rect(card), null, card.behind != null)
 
 
 ## 离开一张卡：叠压的手牌下面还有别的卡，就换成那一张

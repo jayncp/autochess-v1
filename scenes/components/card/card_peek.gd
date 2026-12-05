@@ -5,6 +5,7 @@ extends Control
 ## 从不放在下方和左右：最下面一排（手牌、选卡区）和同一排的其他卡都不会被挡住。
 ## 大小是被查看的卡的 1.3 倍，在 1.15 到 1.3 之间。盖住整个界面，不接收输入；有盖着的一层（Modal）时不出现，打开那一层时消失。
 ## 未知的牌没有快看（和细看面板一样按 CardDetail.can_open；角色已知、装备未知的照常）。
+## behind：手牌里带装备的角色，放大的卡后面也叠着那件装备的牌、露出边框（和手牌里一样）。
 ## 用法：页面放一个 CardPeek。Control 做的卡（图鉴、选卡区、头像）用 watch() 接上；卡牌节点（布阵、战斗）由拖放、点卡的脚本
 ## 调 hover_on / hover_off（悬停）和 press_on / press_off（按住）。
 
@@ -18,12 +19,15 @@ const ENLARGE := 1.3
 const GAP := 16.0
 const MARGIN := 12.0
 const GROUP := &"card_peek"
+## 后面叠着的装备牌往右上错开的距离
+const BEHIND := 22.0
 
 ## 这次按住已经显示过快看（长按）：松开时不算点一下
 var long_pressed := false
 
 var _face := CardFace.new()
-## 等着显示的卡：card_id、equip_id、anchor（卡在画布上的范围）、source、due（到这个时刻显示，毫秒）、press（是不是长按）
+var _behind := CardFace.new()
+## 等着显示的卡：card_id、equip_id、anchor（卡在画布上的范围）、source、behind、due（到这个时刻显示，毫秒）、press（是不是长按）
 var _pending := {}
 
 
@@ -33,6 +37,9 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	z_index = 2000
 	visible = false
+	_behind.modulate = Color(0.68, 0.68, 0.72)
+	_behind.shadow = true
+	add_child(_behind)
 	_face.shadow = true
 	add_child(_face)
 	set_process(false)
@@ -40,10 +47,10 @@ func _init() -> void:
 
 ## PC 悬停：停 HOVER_DELAY 秒再显示；快看已经开着时（从一张卡移到旁边一张）立刻换。
 ## source 是战斗中的卡面：快看显示它的实时状态
-func hover_on(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null) -> void:
+func hover_on(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null, behind := false) -> void:
 	if global_var.touch:
 		return
-	_schedule(card_id, equip_id, anchor, 0.0 if visible else HOVER_DELAY, false, source)
+	_schedule(card_id, equip_id, anchor, 0.0 if visible else HOVER_DELAY, false, source, behind)
 
 
 func hover_off() -> void:
@@ -51,10 +58,10 @@ func hover_off() -> void:
 
 
 ## 按住一张卡：按住 LONG_PRESS 秒不动就显示（手机的快看；PC 上也可以）
-func press_on(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null) -> void:
+func press_on(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null, behind := false) -> void:
 	long_pressed = false
 	hide_card()
-	_schedule(card_id, equip_id, anchor, LONG_PRESS, true, source)
+	_schedule(card_id, equip_id, anchor, LONG_PRESS, true, source, behind)
 
 
 ## 松开：快看消失；返回这次是不是长按（是的话调用方不当成点一下）
@@ -95,8 +102,8 @@ func watch(control: Control, card_id: String, equip_id: String, on_tap := Callab
 			cancel())
 
 
-## 立刻显示；anchor 是被查看的卡在画布上的范围，source 见 hover_on
-func show_card(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null) -> void:
+## 立刻显示；anchor 是被查看的卡在画布上的范围，source、behind 见上
+func show_card(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null, behind := false) -> void:
 	if Modal.top(get_tree()) != null or not CardDetail.can_open(card_id, equip_id):
 		return
 	_face.show_cards(card_id, equip_id)
@@ -114,6 +121,11 @@ func show_card(card_id: String, equip_id: String, anchor: Rect2, source: CardFac
 	var width := CardFace.WIDTH * _face.display_scale
 	var x := clampf(anchor.get_center().x, width / 2 + MARGIN, size.x - width / 2 - MARGIN)
 	_face.position = Vector2(x, top + height / 2)
+	_behind.visible = behind and card_id != "" and equip_id != ""
+	if _behind.visible:
+		_behind.show_cards("", equip_id)
+		_behind.display_scale = _face.display_scale
+		_behind.position = _face.position + Vector2(BEHIND, -BEHIND)
 	visible = true
 
 
@@ -121,8 +133,8 @@ func hide_card() -> void:
 	visible = false
 
 
-func _schedule(card_id: String, equip_id: String, anchor: Rect2, delay: float, press: bool, source: CardFace) -> void:
-	_pending = {"card_id": card_id, "equip_id": equip_id, "anchor": anchor, "source": source,
+func _schedule(card_id: String, equip_id: String, anchor: Rect2, delay: float, press: bool, source: CardFace, behind: bool) -> void:
+	_pending = {"card_id": card_id, "equip_id": equip_id, "anchor": anchor, "source": source, "behind": behind,
 		"due": Time.get_ticks_msec() + delay * 1000, "press": press}
 	set_process(true)
 	if delay <= 0:
@@ -133,7 +145,7 @@ func _process(_delta: float) -> void:
 	if _pending.is_empty() or Time.get_ticks_msec() < _pending.due:
 		return
 	var source = _pending.source
-	show_card(_pending.card_id, _pending.equip_id, _pending.anchor, source if is_instance_valid(source) else null)
+	show_card(_pending.card_id, _pending.equip_id, _pending.anchor, source if is_instance_valid(source) else null, _pending.behind)
 	long_pressed = visible and _pending.press
 	_pending = {}
 	set_process(false)

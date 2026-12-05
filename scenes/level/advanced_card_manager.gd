@@ -1,7 +1,10 @@
 extends BoardDrag
 ## 闯关布阵的拖放规则（docs/design/game-design.md 第 7 节「布阵交互」）。拖动的公共部分见 BoardDrag。
-## 卡牌的样子由布阵界面给出：队列（lineup_look）、手牌（由 player_hand 设置）；拖到队列上方时变成队列的样式。
+## 卡牌的样子由布阵界面给出：队列（lineup_look）、手牌（由 player_hand 设置）。
+## 拖动时能放的区域：手牌的角色（带不带装备）是空卡位"上场"、有人的卡位"替换"；手牌的装备是有角色的卡位"装备"；
+## 场上的卡是别的卡位"移到这里"、"互换"；都可以放回手牌那一排。没解锁的卡位不亮；大图放在对方那一排。
 ## 点卡打开细看面板：手牌的角色"上场"（放到第一个空卡位，没有空位时灰掉）、带装备的多一个"拆开"；场上的卡"回手牌"（同拖到格子以外）；对方的卡没有按钮。
+## 双击手牌的角色（带不带装备）上场到第一个空卡位，没有空位时牌抖一下；装备、场上的卡、对方的卡双击没有作用。
 
 const DEFAULT_CARD_MOVE_SPEED = 0.1
 ## 场上互换时，被换的卡移到原位置的时长
@@ -12,9 +15,10 @@ var level_id
 var player_hand_reference
 ## 敌方的卡（不能拖动），布阵界面按布局摆放
 var enemy_cards := []
-## 队列里卡牌的样子：[缩放, 是否紧凑卡]；队列所在的竖直范围，拖到这里时卡牌变成队列的样式
+## 队列里卡牌的样子：[缩放, 是否紧凑卡]
 var lineup_look := [0.6, false]
-var lineup_band := Vector2(0, 0)
+## 拖动时放大图的那一排（对方一排），由布阵界面按布局给出
+var preview := Rect2()
 
 
 func _ready() -> void:
@@ -41,6 +45,20 @@ func detail_actions(card) -> Array:
 	if card.card_id and card.equip_id:
 		actions.append(CardDetail.Action.new("ui.level_setup.split", split.bind(card)))
 	return actions
+
+
+func default_action(card) -> Callable:
+	if card.is_enemy_card or card.card_slot_card_is_in != null or card.card_id == "":
+		return Callable()
+	return deploy_or_shake.bind(card)
+
+
+## 双击手牌的角色：上场；没有空位时牌抖一下
+func deploy_or_shake(card) -> void:
+	if first_empty_slot() == null:
+		CardDetail.shake(card)
+	else:
+		deploy(card)
 
 
 ## 第一个空着的、解锁了的卡位；没有为 null
@@ -75,10 +93,27 @@ func to_hand(card) -> void:
 	lineup_changed.emit()
 
 
-func drag_look(at: Vector2) -> Array:
-	if at.y >= lineup_band.x and at.y <= lineup_band.y:
-		return lineup_look
-	return [player_hand_reference.card_scale, false]
+func drop_zones(card) -> Array:
+	var zones := []
+	for slot in $"../player_card_slots".get_children():
+		if not slot.interactable or slot == drag_origin_slot:
+			continue
+		var filled: bool = slot.card_in_slot != null
+		var label := ""
+		if drag_origin_slot != null:
+			label = "ui.drop.swap" if filled else "ui.drop.move"
+		elif card.card_id:
+			label = "ui.drop.replace" if filled else "ui.drop.deploy"
+		elif filled:
+			label = "ui.drop.equip"
+		if label:
+			zones.append({"rect": slot_rect(slot), "label": label, "target": slot, "style": "slot", "empty": not filled})
+	zones.append({"rect": player_hand_reference.row_rect(), "label": "ui.drop.hand", "target": "hand", "style": "hand"})
+	return zones
+
+
+func preview_band() -> Rect2:
+	return preview
 
 
 func return_card(card) -> void:
@@ -88,14 +123,15 @@ func return_card(card) -> void:
 		player_hand_reference.add_card_to_hand(card, DEFAULT_CARD_MOVE_SPEED)
 
 
-# 把正在拖动的卡放到 slot 上（null 表示格子以外）。
+# 把正在拖动的卡放下：target 是卡位，或者 "hand"（手牌那一排）、null（空白处）都算格子以外。
 # 规则见 docs/design/game-design.md 第 7 节「布阵交互」
-func drop_card(slot) -> void:
+func drop_card(target) -> void:
 	var card = card_being_dragged
 	var origin_slot = drag_origin_slot
 	end_drag()
+	var slot: CardSlot = target if target is CardSlot else null
 
-	# 放到格子以外（含敌方一排、没解锁的卡位）：回手，已合并的卡拆开
+	# 放到格子以外（手牌那一排、空白处、敌方一排、没解锁的卡位）：回手，已合并的卡拆开
 	if slot == null or slot.interactable == false:
 		drop_outside(card)
 	# 空格：装备不能单独上场，退回手牌；角色或已合并的卡放入
@@ -152,7 +188,7 @@ func place_card(card, slot):
 	card.old_z_index = 0
 	card.card_slot_card_is_in = slot
 	card.set_look(lineup_look[0], lineup_look[1])
-	card.move_to(slot.position, 0)
+	card.move_to(slot.position, DEFAULT_CARD_MOVE_SPEED)
 	slot.card_in_slot = card
 
 # 放到格子以外：回手，已合并的卡拆开

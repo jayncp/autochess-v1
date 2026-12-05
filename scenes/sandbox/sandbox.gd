@@ -1,6 +1,7 @@
 extends Control
 ## 科研模式：双方都可以自由摆阵（上面一排是对方，下面一排是我方），然后开战。
-## 点卡位选中，下面的选卡区就为它选卡；也可以把卡从选卡区拖到任意卡位，或把场上的卡拖出去（拖放见 sandbox_board）。
+## 从选卡区把卡拖到任意卡位，场上的卡拖到别的卡位或拖回选卡区移除（拖放见 sandbox_board）；点卡打开细看面板。
+## 选卡区右上角的"我方 / 对方"决定双击选卡区的角色时放到哪一方，阵容码面板也默认打开这一方。
 ## 右列：标题、开始战斗、交换双方、清空全部、阵容码；右上角齿轮菜单（紧凑模式、返回主菜单）。布局按画布大小算；紧凑模式下双方队列换成紧凑卡，选卡区放大。
 
 signal back_to_menu
@@ -11,8 +12,6 @@ const GAP_ROWS := 22.0
 
 ## 双方阵容：1 是对方（上面一排），2 是我方；每个卡位是 [角色 id, 装备 id] 或 []
 var lineups := {1: [], 2: []}
-## 选中的卡位 [阵营, 序号]
-var selected := [2, 0]
 
 @onready var _board = $board
 @onready var _picker: CardPicker = $Picker
@@ -37,14 +36,13 @@ func _ready() -> void:
 	add_child(_ally_tag)
 	add_child(_peek)
 	_board.peek = _peek
+	# 手机上按钮换成样稿的大小，竖着排，相邻的点击范围正好不重叠
+	HitButton.space_column($RightColumn)
 	_picker.attach_peek(_peek)
 	GameMenu.add_gear(self, open_menu)
-	_picker.picked.connect(pick)
-	_picker.detail_requested.connect(func(id: String):
-		var character: bool = CardDB.card(id).type == "character"
-		CardDetail.open(self, id if character else "", "" if character else id))
+	_picker.tapped.connect(open_picker_detail.bind(true))
+	_picker.detail_requested.connect(open_picker_detail)
 	_picker.drag_started.connect(_board.start_drag_new)
-	_picker.action_pressed.connect(_on_picker_action)
 	_picker.tab_changed.connect(refresh)
 	resized.connect(_layout)
 	# 从战斗回来时重新布局（战斗里可能切了紧凑模式）
@@ -56,6 +54,7 @@ func _ready() -> void:
 
 func _on_back_button_pressed() -> void:
 	back_to_menu.emit()
+
 
 
 func open_menu() -> GameMenu:
@@ -73,18 +72,13 @@ func set_unit(side: int, index: int, card_id: String, equip_id := "") -> void:
 	refresh()
 
 
-func select_slot(side: int, index: int) -> void:
-	selected = [side, index]
-	refresh()
-
-
-## 为选中的卡位选一张卡：角色替换角色（装备保留），装备装到角色身上（没有角色时不能装）
-func pick(id: String) -> void:
-	var unit: Array = lineups[selected[0]][selected[1]]
+## 把一张卡放到卡位上：角色替换角色（装备保留），装备装到角色身上（没有角色时不能装，已有装备就换掉）
+func place(side: int, index: int, id: String) -> void:
+	var unit: Array = lineups[side][index]
 	if CardDB.card(id).type == "character":
-		lineups[selected[0]][selected[1]] = [id, unit[1] if unit else ""]
+		lineups[side][index] = [id, unit[1] if unit else ""]
 	elif unit:
-		lineups[selected[0]][selected[1]] = [unit[0], id]
+		lineups[side][index] = [unit[0], id]
 	refresh()
 
 
@@ -115,23 +109,30 @@ func _on_clear_pressed() -> void:
 		clear_all()
 
 
-## 阵容码面板：打开时是选中的卡位所在的一方，可以导出、导入
+## 选卡区的卡的细看面板（没有按钮）；点一下打开的（double）角色可以双击上场
+func open_picker_detail(id: String, double := false) -> CardDetail:
+	var character: bool = CardDB.card(id).type == "character"
+	var options := {"default": deploy_picked.bind(id)} if character and double else {}
+	return CardDetail.open(self, id if character else "", "" if character else id, options)
+
+
+## 双击选卡区的角色：放到右上角选的那一方的第一个空卡位；没有空位时选卡区那张牌抖一下
+func deploy_picked(id: String) -> void:
+	var side: int = _picker.side
+	var index: int = lineups[side].find([])
+	if index < 0:
+		CardDetail.shake(_picker.cell(id))
+	else:
+		place(side, index, id)
+
+
+## 阵容码面板：打开时是选卡区右上角选的那一方，可以导出、导入
 func open_lineup_code() -> LineupCodePanel:
-	var panel := LineupCodePanel.open(self, lineups, selected[0], true)
+	var panel := LineupCodePanel.open(self, lineups, _picker.side, true)
 	panel.imported.connect(func(side: int, slots: Array):
 		lineups[side] = slots.duplicate(true)
 		refresh())
 	return panel
-
-
-## 选卡区的按钮：角色页是"移除"，装备页是"卸下装备"
-func _on_picker_action() -> void:
-	var unit: Array = lineups[selected[0]][selected[1]]
-	if _picker.tab == "character":
-		lineups[selected[0]][selected[1]] = []
-	elif unit:
-		lineups[selected[0]][selected[1]] = [unit[0], ""]
-	refresh()
 
 
 ## 战斗阵容：按卡位从左到右，跳过空的
@@ -151,38 +152,36 @@ func _on_start_battle_pressed() -> void:
 	start_battle.emit()
 
 
-## 按阵容重摆卡牌，更新选中的卡位和选卡区的提示
+## 右列的标题（和它下面的空白）显示不显示
+func _show_title(on: bool) -> void:
+	var title: Control = $RightColumn/Title
+	title.visible = on
+	var after := title.get_index() + 1
+	if after < $RightColumn.get_child_count() and $RightColumn.get_child(after).get_class() == "Control":
+		$RightColumn.get_child(after).visible = on
+
+
+## 按阵容重摆卡牌
 func refresh() -> void:
 	_board.render(_slots)
-	for side in [1, 2]:
-		for i in BoardLayout.SLOTS:
-			_slots[side][i].selected = selected == [side, i]
-	var unit: Array = lineups[selected[0]][selected[1]]
-	var side_name := tr("ui.board.enemy" if selected[0] == 1 else "ui.board.ally")
-	var slot_name := "[color=#ffd98a][b]%s[/b][/color]" % (tr("ui.sandbox.slot") % [side_name, selected[1] + 1])
-	_picker.equipment_enabled = not unit.is_empty()
-	if _picker.tab == "character":
-		_picker.set_target(tr("ui.sandbox.for_character") % slot_name, tr("ui.sandbox.remove"), not unit.is_empty())
-	elif unit.is_empty():
-		_picker.set_target(tr("ui.sandbox.no_character") % slot_name, tr("ui.sandbox.unequip"), false)
-	else:
-		_picker.set_target(tr("ui.sandbox.for_equipment") % slot_name, tr("ui.sandbox.unequip"), unit[1] != "")
 	_picker.refresh_cards()
 
 
 ## 两排卡位和选卡区上下排开，共享高度：卡位的缩放受宽度和高度限制；
 ## 选卡区的卡填满剩下的高度（最大缩放 1），放得下和队列一样大的完整卡就用完整卡，否则用紧凑卡；
-## 卡已经最大还有空余时，选卡区收紧，整体上下居中
+## 卡已经最大还有空余时，选卡区收紧，整体上下居中。都排在安全区里面（背景铺到边）
 func _layout() -> void:
 	var compact := GameSettings.compact
+	var safe := SafeArea.margins(get_viewport())
+	var height: float = size.y - safe.top - safe.bottom
 	var row_unit := BoardLayout.card_height(1, compact)
-	var picker_head: float = CardPicker.HEAD_HEIGHT
-	var fit := (size.y - 2 * MARGIN - 2 * GAP_ROWS - picker_head - 30) / (2 * row_unit + BoardLayout.card_height(1, true))
-	var columns := BoardLayout.columns(BoardLayout.TAG_COLUMN, size.x - BoardLayout.RIGHT_COLUMN, fit)
+	var picker_head := CardPicker.head_height()
+	var fit := (height - 2 * MARGIN - 2 * GAP_ROWS - picker_head - 30) / (2 * row_unit + BoardLayout.card_height(1, true))
+	var columns := BoardLayout.columns(safe.left + BoardLayout.TAG_COLUMN, size.x - safe.right - BoardLayout.RIGHT_COLUMN, fit)
 	var card_scale: float = columns.scale
 	var row_height := row_unit * card_scale
 
-	var picker_height := size.y - 2 * MARGIN - 2 * (row_height + GAP_ROWS)
+	var picker_height := height - 2 * MARGIN - 2 * (row_height + GAP_ROWS)
 	var room := picker_height - picker_head - 22
 	var picker_scale := minf(1.0, room / BoardLayout.card_height(1, false))
 	var full := picker_scale >= card_scale
@@ -190,7 +189,7 @@ func _layout() -> void:
 		picker_scale = minf(1.0, room / BoardLayout.card_height(1, true))
 	var spare := maxf(0, room - BoardLayout.card_height(picker_scale, not full))
 	picker_height -= spare
-	var top := MARGIN + spare / 2
+	var top: float = safe.top + MARGIN + spare / 2
 	var tops := {1: top, 2: top + row_height + GAP_ROWS}
 	var picker_top: float = tops[2] + row_height + GAP_ROWS
 
@@ -200,16 +199,23 @@ func _layout() -> void:
 			slot.size = Vector2(columns.width, row_height)
 			slot.position = Vector2(columns.center.call(i), tops[side] + row_height / 2)
 	_board.lineup_look = [card_scale, compact]
-	_board.lineup_band = Vector2(0, picker_top - GAP_ROWS / 2)
-	_picker.position = Vector2(30, picker_top)
-	_picker.size = Vector2(size.x - 60, picker_height)
+	_picker.position = Vector2(safe.left + 30, picker_top)
+	_picker.fit_head(size.x - safe.left - safe.right - 60)
+	_picker.size = Vector2(size.x - safe.left - safe.right - 60, picker_height)
 	_picker.layout(picker_scale, not full)
-	_board.picker_look = [picker_scale, not full]
 
-	var tag_x := (BoardLayout.TAG_COLUMN - SideTag.WIDTH) / 2 + 8
+	var tag_x: float = safe.left + (BoardLayout.TAG_COLUMN - SideTag.WIDTH) / 2 + 8
 	_enemy_tag.position = Vector2(tag_x, tops[1] + (row_height - _enemy_tag.size.y) / 2)
 	_ally_tag.position = Vector2(tag_x, tops[2] + (row_height - _ally_tag.size.y) / 2)
-	var column: Control = $RightColumn
-	column.size = column.get_combined_minimum_size()
-	column.position = Vector2((columns.right + size.x) / 2, tops[1] + row_height + GAP_ROWS / 2) - column.size / 2
+	var column: VBoxContainer = $RightColumn
+	# 右列和两排的分界居中对齐，但不压住右上角的齿轮，按钮的点击范围也不伸进选卡区；放不下时不显示标题
+	var gear_bottom: float = safe.top + HitButton.top_inset() + GameMenu.GEAR_SIZE + 10
+	var room_bottom: float = picker_top - 8 - HitButton.column_overhang(column)
+	for title in [true, false]:
+		_show_title(title)
+		column.size = column.get_combined_minimum_size()
+		var y := maxf(gear_bottom, tops[1] + row_height + GAP_ROWS / 2 - column.size.y / 2)
+		column.position = Vector2((columns.right + size.x - safe.right - column.size.x) / 2, minf(y, room_bottom - column.size.y))
+		if column.position.y >= gear_bottom:
+			break
 	refresh()

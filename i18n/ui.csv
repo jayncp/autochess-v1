@@ -27,6 +27,14 @@ ui.board.front,交战位
 ui.board.locked,未解锁
 ui.board.deployed,上场
 ui.board.compact,紧凑模式
+ui.drop.deploy,上场
+ui.drop.replace,替换
+ui.drop.equip,装备
+ui.drop.move,移到这里
+ui.drop.swap,互换
+ui.drop.hand,放回手牌
+ui.drop.remove,移除
+ui.drop.current,当前卡牌
 ui.level_select.title,闯关模式
 ui.level_select.tutorial,教学关
 ui.level_select.puzzle,解谜关
@@ -45,14 +53,11 @@ ui.sandbox.swap,交换双方
 ui.sandbox.clear,清空全部
 ui.sandbox.clear_confirm,确定要清空双方的阵容吗？
 ui.sandbox.need_both,双方都至少要上场一个角色
-ui.sandbox.slot,%s 第 %d 位
-ui.sandbox.for_character,为 %s 选择角色
-ui.sandbox.for_equipment,为 %s 选择装备
-ui.sandbox.no_character,%s 还没有角色
 ui.sandbox.remove,移除
 ui.sandbox.unequip,卸下装备
 ui.sandbox.all_stars,全部星级
 ui.sandbox.search_hint,卡名、词条
+ui.sandbox.filter,筛选
 ui.lineup_code.title,阵容码
 ui.lineup_code.copy,复制
 ui.lineup_code.copied,已复制

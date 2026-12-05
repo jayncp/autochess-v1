@@ -1,6 +1,7 @@
 extends SceneTree
 ## 界面截图：把各界面截到指定目录，用来对照样稿、给用户看。需要窗口（不能 --headless）。
-## 用法：just shots <输出目录> [宽度] [高度]，默认 1920 × 1080，手机用 2376（宽度超过 2100 时按手机画）；更高的屏幕比如 1920 × 1200（16:10）、1920 × 1440（4:3）
+## 用法：just shots <输出目录> [宽度] [高度] [安全区]，默认 1920 × 1080，手机用 2376（宽度超过 2100 时按手机画）；更高的屏幕比如 1920 × 1200（16:10）、1920 × 1440（4:3）。
+## 按手机画时按样稿的数模拟安全区（左右 132、底部 50，SafeArea.simulated），第四个参数给 nosafe 不模拟；*_safe 几页把安全区外画成斜纹
 ## 截图：主菜单、主题控件、对话框；卡牌一览（cards_*，缩放 1，和样稿 cards.html 的几页对应）；用到卡牌的各界面（含科研模式的阵容码面板）；设置
 ## 设置和存档用截图专用的文件，不读写玩家的存档
 
@@ -19,6 +20,8 @@ func _initialize() -> void:
 	SaveData.path = "user://capture_save.json"
 	# 手机宽度（2376）按手机的样子画：细看面板、菜单项更大，按钮的点击范围扩到 110
 	global_var.touch = width > 2100
+	if global_var.touch and not (args.size() > 3 and args[3] == "nosafe"):
+		SafeArea.simulated = SafeArea.MOCKUP
 	_view.size = Vector2i(width, height)
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(_view)
@@ -298,16 +301,16 @@ func _screens() -> void:
 	book._special_menu.hide()
 	book.reset_filters()
 	var detail: CardDetail = book.open_detail("porcupine")
-	await create_timer(0.2).timeout
+	await create_timer(CardDetail.open_time() + 0.05).timeout
 	await _shot("book_detail")
 	detail.free()
 	detail = CardDetail.open(book, "tiger_man", "war_banner")
 	detail.show_single("war_banner")
-	await create_timer(0.2).timeout
+	await create_timer(CardDetail.open_time() + 0.05).timeout
 	await _shot("detail_single")
 	detail.free()
 	detail = CardDetail.open(book, "soldier", CardFace.UNKNOWN)
-	await create_timer(0.2).timeout
+	await create_timer(CardDetail.open_time() + 0.05).timeout
 	await _shot("detail_unknown_equip")
 	detail.free()
 	book._on_back_button_pressed()
@@ -339,9 +342,21 @@ func _screens() -> void:
 		[2, 0, "tiger_man", "war_banner"], [2, 1, "fairy", "holy_water"], [2, 2, "wisp", ""]]
 	for slot in lineup:
 		sandbox.set_unit(slot[0], slot[1], slot[2], slot[3])
-	sandbox.select_slot(2, 2)
 	await _frames(5)
 	await _shot("sandbox")
+	await _safe_shot(sandbox, "sandbox_safe")
+	# 手机上屏幕窄时的筛选面板（星级、种族收进"筛选"按钮；这里直接切过去看样子）
+	var picker: CardPicker = sandbox.get_node("Picker")
+	if picker.filter_button:
+		picker._set_inline(false)
+		picker._toggle_race("beast")
+		var filters := picker.open_filters()
+		await _frames(5)
+		await _shot("sandbox_filters")
+		filters.close()
+		picker._toggle_race("beast")
+		picker._set_inline(true)
+		await _frames(3)
 	var menu: GameMenu = sandbox.open_menu()
 	await _frames(5)
 	await _shot("menu")
@@ -351,6 +366,19 @@ func _screens() -> void:
 	await _frames(3)
 	await _shot("sandbox_peek")
 	sandbox._peek.hide_card()
+	# 拖动中：选卡区的角色停在我方第 5 位上；场上的卡停在选卡区（右半边，大图在左边）
+	var board: Node = sandbox.get_node("board")
+	board.start_drag_new("soldier")
+	board.drag_to(sandbox._slots[2][4].position - Vector2(0, sandbox._slots[2][4].size.y * 0.22))
+	await _frames(5)
+	await _shot("sandbox_drag")
+	board.cancel_drag()
+	board.start_drag(sandbox._slots[1][2].card_in_slot)
+	board.drag_to(picker.get_global_rect().position + picker.size * Vector2(0.7, 0.5))
+	await _frames(5)
+	await _shot("sandbox_drag_lineup")
+	board.cancel_drag()
+	await _frames(3)
 	await _lineup_code_shots(sandbox)
 	_set_compact(sandbox, true)
 	sandbox.get_node("Picker").set_tab("equipment")
@@ -405,7 +433,8 @@ func _screens() -> void:
 	manager.free()
 
 
-## 闯关布阵：摆上几张卡；拖动中（停在第 4 个卡位上方）；紧凑模式；手牌很多时叠压（也看紧凑模式下手牌不压住右列）
+## 闯关布阵：摆上几张卡；快看、细看面板；拖动中（手牌的角色、装备，场上的卡）；紧凑模式；
+## 手牌里带装备的角色和它的快看、8 张、12 张（也看紧凑模式下手牌不压住右列）
 func _build_stage(setup: Node) -> void:
 	var cards: Node = setup.get_node("advanced_card_manager")
 	var slots: Array = setup.get_node("player_card_slots").get_children()
@@ -416,6 +445,7 @@ func _build_stage(setup: Node) -> void:
 		cards.drop_card(slots[step[1]])
 	await create_timer(0.3).timeout  # 等手牌归位的动画
 	await _shot("level")
+	await _safe_shot(setup, "level_safe")
 	# 快看：手牌的放大卡在上方；我方一排、对方一排的卡
 	for shot in [["level_peek_hand", hand[0]], ["level_peek_lineup", slots[1].card_in_slot], ["level_peek_enemy", cards.enemy_cards[1]]]:
 		cards.peek.show_card(shot[1].card_id, shot[1].equip_id, cards._rect(shot[1]))
@@ -425,24 +455,36 @@ func _build_stage(setup: Node) -> void:
 	# 细看面板：手牌（上场）；场上带装备的卡（回手牌）
 	for shot in [["level_detail_hand", find.call("maneater")], ["level_detail_lineup", slots[0].card_in_slot]]:
 		var detail: CardDetail = cards.open_detail(shot[1])
-		await create_timer(0.2).timeout
+		await create_timer(CardDetail.open_time() + 0.05).timeout
 		await _shot(shot[0])
 		detail.free()
-	var dragged = find.call("maneater")
-	cards.start_drag(dragged)
-	dragged.set_look(cards.lineup_look[0], cards.lineup_look[1])
-	dragged.position = slots[3].position + Vector2(26, 20)
-	slots[3].hover = true
-	await _frames(5)
-	await _shot("level_drag")
-	cards.drop_card(null)
-	slots[3].hover = false
-	await create_timer(0.3).timeout
+	# 拖动中：手牌的角色停在第 4 位上；手牌的装备停在第 1 位上；场上的卡停在第 2 位上（左半边，大图在右边）
+	for shot in [["level_drag", find.call("maneater"), slots[3]], ["level_drag_equip", find.call("spiked_gauntlet"), slots[0]],
+			["level_drag_lineup", slots[2].card_in_slot, slots[1]]]:
+		cards.start_drag(shot[1])
+		cards.drag_to(shot[2].position - Vector2(0, shot[2].size.y * 0.22))
+		await _frames(5)
+		await _shot(shot[0])
+		cards.cancel_drag()
+		await create_timer(0.3).timeout
 	_set_compact(setup, true)
 	await create_timer(0.3).timeout
 	await _shot("level_compact")
 	_set_compact(setup, false)
-	for id in ["fairy", "holy_water", "soldier", "necklace", "wisp", "toad", "iron_sword", "paladin", "porcupine", "holy_shield"]:
+	# 手牌：仙女占了第 1 位，带战旗的虎人整张回手（后面叠着战旗）；8 张整排缩小；12 张叠压
+	cards.add_card_to_hand_by_id("fairy")
+	cards.start_drag(find.call("fairy"))
+	cards.drop_card(slots[0])
+	for id in ["holy_water", "soldier", "necklace", "wisp", "toad"]:
+		cards.add_card_to_hand_by_id(id)
+	await create_timer(0.4).timeout
+	await _shot("level_hand_8")
+	var combined = find.call("tiger_man")
+	cards.peek.show_card(combined.card_id, combined.equip_id, cards._rect(combined), null, true)
+	await _frames(3)
+	await _shot("level_peek_equip")
+	cards.peek.hide_card()
+	for id in ["iron_sword", "paladin", "porcupine", "holy_shield"]:
 		cards.add_card_to_hand_by_id(id)
 	await create_timer(0.4).timeout
 	await _shot("level_many")
@@ -494,6 +536,16 @@ func _lineup_code_shots(sandbox: Node) -> void:
 	for side in saved:
 		sandbox.lineups[side] = saved[side]
 	sandbox.refresh()
+
+
+## 带安全区标注的一页：安全区外画成斜纹（只在模拟了安全区时）
+func _safe_shot(page: Control, name: String) -> void:
+	if SafeArea.simulated.is_empty():
+		return
+	var overlay := SafeArea.overlay(page)
+	await _frames(3)
+	await _shot(name)
+	overlay.free()
 
 
 ## 紧凑模式（齿轮菜单里的开关；截图用自己的设置文件）

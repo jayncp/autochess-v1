@@ -32,9 +32,12 @@ func _notification(what: int) -> void:
 		back(true)
 
 
-## Esc / 手机的返回手势：有盖着的一层（面板、菜单、设置、对话框）就关掉最上面的；没有就打开当前页面的菜单；
-## 设置页面回主菜单；在主菜单上，返回手势退出游戏（和系统默认的一样）
+## Esc / 手机的返回手势：正在拖卡就先取消拖动；有盖着的一层（面板、菜单、设置、对话框）就关掉最上面的；
+## 没有就打开当前页面的菜单；设置页面回主菜单；在主菜单上，返回手势退出游戏（和系统默认的一样）
 func back(gesture := false) -> void:
+	for drag in get_tree().get_nodes_in_group(BoardDrag.GROUP):
+		if drag.cancel_drag():
+			return
 	var top := Modal.top(get_tree())
 	if top:
 		top.close()

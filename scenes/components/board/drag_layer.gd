@@ -1,0 +1,254 @@
+class_name DragLayer
+extends Control
+## 拖动层：拖着一张卡时盖在页面上，由 BoardDrag 打开、关掉（样稿 design-workspace/mockups/shop/drag_*.png）。
+## - 这次能放的区域（zones）：卡位是金色虚线，动作名写在卡位中间偏下；一排（手牌、选卡区）是银色或红色虚线，动作名在右端；
+##   指针在哪个上面，哪个实线发光、字变大。区域以外压暗（drag_dim.gdshader 挖掉区域）。
+## - 大图：这张牌的完整卡（BIG_SCALE：PC 比快看大一点，手机屏幕小再大一些），放在 band 那一排（这次不能投放的一排）离指针远的一侧、贴着屏幕那一边
+##   （band 在上半边就顶着它的上沿，在下半边就贴着它的下沿），比这一排高的部分伸到旁边一排；下沿压一条"当前卡牌"。
+##   指针总在另一半边，大图不挡指针所在的区域；一排的区域（手牌、选卡区）和大图重叠时让开大图。
+## - 跟手的小卡：手机在手指上方 FINGER_GAP（手指从下面伸过来，挡不住上面），PC 在光标处；不出安全区。
+## 区域是字典：rect（画布坐标）、label（动作名的翻译 key）、target（松手时交给 BoardDrag.drop_card 的东西）、
+## empty（空卡位：动作名写在位置号下面，不压住数字）、
+## style（slot 卡位、hand 手牌那一排、remove 移除；空字符串是不画的区域，比如原来的卡位：松在那里是放回原处）。
+## 以后商店页面加"屏幕角上的投放区"（卖出、使用）也是加一种 style。
+## 盖住整个界面、接收点击（拖动时页面上的按钮不响应）；图层在盖着的一层（Modal）下面。
+
+const Z := 1400
+const DIM_SHADER := preload("res://scenes/components/board/drag_dim.gdshader")
+const FONT := preload("res://assets/fonts/serif_title.tres")
+const MAX_HOLES := 32
+const RADIUS := 12.0
+## 区域的颜色：虚线、发光、动作名的字和底；hot 是指针在上面时动作名的底和字
+const STYLES := {
+	"slot": {"line": Color(1, 0.851, 0.541, 0.8), "glow": Color(1, 0.8, 0.45), "fill": Color(1, 0.851, 0.541, 0.06),
+		"text": Color("ffe7a8"), "edge": Color(1, 0.851, 0.541, 0.7), "hot": Color("f2c86a"), "hot_text": Color("2a1800")},
+	"hand": {"line": Color(0.784, 0.863, 1, 0.5), "glow": Color(0.7, 0.82, 1), "fill": Color(0.784, 0.863, 1, 0.04),
+		"text": Color("dbe8ff"), "edge": Color(0.784, 0.863, 1, 0.55), "hot": Color("c4d6f6"), "hot_text": Color("0d1830")},
+	"remove": {"line": Color(1, 0.52, 0.44, 0.8), "glow": Color(1, 0.4, 0.3), "fill": Color(1, 0.4, 0.3, 0.06),
+		"text": Color("ffd2c8"), "edge": Color(1, 0.52, 0.44, 0.7), "hot": Color("f08a6e"), "hot_text": Color("2a0800")},
+}
+const LABEL_SIZE := 26
+const HOT_LABEL_SIZE := 34
+## 跟手的小卡：缩放（PC、手机）、手机上离手指的距离、倾斜
+const FOLLOW_SCALE := {false: 0.42, true: 0.46}
+const FINGER_GAP := 20.0
+const TILT := -5.0
+## 大图：缩放（PC、手机；手机屏幕小，再大一些才看得清卡面），离屏幕（安全区）边的距离
+const BIG_SCALE := {false: 1.25, true: 1.5}
+const EDGE := 24.0
+## "当前卡牌"压在大图下沿：往下伸出这么多
+const CAPTION_BELOW := 16.0
+const MARGIN := 6.0
+const DIM := Color(0.012, 0.02, 0.055, 0.5)
+
+var zones: Array = []
+## 指针所在的区域；不在任何区域上是空字典
+var hot := {}
+## 大图在左边
+var big_left := true
+var pointer := Vector2.ZERO
+
+## 各区域原来的范围（一排的区域让开大图之前）
+var _rects: Array[Rect2] = []
+var _band: Rect2
+var _bounds: Rect2
+var _dim := ColorRect.new()
+var _marks := Control.new()
+var _big := CardFace.new()
+var _caption := Control.new()
+var _follow := CardFace.new()
+
+
+## 打开拖动层：card_id、equip_id 是拖着的牌；zones 见上；band 是放大图的那一排；bounds 是安全区（跟手的小卡、大图不出去）
+static func open(parent: Node, card_id: String, equip_id: String, zones_: Array, band: Rect2, bounds: Rect2) -> DragLayer:
+	var layer := DragLayer.new()
+	layer.zones = zones_
+	for zone in zones_:
+		layer._rects.append(zone.rect)
+	layer._band = band
+	layer._bounds = bounds
+	layer._build(card_id, equip_id)
+	parent.add_child(layer)
+	return layer
+
+
+func _init() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_STOP
+	z_as_relative = false
+	z_index = Z
+
+
+func _build(card_id: String, equip_id: String) -> void:
+	_dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_dim.mouse_filter = MOUSE_FILTER_IGNORE
+	_dim.material = ShaderMaterial.new()
+	_dim.material.shader = DIM_SHADER
+	_dim.material.set_shader_parameter("color", DIM)
+	_dim.material.set_shader_parameter("radius", RADIUS)
+	add_child(_dim)
+	for canvas in [_marks, _caption]:
+		canvas.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		canvas.mouse_filter = MOUSE_FILTER_IGNORE
+	_marks.draw.connect(_draw_zones)
+	add_child(_marks)
+	_big.show_cards(card_id, equip_id)
+	_big.shadow = true
+	_big.display_scale = minf(BIG_SCALE[global_var.touch], (_bounds.size.y - 2 * EDGE) / BoardLayout.card_height(1, false))
+	add_child(_big)
+	_caption.draw.connect(_draw_caption)
+	add_child(_caption)
+	_follow.show_cards(card_id, equip_id)
+	_follow.display_scale = FOLLOW_SCALE[global_var.touch]
+	_follow.rotation_degrees = TILT
+	_follow.glow = true
+	add_child(_follow)
+	resized.connect(_update_dim)
+	_place_big(true)
+
+
+## 指针移到 p：小卡跟着走，大图在指针的另一侧，指针下的区域发光
+func point(p: Vector2) -> void:
+	pointer = p
+	_place_big(p.x > _bounds.get_center().x)
+	var half := _follow.get_size() / 2 + Vector2.ONE * MARGIN
+	var center := p - Vector2(0, FINGER_GAP + half.y) if global_var.touch else p
+	_follow.position = center.clamp(_bounds.position + half, _bounds.end - half)
+	var zone := zone_at(p)
+	if zone != hot:
+		hot = zone
+		_marks.queue_redraw()
+
+
+## p 所在的区域（先找卡位）；不在任何区域上是空字典
+func zone_at(p: Vector2) -> Dictionary:
+	for zone in zones:
+		if zone.rect.has_point(p):
+			return zone
+	return {}
+
+
+## 跟手的小卡的中心（松手时卡牌从这里飞到落点）
+func follow_position() -> Vector2:
+	return _follow.position
+
+
+## 大图放在左边或右边；一排的区域让开它
+func _place_big(left: bool) -> void:
+	big_left = left
+	var half := _big.get_size() / 2
+	var x := _bounds.position.x + EDGE + half.x if left else _bounds.end.x - EDGE - half.x
+	var y := _band.position.y + half.y if _band.get_center().y < _bounds.get_center().y else _band.end.y - CAPTION_BELOW - half.y
+	_big.position = Vector2(x, clampf(y, _bounds.position.y + MARGIN + half.y, _bounds.end.y - CAPTION_BELOW - MARGIN - half.y))
+	var big := Rect2(_big.position - half, half * 2).grow(MARGIN * 2)
+	for i in zones.size():
+		var rect := _rects[i]
+		if zones[i]["style"] in ["", "slot"] or not rect.intersects(big):
+			zones[i]["rect"] = rect
+		elif left:
+			zones[i]["rect"] = Rect2(big.end.x, rect.position.y, rect.end.x - big.end.x, rect.size.y)
+		else:
+			zones[i]["rect"] = Rect2(rect.position.x, rect.position.y, big.position.x - rect.position.x, rect.size.y)
+	_update_dim()
+	_marks.queue_redraw()
+	_caption.queue_redraw()
+
+
+## 压暗的一层挖掉画出来的区域
+func _update_dim() -> void:
+	var holes := PackedVector4Array()
+	for zone in zones:
+		if zone["style"] != "" and holes.size() < MAX_HOLES:
+			holes.append(Vector4(zone.rect.position.x, zone.rect.position.y, zone.rect.size.x, zone.rect.size.y))
+	_dim.material.set_shader_parameter("size", size)
+	_dim.material.set_shader_parameter("holes", holes)
+	_dim.material.set_shader_parameter("count", holes.size())
+
+
+func _draw_zones() -> void:
+	for zone in zones:
+		if zone["style"] == "":
+			continue
+		var style: Dictionary = STYLES[zone["style"]]
+		var on: bool = zone == hot
+		var rect: Rect2 = zone.rect
+		# 外发光只在框外（draw_center 为假时 StyleBoxFlat 不在框里面画阴影），再画底色
+		var glow := StyleBoxFlat.new()
+		glow.draw_center = false
+		glow.set_corner_radius_all(roundi(RADIUS))
+		glow.shadow_color = Color(style.glow, 0.6 if on else 0.3)
+		glow.shadow_size = 40 if on else 18
+		_marks.draw_style_box(glow, rect)
+		var box := StyleBoxFlat.new()
+		box.set_corner_radius_all(roundi(RADIUS))
+		box.bg_color = Color(style.fill, style.fill.a * (2.6 if on else 1.0))
+		if on:
+			box.border_color = style.line.lightened(0.5)
+			box.set_border_width_all(4)
+		_marks.draw_style_box(box, rect)
+		if on:
+			var outer := StyleBoxFlat.new()
+			outer.draw_center = false
+			outer.set_corner_radius_all(roundi(RADIUS + 3))
+			outer.border_color = Color(style.line, 1)
+			outer.set_border_width_all(3)
+			_marks.draw_style_box(outer, rect.grow(3))
+		else:
+			dashed_rect(_marks, rect.grow(-1.5), style.line, 3.0 if zone["style"] == "slot" else 2.5, RADIUS)
+		var text := tr(zone.label)
+		var font_size := HOT_LABEL_SIZE if on else LABEL_SIZE
+		var pad := Vector2(26, 8) if on else Vector2(18, 6)
+		var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		# 卡位窄时字缩小，动作名不出卡位
+		var room := rect.size.x - 16 - pad.x * 2
+		if width > room:
+			font_size = maxi(14, floori(font_size * room / width))
+			width = FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var pill := Vector2(width + pad.x * 2, font_size * 1.25 + pad.y * 2)
+		var center := Vector2(rect.end.x - 26 - pill.x / 2, rect.get_center().y)
+		if zone["style"] == "slot":
+			# 卡位中间偏下（盖住技能那几行，不挡卡图和卡名）；空卡位写在位置号下面，不压住数字
+			var y := rect.position.y + rect.size.y * 0.62
+			if zone.get("empty", false):
+				y = maxf(y, rect.get_center().y + rect.size.x * CardSlot.NUMBER_SIZE / 2 + 10 + pill.y / 2)
+			center = Vector2(rect.get_center().x, minf(y, rect.end.y - 8 - pill.y / 2))
+		_pill(_marks, Rect2(center - pill / 2, pill), text, font_size,
+			style.hot if on else Color(0.03, 0.04, 0.094, 0.88), style.hot_text if on else style.text, Color.BLACK if on else style.edge, on)
+
+
+## 大图下沿的"当前卡牌"
+func _draw_caption() -> void:
+	var text := tr("ui.drop.current")
+	var font_size := 20
+	var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var pill := Vector2(width + 36, font_size * 1.25 + 6)
+	var bottom := _big.position.y + _big.get_size().y / 2
+	_pill(_caption, Rect2(Vector2(_big.position.x - pill.x / 2, bottom + CAPTION_BELOW - pill.y), pill), text, font_size,
+		Color(0.03, 0.04, 0.094, 0.92), Color("ffe7a8"), Color(1, 0.851, 0.541, 0.7), false)
+
+
+## 圆角的字条：底色、字、边（发光的字条边是黑色描边加外发光）
+func _pill(canvas: CanvasItem, rect: Rect2, text: String, font_size: int, fill: Color, text_color: Color, edge: Color, glow: bool) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.set_corner_radius_all(roundi(rect.size.y / 2))
+	box.border_color = edge
+	box.set_border_width_all(2 if glow else 1)
+	box.shadow_color = Color(fill, 0.8) if glow else Color(0, 0, 0, 0.6)
+	box.shadow_size = 18 if glow else 8
+	box.shadow_offset = Vector2.ZERO if glow else Vector2(0, 4)
+	canvas.draw_style_box(box, rect)
+	var baseline := rect.get_center().y + (FONT.get_ascent(font_size) - FONT.get_descent(font_size)) / 2
+	canvas.draw_string(FONT, Vector2(rect.position.x, baseline), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, text_color)
+
+
+## 虚线圆角框：四条边画虚线，四个角画实线圆弧（卡位也用）
+static func dashed_rect(canvas: CanvasItem, rect: Rect2, color: Color, width: float, radius: float, dash := 7.0) -> void:
+	var r := radius
+	var a := rect.position
+	var b := rect.end
+	for edge in [[Vector2(a.x + r, a.y), Vector2(b.x - r, a.y)], [Vector2(b.x, a.y + r), Vector2(b.x, b.y - r)],
+			[Vector2(b.x - r, b.y), Vector2(a.x + r, b.y)], [Vector2(a.x, b.y - r), Vector2(a.x, a.y + r)]]:
+		canvas.draw_dashed_line(edge[0], edge[1], color, width, dash)
+	for corner in [[Vector2(a.x + r, a.y + r), PI], [Vector2(b.x - r, a.y + r), -PI / 2], [Vector2(b.x - r, b.y - r), 0.0], [Vector2(a.x + r, b.y - r), PI / 2]]:
+		canvas.draw_arc(corner[0], r, corner[1], corner[1] + PI / 2, 8, color, width, true)

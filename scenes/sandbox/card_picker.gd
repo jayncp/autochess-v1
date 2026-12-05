@@ -1,16 +1,26 @@
 class_name CardPicker
 extends PanelContainer
 ## 科研模式的选卡区：标签页分角色、装备，可以按星级、种族（只有角色）筛选，也可以搜索；下面一排卡横向滚动。
-## 点卡发出 picked；按住往上拖发出 drag_started（科研模式在指针处生成一张卡接着拖）；
-## 右上角是"为 我方 第 3 位 选择角色"和"移除"/"卸下装备"。PC 悬停、手机长按快看（attach_peek 接上页面的 CardPeek），PC 右键发出 detail_requested。
+## 点卡发出 tapped（科研模式打开细看面板，双击上场），PC 右键发出 detail_requested；按住往上拖、或者长按出了快看之后往任意方向拖，
+## 发出 drag_started（科研模式在指针处生成一张卡接着拖）。PC 悬停、手机长按快看（attach_peek 接上页面的 CardPeek）。
+## 右上角是"我方 / 对方"切换（双击放到哪一方，side_changed）；"原版 / 觉醒"切换的位置留着（variant_toggle，觉醒那一步加）。
+## 顶栏：标签页在左、切换在右，中间是星级、种族的勾选块和搜索框。PC 上放不下时左右拖动，右边渐隐。
+## 手机上每个勾选块（和切换）放在 110 宽的格子里，图形小一些、居中，点击范围正好是格子，相邻不重叠；搜索框占剩下的宽。
+## 屏幕窄、搜索框不到 PHONE_SEARCH_MIN 时，勾选块收进一个"筛选"按钮（有筛选条件时金框），点开是筛选面板（FilterPanel）。
 
-signal picked(id: String)
+signal tapped(id: String)
 signal detail_requested(id: String)
 signal drag_started(id: String)
-signal action_pressed
 signal tab_changed
+signal side_changed(side: int)
 
-const HEAD_HEIGHT := 76.0
+## 顶栏的高（含下面的空）：手机上顶栏一行高 HitButton.HIT，每个标签、勾选块、搜索框的点击范围都是 110
+const HEAD_HEIGHT := {false: 76.0, true: 126.0}
+## PC 上顶栏里相邻两个之间的空（手机上勾选块各占一个格子，格子之间不再留空）
+const HEAD_GAP := 14.0
+## 手机上勾选块的图形（宽是最小值，内容宽的按内容）；搜索框最少这么宽，不够就把勾选块收进"筛选"按钮
+const PHONE_CHIP := Vector2(72, 48)
+const PHONE_SEARCH_MIN := 150.0
 const GAP := 18.0
 const DRAG_DISTANCE := 16.0
 
@@ -21,18 +31,29 @@ var search := ""
 ## 选卡区里卡牌的样子
 var card_scale := 0.6
 var compact := true
-## 装备能不能点（选中的卡位还没有角色时不能装备）
-var equipment_enabled := true
+## 双击放到哪一方：1 对方，2 我方
+var side := 2
+## "原版 / 觉醒"切换的位置（这一阶段空着、不显示）
+var variant_toggle := HBoxContainer.new()
 
 var _cells := {}  # id -> 格子
 var _tabs := {}
 var _stars := {}  # 星级 -> 勾选块；0 是"全部星级"
 var _races := {}
-var _target := RichTextLabel.new()
-var _action := UiButton.new()
+var _sides := {}  # 1、2 -> 勾选块
+## 星级一行、种族一行的勾选块（手机上每块在一个格子里）；手机上收进"筛选"按钮时放在藏起来的 _filter_home 里，打开筛选面板时挪进面板
+var _star_row := HBoxContainer.new()
+var _race_row := HBoxContainer.new()
+var _filter_home := Control.new()
+## 手机上的"筛选"按钮（屏幕宽时藏起来）；PC 上为 null
+var filter_button: FilterOption
+## 手机上勾选块排在顶栏里（不是收进"筛选"按钮）
+var inline_filters := true
+var _head := HBoxContainer.new()
+var _sides_row := HBoxContainer.new()
 var _row := HBoxContainer.new()
 var _scroll := ScrollContainer.new()
-var _fade := TextureRect.new()
+var _fade: TextureRect
 var _press := {}  # 按住的卡：id、位置、是否已经拖出
 var _peek: CardPeek
 
@@ -41,10 +62,11 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
 	add_child(column)
-	var head := HBoxContainer.new()
-	head.custom_minimum_size.y = HEAD_HEIGHT - 16
-	head.add_theme_constant_override("separation", 14)
-	column.add_child(head)
+	var touch := global_var.touch
+	_head.custom_minimum_size.y = HEAD_HEIGHT[touch] - 16
+	_head.add_theme_constant_override("separation", 0 if touch else HEAD_GAP)
+	column.add_child(_head)
+	var chip_height := PHONE_CHIP.y if touch else 44.0
 
 	var group := ButtonGroup.new()
 	for type in ["character", "equipment"]:
@@ -52,31 +74,38 @@ func _ready() -> void:
 		button.button_group = group
 		button.button_pressed = type == tab
 		button.pressed.connect(set_tab.bind(type))
-		head.add_child(button)
+		_fit_hit(button)
+		_head.add_child(button)
 		_tabs[type] = button
+	if touch:
+		filter_button = FilterOption.new({"text": tr("ui.sandbox.filter")}, chip_height, false)
+		filter_button.pressed.connect(open_filters)
+		_head.add_child(_cell(filter_button))
 	# 星级、种族的勾选块不画勾选框（星级到 5★ 以后一行放不下），勾上时是金框
-	var all := FilterOption.new({"text": tr("ui.sandbox.all_stars")}, 44, false)
+	for row in [_star_row, _race_row]:
+		row.add_theme_constant_override("separation", 0 if touch else HEAD_GAP)
+	var all := FilterOption.new({"text": tr("ui.sandbox.all_stars")}, chip_height, false)
 	all.pressed.connect(_clear_stars)
-	head.add_child(all)
+	_star_row.add_child(_cell(all))
 	_stars[0] = all
 	var star_values := {}
 	for data in CardDB.all().values():
 		star_values[data.star] = true
 	for star in range(1, 6):
 		if star_values.has(star):
-			var option := FilterOption.new({"stars": star}, 44, false)
+			var option := FilterOption.new({"stars": star}, chip_height, false)
 			option.pressed.connect(_toggle_star.bind(star))
-			head.add_child(option)
+			_star_row.add_child(_cell(option))
 			_stars[star] = option
 	for race in CardDB.RACES:
-		var option := FilterOption.new({"icon": race, "tint": CardFace.RACE_COLORS[race]}, 44, false)
+		var option := FilterOption.new({"icon": race, "tint": CardFace.RACE_COLORS[race]}, chip_height, false)
 		option.pressed.connect(_toggle_race.bind(race))
-		head.add_child(option)
+		_race_row.add_child(_cell(option))
 		_races[race] = option
-	var search_box := LineEdit.new()
+	var search_box := SearchBox.new()
 	search_box.theme_type_variation = &"SearchEdit"
 	search_box.placeholder_text = "ui.sandbox.search_hint"
-	search_box.custom_minimum_size = Vector2(260, 48)
+	search_box.custom_minimum_size = Vector2(PHONE_SEARCH_MIN if touch else 260.0, 48)
 	search_box.size_flags_vertical = SIZE_SHRINK_CENTER
 	search_box.clear_button_enabled = true
 	search_box.text_changed.connect(_on_search_changed)
@@ -88,27 +117,52 @@ func _ready() -> void:
 	icon.size = Vector2(26, 26)
 	icon.mouse_filter = MOUSE_FILTER_IGNORE
 	search_box.add_child(icon)
-	head.add_child(search_box)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = SIZE_EXPAND_FILL
-	spacer.mouse_filter = MOUSE_FILTER_IGNORE
-	head.add_child(spacer)
-	_target.bbcode_enabled = true
-	_target.fit_content = true
-	_target.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_target.scroll_active = false
-	_target.size_flags_vertical = SIZE_SHRINK_CENTER
-	_target.mouse_filter = MOUSE_FILTER_IGNORE
-	_target.add_theme_font_size_override("normal_font_size", 22)
-	_target.add_theme_font_size_override("bold_font_size", 22)
-	_target.add_theme_font_override("bold_font", preload("res://assets/fonts/sans_bold.tres"))
-	_target.add_theme_color_override("default_color", Color(1, 0.94, 0.84, 0.85))
-	head.add_child(_target)
-	_action.theme_type_variation = &"SmallButton"
-	_action.custom_minimum_size.y = 54
-	_action.size_flags_vertical = SIZE_SHRINK_CENTER
-	_action.pressed.connect(func(): action_pressed.emit())
-	head.add_child(_action)
+	if touch:
+		# 手机：勾选块排在顶栏里，搜索框占剩下的宽；放不下时收进"筛选"按钮（fit_head）
+		_filter_home.visible = false
+		column.add_child(_filter_home)
+		_head.add_child(_star_row)
+		_head.add_child(_race_row)
+		search_box.size_flags_horizontal = SIZE_EXPAND_FILL
+		_head.add_child(search_box)
+	else:
+		# PC：勾选块排在顶栏里，放不下时左右拖动，右边渐隐
+		var filter_strip := Control.new()
+		filter_strip.size_flags_horizontal = SIZE_EXPAND_FILL
+		filter_strip.custom_minimum_size.y = _head.custom_minimum_size.y
+		_head.add_child(filter_strip)
+		var filter_scroll := ScrollContainer.new()
+		filter_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		filter_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		filter_scroll.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		filter_strip.add_child(filter_scroll)
+		var filters := HBoxContainer.new()
+		filters.add_theme_constant_override("separation", HEAD_GAP)
+		filters.size_flags_vertical = SIZE_EXPAND_FILL
+		filter_scroll.add_child(filters)
+		filters.add_child(_star_row)
+		filters.add_child(_race_row)
+		filters.add_child(search_box)
+		var filter_fade := _fade_texture()
+		filter_fade.set_anchors_and_offsets_preset(PRESET_RIGHT_WIDE)
+		filter_fade.offset_left = -60
+		filter_strip.add_child(filter_fade)
+		var filter_bar := filter_scroll.get_h_scroll_bar()
+		filter_bar.changed.connect(func(): filter_fade.visible = filter_bar.max_value > filter_bar.page + 1)
+	variant_toggle.visible = false
+	_head.add_child(variant_toggle)
+	_sides_row.add_theme_constant_override("separation", 0 if touch else HEAD_GAP)
+	_head.add_child(_sides_row)
+	var sides := ButtonGroup.new()
+	for value in [2, 1]:
+		var option := FilterOption.new({"text": tr("ui.board.ally" if value == 2 else "ui.board.enemy")}, chip_height, false)
+		option.button_group = sides
+		option.button_pressed = value == side
+		option.pressed.connect(set_side.bind(value))
+		_sides_row.add_child(_cell(option))
+		_sides[value] = option
+	if touch:
+		_set_inline(true)
 
 	# 卡牌一排：放不下时左右拖动，右边渐隐
 	var strip := Control.new()
@@ -124,12 +178,7 @@ func _ready() -> void:
 	_row.add_theme_constant_override("separation", GAP)
 	_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	margin.add_child(_row)
-	var gradient := Gradient.new()
-	gradient.colors = PackedColorArray([Color(0.03, 0.035, 0.094, 0), Color(0.03, 0.035, 0.094, 0.95)])
-	_fade.texture = GradientTexture2D.new()
-	_fade.texture.gradient = gradient
-	_fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_fade.mouse_filter = MOUSE_FILTER_IGNORE
+	_fade = _fade_texture()
 	_fade.set_anchors_and_offsets_preset(PRESET_RIGHT_WIDE)
 	_fade.offset_left = -70
 	_fade.offset_bottom = -12
@@ -154,12 +203,141 @@ func _ready() -> void:
 	layout(card_scale, compact)
 
 
-## 快看：悬停、长按；点一下是选卡
+## 顶栏的高（含下面的空）
+static func head_height() -> float:
+	return HEAD_HEIGHT[global_var.touch]
+
+
+## 右边渐隐（放不下时盖在一排的右端）
+func _fade_texture() -> TextureRect:
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([Color(0.03, 0.035, 0.094, 0), Color(0.03, 0.035, 0.094, 0.95)])
+	var fade := TextureRect.new()
+	fade.texture = GradientTexture2D.new()
+	fade.texture.gradient = gradient
+	fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fade.mouse_filter = MOUSE_FILTER_IGNORE
+	return fade
+
+
+## 手机上：点击范围扩到 110，图形竖着居中
+func _fit_hit(control: Control) -> void:
+	control.set("touch_hit", true)
+	if global_var.touch:
+		control.size_flags_vertical = SIZE_SHRINK_CENTER
+
+
+## 勾选块放进顶栏的样子：PC 上就是它自己；手机上放在一个 110 宽（内容宽的再宽一点）、110 高的格子里，
+## 图形至少 PHONE_CHIP 宽、居中，点击范围正好是格子
+func _cell(option: FilterOption) -> Control:
+	_fit_hit(option)
+	if not global_var.touch:
+		return option
+	# 宽取偶数：图形在格子里正好居中，点击范围和格子对齐，不跟旁边的重叠半个像素
+	option.custom_minimum_size.x = ceilf(maxf(option.natural_width, PHONE_CHIP.x) / 2) * 2
+	var cell := CenterContainer.new()
+	cell.mouse_filter = MOUSE_FILTER_IGNORE
+	cell.custom_minimum_size = Vector2(maxf(HitButton.HIT, option.custom_minimum_size.x + 6), HitButton.HIT)
+	cell.add_child(option)
+	return cell
+
+
+## 勾选块在顶栏里占的那一块（手机上是格子）：显示、隐藏都对它
+func _holder(option: FilterOption) -> Control:
+	return option.get_parent() if global_var.touch else option
+
+
+## 手机：选卡区宽 width 时，顶栏放得下勾选块（搜索框还有 PHONE_SEARCH_MIN 宽）就排在顶栏里，放不下就收进"筛选"按钮。不左右拖动。
+## 页面在设大小之前调（排在顶栏里时选卡区的最小宽度很大，设了也窄不下来）
+func fit_head(width: float) -> void:
+	if not global_var.touch:
+		return
+	var needed := PHONE_SEARCH_MIN
+	for control in _tabs.values() + [_sides_row]:
+		needed += control.get_combined_minimum_size().x
+	for row in [_star_row, _race_row]:
+		for cell in row.get_children():
+			needed += cell.custom_minimum_size.x
+	var room := width - get_theme_stylebox("panel").get_minimum_size().x
+	if (needed <= room) != inline_filters:
+		_set_inline(needed <= room)
+
+
+func _set_inline(on: bool) -> void:
+	inline_filters = on
+	filter_button.get_parent().visible = not on
+	for row in [_star_row, _race_row]:
+		row.reparent(_head if on else _filter_home)
+	if on:
+		_head.move_child(_star_row, filter_button.get_parent().get_index() + 1)
+		_head.move_child(_race_row, _star_row.get_index() + 1)
+
+
+## 手机上的筛选面板：星级一行、种族一行（装备页没有种族），勾选块点了立刻生效；右上角叉、点框外、Esc 关闭
+func open_filters() -> FilterPanel:
+	var panel := FilterPanel.new(self)
+	_update_filter_button()
+	get_parent().add_child(panel)
+	return panel
+
+
+## "筛选"按钮：有筛选条件（星级，或者角色页的种族）时是金框
+func _update_filter_button() -> void:
+	if filter_button:
+		filter_button.set_pressed_no_signal(not stars.is_empty() or (tab == "character" and not races.is_empty()))
+		filter_button.queue_redraw()
+
+
+class FilterPanel extends Modal:
+	const WIDTH := 920.0
+
+	var _picker: CardPicker
+
+	func _init(picker: CardPicker) -> void:
+		super()  # 带参数的 _init 不会自动调 Modal 的：整屏、图层、"modal" 组都在那里
+		_picker = picker
+		var column := Dialog.frame(self, tr("ui.sandbox.filter"), WIDTH)
+		Dialog.add_close_button(column.get_parent().get_parent(), close)  # 框：column 在框的边距容器里
+		for group in [["ui.book.star", picker._star_row], ["ui.book.race", picker._race_row]]:
+			var label := Label.new()
+			label.theme_type_variation = &"GroupLabel"
+			label.text = group[0]
+			var row: HBoxContainer = group[1]
+			row.alignment = BoxContainer.ALIGNMENT_CENTER
+			label.visible = row == picker._star_row or picker.tab == "character"
+			row.visible = label.visible
+			column.add_child(label)
+			row.reparent(column)
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			close()
+
+	## 勾选块放回选卡区里藏起来的地方
+	func close() -> void:
+		for row in [_picker._star_row, _picker._race_row]:
+			row.visible = true
+			row.reparent(_picker._filter_home)
+		queue_free()
+
+
+## 搜索框：手机上点击范围扩到 110
+class SearchBox extends LineEdit:
+	func _has_point(point: Vector2) -> bool:
+		return HitButton.hit_rect(self, true).has_point(point)
+
+
+## 快看：悬停、长按；点一下发出 tapped，PC 右键发出 detail_requested
 func attach_peek(peek: CardPeek) -> void:
 	_peek = peek
 	for id in _cells:
 		var character: bool = CardDB.card(id).type == "character"
-		peek.watch(_cells[id], id if character else "", "" if character else id, _tap.bind(id), detail_requested.emit.bind(id))
+		peek.watch(_cells[id], id if character else "", "" if character else id, tapped.emit.bind(id), detail_requested.emit.bind(id))
+
+
+## 选卡区里这张卡（双击没有空位时抖一下）
+func cell(id: String) -> Control:
+	return _cells[id]
 
 
 func set_tab(type: String) -> void:
@@ -169,11 +347,11 @@ func set_tab(type: String) -> void:
 	tab_changed.emit()
 
 
-## 右上角：选卡的对象（BBCode）、按钮文字和能不能按
-func set_target(text: String, action: String, action_enabled: bool) -> void:
-	_target.text = text
-	_action.text = action
-	_action.disabled = not action_enabled
+## 双击放到哪一方（右上角的切换）
+func set_side(value: int) -> void:
+	side = value
+	_sides[value].set_pressed_no_signal(true)
+	side_changed.emit(value)
 
 
 ## 选卡区里卡牌的缩放和是否紧凑卡
@@ -223,9 +401,10 @@ func _sync_filters() -> void:
 			_stars[star].set_pressed_no_signal(star in stars)
 	for race in _races:
 		_races[race].set_pressed_no_signal(race in races)
-		_races[race].visible = tab == "character"
+		_holder(_races[race]).visible = tab == "character"
 	for option in _stars.values() + _races.values():
 		option.queue_redraw()
+	_update_filter_button()
 	refresh_cards()
 
 
@@ -238,17 +417,10 @@ func refresh_cards() -> void:
 			and (tab != "character" or races.is_empty() or races.any(func(r): return r in data.get("races", []))) \
 			and load_card.matches_search(data, search)
 		_cells[id].visible = shown
-		_cells[id].modulate.a = 0.4 if data.type == "equipment" and not equipment_enabled else 1.0
 	_scroll.scroll_horizontal = 0
 
 
-## 点一下：选这张卡（选中的卡位还没有角色时装备不能选）
-func _tap(id: String) -> void:
-	if CardDB.card(id).type == "character" or equipment_enabled:
-		picked.emit(id)
-
-
-## 按住往上拖：拿起这张卡（点一下、快看由 CardPeek.watch 处理）
+## 按住往上拖：拿起这张卡；长按出了快看之后往任意方向拖也是（点一下、快看由 CardPeek.watch 处理）
 func _on_cell_input(event: InputEvent, id: String) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		_press = {"id": id, "position": event.global_position, "dragged": false} if event.pressed else {}
@@ -259,7 +431,9 @@ func _on_cell_input(event: InputEvent, id: String) -> void:
 			return
 		var delta: Vector2 = event.global_position - _press.position
 		# 往上拖（和水平方向夹角大于约 22°）才算拿卡；横着拖是在滚动
-		if delta.y < -DRAG_DISTANCE and -delta.y > absf(delta.x) * 0.4:
+		var upward := delta.y < -DRAG_DISTANCE and -delta.y > absf(delta.x) * 0.4
+		var after_peek: bool = _peek != null and _peek.long_pressed and delta.length() > CardPeek.TAP_DISTANCE
+		if upward or after_peek:
 			_press.dragged = true
 			accept_event()
 			if _peek:

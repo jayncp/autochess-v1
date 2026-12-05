@@ -783,6 +783,7 @@ func _run_smoke() -> void:
 	await create_timer(0.3).timeout  # 等手牌入场动画
 	await _check_lineup_rules(manager)
 	await _check_setup_detail(manager.current_scene)
+	_check_hand(manager.current_scene)
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
 	# 紧凑模式是记住的值；在布阵的菜单里切换，打完回来还是切过的；赢了才记通关（WINNING 里的关用能赢的摆法）
@@ -857,11 +858,12 @@ func _run_smoke() -> void:
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
 
+	await _check_safe_area()
 	manager.free()
 	print("冒烟流程：完成")
 
 
-## 科研模式：为选中的卡位选卡（角色替换角色、装备装到角色身上），拖动互换、拖出移除，交换双方、清空
+## 科研模式：放卡（角色替换角色、装备装到角色身上），拖动的区域和动作名、互换、拖到选卡区移除、空白处放回，点卡打开细看面板，交换双方、清空
 func _check_sandbox(sandbox: Node) -> void:
 	var expect := func(label: String, side: int, index: int, unit: Array) -> void:
 		if sandbox.lineups[side][index] != unit:
@@ -875,16 +877,17 @@ func _check_sandbox(sandbox: Node) -> void:
 			_failures.append("[smoke-layout] 科研模式%s：右列（底边 %d）压住了选卡区（顶边 %d）" % ["紧凑模式" if compact else "", column.end.y, sandbox.get_node("Picker").position.y])
 	GameSettings.compact = false
 	sandbox._layout()
-	sandbox.select_slot(2, 0)
-	sandbox.pick("tiger")
-	expect.call("选角色", 2, 0, ["tiger", ""])
-	sandbox.pick("iron_sword")
-	expect.call("选装备", 2, 0, ["tiger", "iron_sword"])
-	sandbox.pick("soldier")
+	# 没有"选中的卡位"了：卡位没有选中的样子，选卡区右上角是"我方 / 对方"
+	if sandbox._slots[2][0].get("selected") != null:
+		_failures.append("[smoke-sandbox] 卡位不应再有选中的样子")
+	sandbox.place(2, 0, "tiger")
+	expect.call("放角色", 2, 0, ["tiger", ""])
+	sandbox.place(2, 0, "iron_sword")
+	expect.call("放装备", 2, 0, ["tiger", "iron_sword"])
+	sandbox.place(2, 0, "soldier")
 	expect.call("换角色，装备保留", 2, 0, ["soldier", "iron_sword"])
-	sandbox.select_slot(2, 1)
-	sandbox.pick("holy_shield")
-	expect.call("空卡位不能选装备", 2, 1, [])
+	sandbox.place(2, 1, "holy_shield")
+	expect.call("空卡位不能放装备", 2, 1, [])
 	# 种族只筛角色：勾了种族再切到装备页，装备照常显示；切回角色页种族筛选还在
 	var picker: CardPicker = sandbox.get_node("Picker")
 	var shown := func() -> Array: return picker._cells.keys().filter(func(id): return picker._cells[id].visible)
@@ -897,36 +900,88 @@ func _check_sandbox(sandbox: Node) -> void:
 		_failures.append("[smoke-sandbox] 切回角色页后应只显示动物")
 	picker._toggle_race("beast")
 	var board: Node = sandbox.get_node("board")
-	# 从选卡区拖出的卡不留影子（原卡还在选卡区）
-	board.start_drag_new("soldier")
-	if board._ghost != null:
-		_failures.append("[smoke-sandbox] 从选卡区拖出的卡不应留下影子")
-	board.drop_card(null)
 	var slots: Dictionary = sandbox._slots
+	var all_slots: Array = slots[1] + slots[2]
+	var picker_point: Vector2 = picker.get_global_rect().position + picker.size * Vector2(0.3, 0.5)
+	var blank := Vector2(sandbox.size.x - 20, slots[2][0].global_position.y)
+	# 拖动：从选卡区拖出的卡一按下就开始拖动，不留影子（原卡还在选卡区）；角色是空卡位"上场"、有人的"替换"，双方都可以
+	board.start_drag_new("soldier")
+	if board.layer == null or board.card_being_dragged.visible:
+		_failures.append("[smoke-sandbox] 从选卡区拖出：应一按下就开始拖动，不留影子")
+	var labels := {}
+	for i in all_slots.size():
+		labels[i] = "ui.drop.replace" if i == 7 else "ui.drop.deploy"
+	_expect_zones(board, all_slots, labels, "科研：拖选卡区的角色")
+	board.drag_to(blank)
+	board.finish_drag()
+	expect.call("选卡区的卡松在空白处作废", 2, 1, [])
+	board.start_drag_new("holy_shield")
+	_expect_zones(board, all_slots, {7: "ui.drop.equip"}, "科研：拖选卡区的装备（只有有角色的卡位）")
+	board.drag_to(slots[2][0].global_position)
+	board.finish_drag()
+	expect.call("选卡区的装备拖到角色身上：换装备", 2, 0, ["soldier", "holy_shield"])
+	board.start_drag_new("tiger")
+	board.drag_to(slots[2][0].global_position)
+	board.finish_drag()
+	expect.call("选卡区的角色拖到有人的卡位：替换，装备保留", 2, 0, ["tiger", "holy_shield"])
+	sandbox.set_unit(2, 0, "soldier", "iron_sword")
+	# 场上的卡：别的卡位"移到这里"、"互换"，选卡区那一排"移除"；松在空白处放回原处
 	board.start_drag(slots[2][0].card_in_slot)
-	board.drop_card(slots[1][3])
+	board.drag_to(slots[1][3].global_position)
+	labels = {"remove": "ui.drop.remove"}
+	for i in all_slots.size():
+		if i != 7:
+			labels[i] = "ui.drop.move"
+	_expect_zones(board, all_slots, labels, "科研：拖场上的卡")
+	board.finish_drag()
 	expect.call("拖到对方空卡位", 1, 3, ["soldier", "iron_sword"])
 	expect.call("原来的卡位空了", 2, 0, [])
 	sandbox.set_unit(2, 0, "paladin")
 	board.start_drag(slots[2][0].card_in_slot)
-	board.drop_card(slots[1][3])
+	board.drag_to(slots[1][3].global_position)
+	board.finish_drag()
 	expect.call("互换", 2, 0, ["soldier", "iron_sword"])
 	expect.call("互换", 1, 3, ["paladin", ""])
 	board.start_drag(slots[1][3].card_in_slot)
-	board.drop_card(null)
-	expect.call("拖出去移除", 1, 3, [])
-	# 点场上的卡：先选中卡位，再点一次已选中的卡打开细看面板（卸下装备、移除）
-	sandbox.select_slot(1, 0)
-	board.start_drag(slots[2][0].card_in_slot)
+	board.drag_to(blank)
 	board.finish_drag()
-	if sandbox.selected != [2, 0] or not sandbox.find_children("*", "CardDetail", true, false).is_empty():
-		_failures.append("[smoke-sandbox] 点没选中的卡应只选中卡位")
-	board.start_drag(slots[2][0].card_in_slot)
+	expect.call("松在空白处放回原处", 1, 3, ["paladin", ""])
+	board.start_drag(slots[1][3].card_in_slot)
+	board.drag_to(picker_point)
+	if board.layer.hot.get("style") != "remove":
+		_failures.append("[smoke-sandbox] 拖到选卡区那一排应是“移除”")
 	board.finish_drag()
+	expect.call("拖到选卡区移除", 1, 3, [])
+	# 点选卡区的卡：细看面板，没有按钮
+	picker.tapped.emit("tiger")
 	var details := sandbox.find_children("*", "CardDetail", true, false)
+	if details.size() != 1 or details[0].card_id != "tiger" or not details[0].find_children("*", "UiButton", true, false).is_empty():
+		_failures.append("[smoke-sandbox] 点选卡区的卡应打开没有按钮的细看面板")
+	# 双击选卡区的角色：放到右上角选的一方的第一个空卡位；切到对方就放到对方；装备、右键打开的面板双击没有作用
+	_second_tap(details[0])
+	expect.call("双击选卡区的角色", 2, 1, ["tiger", ""])
+	picker.set_side(1)
+	_second_tap(sandbox.open_picker_detail("toad", true))
+	expect.call("切到对方再双击", 1, 0, ["toad", ""])
+	var equip_detail: CardDetail = sandbox.open_picker_detail("iron_sword", true)
+	_second_tap(equip_detail)
+	var right_detail: CardDetail = sandbox.open_picker_detail("tiger")
+	_second_tap(right_detail)
+	if equip_detail.is_queued_for_deletion() or right_detail.is_queued_for_deletion() or sandbox.lineups[1][1] != []:
+		_failures.append("[smoke-sandbox] 双击装备、右键打开的面板应没有作用")
+	for detail in [equip_detail, right_detail]:
+		detail.free()
+	picker.set_side(2)
+	sandbox.set_unit(2, 1, "")
+	sandbox.set_unit(1, 0, "")
+	await _frames(1)
+	# 点场上的卡：直接打开细看面板（卸下装备、移除）
+	board.start_drag(slots[2][0].card_in_slot)
+	board.finish_drag()
+	details = sandbox.find_children("*", "CardDetail", true, false)
 	var actions: Array = details[0].find_children("*", "UiButton", true, false).map(func(b): return b.text) if details.size() == 1 else []
 	if actions != ["ui.sandbox.unequip", "ui.sandbox.remove"]:
-		_failures.append("[smoke-sandbox] 再点一次已选中的卡应打开面板（卸下装备、移除），实际 %s" % [actions])
+		_failures.append("[smoke-sandbox] 点场上的卡应打开面板（卸下装备、移除），实际 %s" % [actions])
 	else:
 		details[0].find_children("*", "UiButton", true, false)[0].pressed.emit()
 		expect.call("面板里卸下装备", 2, 0, ["soldier", ""])
@@ -945,14 +1000,15 @@ func _check_sandbox(sandbox: Node) -> void:
 	await _check_lineup_code(sandbox)
 
 
-## 科研模式的阵容码：打开时是选中的卡位所在的一方；复制、清空、再导入，阵容和原来一样；导入到已有阵容的一方先确认；
+## 科研模式的阵容码：打开时是选卡区右上角选的那一方；复制、清空、再导入，阵容和原来一样；导入到已有阵容的一方先确认；
 ## 带问题的文字：认不出的卡位空着，说明列在文本框下面；一个角色都认不出时不导入；切换一方；点框外、右上角的叉都能关闭
 func _check_lineup_code(sandbox: Node) -> void:
 	var fail := func(text: String) -> void: _failures.append("[smoke-lineup-code] " + text)
 	var dialogs := func(panel: Node) -> Array: return panel.find_children("*", "Dialog", true, false)
 	var lineup := [["parrot", "lionheart"], ["soldier", ""], ["soldier", ""], ["clockwork_witch", "iron_sword"], [], [], []]
 	sandbox.lineups[2] = lineup.duplicate(true)
-	sandbox.select_slot(2, 0)
+	var picker: CardPicker = sandbox.get_node("Picker")
+	picker.set_side(2)
 	var panel: LineupCodePanel = sandbox.open_lineup_code()
 	var code := panel.code
 	if panel.side != 2 or code != "鹦鹉+狮心 / 士兵 / 士兵 / 千机魔女+铁剑":
@@ -1003,10 +1059,11 @@ func _check_lineup_code(sandbox: Node) -> void:
 	await _frames(1)
 	if sandbox.lineups[1] != lineup or sandbox.lineups[2] != partial:
 		fail.call("切到对方导入，应只改对方")
-	sandbox.select_slot(1, 3)
+	picker.set_side(1)
 	panel = sandbox.open_lineup_code()
 	if panel.side != 1 or panel.code != code:
-		fail.call("选中对方的卡位时应打开对方，实际第 %d 方：%s" % [panel.side, panel.code])
+		fail.call("选卡区切到对方时应打开对方，实际第 %d 方：%s" % [panel.side, panel.code])
+	picker.set_side(2)
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	panel._gui_input(click)
@@ -1098,14 +1155,36 @@ func _check_lineup_rules(manager: Node) -> void:
 	await _frames(1)
 	if manager.has_node("main"):
 		_failures.append("[smoke-lineup] 一个角色都没上场也开始了战斗")
-	# 拖动中鼠标移出卡牌区域（移动太快时会发生），卡牌仍要在最上层
+	for dialog in setup.find_children("*", "Dialog", true, false):
+		dialog._close(true)
+	await _frames(1)
+	# 拖动：移动超过点一下的距离才打开拖动层；能放的卡位写着动作名；右键、Esc 取消，放回手牌
 	var cards: Node = setup.get_node("advanced_card_manager")
 	var dragged := _hand_card(setup, "vulture")
 	cards.start_drag(dragged)
-	cards.on_hovered_off_card(dragged)
-	if dragged.z_index != 1001:
-		_failures.append("[smoke-lineup] 拖动中触发鼠标离开后，卡牌图层降到了 %d" % dragged.z_index)
-	cards.drop_card(null)
+	if cards.layer != null:
+		_failures.append("[smoke-drag] 还没移动就打开了拖动层")
+	cards.drag_to(s[0].global_position)
+	var deploy_all := {"hand": "ui.drop.hand"}
+	for i in s.size():
+		deploy_all[i] = "ui.drop.deploy"
+	_expect_zones(cards, s, deploy_all, "闯关：拖手牌的角色，队列空着")
+	if cards.layer.hot.get("target") != s[0] or dragged.modulate.a >= 1:
+		_failures.append("[smoke-drag] 指针所在的卡位应发光，原卡留下半透明的影子")
+	cards.cancel_drag()
+	await _frames(1)
+	if cards.layer != null or dragged not in setup.get_node("player_hand").player_hand or dragged.modulate != Color.WHITE:
+		_failures.append("[smoke-drag] 取消拖动后应关掉拖动层，卡回到手牌")
+	cards.start_drag(dragged)
+	cards.drag_to(s[2].global_position)
+	manager.back()
+	await _frames(1)
+	if cards.card_being_dragged != null or dragged not in setup.get_node("player_hand").player_hand or Modal.top(self) != null:
+		_failures.append("[smoke-drag] 拖动中 Esc 应先取消拖动，不打开菜单")
+	cards.start_drag(_hand_card(setup, "war_banner"))
+	cards.drag_to(s[0].global_position)
+	_expect_zones(cards, s, {"hand": "ui.drop.hand"}, "闯关：拖装备，队列空着（空卡位不亮）")
+	cards.cancel_drag()
 	var steps := [
 		["war_banner", 0, [[]], "装备不能单独上场"],
 		["vulture", 0, [["vulture", ""]], "角色放入空格"],
@@ -1130,6 +1209,33 @@ func _check_lineup_rules(manager: Node) -> void:
 	for id in ["war_banner", "maneater", "vulture", "spiked_gauntlet"]:
 		if _hand_card(setup, id) == null:
 			_failures.append("[smoke-lineup] %s 应该回到手牌" % id)
+	# 区域和动作名：第 1 位半精灵人。手牌的角色：有人"替换"、空的"上场"；装备：只有有人的"装备"；场上的卡：别的卡位"移到这里"、"互换"，原来的卡位不亮
+	var labels := {"hand": "ui.drop.hand", 0: "ui.drop.replace"}
+	for i in range(1, s.size()):
+		labels[i] = "ui.drop.deploy"
+	cards.start_drag(_hand_card(setup, "maneater"))
+	cards.drag_to(s[1].global_position)
+	_expect_zones(cards, s, labels, "闯关：拖手牌的角色")
+	cards.cancel_drag()
+	cards.start_drag(_hand_card(setup, "spiked_gauntlet"))
+	cards.drag_to(s[1].global_position)
+	_expect_zones(cards, s, {"hand": "ui.drop.hand", 0: "ui.drop.equip"}, "闯关：拖手牌的装备")
+	cards.cancel_drag()
+	_drag(setup, _hand_card(setup, "maneater"), s[3])
+	labels = {"hand": "ui.drop.hand", 3: "ui.drop.swap"}
+	for i in range(1, s.size()):
+		if i != 3:
+			labels[i] = "ui.drop.move"
+	cards.start_drag(s[0].card_in_slot)
+	cards.drag_to(s[1].global_position)
+	_expect_zones(cards, s, labels, "闯关：拖场上的卡")
+	cards.drag_to(cards.player_hand_reference.row_rect().get_center())
+	cards.finish_drag()
+	await _frames(1)
+	if s[0].card_in_slot != null or _hand_card(setup, "half_elf") == null:
+		_failures.append("[smoke-lineup] 场上的卡拖到手牌那一排应回手")
+	_drag(setup, s[3].card_in_slot, null)
+	_drag(setup, _hand_card(setup, "half_elf"), s[0])
 	# 整理手牌：按图鉴的默认顺序（卡牌序号）
 	var hand: Node = setup.get_node("player_hand")
 	hand.sort_hand()
@@ -1394,6 +1500,8 @@ func _check_setup_detail(setup: Node) -> void:
 	if combined == null:
 		fail.call("被占位的带装备的卡应整张回手")
 		return
+	if combined.behind == null or combined.behind.position != Vector2(combined.BEHIND, -combined.BEHIND):
+		fail.call("手牌里带装备的角色后面应叠着装备牌、往右上错开")
 	detail = tap.call(combined)
 	found = buttons.call(detail)
 	if found.keys() != ["ui.level_setup.deploy", "ui.level_setup.split"]:
@@ -1411,7 +1519,29 @@ func _check_setup_detail(setup: Node) -> void:
 		fail.call("对方的卡应打开没有按钮的面板，也不进手牌")
 	if detail:
 		detail.close()
-	# 没有空位：卡位都占满（这一关 7 个卡位），"上场"灰掉
+	# 双击：手牌的角色上场到第一个空卡位（第 2 位）；装备、场上的卡双击没有作用（面板开着）；第二下来得太晚不算
+	detail = tap.call(_hand_card(setup, "maneater"))
+	_second_tap(detail)
+	await _frames(1)
+	if s[1].card_in_slot == null or s[1].card_in_slot.card_id != "maneater" or is_instance_valid(detail) and not detail.is_queued_for_deletion():
+		fail.call("双击手牌的角色应关掉面板、上场到第 2 位")
+	for card in [_hand_card(setup, "war_banner"), s[1].card_in_slot]:
+		detail = tap.call(card)
+		_second_tap(detail)
+		if detail.is_queued_for_deletion() or s[1].card_in_slot.card_id != "maneater":
+			fail.call("双击装备、场上的卡应没有作用")
+		detail.close()
+		await _frames(1)
+	detail = tap.call(_hand_card(setup, "half_elf"))
+	detail._double_until = Time.get_ticks_msec() - 1
+	_second_tap(detail)
+	if detail.is_queued_for_deletion() or s[2].card_in_slot != null:
+		fail.call("第二下超过 %s 秒不算双击" % CardDetail.DOUBLE_TAP)
+	detail.close()
+	await _frames(1)
+	# 没有空位：卡位都占满（这一关 7 个卡位，手牌的角色不够，先多发几张），"上场"灰掉
+	for id in ["toad", "fairy", "wisp", "soldier"]:
+		cards.add_card_to_hand_by_id(id)
 	for slot in s:
 		if slot.card_in_slot == null:
 			var spare: Array = setup.get_node("player_hand").player_hand.filter(func(c): return c.card_id != "" and c.equip_id == "")
@@ -1423,8 +1553,167 @@ func _check_setup_detail(setup: Node) -> void:
 		detail = tap.call(left[0])
 		if not buttons.call(detail)["ui.level_setup.deploy"].disabled:
 			fail.call("没有空位时“上场”应灰掉")
-		detail.close()
+		_second_tap(detail)
+		if not left[0].has_meta("shake") or left[0] not in setup.get_node("player_hand").player_hand:
+			fail.call("没有空位时双击，牌应抖一下、留在手牌")
+	else:
+		fail.call("没能把卡位占满")
 	await _frames(1)
+
+
+## 手牌的排法：8 张、12 张。都在这一排里、贴着底、不超过牌少时的大小；8 张只整排缩小（不小于 0.8 倍）；
+## 12 张叠压：不小于 0.68 倍，每张露出的不少于七成、也不少于卡名的右端。场上的卡没有叠在后面的装备牌
+func _check_hand(setup: Node) -> void:
+	var fail := func(text: String) -> void: _failures.append("[smoke-hand] " + text)
+	var hand: Node = setup.get_node("player_hand")
+	var cards: Node = setup.get_node("advanced_card_manager")
+	var extra := ["toad", "fairy", "wisp", "soldier", "paladin", "porcupine", "holy_water", "necklace", "iron_sword", "holy_shield", "tiger", "angel"]
+	for count in [8, 12]:
+		while hand.player_hand.size() > count:
+			var card = hand.player_hand.back()
+			hand.remove_card_from_hand(card)
+			card.free()
+		while hand.player_hand.size() < count:
+			cards.add_card_to_hand_by_id(extra.pop_front())
+		var plan: Dictionary = hand.arrangement()
+		var s0: float = hand.card_scale
+		var width: float = CardFace.WIDTH * plan.scale
+		var row: Rect2 = hand.row_rect().grow_individual(0, -12, 0, -12)
+		for card in hand.player_hand:
+			var rect := Rect2(card.starting_position - card.face.get_size() / 2, card.face.get_size())
+			if rect.position.x < row.position.x - 0.5 or rect.end.x > row.end.x + 0.5 or absf(rect.end.y - row.end.y) > 0.5:
+				fail.call("%d 张：牌应在这一排里、贴着底，实际 %s，这一排 %s" % [count, rect, row])
+				break
+		if plan.scale > s0 + 0.001:
+			fail.call("%d 张：不应比牌少时大" % count)
+		if count == 8 and plan.scale < 0.8 * s0 - 0.001:
+			fail.call("8 张应只整排缩小（不小于 0.8 倍），实际 %.2f 倍" % (plan.scale / s0))
+		if count == 12:
+			var longest: float = hand.player_hand.map(func(c): return CardFace.name_width(c.card_id if c.card_id else c.equip_id)).max()
+			var need: float = maxf(0.7 * width, (CardFace.WIDTH / 2 + longest / 2) * plan.scale)
+			if plan.scale < 0.68 * s0 - 0.001 or plan.step < need - 0.5:
+				fail.call("12 张：不小于 0.68 倍、每张露出 %d 以上，实际 %.2f 倍、露出 %d" % [need, plan.scale / s0, plan.step])
+	if cards.get_parent().get_node("player_card_slots").get_children().any(func(slot): return slot.card_in_slot and slot.card_in_slot.behind):
+		fail.call("场上的卡不应叠着装备牌")
+
+
+## 手机上的安全区和点击范围（按样稿的数模拟安全区，页面画在 2376 × 1080 的视口里）：科研模式、闯关布阵的齿轮、按钮、卡位、手牌、选卡区都在安全区里面；
+## 右列按钮、选卡区顶栏的点击范围不小于 110、相邻的不重叠，勾选块排在顶栏里（屏幕窄时收进"筛选"按钮和面板）；
+## 右列不压住齿轮和选卡区（安全区上下多留一些也是）
+func _check_safe_area() -> void:
+	var fail := func(text: String) -> void: _failures.append("[smoke-safe] " + text)
+	var touch := global_var.touch
+	global_var.touch = true
+	SafeArea.simulated = SafeArea.MOCKUP
+	var view := SubViewport.new()
+	view.size = Vector2i(2376, 1080)
+	root.add_child(view)
+	var hit := func(control: Control) -> Rect2:
+		var r := Rect2(-control.hit_pad, control.size + control.hit_pad * 2) if control is HitButton else HitButton.hit_rect(control, true)
+		return Rect2(control.global_position + r.position, r.size)
+	var inside := func(label: String, rect: Rect2, safe: Rect2) -> void:
+		if not safe.grow(0.5).encloses(rect):
+			fail.call("%s 应在安全区里面，实际 %s，安全区 %s" % [label, rect, safe])
+	# 一组按钮：点击范围都不小于 110，两两不重叠
+	var check_hits := func(label: String, controls: Array) -> void:
+		var rects := controls.map(hit)
+		for i in rects.size():
+			if rects[i].size.x < HitButton.HIT - 0.5 or rects[i].size.y < HitButton.HIT - 0.5:
+				fail.call("%s 第 %d 个的点击范围 %s 小于 110" % [label, i + 1, rects[i].size])
+			for j in range(i + 1, rects.size()):
+				if rects[i].intersection(rects[j]).has_area():
+					fail.call("%s 第 %d、%d 个的点击范围重叠" % [label, i + 1, j + 1])
+
+	var sandbox: Control = load("res://scenes/sandbox/sandbox.tscn").instantiate()
+	view.add_child(sandbox)
+	await _frames(2)
+	var safe := SafeArea.rect(view)
+	var picker: CardPicker = sandbox.get_node("Picker")
+	inside.call("科研模式的齿轮", hit.call(sandbox.get_node("Gear")), safe)
+	# 右列：手机上交换双方、清空全部并排；点击范围不伸进选卡区，也不压住齿轮。安全区上下再多留一些（真机的状态栏、手势条）也要放得下
+	for margins in [SafeArea.MOCKUP, {"left": 132.0, "top": 0.0, "right": 132.0, "bottom": 110.0}]:
+		SafeArea.simulated = margins
+		sandbox._layout()
+		await _frames(1)
+		var room := SafeArea.rect(view)
+		var buttons: Array = sandbox.get_node("RightColumn").find_children("*", "UiButton", true, false)
+		check_hits.call("科研模式的右列", buttons)
+		var lowest := 0.0
+		for button in buttons:
+			inside.call("科研模式的 " + button.name, hit.call(button), room)
+			lowest = maxf(lowest, hit.call(button).end.y)
+		var column: Rect2 = sandbox.get_node("RightColumn").get_global_rect()
+		if column.position.y < sandbox.get_node("Gear").get_global_rect().end.y or lowest > picker.position.y:
+			fail.call("科研模式的右列应在齿轮下面、点击范围在选卡区上面，实际 %s，最下面的点击范围到 %d，选卡区从 %d 开始" % [column, lowest, picker.position.y])
+		inside.call("选卡区", picker.get_global_rect(), room)
+		for slot in sandbox._slots[1] + sandbox._slots[2]:
+			inside.call("科研模式的卡位", Rect2(slot.global_position - slot.size / 2, slot.size), room)
+	SafeArea.simulated = SafeArea.MOCKUP
+	sandbox._layout()
+	await _frames(1)
+	# 选卡区的顶栏：标签页、星级和种族的勾选块、搜索框、我方 / 对方一行放得下（不左右拖动，没有"筛选"按钮），
+	# 点击范围都在顶栏里、不小于 110、不重叠；搜索框不窄于 PHONE_SEARCH_MIN
+	var search_box: LineEdit = picker.find_children("*", "LineEdit", true, false)[0]
+	if not picker.inline_filters or picker.filter_button.is_visible_in_tree() or search_box.size.x < CardPicker.PHONE_SEARCH_MIN - 0.5:
+		fail.call("手机宽度下勾选块应排在顶栏里，搜索框至少 %d 宽，实际 %d" % [CardPicker.PHONE_SEARCH_MIN, search_box.size.x])
+	var head: Array = picker.find_children("*", "TabButton", true, false) + picker._stars.values() + picker._races.values() \
+		+ [search_box] + picker._sides.values()
+	check_hits.call("选卡区的顶栏", head)
+	var cards_top: float = picker._scroll.get_global_rect().position.y
+	for control in head:
+		var r: Rect2 = hit.call(control)
+		inside.call("选卡区顶栏的 " + control.get_class(), r, safe)
+		if r.position.y < picker.position.y or r.end.y > cards_top + 0.5 or r.end.x > picker.get_global_rect().end.x:
+			fail.call("选卡区顶栏的点击范围应在顶栏里，实际 %s" % r)
+			break
+	# 屏幕窄（这里把安全区左右放宽到 330）：勾选块收进"筛选"按钮，点开是筛选面板（盖在页面上的一层）；
+	# 勾选块点击范围不小于 110、不重叠；点了立刻生效，筛选按钮变金框；关掉后勾选块放回去；屏幕宽回来又排回顶栏
+	SafeArea.simulated = {"left": 330.0, "top": 0.0, "right": 330.0, "bottom": 50.0}
+	sandbox._layout()
+	await _frames(1)
+	if picker.inline_filters or not picker.filter_button.is_visible_in_tree():
+		fail.call("顶栏放不下时勾选块应收进“筛选”按钮")
+	check_hits.call("选卡区的顶栏（收起勾选块）", picker.find_children("*", "TabButton", true, false) + [picker.filter_button, search_box] + picker._sides.values())
+	var panel: Modal = picker.open_filters()
+	await _frames(2)
+	if Modal.top(self) != panel:
+		fail.call("筛选面板应是盖在页面上的一层")
+	var chips: Array = picker._stars.values() + picker._races.values()
+	check_hits.call("筛选面板的勾选块", chips)
+	for chip in chips:
+		inside.call("筛选面板的勾选块", hit.call(chip), safe)
+	picker._races["beast"].pressed.emit()
+	if picker.races != ["beast"] or not picker.filter_button.button_pressed:
+		fail.call("筛选面板里点种族应立刻生效，筛选按钮变金框")
+	panel.close()
+	await _frames(1)
+	if picker._star_row.get_parent() != picker._filter_home or picker._race_row.get_parent() != picker._filter_home:
+		fail.call("关掉筛选面板后勾选块应放回选卡区")
+	picker._toggle_race("beast")
+	if picker.filter_button.button_pressed:
+		fail.call("没有筛选条件时筛选按钮不应是金框")
+	SafeArea.simulated = SafeArea.MOCKUP
+	sandbox._layout()
+	await _frames(1)
+	if not picker.inline_filters or picker._star_row.get_parent() == picker._filter_home:
+		fail.call("屏幕宽回来，勾选块应排回顶栏")
+	sandbox.free()
+
+	var setup: Control = load("res://scenes/level/level_setup.tscn").instantiate()
+	setup.level_id = LevelDB.all().keys()[0]
+	view.add_child(setup)
+	await _frames(2)
+	inside.call("闯关布阵的齿轮", hit.call(setup.get_node("Gear")), safe)
+	var buttons: Array = setup.get_node("RightColumn").find_children("*", "UiButton", true, false)
+	check_hits.call("闯关布阵的右列", buttons)
+	for button in buttons:
+		inside.call("闯关布阵的 " + button.name, hit.call(button), safe)
+	for slot in setup.get_node("player_card_slots").get_children():
+		inside.call("闯关布阵的卡位", Rect2(slot.global_position - slot.size / 2, slot.size), safe)
+	inside.call("手牌那一排", setup.get_node("player_hand").row_rect().grow_individual(0, -12, 0, -12), safe)
+	view.free()
+	global_var.touch = touch
+	SafeArea.simulated = {}
 
 
 ## 紧凑模式：设置里的值和页面的布局（队列是不是紧凑卡）
@@ -1459,11 +1748,33 @@ func _check_cleared_tiles(select: Node, label: String) -> void:
 			_failures.append("[smoke-records] %s：关卡 %s 的已通关样式和存档不一致" % [label, ids[i]])
 
 
-## 模拟玩家把卡拖到某个格子（null 表示格子以外）
+## 细看面板打开后紧接着在同一位置再点一下（双击的第二下）
+func _second_tap(detail: CardDetail) -> void:
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	detail._input(press)
+
+
+## 模拟玩家把卡拖到某个格子（null 表示空白处：右列下面，不在任何区域里）：按下、移过去、松开
 func _drag(setup: Node, card: Node, slot: Node) -> void:
 	var cards: Node = setup.get_node("advanced_card_manager")
 	cards.start_drag(card)
-	cards.drop_card(slot)
+	cards.drag_to(slot.global_position if slot else Vector2(setup.size.x - 20, setup.size.y / 2))
+	cards.finish_drag()
+
+
+## 拖动层里亮着的区域和动作名：卡位按序号，一排按 target（"hand"、"remove"）；不画的区域（原来的卡位）不算
+func _expect_zones(board: Node, slots: Array, expect: Dictionary, label: String) -> void:
+	var got := {}
+	if board.layer == null:
+		_failures.append("[smoke-drag] %s：没有打开拖动层" % label)
+		return
+	for zone in board.layer.zones:
+		if zone.style != "":
+			got[slots.find(zone.target) if zone.target is CardSlot else zone.target] = zone.label
+	if got != expect:
+		_failures.append("[smoke-drag] %s：期望 %s，实际 %s" % [label, expect, got])
 
 
 func _hand_card(setup: Node, id: String) -> Node:
