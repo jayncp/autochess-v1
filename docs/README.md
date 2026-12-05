@@ -14,7 +14,7 @@
 | [design/economy.md](design/economy.md) | 经济系统：等级、商店、利息、天赋、拍卖的规则，估算的方法和现在的结论 | 活文档 |
 | [design/economic-system.xlsx](design/economic-system.xlsx) | 经济表：经济规则的全部数字，估算工具直接读它 | 设计表，经济规则以它为准 |
 | [design/economy-report-2026-11-29.html](design/economy-report-2026-11-29.html) | 均衡阵容的价格和成型回合（一页图表），按现在的经济表；`2026-11-25` 是定商店格子数和升级经验时的那一版 | 快照，带时效 |
-| [design/awakening.md](design/awakening.md) | 卡牌觉醒：合成的规则、觉醒后怎么变强（战力、基础技能、特殊技能各 ×1.5 / ×2）、定方案的原则、实现的现状 | 活文档 |
+| [design/awakening.md](design/awakening.md) | 卡牌觉醒：合成的规则、觉醒后怎么变强（战力、基础技能、特殊技能各 ×1.5 / ×2）、定方案的原则、实现的现状（觉醒牌的数据、游戏里哪里有） | 活文档 |
 | [design/gold-report-2026-11-26.html](design/gold-report-2026-11-26.html) | 按金币约束搜索的结果：各回合档每张卡普通、觉醒的出场率和带卡得分（一页趋势图） | 快照，带时效 |
 | [design/lobby-report-2026-11-29.md](design/lobby-report-2026-11-29.md) | 整局模拟定版那一轮的报告：节奏、各回合的等级和金币、每张牌的出场率和名次、各类玩法、环境里的几套阵容（做法和怎么读见 [plans/route-sim.md](plans/route-sim.md)） | 快照，带时效 |
 | [design/card-workbook.xlsx](design/card-workbook.xlsx) | 卡牌设计表：全部角色和装备（和正式数据一致，带各阶段的出场率）、各角色觉醒后的数值（"觉醒"页，脚本生成）、旧设计（参考） | 设计草稿，正式数据以 `data/cards.json` 为准 |

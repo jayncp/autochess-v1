@@ -31,7 +31,7 @@ levels:
 level-check *file:
     {{limit}} {{godot}} --headless --path . --script res://cli/levels.gd -- {{file}}
 
-# 估算回放时长（1 倍速）：随机对局的平均、中位、P90 和各段落的占比；可指定场数、--stars 1,2 只用这些星级
+# 估算回放时长（1 倍速）：随机对局的平均、中位、P90 和各段落的占比；可指定场数、--stars 1,2 只用这些星级、--awakened 角色都换成觉醒版
 replay-time *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/replay_time.gd -- {{args}}
 
