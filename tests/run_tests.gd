@@ -1598,7 +1598,8 @@ func _check_hand(setup: Node) -> void:
 
 
 ## 手机上的安全区和点击范围（按样稿的数模拟安全区，页面画在 2376 × 1080 的视口里）：科研模式、闯关布阵的齿轮、按钮、卡位、手牌、选卡区都在安全区里面；
-## 右列按钮、选卡区顶栏、筛选面板的点击范围不小于 110、相邻的不重叠；右列不压住齿轮和选卡区（安全区上下多留一些也是）
+## 右列按钮、选卡区顶栏的点击范围不小于 110、相邻的不重叠，勾选块排在顶栏里（屏幕窄时收进"筛选"按钮和面板）；
+## 右列不压住齿轮和选卡区（安全区上下多留一些也是）
 func _check_safe_area() -> void:
 	var fail := func(text: String) -> void: _failures.append("[smoke-safe] " + text)
 	var touch := global_var.touch
@@ -1650,9 +1651,13 @@ func _check_safe_area() -> void:
 	SafeArea.simulated = SafeArea.MOCKUP
 	sandbox._layout()
 	await _frames(1)
-	# 选卡区的顶栏：标签页、筛选按钮、搜索框、我方 / 对方，一行放得下（不用拖），点击范围都在顶栏里
-	var head: Array = picker.find_children("*", "TabButton", true, false) + [picker.filter_button] \
-		+ picker.find_children("*", "LineEdit", true, false) + picker._sides.values()
+	# 选卡区的顶栏：标签页、星级和种族的勾选块、搜索框、我方 / 对方一行放得下（不左右拖动，没有"筛选"按钮），
+	# 点击范围都在顶栏里、不小于 110、不重叠；搜索框不窄于 PHONE_SEARCH_MIN
+	var search_box: LineEdit = picker.find_children("*", "LineEdit", true, false)[0]
+	if not picker.inline_filters or picker.filter_button.is_visible_in_tree() or search_box.size.x < CardPicker.PHONE_SEARCH_MIN - 0.5:
+		fail.call("手机宽度下勾选块应排在顶栏里，搜索框至少 %d 宽，实际 %d" % [CardPicker.PHONE_SEARCH_MIN, search_box.size.x])
+	var head: Array = picker.find_children("*", "TabButton", true, false) + picker._stars.values() + picker._races.values() \
+		+ [search_box] + picker._sides.values()
 	check_hits.call("选卡区的顶栏", head)
 	var cards_top: float = picker._scroll.get_global_rect().position.y
 	for control in head:
@@ -1661,7 +1666,14 @@ func _check_safe_area() -> void:
 		if r.position.y < picker.position.y or r.end.y > cards_top + 0.5 or r.end.x > picker.get_global_rect().end.x:
 			fail.call("选卡区顶栏的点击范围应在顶栏里，实际 %s" % r)
 			break
-	# 筛选面板：盖在页面上的一层；星级、种族的勾选块点击范围不小于 110、不重叠；点了立刻生效，筛选按钮变金框；关掉后勾选块放回去
+	# 屏幕窄（这里把安全区左右放宽到 330）：勾选块收进"筛选"按钮，点开是筛选面板（盖在页面上的一层）；
+	# 勾选块点击范围不小于 110、不重叠；点了立刻生效，筛选按钮变金框；关掉后勾选块放回去；屏幕宽回来又排回顶栏
+	SafeArea.simulated = {"left": 330.0, "top": 0.0, "right": 330.0, "bottom": 50.0}
+	sandbox._layout()
+	await _frames(1)
+	if picker.inline_filters or not picker.filter_button.is_visible_in_tree():
+		fail.call("顶栏放不下时勾选块应收进“筛选”按钮")
+	check_hits.call("选卡区的顶栏（收起勾选块）", picker.find_children("*", "TabButton", true, false) + [picker.filter_button, search_box] + picker._sides.values())
 	var panel: Modal = picker.open_filters()
 	await _frames(2)
 	if Modal.top(self) != panel:
@@ -1680,6 +1692,11 @@ func _check_safe_area() -> void:
 	picker._toggle_race("beast")
 	if picker.filter_button.button_pressed:
 		fail.call("没有筛选条件时筛选按钮不应是金框")
+	SafeArea.simulated = SafeArea.MOCKUP
+	sandbox._layout()
+	await _frames(1)
+	if not picker.inline_filters or picker._star_row.get_parent() == picker._filter_home:
+		fail.call("屏幕宽回来，勾选块应排回顶栏")
 	sandbox.free()
 
 	var setup: Control = load("res://scenes/level/level_setup.tscn").instantiate()

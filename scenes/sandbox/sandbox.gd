@@ -36,17 +36,7 @@ func _ready() -> void:
 	add_child(_ally_tag)
 	add_child(_peek)
 	_board.peek = _peek
-	# 手机上按钮变大：交换双方、清空全部并排，阵容码在下一行，右列矮一些
-	if global_var.touch:
-		var column: VBoxContainer = $RightColumn
-		for pair in [[$RightColumn/Swap, $RightColumn/Clear], [$RightColumn/LineupCode]]:
-			var row := HBoxContainer.new()
-			row.alignment = BoxContainer.ALIGNMENT_CENTER
-			row.add_theme_constant_override("separation", 24)  # 两个按钮相邻的菱形不碰到一起
-			row.mouse_filter = MOUSE_FILTER_IGNORE
-			column.add_child(row)
-			for button in pair:
-				button.reparent(row)
+	# 手机上按钮换成样稿的大小，竖着排，相邻的点击范围正好不重叠
 	HitButton.space_column($RightColumn)
 	_picker.attach_peek(_peek)
 	GameMenu.add_gear(self, open_menu)
@@ -210,6 +200,7 @@ func _layout() -> void:
 			slot.position = Vector2(columns.center.call(i), tops[side] + row_height / 2)
 	_board.lineup_look = [card_scale, compact]
 	_picker.position = Vector2(safe.left + 30, picker_top)
+	_picker.fit_head(size.x - safe.left - safe.right - 60)
 	_picker.size = Vector2(size.x - safe.left - safe.right - 60, picker_height)
 	_picker.layout(picker_scale, not full)
 

@@ -6,7 +6,7 @@ extends Control
 ## - 大图：这张牌的完整卡（BIG_SCALE：PC 比快看大一点，手机屏幕小再大一些），放在 band 那一排（这次不能投放的一排）离指针远的一侧、贴着屏幕那一边
 ##   （band 在上半边就顶着它的上沿，在下半边就贴着它的下沿），比这一排高的部分伸到旁边一排；下沿压一条"当前卡牌"。
 ##   指针总在另一半边，大图不挡指针所在的区域；一排的区域（手牌、选卡区）和大图重叠时让开大图。
-## - 跟手的小卡：手机在手指上方 FINGER_GAP，PC 在光标处；不出安全区。
+## - 跟手的小卡：手机在手指上方 FINGER_GAP（手指从下面伸过来，挡不住上面），PC 在光标处；不出安全区。
 ## 区域是字典：rect（画布坐标）、label（动作名的翻译 key）、target（松手时交给 BoardDrag.drop_card 的东西）、
 ## empty（空卡位：动作名写在位置号下面，不压住数字）、
 ## style（slot 卡位、hand 手牌那一排、remove 移除；空字符串是不画的区域，比如原来的卡位：松在那里是放回原处）。
@@ -31,7 +31,7 @@ const LABEL_SIZE := 26
 const HOT_LABEL_SIZE := 34
 ## 跟手的小卡：缩放（PC、手机）、手机上离手指的距离、倾斜
 const FOLLOW_SCALE := {false: 0.42, true: 0.46}
-const FINGER_GAP := 60.0
+const FINGER_GAP := 20.0
 const TILT := -5.0
 ## 大图：缩放（PC、手机；手机屏幕小，再大一些才看得清卡面），离屏幕（安全区）边的距离
 const BIG_SCALE := {false: 1.25, true: 1.5}

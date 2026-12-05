@@ -345,15 +345,18 @@ func _screens() -> void:
 	await _frames(5)
 	await _shot("sandbox")
 	await _safe_shot(sandbox, "sandbox_safe")
-	# 手机上的筛选面板（星级、种族收进"筛选"按钮）
+	# 手机上屏幕窄时的筛选面板（星级、种族收进"筛选"按钮；这里直接切过去看样子）
 	var picker: CardPicker = sandbox.get_node("Picker")
 	if picker.filter_button:
+		picker._set_inline(false)
 		picker._toggle_race("beast")
 		var filters := picker.open_filters()
 		await _frames(5)
 		await _shot("sandbox_filters")
 		filters.close()
 		picker._toggle_race("beast")
+		picker._set_inline(true)
+		await _frames(3)
 	var menu: GameMenu = sandbox.open_menu()
 	await _frames(5)
 	await _shot("menu")
