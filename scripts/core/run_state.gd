@@ -512,6 +512,54 @@ func replace(at: Array, id: String, to := CardPool.RETURN) -> Outcome:
 	return Outcome.new("", events)
 
 
+# ---- 存和读（3.5）----
+
+## 全部状态（含牌库和玩家的随机数、按玩家存的数），可以直接写成 JSON。设定（RunConfig）不在里面，读的时候另给
+func to_dict() -> Dictionary:
+	return {
+		"version": VERSION,
+		"turn": turn,
+		"gold": gold,
+		"xp": xp,
+		"level": level,
+		"economy": economy.duplicate(true),
+		"gold_floor": gold_floor,
+		"modifiers": modifiers.duplicate(true),
+		"blocked": blocked.duplicate(),
+		"pool": pool.to_dict(),
+		"shop": shop.duplicate(),
+		"shop_stock": shop_stock.duplicate(),
+		"locked": locked,
+		"free_refreshes": free_refreshes,
+		"hand": hand.duplicate(true),
+		"lineup": lineup_slots.duplicate(true),
+		"rng": {"seed": str(rng.seed), "state": str(rng.state)},
+	}
+
+
+## 从 to_dict 的结果恢复（经过 JSON 的也行）；读回来接着操作，结果和没存过的一样
+static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
+	var state := RunState.new(run_config)
+	state.turn = int(data.turn)
+	state.gold = int(data.gold)
+	state.xp = int(data.xp)
+	state.level = int(data.level)
+	state.economy = data.economy.duplicate(true)
+	state.gold_floor = int(data.gold_floor)
+	state.modifiers = data.modifiers.duplicate(true)
+	state.blocked = data.blocked.duplicate()
+	state.pool = CardPool.from_dict(data.pool)
+	state.shop = data.shop.duplicate()
+	state.shop_stock = data.shop_stock.map(func(n): return int(n))
+	state.locked = data.locked
+	state.free_refreshes = int(data.free_refreshes)
+	state.hand = data.hand.duplicate(true)
+	state.lineup_slots = data.lineup.duplicate(true)
+	state.rng.seed = str(data.rng.seed).to_int()
+	state.rng.state = str(data.rng.state).to_int()
+	return state
+
+
 # ---- 内部 ----
 
 func _zone(zone: String) -> Array:

@@ -1,5 +1,6 @@
 extends RefCounted
-## 对局状态的测试（docs/plans/run-state.md 第 4 节）：牌库和抽取、数值的算法、对局状态的规则和操作。
+## 对局状态的测试（docs/plans/run-state.md 第 4 节）：牌库和抽取、数值的算法、对局状态的规则和操作、存和读，
+## 随机的操作序列查张数守恒、不能做的操作什么都不改、中途存读之后结果一样。
 ## 由 run_tests.gd 调用，只用正式卡（要有觉醒版）。规则的测试用一套小的经济规则和小卡池（ECONOMY、CARDS），数好数；
 ## 和正式数据对得上的只查开局。带随机的都用固定种子，比例的检查给了足够的余量，结果是确定的。
 
@@ -20,6 +21,9 @@ const ECONOMY := {
 }
 ## 小卡池：1★ 角色两种、2★、3★ 角色各一种，1★、2★ 装备各一种
 const CARDS := ["tiger", "soldier", "tiger_man", "minotaur", "lionheart", "venom_sac"]
+## 随机操作里给牌、换牌用的：卡池里的、觉醒的、卡池外的，和不是卡牌的
+const GIVE := ["tiger", "soldier", "tiger_man", "minotaur", "lionheart", "venom_sac", "tiger_awakened", "minotaur_awakened",
+	"erlang", "thorns", "nothing"]
 
 var failures: Array[String] = []
 var _groups := 0
@@ -44,6 +48,8 @@ func run() -> Array[String]:
 	_test_entries()
 	_test_unknown_items()
 	_test_event_kinds()
+	_test_save()
+	_test_random_ops()
 	print("对局状态：%d 组" % _groups)
 	return failures
 
@@ -729,3 +735,134 @@ func _test_event_kinds() -> void:
 		"unequip", "move", "equip", "replace", "awaken"]
 	_same(kinds.filter(func(k): return not seen.has(k)), [], "没有出现的事")
 	_same(seen.keys().filter(func(k): return not k in kinds), [], "文档里没写的事")
+
+
+## 经过一次 JSON（数都变成浮点），比较存档的内容用
+func _json(data: Variant) -> Variant:
+	return JSON.parse_string(JSON.stringify(data))
+
+
+## 存和读：全部状态（含随机数、按玩家存的数、改数的条目、认不出的手牌）往返不变；读回来再做同样的一串操作（含刷新），结果逐项相同
+func _test_save() -> void:
+	_groups += 1
+	var state := _state(31)
+	state.gold = 40
+	state.modifiers = [{"stat": "refresh_cost", "op": "add", "value": 1}]
+	state.blocked = ["sell"]
+	state.gold_floor = -5
+	state.economy.interest_step = 5
+	state.free_refreshes = 2
+	state.set_locked(true)
+	state.buy(0)
+	state.drop([RunState.HAND, 0], [RunState.LINEUP, 0])
+	state.buy(2)
+	state.hand.append({"item": "xp_scroll", "uses": 2})
+	state.rng.randi()
+	var saved := RunState.from_dict(_json(state.to_dict()), state.config)
+	_same(_json(saved.to_dict()), _json(state.to_dict()), "存读往返")
+	_same(saved.hand[-1], {"item": "xp_scroll", "uses": 2.0}, "认不出的手牌存读不丢")
+	var steps := [
+		func(s: RunState): return s.refresh(),
+		func(s: RunState): return s.refresh(),
+		func(s: RunState): return s.refresh(),
+		func(s: RunState): return s.buy(1),
+		func(s: RunState): return s.start_round(),
+		func(s: RunState): return s.buy_level(),
+		func(s: RunState): return s.gain("tiger"),
+		func(s: RunState): return s.start_round(),
+		func(s: RunState): return s.refresh(),
+	]
+	for step in steps:
+		var a: RunState.Outcome = step.call(state)
+		var b: RunState.Outcome = step.call(saved)
+		if _json(a.events) != _json(b.events) or a.reason != b.reason:
+			failures.append("[run] 读回来接着操作的结果不同：%s、%s" % [a.events, b.events])
+			break
+	_same(_json(saved.to_dict()), _json(state.to_dict()), "读回来接着操作之后的状态")
+	_same([saved.rng.randi(), saved.pool.rng.randi()], [state.rng.randi(), state.pool.rng.randi()], "两个随机数序列都接得上")
+
+
+## 随机挑一个位置（含越界的）
+func _random_place(state: RunState, pick: RandomNumberGenerator) -> Array:
+	var zone: String = [RunState.HAND, RunState.LINEUP, RunState.SHOP][pick.randi_range(0, 2)]
+	var size: int = state._zone(zone).size()
+	return [zone, pick.randi_range(-1, size)]
+
+
+## 随机做一个操作（三个入口、摆阵、买卖、刷新、升级、进入回合……），偶尔发点钱
+func _random_op(state: RunState, pick: RandomNumberGenerator) -> RunState.Outcome:
+	match pick.randi_range(0, 15):
+		0:
+			return state.start_round()
+		1:
+			return state.refresh()
+		2:
+			return state.set_locked(pick.randf() < 0.5)
+		3:
+			return state.buy(pick.randi_range(-1, state.shop.size()))
+		4:
+			return state.buy_level()
+		5, 6, 7:
+			return state.drop(_random_place(state, pick), _random_place(state, pick))
+		8:
+			return state.split(pick.randi_range(-1, state.hand.size()))
+		9:
+			return state.sell(_random_place(state, pick))
+		10:
+			return state.gain(GIVE[pick.randi_range(0, GIVE.size() - 1)])
+		11:
+			return state.lose(_random_place(state, pick), [CardPool.RETURN, CardPool.REMOVE][pick.randi_range(0, 1)])
+		12:
+			return state.replace(_random_place(state, pick), GIVE[pick.randi_range(0, GIVE.size() - 1)], [CardPool.RETURN, CardPool.REMOVE][pick.randi_range(0, 1)])
+		13:
+			return state.drop([RunState.HAND, pick.randi_range(0, state.hand.size())], [RunState.LINEUP, state.first_empty_slot()])
+	state.gold += 15
+	return null
+
+
+## 随机的操作序列（几千步，含三个入口）：每一步之后张数守恒，没有凑够三张没合成的；
+## 不能做的操作什么都不改，做了的都有记录；中途存一次读回来，接着做同样的操作，结果逐项相同
+func _test_random_ops() -> void:
+	_groups += 1
+	var state := _state(41)
+	state.hand.append({"item": "xp_scroll"})
+	var pick := RandomNumberGenerator.new()
+	pick.seed = 8
+	var saved: RunState
+	var pick_saved := RandomNumberGenerator.new()
+	var done := {}
+	for step in 4000:
+		if step == 2000:
+			saved = RunState.from_dict(_json(state.to_dict()), state.config)
+			pick_saved.seed = pick.seed
+			pick_saved.state = pick.state
+		var before: Variant = _json(state.to_dict())
+		var out := _random_op(state, pick)
+		if saved:
+			var again := _random_op(saved, pick_saved)
+			if out and _json(out.events) != _json(again.events):
+				failures.append("[run] 随机操作第 %d 步：读回来的结果不同：%s、%s" % [step, out.events, again.events])
+				return
+		if out == null:
+			continue
+		done[out.ok()] = done.get(out.ok(), 0) + 1
+		for e in out.events:
+			done[e.type] = true
+		if not out.ok() and _json(state.to_dict()) != before:
+			failures.append("[run] 随机操作第 %d 步：没做成（%s）却改了状态" % [step, out.reason])
+			return
+		if out.ok() and out.events.is_empty():
+			failures.append("[run] 随机操作第 %d 步：改了状态却没有记录" % step)
+			return
+		if not state._triple().is_empty():
+			failures.append("[run] 随机操作第 %d 步：有三张相同的没合成：%s" % [step, state._triple()])
+			return
+		var count := failures.size()
+		_conserved(state, "随机操作第 %d 步" % step)
+		if failures.size() > count:
+			return
+	_same(_json(saved.to_dict()), _json(state.to_dict()), "随机操作中途存读，最后的状态一样")
+	_check(done.get(true, 0) > 1000 and done.get(false, 0) > 1000, "随机操作做成和没做成的都要有不少：%s" % [done])
+	var kinds := ["gain", "lose", "replace", "awaken", "buy", "sell", "move", "equip", "unequip", "refresh", "level_up"]
+	_same(kinds.filter(func(k): return not done.has(k)), [], "随机操作里没出现的事")
+	_check(state.hand.has({"item": "xp_scroll"}), "认不出的手牌一直留着")
