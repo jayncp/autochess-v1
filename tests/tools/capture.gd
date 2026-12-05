@@ -731,8 +731,15 @@ func _shop_shots(manager: Node) -> void:
 	page.refresh()
 	await _frames(5)
 	await _shot("shop_awake_queue")
-	# 商店收起成细栏
+	# 概率表
 	deal.call(hand, lineup)
+	page.refresh()
+	var odds: OddsTable = page.open_odds()
+	await _frames(5)
+	await _shot("shop_odds")
+	odds.free()
+	await _frames(2)
+	# 商店收起成细栏
 	stock.call(["soldier", "half_elf", "tiger", "holy_lion", "lionheart", "spiked_gauntlet"])
 	page.set_collapsed(true)
 	await _frames(5)

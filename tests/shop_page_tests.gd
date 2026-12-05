@@ -33,6 +33,7 @@ func run(manager: Node) -> Array[String]:
 	await _check_merge()
 	await _check_buttons()
 	await _check_collapsed()
+	await _check_odds()
 	await _check_menu(manager)
 	await _check_battle(manager)
 	page.back_to_menu.emit()
@@ -370,3 +371,29 @@ func _check_collapsed() -> void:
 	await runner._frames(1)
 	if page.collapsed or page.econ.bar or board.shop_cards.filter(func(c): return c != null).size() != state.shop.filter(func(id): return id != "").size():
 		_fail("展开后商店的牌应回来")
+
+
+## 概率表：点"等级 + 经验条"弹出，7 行，当前级、下一级标出来，数是 RunState 的；再点、点框外关闭
+func _check_odds() -> void:
+	page.econ.level_block.pressed.emit()
+	await runner._frames(2)
+	var tables := page.find_children("*", "OddsTable", true, false)
+	if tables.size() != 1:
+		_fail("点等级那一块应弹出概率表")
+		return
+	var table: OddsTable = tables[0]
+	var rows := table.find_children("Level*", "PanelContainer", true, false)
+	if rows.size() != RunState.MAX_LEVEL:
+		_fail("概率表应有 %d 行，实际 %d" % [RunState.MAX_LEVEL, rows.size()])
+	var row: Node = table.find_child("Level%d" % state.level, true, false)
+	var texts: Array = row.find_children("*", "Label", true, false).map(func(l): return l.text)
+	var odds: Array = state.odds_percent(state.level).map(func(p): return "%d%%" % roundi(p * 100))
+	if not tr("ui.shop.odds_current") in texts or not odds.all(func(t): return t in texts) or not str(state.slots()) in texts:
+		_fail("当前级那一行应标“当前”、写上场人数和概率，实际 %s" % [texts])
+	page.econ.level_block.pressed.emit()
+	await runner._frames(1)
+	if page.find_children("*", "OddsTable", true, false).any(func(t): return not t.is_queued_for_deletion()):
+		_fail("再点等级那一块应关掉概率表")
+	await runner._frames(1)
+	if page.econ.level_block.z_index != 0:
+		_fail("关掉概率表后等级那一块应回到原来的图层")

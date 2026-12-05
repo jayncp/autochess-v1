@@ -153,3 +153,9 @@ ui.shop.add_gold,加 50 金币
 ui.shop.quit,返回主菜单
 ui.shop.quit_title,返回主菜单？
 ui.shop.quit_text,这一局的进度会丢弃。
+ui.shop.odds_title,商店概率
+ui.shop.odds_hint,每个格子出各星级的概率
+ui.shop.odds_level,等级
+ui.shop.odds_xp,升级经验
+ui.shop.odds_current,当前
+ui.shop.odds_next,下一级

@@ -2,7 +2,7 @@ class_name EconPanel
 extends Control
 ## 经济区（商店页面右上，和商店同高；样稿 mockups/shop/default_*.png、states_*.png、econ/states.png）：三行，多用图标。
 ## 1. 金币数；右边一排利息金币（到了一档就亮，下一枚按离下一档的进度从下往上涂金色），下面小字"利息 +N"；
-## 2. 等级菱形 + 经验条（一整块，虚线段是下一回合白送的经验；以后点它弹出概率表）、升级按钮（箭头 + 价格；钱不够灰、价格红；满级写"满级"）；
+## 2. 等级菱形 + 经验条（一整块，虚线段是下一回合白送的经验；点它弹出概率表 OddsTable）、升级按钮（箭头 + 价格；钱不够灰、价格红；满级写"满级"）；
 ## 3. 刷新（价格；有免费次数时写"免费"）、锁定（锁上是蓝色）。
 ## 数都问 RunState（show_state），按钮按下发信号，由页面调操作。手机上第 2、3 行高 110（点击范围），PC 84。
 ## 商店收起时（bar）同样的按钮排成一行放进细栏：刷新、锁定 | 金币和利息 | 等级和经验条、升级（样稿 collapsed_*.png），不画底板。
@@ -51,7 +51,7 @@ var lock_button := PlateButton.new()
 
 ## 经济区里的一个按钮：底板（style）和内容（paint）都自己画；手机上点击范围至少 110
 class PlateButton extends Button:
-	## gold 升级、off 钱不够、max 满级、blue 刷新、plate 锁（没锁）、lock_on 锁上、block 等级那一块
+	## gold 升级、off 钱不够、max 满级、blue 刷新、plate 锁（没锁）、lock_on 锁上、block 等级那一块（block_hot：开着概率表）
 	var style := "plate":
 		set(value):
 			style = value
@@ -77,6 +77,7 @@ class PlateButton extends Button:
 			"plate": [Color(0.07, 0.09, 0.2, 0.95), Color(1, 0.851, 0.541, 0.55), 1, Color(0, 0, 0, 0)],
 			"lock_on": [Color(0.15, 0.29, 0.55, 1), Color("bfe0ff"), 2, Color(0.47, 0.7, 1, 0.6)],
 			"block": [Color(0.016, 0.024, 0.063, 0.6), Color(1, 0.851, 0.541, 0.45), 1, Color(0, 0, 0, 0)],
+			"block_hot": [Color(0.06, 0.06, 0.08, 0.9), GOLD, 2, Color(1, 0.84, 0.47, 0.6)],
 		}[style]
 		var box := StyleBoxFlat.new()
 		box.bg_color = colors[0].lightened(0.08) if is_hovered() and not disabled else colors[0]
@@ -104,7 +105,6 @@ func _init() -> void:
 		add_child(button)
 	level_block.style = "block"
 	level_block.paint = _paint_level
-	level_block.mouse_default_cursor_shape = CURSOR_ARROW
 	upgrade.paint = _paint_upgrade
 	refresh_button.style = "blue"
 	refresh_button.paint = _paint_refresh

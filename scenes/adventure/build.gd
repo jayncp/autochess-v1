@@ -81,6 +81,7 @@ func _ready() -> void:
 	econ.refresh_pressed.connect(func(): apply(state.refresh(), econ.refresh_button))
 	econ.lock_pressed.connect(func(): apply(state.set_locked(not state.locked), econ.lock_button))
 	econ.draw.connect(func(): shop_bar.queue_redraw())
+	econ.level_pressed.connect(open_odds)
 	_build_front_mark()
 	_build_battle()
 	for i in RunState.LINEUP_SIZE:
@@ -148,6 +149,14 @@ func refresh(events: Array = []) -> void:
 		if minis[i].visible:
 			minis[i].show_offer(state, i)
 	round_label.text = tr("ui.shop.round") % state.turn
+
+
+## 概率表：挂在"等级 + 经验条"那一块下面；已经开着就关掉
+func open_odds() -> OddsTable:
+	for table in find_children("*", "OddsTable", true, false):
+		table.close()
+		return null
+	return OddsTable.open(self, state, econ.level_block)
 
 
 ## 商店收起成细栏 / 展开：队列和手牌跟着变大 / 变小
