@@ -1979,6 +1979,16 @@ func _check_safe_area() -> void:
 	check_hits.call("备战页面收起后的细栏", bar_buttons)
 	for control in bar_buttons:
 		inside.call("细栏的 " + control.name, hit.call(control), safe)
+	# 手机上拖动时的大图比较高，收起时会压到手牌区和卖出那一条：指针在左半边（大图在右边）、右半边各拖一次，不报错
+	build.state.gain("tiger")
+	build.refresh()
+	var dragged: Node = build.board.hand_node.player_hand[0]
+	build.board.start_drag(dragged)
+	for x in [0.1, 0.5, 0.9]:
+		build.board.drag_to(Vector2(view.size.x * x, build.board.hand_zone.get_center().y))
+	if build.board.layer and build.board.layer.zones.any(func(z): return z.rect.size.x < 0 or z.rect.size.y < 0):
+		fail.call("拖动层的区域让开大图后不应是负的宽")
+	build.board.cancel_drag()
 	var last_slot: CardSlot = build.slots[6]
 	if hit.call(build.fold_button).intersects(Rect2(last_slot.global_position - last_slot.size / 2, last_slot.size).grow(-1)):
 		fail.call("收起后队列应让开收起按钮")

@@ -2,7 +2,7 @@ class_name EconPanel
 extends Control
 ## 经济区（商店页面右上，和商店同高；样稿 mockups/shop/default_*.png、states_*.png、econ/states.png）：三行，多用图标。
 ## 1. 金币数；右边一排利息金币（到了一档就亮，下一枚按离下一档的进度从下往上涂金色），下面小字"利息 +N"；
-## 2. 等级菱形 + 经验条（一整块，虚线段是下一回合白送的经验；点它弹出概率表 OddsTable）、升级按钮（箭头 + 价格；钱不够灰、价格红；满级写"满级"）；
+## 2. 等级菱形 + 经验条（一整块，蓝色填的长度就是现在的经验；点它弹出概率表 OddsTable）、升级按钮（箭头 + 价格；钱不够灰、价格红；满级写"满级"）；
 ## 3. 刷新（价格；有免费次数时写"免费"）、锁定（锁上是蓝色）。
 ## 数都问 RunState（show_state），按钮按下发信号，由页面调操作。手机上第 2、3 行高 110（点击范围），PC 84。
 ## 商店收起时（bar）同样的按钮排成一行放进细栏：刷新、锁定 | 金币和利息 | 等级和经验条、升级（样稿 collapsed_*.png），不画底板。
@@ -285,22 +285,16 @@ func _paint_level(button: Control) -> void:
 	back.set_border_width_all(1)
 	button.draw_style_box(back, bar)
 	var need := state.xp_needed()
-	var fill := 1.0 if full else float(state.xp) / need
-	if fill > 0:
+	var fill := 1.0 if full else clampf(float(state.xp) / need, 0, 1)
+	# 填的长度就是现在的经验（不画下一回合白送的那一段，免得看起来比实际多）；很短时圆角跟着变小，不画出界
+	var width := bar.size.x * fill
+	if width >= 1:
 		var bar_fill := StyleBoxFlat.new()
 		bar_fill.bg_color = Color("b8841e") if full else Color("2f6fd0")
-		bar_fill.set_corner_radius_all(6)
-		button.draw_style_box(bar_fill, Rect2(bar.position, Vector2(bar.size.x * fill, bar.size.y)))
+		bar_fill.set_corner_radius_all(mini(6, floori(width / 2)))
+		button.draw_style_box(bar_fill, Rect2(bar.position, Vector2(width, bar.size.y)))
 	if full:
 		return
-	# 下一回合白送的经验：虚线段
-	var gain := minf(need - state.xp, state.round_xp()) / float(need)
-	var x0 := bar.position.x + bar.size.x * fill
-	var x1 := x0 + bar.size.x * gain
-	var x := x0
-	while x < x1:
-		button.draw_rect(Rect2(x, bar.position.y + 2, minf(5, x1 - x), bar.size.y - 4), Color(0.49, 0.75, 1, 0.5))
-		x += 9
 	var text := "%d/%d" % [state.xp, need]
 	_centered(button, SANS, text, bar.get_center(), 19, Color.WHITE, Color("061430"))
 

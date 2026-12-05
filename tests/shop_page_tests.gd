@@ -367,6 +367,14 @@ func _check_collapsed() -> void:
 	await runner._frames(1)
 	if page.minis.any(func(m): return m.id == "") and state.shop.all(func(id): return id != ""):
 		_fail("细栏里刷新后简写应跟着换")
+	# 收起时手牌那一排更高，拖动时的大图会压到手牌区和卖出那一条：指针在左半边（大图在右边）、右半边各拖一次，不报错
+	_give(["pixie"])
+	var card = board.hand_node.player_hand[-1]
+	board.start_drag(card)
+	board.drag_to(Vector2(page.size.x * 0.1, board.hand_zone.get_center().y))
+	board.drag_to(Vector2(page.size.x * 0.9, board.hand_zone.get_center().y))
+	board.drag_to(board.sell_rect.get_center())
+	board.cancel_drag()
 	page.econ.lock_pressed.emit()  # 刷新会解锁；后面开战要检查锁着的商店不换
 	page.fold_button.pressed.emit()
 	await runner._frames(1)
