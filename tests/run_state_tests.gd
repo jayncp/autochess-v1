@@ -50,6 +50,7 @@ func run() -> Array[String]:
 	_test_event_kinds()
 	_test_save()
 	_test_random_ops()
+	_test_bot()
 	print("对局状态：%d 组" % _groups)
 	return failures
 
@@ -866,3 +867,30 @@ func _test_random_ops() -> void:
 	var kinds := ["gain", "lose", "replace", "awaken", "buy", "sell", "move", "equip", "unequip", "refresh", "level_up"]
 	_same(kinds.filter(func(k): return not done.has(k)), [], "随机操作里没出现的事")
 	_check(state.hand.has({"item": "xp_scroll"}), "认不出的手牌一直留着")
+
+
+## 机器人（RunBot，临时对手和 just run-demo 用）：正式数据，固定种子打 15 个回合，每一步都是做成了的操作、张数守恒，
+## 买、刷新、升级、装备、合成都有
+func _test_bot() -> void:
+	_groups += 1
+	var state := RunState.new(RunConfig.new(3))
+	var seen := {}
+	var bad := []
+	var bot := RunBot.new(state, func(label: String, out: RunState.Outcome):
+		if not out.ok():
+			bad.append("%s：%s" % [label, out.reason])
+		for e in out.events:
+			seen[e.type] = true
+		var count := failures.size()
+		_conserved(state, "机器人：" + label)
+		if failures.size() > count:
+			bad.append(label))
+	for i in 15:
+		state.start_round()
+		bot.act()
+		if bad:
+			break
+	_same(bad, [], "机器人做了没做成的操作")
+	var kinds := ["buy", "refresh", "level_up", "awaken", "equip"]
+	_same(kinds.filter(func(k): return not seen.has(k)), [], "机器人 15 个回合里没做过的事")
+	_check(state.lineup().size() == state.slots(), "机器人 15 个回合后场上是满的：%s" % [state.lineup()])

@@ -5,11 +5,10 @@ extends SceneTree
 ## 规则见 docs/plans/run-state.md 第 3 节、docs/design/economy.md。
 ## 用法：just run-demo [种子] [回合数]
 ##
-## 打法：商店里的角色，已有一两张的（凑合成）或者场上还有空位的就买，能上场就直接拖到第一个空卡位；
-## 场上有没带装备的角色就买装备直接装上；钱多就刷新（每回合最多 2 次）；偶数回合钱够就升级；手牌里多出来的单张角色卖掉；
-## 第 3 回合结束时锁定商店。最后卖一张场上带装备的普通角色、一张觉醒的。
+## 打法是 RunBot（冒险试玩的临时对手也用它），另外第 3 回合结束时锁定商店。最后卖一张场上带装备的普通角色、一张觉醒的。
 
 var state: RunState
+var bot: RunBot
 var _step := 0
 
 
@@ -18,6 +17,7 @@ func _initialize() -> void:
 	var seed_value := int(args[0]) if args.size() > 0 else 1
 	var rounds := int(args[1]) if args.size() > 1 else 6
 	state = RunState.new(RunConfig.new(seed_value))
+	bot = RunBot.new(state, _do)
 	print("对局状态的演示：种子 %d，%d 个回合（正式的经济规则 data/economy.json，全部 %d 种原卡）" % [seed_value, rounds, state.config.cards.size()])
 	for i in rounds:
 		_play_round()
@@ -25,61 +25,14 @@ func _initialize() -> void:
 	quit()
 
 
-# ---- 打法 ----
+# ---- 打法（RunBot）----
 
 func _play_round() -> void:
 	print("\n========== 第 %d 回合 ==========" % (state.turn + 1))
 	_do("进入回合", state.start_round())
-	_shop_pass()
-	var rolls := 0
-	while rolls < 2 and state.gold >= 8 and state.can_refresh() == "":
-		_do("刷新", state.refresh())
-		_shop_pass()
-		rolls += 1
-	if state.turn % 2 == 0 and state.can_buy_level() == "" and state.gold - state.level_cost() >= 2:
-		_do("升级", state.buy_level())
-	_tidy()
+	bot.act()
 	if state.turn == 3:
 		_do("锁定商店（下一回合不换）", state.set_locked(true))
-
-
-## 看一遍商店，想要的买下（能上场的直接上场，装备直接装上）
-func _shop_pass() -> void:
-	for slot in state.shop.size():
-		var id: String = state.shop[slot]
-		if id == "" or state.can_buy(slot) != "":
-			continue
-		var c := CardDB.card(id)
-		if c.type == "character":
-			var empty := state.first_empty_slot()
-			if state.owned(id) in [1, 2] or empty >= 0:
-				var to := [RunState.LINEUP, empty] if empty >= 0 else [RunState.HAND, state.hand.size()]
-				_do("买 %s" % _name(id), state.drop([RunState.SHOP, slot], to))
-		else:
-			var host := _bare_unit()
-			if host >= 0:
-				_do("买 %s" % _name(id), state.drop([RunState.SHOP, slot], [RunState.LINEUP, host]))
-
-
-## 场上第一个没带装备的角色，没有是 -1
-func _bare_unit() -> int:
-	for i in state.slots():
-		var unit: Dictionary = state.lineup_slots[i]
-		if unit and unit.equip == "":
-			return i
-	return -1
-
-
-## 手牌里的角色能上场的上场，多出来的单张卖掉（只留凑合成的）
-func _tidy() -> void:
-	for i in range(state.hand.size() - 1, -1, -1):
-		var item: Dictionary = state.hand[i]
-		if CardDB.card(item.card).type != "character":
-			continue
-		if state.first_empty_slot() >= 0:
-			_do("上场 %s" % _name(item.card), state.drop([RunState.HAND, i], [RunState.LINEUP, state.first_empty_slot()]))
-		elif state.owned(item.card) == 1:
-			_do("卖 %s" % _name(item.card), state.sell([RunState.HAND, i]))
 
 
 ## 三个入口（3.8）：指定给一张牌（凑合成）、按抽一张来抽再拿 3 张（觉醒的）、原地换；最后卖掉一张觉醒的
