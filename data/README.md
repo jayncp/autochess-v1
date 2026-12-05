@@ -18,6 +18,14 @@
 
 一卡一行，按序号排列。没有的字段直接省略；技能字典写 `{}` 和省略等价。
 
+## awakened.json、awaken-templates.json
+
+觉醒牌（规则见 [docs/design/awakening.md](../docs/design/awakening.md)），格式同 `cards.json`，每张角色一张，顺序相同。id 是原卡的 id 加 `_awakened`，序号、类型、星级、种族、时机和原卡相同，只有数值和 `times`、范围不同；卡图用原卡的，卡名是原卡名加 `*`（代码拼，不进翻译表）。
+
+- **不要手改**：由 `just awaken` 按 `awaken-templates.json`（各角色的觉醒方案 `{角色 id: [战力, 基础技能, 特殊技能]}`，三个倍数各是 1、1.5、2）从 `cards.json` 生成。改了原卡或方案之后重跑，不然 `just tools-check` 的一致性测试会挂。
+- 游戏里 `CardDB.all()`、`ids()` 只有原卡，`CardDB.card()` 两种都认；判断、换算觉醒用 `CardDB.is_awakened`、`base_id`、`awakened_id`，卡名用 `CardDB.card_name`。
+- Rust 版只读 `cards.json`，要用觉醒牌时作为额外的卡传进去（`--cards ../data/awakened.json`，`tools/` 的搜索和整局模拟由 `awaken.py` 现算）。
+
 | 字段 | 含义 |
 |---|---|
 | `id` | 英文 id，代码、卡图（`assets/cards/<id>.png`）、翻译 key（`card.<id>`）都用它 |
@@ -37,11 +45,12 @@
   - `timings`：带时机的特殊技能在哪些时机生效，如 `{"awaken": {"timings": ["pre_battle"]}}`；
   - `skill`、`amount`：作用于哪个基础技能、数值，如队长 `{"on_trigger_boost": {"skill": "rally", "amount": 2}}`；神佑的层数、财富的金币数也是 `amount`：`{"bless": {"timings": ["on_enter"], "amount": 2}}`、`{"wealth": {"timings": ["on_enter"], "amount": 2}}`；
   - `scope`：范围，`self`（自身）、`allies`（己方全体）、`first`（开战时位于己方第 1 位的角色）、`self_and_second`（自身和开战时位于己方第 2 位的角色）、`self_and_front`（自身和前一位）；`timing`：作用于哪个时机。如精灵公主 `{"extra_round": {"scope": "first", "timing": "pre_battle"}}`；
-  - `target`：对象，`self`（自身）、`next`（下一位）、`next_two`（下两位）、`allies`（己方全体）、`enemies`（对方全体）、`enemy_first_two`（对方前两位）。获得的 `skill` 可以是基础技能或词条，没有数值的词条 `amount` 写 `null`，如彼岸花妖 `{"grant": {"timings": ["pre_battle"], "target": "next_two", "skill": "lethal", "amount": null}}`；
+  - `times`：按次数算的效果（多结算一次 `extra_resolve`、多触发一轮 `extra_round`、额外获得一份 `copy_skills`）可以多写一个次数，正整数，不写等于 1。觉醒牌写 2，如觉醒的密林射手 `{"extra_resolve": {"scope": "self", "skill": "corrode", "times": 2}}`；别的效果不能写；
+  - `target`：对象，`self`（自身）、`next`（下一位）、`next_two`（下两位）、`next_four`（下四位）、`allies`（己方全体）、`enemies`（对方全体）、`enemy_first_two`（对方前两位）、`enemy_first_four`（对方前四位）。获得的 `skill` 可以是基础技能或词条，没有数值的词条 `amount` 写 `null`，如彼岸花妖 `{"grant": {"timings": ["pre_battle"], "target": "next_two", "skill": "lethal", "amount": null}}`；
   - `skill` 写 `"any"` 表示任意 / 所有基础技能（星辰法师、尤姆卡克斯）；
   - 只有一个数值的效果也写成字典，如千机魔女的倍数 `{"equipment_times": {"amount": 3}}`。
 - 没有参数的描述型效果写 `null`，如千机之匣 `{"double_skills": null}`。
-- 描述型特殊技能一种效果一个 id，卡牌之间只是参数不同；卡面文字在翻译表 `effect.<id>`，模板里的 `{参数名}` 换成参数（`{skill}` 显示技能名，`{skill_value}` 显示"腐蚀值"这样的技能值，任意基础技能时是"基础技能数值"）。有哪些效果、各属于时点里的哪一步，见 [battle-rules.md 6.3](../docs/design/battle-rules.md#63-特殊技能描述型)。
+- 描述型特殊技能一种效果一个 id，卡牌之间只是参数不同；卡面文字在翻译表 `effect.<id>`，模板里的 `{参数名}` 换成参数（`{skill}` 显示技能名，`{skill_value}` 显示"腐蚀值"这样的技能值，任意基础技能时是"基础技能数值"；按次数算的效果的 `{times}` 是 `times.<效果>.<次数>` 的词，如"一次""两轮"）。有哪些效果、各属于时点里的哪一步，见 [battle-rules.md 6.3](../docs/design/battle-rules.md#63-特殊技能描述型)。
 
 **格子**：时机、基础技能各两格，特殊技能一格。角色和装备都可以填任意格，通常角色填 1、装备填 2。
 合并时装备那一格有内容就覆盖角色的，写 `"clear"` 表示清空，规则见 [battle-rules.md 第 2 节](../docs/design/battle-rules.md#2-卡牌和装备)。

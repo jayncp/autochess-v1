@@ -12,6 +12,7 @@ extends RefCounted
 ## - engage：units 为双方交战位，actors 为其中在交战时触发的单位
 ##   （"触发"指时机是它，或者带这个时机的特殊技能）
 ## - round：多一轮，这个时点的第 round 轮（从 2 起）开始。units 为这一轮重走的单位，sources 为各自这一轮来自哪个单位的特殊技能
+##   （带来两轮的持有者在第 2、3 轮都是来源）
 ## - special：特殊技能的一步里的一个技能（如神佑、唤醒）。skill 为技能，effects 为效果
 ## - beat：一拍。skill 为技能，effects 为这一拍的全部效果（含被动的效果）；woken 为真表示是被唤醒那一组的拍
 ## - clash：attacks 为双方攻击值（致命为 LETHAL_ATTACK），effects 为双方受到的伤害
@@ -27,13 +28,14 @@ extends RefCounted
 ##              致命伤害（execute）打在免疫致命的单位上时 amount 是 0，带 immune}；
 ##       wealth {source, unit, amount}（财富：带时机的特殊技能，不改战力，数值记进结果的 wealth）；awaken {source, unit}（unit 是被唤醒的单位）；
 ##       grant {source, unit, skill, amount, value}（获得技能或词条，value 是获得后的数值，如神佑给的庇护层数；致命这类没有数值的是 null）；
-##       copy {source, unit, from, skills}（unit 额外获得一份 from 的基础技能，skills 是获得之后 unit 的基础技能）；
+##       copy {source, unit, from, skills}（unit 额外获得一份 from 的基础技能，skills 是获得之后 unit 的基础技能；获得两份时也只有一个效果）；
 ##       clear {source, unit, skills}（清除了哪些基础技能）；
 ##       raise {source, unit, skill, amount, value}（基础技能的数值 +amount，value 是之后的数值）。
-##       strength 是结算后的战力。多一次多出来的结算，效果上带 again（第几次多结算，从 1 起）和 again_by（来自哪个单位）
+##       strength 是结算后的战力。多一次多出来的结算，效果上带 again（第几次多结算，从 1 起）和 again_by（来自哪个单位；
+##       带来两次的持有者，两次的 again_by 都是它）
 
 ## 事件日志的版本，规则或事件格式变化时加一，供以后的重播判断版本是否一致
-const VERSION := 11
+const VERSION := 12
 ## 致命的攻击值
 const LETHAL_ATTACK := 10000
 ## 平局：连续多少次交战无人阵亡
@@ -262,7 +264,8 @@ func resolve_timing(actors: Array, timing: String) -> void:
 	_timing = ""
 
 
-## 被动：〈范围〉〈时机〉多触发一轮（extra_round），返回给 u 带来多一轮的持有者（每个一轮）。
+## 被动：〈范围〉〈时机〉多触发一轮（extra_round），返回给 u 带来多一轮的持有者（每个一轮，带 times 的带来 times 轮，
+## 列表里重复 times 次）。
 ## 范围：self 自身；allies 己方全体；first 开战时位于己方第 1 位的角色（持有者自己在第 1 位时没有效果）；
 ## self_and_second 自身和开战时位于己方第 2 位的角色（持有者自己在第 2 位时只算一次）；
 ## self_and_front 自身和队列里紧挨在自己前面的那一位（按当时的队列）
@@ -272,21 +275,21 @@ func _extra_rounds(u: Unit, timing: String) -> Array:
 		var params: Dictionary = holder.special_skills.extra_round
 		if params.timing != timing:
 			continue
+		var counts := false
 		match params.scope:
 			"self":
-				if holder == u:
-					sources.append(holder)
+				counts = holder == u
 			"allies":
-				sources.append(holder)
+				counts = true
 			"first":
-				if u.index == 0 and holder != u:
-					sources.append(holder)
+				counts = u.index == 0 and holder != u
 			"self_and_second":
-				if holder == u or u.index == 1:
-					sources.append(holder)
+				counts = holder == u or u.index == 1
 			"self_and_front":
-				if holder == u or next_unit(u) == holder:
-					sources.append(holder)
+				counts = holder == u or next_unit(u) == holder
+		if counts:
+			for k in params.get("times", 1):
+				sources.append(holder)
 	return sources
 
 
@@ -320,13 +323,15 @@ func resolve_beats(units: Array, woken: bool) -> void:
 		events.append(beat)
 
 
-## 被动：〈范围〉〈技能〉多结算一次（extra_resolve），返回给 u 带来多一次的持有者（每个一次）。范围：self 自身；allies 己方全体
+## 被动：〈范围〉〈技能〉多结算一次（extra_resolve），返回给 u 带来多一次的持有者（每个一次，带 times 的带来 times 次，
+## 列表里重复 times 次）。范围：self 自身；allies 己方全体
 func _extra_resolves(u: Unit, skill: String) -> Array:
 	var sources := []
 	for holder in _holders[u.side].extra_resolve:
 		var params: Dictionary = holder.special_skills.extra_resolve
 		if params.skill == skill and (params.scope == "allies" or holder == u):
-			sources.append(holder)
+			for k in params.get("times", 1):
+				sources.append(holder)
 	return sources
 
 
@@ -388,7 +393,7 @@ func _record(u: Unit, skill: String) -> Variant:
 	return _records["%s/%s" % [u.uid, skill]]
 
 
-## 对象：自身、下一位、下两位（队列里排在自己后面的两位）、己方全体、对方全体、对方前两位
+## 对象：自身、下一位、下两位 / 下四位（队列里排在自己后面的两位 / 四位）、己方全体、对方全体、对方前两位 / 前四位
 func targets(u: Unit, target: String) -> Array:
 	match target:
 		"self":
@@ -396,14 +401,14 @@ func targets(u: Unit, target: String) -> Array:
 		"next":
 			var next := next_unit(u)
 			return [next] if next else []
-		"next_two":
-			return fields[u.side].slice(fields[u.side].find(u) + 1).slice(0, 2)
+		"next_two", "next_four":
+			return fields[u.side].slice(fields[u.side].find(u) + 1).slice(0, 2 if target == "next_two" else 4)
 		"allies":
 			return fields[u.side].duplicate()
 		"enemies":
 			return fields[3 - u.side].duplicate()
-		"enemy_first_two":
-			return fields[3 - u.side].slice(0, 2)
+		"enemy_first_two", "enemy_first_four":
+			return fields[3 - u.side].slice(0, 2 if target == "enemy_first_two" else 4)
 	push_error("BattleSim：未知的对象 %s" % target)
 	return []
 
@@ -419,12 +424,13 @@ func apply_special(u: Unit, skill: String, params: Dictionary, woken: Array) -> 
 			# 〈对象〉获得〈技能或词条〉：没有的加上，已有的数值相加
 			return targets(u, params.target).map(func(t): return grant(u, t, params.skill, params.amount))
 		"copy_skills":
-			# 鹦鹉：额外获得一份对方交战位的基础技能（和已有的相加，同"获得"）
+			# 鹦鹉：额外获得一份对方交战位的基础技能（和已有的相加，同"获得"）；带 times 的获得 times 份
 			var record: Array = _record(u, skill)
 			if record[1].is_empty():
 				return []
-			for s in record[1]:
-				grant(u, u, s, record[1][s])
+			for k in params.get("times", 1):
+				for s in record[1]:
+					grant(u, u, s, record[1][s])
 			return [{"kind": "copy", "source": u.uid, "unit": u.uid, "from": record[0].uid, "skills": u.base_skills.duplicate()}]
 		"clear_skills":
 			# 美杜莎女王：清除对方前两位的基础技能（特殊技能不受影响）

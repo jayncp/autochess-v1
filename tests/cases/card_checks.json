@@ -50,5 +50,10 @@
 {"note":"听对方结算的被动","ok":true,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"on_enemy_resolve_gain_all":{"skill":"any","amount":1},"on_resolve_gain":{"skill":"corrode","amount":2}}}},
 {"note":"倍数不能写成 null","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"equipment_times":null}}},
 {"note":"倍数要是正整数","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"equipment_times":{"amount":0}}}},
-{"note":"已经删掉的效果","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"double_equipment":null}}}
+{"note":"已经删掉的效果","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"double_equipment":null}}},
+{"note":"按次数算的效果可以写 times","ok":true,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"extra_resolve":{"scope":"self","skill":"corrode","times":2},"extra_round":{"scope":"allies","timing":"on_enter","times":2},"copy_skills":{"timings":["pre_battle"],"times":2}}}},
+{"note":"下四位、对方前四位","ok":true,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"grant":{"timings":["on_enter"],"target":"next_four","skill":"lethal","amount":null},"clear_skills":{"timings":["on_enter"],"target":"enemy_first_four"}}}},
+{"note":"times 要是正整数","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"extra_round":{"scope":"self","timing":"on_enter","times":0}}}},
+{"note":"times 不能写成 null","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"copy_skills":{"timings":["pre_battle"],"times":null}}}},
+{"note":"不按次数算的效果不能写 times","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"grant":{"timings":["on_enter"],"target":"next","skill":"rally","amount":1,"times":2}}}}
 ]

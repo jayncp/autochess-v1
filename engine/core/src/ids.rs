@@ -317,8 +317,7 @@ impl Scope {
     }
 }
 
-/// 对象（`CardDB.TARGETS`）：自身、下一位、下两位、己方全体、对方全体、对方前两位；
-/// 下四位、对方前四位是觉醒试验用的，现在只有 Rust 版认
+/// 对象（`CardDB.TARGETS`）：自身、下一位、下两位、己方全体、对方全体、对方前两位、下四位、对方前四位
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Target {
     Own,

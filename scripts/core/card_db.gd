@@ -1,8 +1,14 @@
 class_name CardDB
-## 卡牌数据：读取 data/cards.json，按 id 查询；装备与角色的合并规则也在这里。
+## 卡牌数据：读取 data/cards.json 和觉醒牌 data/awakened.json，按 id 查询；装备与角色的合并规则也在这里。
 ## 字段说明见 data/README.md。
 
 const PATH := "res://data/cards.json"
+## 觉醒牌（docs/design/awakening.md）：由 just awaken 按方案从原卡生成，格式同 cards.json。
+## 是另一张卡，id 是原卡的 id 加 AWAKENED_SUFFIX，序号、卡图沿用原卡，卡名是原卡名加 AWAKENED_MARK。
+## all()、ids() 只有原卡；判断、换算觉醒只用 is_awakened、base_id、awakened_id，别处不要自己拼后缀
+const AWAKENED_PATH := "res://data/awakened.json"
+const AWAKENED_SUFFIX := "_awakened"
+const AWAKENED_MARK := "*"
 const TYPES := ["character", "equipment"]
 ## 下面几个列表的顺序就是显示顺序（docs/design/battle-rules.md 第 1 节），卡面、实时状态、图鉴都按它排
 const RACES := ["beast", "human", "elf", "divine", "nature", "treasure"]
@@ -47,11 +53,13 @@ const SPECIAL_PARAMS := {
 	"execute": ["timings"],
 	"wealth": ["timings", "amount"],
 }
+## 按次数算的效果（多结算一次、多触发一轮、额外获得一份）的参数可以多写一个 times：正整数，不写等于 1（觉醒后是 2）
+const COUNTED_SPECIALS := ["extra_resolve", "extra_round", "copy_skills"]
 ## 被动的范围：自身、己方全体、开战时位于己方第 1 位的角色、自身和开战时位于己方第 2 位的角色、
 ## 自身和队列里的前一位（翻译 key 是 scope.<id>）
 const SCOPES := ["self", "allies", "first", "self_and_second", "self_and_front"]
-## 对象：自身、下一位、下两位、己方全体、对方全体、对方前两位（翻译 key 是 target.<id>）
-const TARGETS := ["self", "next", "next_two", "allies", "enemies", "enemy_first_two"]
+## 对象：自身、下一位、下两位、己方全体、对方全体、对方前两位、下四位、对方前四位（翻译 key 是 target.<id>）
+const TARGETS := ["self", "next", "next_two", "allies", "enemies", "enemy_first_two", "next_four", "enemy_first_four"]
 ## "任意 / 所有基础技能"（翻译 key 是 keyword.any）
 const ANY := "any"
 ## 带数值的词条（庇护的层数等），数值是正整数；其余词条（如致命）不带数值，写 null
@@ -66,27 +74,67 @@ const FIELDS := ["id", "no", "type", "star", "races", "strength",
 const CLEAR := "clear"
 
 static var _cards := {}
+static var _awakened := {}
 
 
-## 全部卡牌：id -> 卡牌数据，顺序与文件一致
+## 全部卡牌（不含觉醒牌）：id -> 卡牌数据，顺序与文件一致
 static func all() -> Dictionary:
 	if _cards.is_empty():
 		_load()
 	return _cards
 
 
+## 全部觉醒牌：id -> 卡牌数据，顺序与原卡一致
+static func all_awakened() -> Dictionary:
+	all()
+	return _awakened
+
+
+## 一张卡，原卡和觉醒牌都认得
 static func card(id: String) -> Dictionary:
-	return all()[id]
+	var cards := all()
+	return cards[id] if cards.has(id) else _awakened[id]
+
+
+static func is_awakened(id: String) -> bool:
+	all()
+	return _awakened.has(id)
+
+
+## 原卡的 id；本来就是原卡时返回自己
+static func base_id(id: String) -> String:
+	return id.trim_suffix(AWAKENED_SUFFIX) if is_awakened(id) else id
+
+
+## 觉醒版的 id（本来就是觉醒牌时返回自己）；没有觉醒版时返回空字符串，装备就是这样
+static func awakened_id(id: String) -> String:
+	var awakened := base_id(id) + AWAKENED_SUFFIX
+	return awakened if is_awakened(awakened) else ""
+
+
+## 这张卡的原版（awakened 为假）或觉醒版（为真）；没有觉醒版的（装备）是自己。图鉴、选卡区切到觉醒、细看面板的预览用
+static func form(id: String, awakened: bool) -> String:
+	var other := awakened_id(id) if awakened else base_id(id)
+	return other if other != "" else id
+
+
+## 卡名（当前语言）：觉醒牌是原卡名加 AWAKENED_MARK
+static func card_name(id: String) -> String:
+	var name := String(TranslationServer.translate("card." + base_id(id)))
+	return name + AWAKENED_MARK if is_awakened(id) else name
 
 
 ## 临时加入额外的卡牌（只在本次运行有效），供平衡实验使用，比如白板单位、某张卡的不同数值版本。
-## 与已有 id 相同时覆盖原卡
+## 与已有 id 相同时覆盖原卡（觉醒牌覆盖觉醒牌）
 static func add_cards(raw_cards: Array) -> void:
 	all()
 	for raw in raw_cards:
 		var c := _normalize(raw)
 		_report(c)
-		_cards[c.id] = c
+		if _awakened.has(c.id):
+			_awakened[c.id] = c
+		else:
+			_cards[c.id] = c
 
 
 ## 某一类型的全部 id，顺序与文件一致
@@ -164,12 +212,14 @@ static func sorted_skills(skills: Dictionary) -> Array:
 
 
 static func _load() -> void:
-	for raw in JSON.parse_string(FileAccess.get_file_as_string(PATH)):
-		var c := _normalize(raw)
-		if _cards.has(c.id):
-			push_error("cards.json：id 重复 %s" % c.id)
-		_report(c)
-		_cards[c.id] = c
+	for path in [PATH, AWAKENED_PATH]:
+		var into: Dictionary = _cards if path == PATH else _awakened
+		for raw in JSON.parse_string(FileAccess.get_file_as_string(path)):
+			var c := _normalize(raw)
+			if _cards.has(c.id) or _awakened.has(c.id):
+				push_error("%s：id 重复 %s" % [path.get_file(), c.id])
+			_report(c)
+			into[c.id] = c
 
 
 ## JSON 的数字都读成 float，这里把整数转回 int（含特殊技能的参数）；不是整数的留着，校验时报错
@@ -271,10 +321,14 @@ static func _valid_timings(value) -> bool:
 
 
 ## 特殊技能的参数字典：正好是这几个参数，取值合法；没问题返回空字符串。
-## amount 写 null 只用于不带数值的词条，获得（grant）不带数值的词条时必须写 null
+## amount 写 null 只用于不带数值的词条，获得（grant）不带数值的词条时必须写 null；
+## 按次数算的效果（COUNTED_SPECIALS）可以多写一个 times
 static func _check_params(params, keys: Array, effect: String) -> String:
-	if not params is Dictionary or params.keys().size() != keys.size() or not keys.all(func(k): return params.has(k)):
+	var times: bool = effect in COUNTED_SPECIALS and params is Dictionary and params.has("times")
+	if not params is Dictionary or params.keys().size() != keys.size() + int(times) or not keys.all(func(k): return params.has(k)):
 		return "应为 %s" % [keys]
+	if times and not _positive(params.times):
+		return " times 不对：%s" % params.times
 	for key in keys:
 		var ok: bool
 		match key:

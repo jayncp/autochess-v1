@@ -19,7 +19,6 @@ SWORD = (
 )
 
 
-
 def gear(teeth: int = 8, outer: float = 21.5, inner: float = 16.5, hole: float = 6.5) -> str:
     """齿轮：齿顶、齿根各一圈，中间一个圆孔（evenodd 挖空）"""
     points = []

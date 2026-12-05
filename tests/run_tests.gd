@@ -83,6 +83,9 @@ func _check_data() -> void:
 		keys.append("target." + target)
 	keys.append("keyword." + CardDB.ANY)
 	keys.append("keyword.any_value")
+	# 按次数算的效果的次数（数据里只有 1、2）
+	for skill in CardDB.COUNTED_SPECIALS:
+		keys.append_array(["times.%s.1" % skill, "times.%s.2" % skill])
 	for level_id in LevelDB.all():
 		keys.append("level." + level_id)
 	var locale := TranslationServer.get_locale()
@@ -92,8 +95,9 @@ func _check_data() -> void:
 			_failures.append("[data] 缺少中文名：%s" % key)
 	TranslationServer.set_locale(locale)
 	_check_card_names()
+	_check_awakened()
 	_check_font_coverage()
-	print("数据检查：%d 张卡，%d 个关卡" % [CardDB.all().size(), LevelDB.all().size()])
+	print("数据检查：%d 张卡（另有 %d 张觉醒牌），%d 个关卡" % [CardDB.all().size(), CardDB.all_awakened().size(), LevelDB.all().size()])
 	if not no_art.is_empty():
 		print("  还没有卡图的卡：%s" % ", ".join(no_art))
 
@@ -103,7 +107,7 @@ func _check_card_names() -> void:
 	var names := {}
 	for id in CardDB.all():
 		var name := tr("card." + id)
-		for mark in ["+", "/", "＋", "／"]:
+		for mark in ["+", "/", "＋", "／", "*", "＊"]:
 			if mark in name:
 				_failures.append("[data] 卡名里不能有 %s：%s（%s）" % [mark, name, id])
 		if names.has(name) or name != id and CardDB.all().has(name):
@@ -111,10 +115,37 @@ func _check_card_names() -> void:
 		names[name] = id
 
 
+## 觉醒牌（data/awakened.json，由 just awaken 生成）：每张都有原卡，三个函数换算得回来；
+## 序号、类型、星级、种族、时机和原卡相同（觉醒只改数值）
+func _check_awakened() -> void:
+	for id in CardDB.all_awakened():
+		var base := CardDB.base_id(id)
+		if base == id or not CardDB.all().has(base):
+			_failures.append("[data] 觉醒牌 %s 没有原卡" % id)
+			continue
+		if not CardDB.is_awakened(id) or CardDB.is_awakened(base) or CardDB.awakened_id(base) != id or CardDB.awakened_id(id) != id:
+			_failures.append("[data] 觉醒牌 %s 的换算不对" % id)
+		var awakened := CardDB.card(id)
+		var original := CardDB.card(base)
+		for field in ["no", "type", "star", "races", "timing_1", "timing_2"]:
+			if awakened.get(field) != original.get(field):
+				_failures.append("[data] 觉醒牌 %s 的 %s 和原卡不同" % [id, field])
+		if CardDB.card_name(id) != tr("card." + base) + CardDB.AWAKENED_MARK:
+			_failures.append("[data] 觉醒牌 %s 的卡名应是原卡名加 %s：%s" % [id, CardDB.AWAKENED_MARK, CardDB.card_name(id)])
+	for id in CardDB.ids("equipment"):
+		if CardDB.awakened_id(id) != "":
+			_failures.append("[data] 装备 %s 不应有觉醒版" % id)
+	if CardDB.all().keys().any(CardDB.is_awakened):
+		_failures.append("[data] CardDB.all() 不应含觉醒牌")
+
+
 ## 字体是子集化的（just fonts）：翻译表里的每个字都要在两种字体里，缺了就重新子集化
 func _check_font_coverage() -> void:
 	var fonts := ["res://assets/fonts/NotoSansSC.ttf", "res://assets/fonts/NotoSerifSC-Bold.ttf"].map(func(path): return load(path))
 	var missing := {}
+	# 觉醒牌的卡名是代码拼的，加的记号不在翻译表里
+	if fonts.any(func(font): return not font.has_char(CardDB.AWAKENED_MARK.unicode_at(0))):
+		missing[CardDB.AWAKENED_MARK] = true
 	for table in DirAccess.get_files_at("res://i18n"):
 		if not table.ends_with(".csv"):
 			continue
@@ -152,12 +183,12 @@ func _run_lineup_codes() -> void:
 			_failures.append("%s：读回来再写应不变，实际 %s" % [label, LineupCode.write(result.slots)])
 		undo.call()
 	var characters := CardDB.ids("character")
-	for id in CardDB.all():
-		var lineup := [[id, ""]] if id in characters else [[characters[0], id]]
+	for id in CardDB.all().keys() + CardDB.all_awakened().keys():
+		var lineup := [[id, ""]] if id in characters or CardDB.is_awakened(id) else [[characters[0], id]]
 		var result := LineupCode.read(LineupCode.write(lineup))
 		if result.slots.slice(0, 1) != lineup or not result.problems.is_empty():
 			_failures.append("[lineup-code] %s 写成 %s，读回来是 %s %s" % [id, LineupCode.write(lineup), result.slots[0], result.problems])
-	print("阵容码：%d 条用例（%d 项），全部 %d 张卡写一次再读回来" % [numbers.size(), cases.size(), CardDB.all().size()])
+	print("阵容码：%d 条用例（%d 项），全部 %d 张卡（含觉醒牌）写一次再读回来" % [numbers.size(), cases.size(), CardDB.all().size() + CardDB.all_awakened().size()])
 
 
 ## 阵容码用例的前提：add 加卡（names 是它们的名字），change 改卡的字段，remove 删卡，rename_id 改 id（名字不变），
@@ -250,6 +281,8 @@ func _run_unit_tests() -> void:
 	_test_bonus_sources()
 	_test_event_details()
 	_test_skill_text()
+	_test_awakened_text()
+	_test_awakening_changes()
 	_test_live_specials()
 	_test_card_checks()
 	_test_badge_placed()
@@ -353,6 +386,20 @@ func _event_marks(events: Array) -> Array:
 				var attacker: Dictionary = _unit_info(events, e.effects[1 - k].by)
 				if attacker.special_skills.has("lethal") and e.attacks[k] != BattleSim.LETHAL_ATTACK:
 					marks["immune"] = true
+		# 觉醒牌：一个持有者带来的第二次多结算、第三轮；一下清除、获得了三位以上（前四位、下四位）
+		for f in e.get("effects", []):
+			if f.get("again") == 2 and e.effects.any(func(g): return g.get("again") == 1 and g.get("again_by") == f.again_by):
+				marks["again-twice"] = true
+		if e.type == "round" and e.round == 3:
+			var second: Array = events.filter(func(g): return g.type == "round" and g.round == 2 and g.units == e.units)
+			if not second.is_empty() and second[-1].sources == e.sources:
+				marks["round-twice"] = true
+		if e.type == "special" and e.skill in ["clear_skills", "grant"]:
+			var counts := {}
+			for f in e.effects:
+				counts[f.source] = counts.get(f.source, 0) + 1
+			if counts.values().any(func(n): return n > 2):
+				marks[e.skill + "-four"] = true
 	return marks.keys()
 
 
@@ -376,6 +423,14 @@ func _test_event_details() -> void:
 	var rounds: Array = events.call("rule-extra-round-stack").filter(func(e): return e.type == "round").map(func(e): return [e.round, e.units, e.sources])
 	if rounds != [[2, ["1-0"], ["1-0"]], [3, ["1-0"], ["1-1"]]]:
 		_failures.append("[unit-events] 熊猫大侠的两次多一轮应来自自己和金甲虎王，实际 %s" % [rounds])
+	# 多两次、多两轮：和两个持有者各带来一次的写法一样，只是来源都是同一个
+	var twice: Array = events.call("rule-times-resolve").filter(func(e): return e.type == "beat" and e.skill == "corrode")[0].effects
+	again = twice.filter(func(f): return f.has("again")).map(func(f): return [f.again, f.again_by])
+	if again != [[1, "1-0"], [2, "1-0"]]:
+		_failures.append("[unit-events] 多结算两次应标 again 1、2，都来自 1-0，实际 %s" % [again])
+	rounds = events.call("rule-times-round").filter(func(e): return e.type == "round").map(func(e): return [e.round, e.units, e.sources])
+	if rounds != [[2, ["1-0"], ["1-0"]], [3, ["1-0"], ["1-0"]]]:
+		_failures.append("[unit-events] 熊猫大侠（觉醒）的两轮应都来自自己，实际 %s" % [rounds])
 	var assists: Array = events.call("rule-assist-order").filter(func(e): return e.type == "assist").map(func(e): return e.effects.map(func(f): return f.by))
 	if assists != [["1-1"], ["1-2"]]:
 		_failures.append("[unit-events] 协战应按位置分成两个事件（1-1、1-2），实际 %s" % [assists])
@@ -391,6 +446,9 @@ func _test_event_details() -> void:
 	var cleared: Array = events.call("rule-clear").filter(func(e): return e.type == "special" and e.skill == "clear_skills")[0].effects
 	if cleared.map(func(f): return [f.unit, f.skills]) != [["2-0", ["rally"]], ["2-1", ["rage"]]]:
 		_failures.append("[unit-events] 美杜莎入场应清除 2-0 的集结、2-1 的狂暴，实际 %s" % [cleared])
+	cleared = events.call("rule-clear-first-four").filter(func(e): return e.type == "special" and e.skill == "clear_skills")[0].effects
+	if cleared.map(func(f): return f.unit) != ["2-0", "2-1", "2-2", "2-3"]:
+		_failures.append("[unit-events] 前四位的美杜莎入场应清除 2-0 到 2-3，实际 %s" % [cleared])
 	# 尤姆卡克斯：没有基础技能的不加，财富是特殊技能也不加
 	var raised: Array = events.call("rule-raise-all").filter(func(e): return e.type == "special").map(
 		func(e): return e.effects.map(func(f): return [f.unit, f.skill, f.value]))
@@ -418,6 +476,37 @@ func _test_event_details() -> void:
 	var copied: Dictionary = events.call("rule-copy").filter(func(e): return e.type == "special" and e.skill == "copy_skills")[0].effects[0]
 	if [copied.from, copied.skills] != ["2-0", {"rage": 5, "corrode": 2}]:
 		_failures.append("[unit-events] 鹦鹉应从 2-0 获得后是狂暴5、腐蚀2，实际 %s" % [copied])
+	var copies: Array = events.call("rule-times-copy").filter(func(e): return e.type == "special" and e.skill == "copy_skills")[0].effects
+	if copies.map(func(f): return [f.from, f.skills]) != [["2-0", {"rage": 8, "corrode": 4}]]:
+		_failures.append("[unit-events] 鹦鹉（觉醒）获得两份应只记一条、之后是狂暴8、腐蚀4，实际 %s" % [copies])
+
+
+## 觉醒牌的特殊技能文字和设计表"觉醒"页的一样：tests/cases/awakened_texts.json 由 just awaken 和设计表一起生成
+func _test_awakened_text() -> void:
+	var expected: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/cases/awakened_texts.json"))
+	if expected.keys() != CardDB.all_awakened().keys():
+		_failures.append("[awakened-text] awakened_texts.json 和觉醒牌对不上，重跑 just awaken")
+	for id in CardDB.all_awakened():
+		var text = load_card.special_skill_text(CardDB.card(id).get("special_skills"))
+		if (text if text != null else "") != expected.get(id):
+			_failures.append("[awakened-text] %s 的卡面是「%s」，设计表是「%s」" % [id, text, expected.get(id)])
+
+
+## 觉醒后变了什么（细看面板用）：只写数值的变化，原卡、觉醒牌的 id 一样；装备没有
+func _test_awakening_changes() -> void:
+	var cases := {
+		"soldier": ["战斗力 3 → 6"],
+		"paladin_awakened": ["战斗力 9 → 18", "庇护 1 → 2"],
+		"forest_archer": ["自身腐蚀多结算一次 → 两次"],
+		"spider_lily": ["下两位 → 下四位"],
+		"star_mage": ["自身战斗力 +3 → +6"],
+		"clockwork_witch": ["从装备获得的战斗力和基础技能数值变为 3 → 4 倍"],
+		"envoy": ["神佑 1 → 2"],
+		"iron_sword": [],
+	}
+	for id in cases:
+		if load_card.awakening_changes(id) != cases[id]:
+			_failures.append("[awakening-changes] %s 应是 %s，实际 %s" % [id, cases[id], load_card.awakening_changes(id)])
 
 
 ## 卡面文字：带时机的特殊技能、描述型特殊技能、按结算顺序排列
@@ -521,6 +610,10 @@ func _run_replay_checks() -> void:
 			[["snow_yak", ""], ["king_cobra", ""], ["forest_archer", ""], ["king_cobra", "iron_sword"], ["king_cobra", ""],
 				["white_wolf_king", "iron_sword"], ["tiger", "legion_shield"]], -1,
 			["on_trigger_boost", "on_resolve_gain", "on_enemy_resolve_gain_all", "gain_all_if_outnumbered", "execute", "execute@immune", "halved", "round"]],
+		# 觉醒牌：多结算两次、多触发两轮、下四位获得、清除对方前四位
+		["awakened", [["forest_archer_awakened", ""], ["spider_lily_awakened", ""], ["tiger", ""], ["tiger", ""], ["soldier", ""], ["pixie", ""]],
+			[["medusa_awakened", ""], ["panda_hero_awakened", ""], ["tiger", ""], ["soldier", ""]], -1,
+			["again-twice", "round-twice", "grant-four", "clear_skills-four"]],
 		# 财富：战前、入场、交战三种时机，角色和装备都有
 		["wealth", [["mimic", ""], ["golden_elf", "clover"], ["leopard", "necklace"]], [["soldier", "ring"], ["tiger", ""], ["fortune_god", ""]], -1,
 			["wealth"]],
@@ -957,6 +1050,12 @@ func _check_sandbox(sandbox: Node) -> void:
 	var details := sandbox.find_children("*", "CardDetail", true, false)
 	if details.size() != 1 or details[0].card_id != "tiger" or not details[0].find_children("*", "UiButton", true, false).is_empty():
 		_failures.append("[smoke-sandbox] 点选卡区的卡应打开没有按钮的细看面板")
+	# 右上角的"我方 / 对方"是一个按钮：点一下换到另一方，再点换回来
+	picker.side_toggle.pressed.emit()
+	var flipped := [picker.side, picker.side_toggle.side]
+	picker.side_toggle.pressed.emit()
+	if flipped != [1, 1] or picker.side != 2 or picker.side_toggle.side != 2:
+		_failures.append("[smoke-sandbox] 点“我方 / 对方”应换到另一方、再点换回来，实际 %s → %s" % [flipped, picker.side])
 	# 双击选卡区的角色：放到右上角选的一方的第一个空卡位；切到对方就放到对方；装备、右键打开的面板双击没有作用
 	_second_tap(details[0])
 	expect.call("双击选卡区的角色", 2, 1, ["tiger", ""])
@@ -975,16 +1074,29 @@ func _check_sandbox(sandbox: Node) -> void:
 	sandbox.set_unit(2, 1, "")
 	sandbox.set_unit(1, 0, "")
 	await _frames(1)
-	# 点场上的卡：直接打开细看面板（卸下装备、移除）
+	# 点场上的卡：直接打开细看面板（设为觉醒版、卸下装备、移除）
 	board.start_drag(slots[2][0].card_in_slot)
 	board.finish_drag()
 	details = sandbox.find_children("*", "CardDetail", true, false)
 	var actions: Array = details[0].find_children("*", "UiButton", true, false).map(func(b): return b.text) if details.size() == 1 else []
-	if actions != ["ui.sandbox.unequip", "ui.sandbox.remove"]:
-		_failures.append("[smoke-sandbox] 点场上的卡应打开面板（卸下装备、移除），实际 %s" % [actions])
+	if actions != ["ui.sandbox.set_awakened", "ui.sandbox.unequip", "ui.sandbox.remove"]:
+		_failures.append("[smoke-sandbox] 点场上的卡应打开面板（设为觉醒版、卸下装备、移除），实际 %s" % [actions])
 	else:
-		details[0].find_children("*", "UiButton", true, false)[0].pressed.emit()
-		expect.call("面板里卸下装备", 2, 0, ["soldier", ""])
+		# 设为觉醒版：直接换这一位，装备、位置不变；再点开是"设为原版"；卸下装备照常
+		var press := func(detail: Node, text: String) -> void:
+			detail.find_children("*", "UiButton", true, false).filter(func(button): return button.text == text)[0].pressed.emit()
+		press.call(details[0], "ui.sandbox.set_awakened")
+		expect.call("面板里设为觉醒版", 2, 0, ["soldier_awakened", "iron_sword"])
+		await _frames(1)
+		board.start_drag(slots[2][0].card_in_slot)
+		board.finish_drag()
+		details = sandbox.find_children("*", "CardDetail", true, false)
+		actions = details[0].find_children("*", "UiButton", true, false).map(func(button): return button.text) if details.size() == 1 else []
+		if actions != ["ui.sandbox.set_original", "ui.sandbox.unequip", "ui.sandbox.remove"]:
+			_failures.append("[smoke-sandbox] 觉醒牌的面板应是设为原版、卸下装备、移除，实际 %s" % [actions])
+		else:
+			press.call(details[0], "ui.sandbox.unequip")
+			expect.call("面板里卸下装备", 2, 0, ["soldier_awakened", ""])
 		sandbox.set_unit(2, 0, "soldier", "iron_sword")
 	sandbox.swap_sides()
 	expect.call("交换双方", 1, 0, ["soldier", "iron_sword"])
@@ -997,7 +1109,62 @@ func _check_sandbox(sandbox: Node) -> void:
 		_failures.append("[smoke-sandbox] 我方没有角色时应该提示")
 	sandbox.clear_all()
 	expect.call("清空全部", 1, 0, [])
+	await _check_picker_awakened(sandbox)
 	await _check_lineup_code(sandbox)
+
+
+## 选卡区的"觉醒"勾选块：角色都显示觉醒版，点开、双击、拖出来的都是觉醒牌；装备不变，装备页没有勾选块；关掉换回原版
+func _check_picker_awakened(sandbox: Node) -> void:
+	var fail := func(text: String) -> void: _failures.append("[smoke-awakened] " + text)
+	var picker: CardPicker = sandbox.get_node("Picker")
+	var board: Node = sandbox.get_node("board")
+	var slots: Dictionary = sandbox._slots
+	picker.set_side(2)
+	picker.awakened_toggle.button_pressed = true
+	var cell := picker.cell("soldier")
+	if not picker.awakened or cell.get_child(0)._character.get("id") != "soldier_awakened" or picker.cell("iron_sword").get_child(0)._equipment.get("id") != "iron_sword":
+		fail.call("切到觉醒后选卡区的角色应显示觉醒版，装备不变")
+	# 点一下：细看面板是觉醒版；双击放上去的是觉醒牌
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.global_position = cell.get_global_rect().get_center()
+	cell.gui_input.emit(click)
+	var up: InputEventMouseButton = click.duplicate()
+	up.pressed = false
+	cell.gui_input.emit(up)
+	var details := sandbox.find_children("*", "CardDetail", true, false)
+	if details.size() != 1 or details[0].card_id != "soldier_awakened":
+		fail.call("切到觉醒后点选卡区的角色应打开觉醒版的面板")
+	else:
+		_second_tap(details[0])
+		if sandbox.lineups[2][0] != ["soldier_awakened", ""]:
+			fail.call("切到觉醒后双击放上去的应是觉醒牌，实际 %s" % [sandbox.lineups[2][0]])
+	# 往上拖：拖出来的是觉醒牌，放到卡位上也是
+	cell.gui_input.emit(click)
+	var motion := InputEventMouseMotion.new()
+	motion.global_position = click.global_position + Vector2(0, -60)
+	cell.gui_input.emit(motion)
+	if board.card_being_dragged == null or board.card_being_dragged.get_meta("picked", "") != "soldier_awakened" \
+			or board.card_being_dragged.face._character.get("id") != "soldier_awakened":
+		fail.call("切到觉醒后从选卡区拖出来的应是觉醒牌")
+	else:
+		board.drag_to(slots[2][1].global_position)
+		board.finish_drag()
+		if sandbox.lineups[2][1] != ["soldier_awakened", ""]:
+			fail.call("拖到卡位上的应是觉醒牌，实际 %s" % [sandbox.lineups[2][1]])
+	var drop: InputEventMouseButton = up.duplicate()
+	drop.global_position = motion.global_position
+	cell.gui_input.emit(drop)
+	picker.set_tab("equipment")
+	if picker.variant_toggle.visible:
+		fail.call("装备页不应有觉醒勾选块")
+	picker.set_tab("character")
+	picker.awakened_toggle.button_pressed = false
+	if cell.get_child(0)._character.get("id") != "soldier":
+		fail.call("关掉觉醒应换回原版")
+	sandbox.clear_all()
+	await _frames(1)
 
 
 ## 科研模式的阵容码：打开时是选卡区右上角选的那一方；复制、清空、再导入，阵容和原来一样；导入到已有阵容的一方先确认；
@@ -1144,6 +1311,27 @@ func _check_book(book: Node) -> void:
 	if book.find_children("*", "CardDetail", true, false).size() != 1:
 		_failures.append("[smoke-book] 点卡应该打开细看面板")
 	detail.close()
+	# "觉醒"勾选块：角色显示觉醒版，搜索、排序按觉醒后的；装备不变；点开是觉醒版；关掉换回来
+	book.set_search("两次")
+	var before: Array = book.shown.duplicate()
+	book.awakened_toggle.button_pressed = true
+	if not book.awakened or "forest_archer" in before or "forest_archer" not in book.shown:
+		_failures.append("[smoke-book] 切到觉醒后应按觉醒后的文字搜索（“两次”找得到密林射手），实际 %s → %s" % [before, book.shown])
+	book.reset_filters()
+	if book._cells["soldier"].get_child(0)._character.get("id") != "soldier_awakened" or book._cells["iron_sword"].get_child(0)._equipment.get("id") != "iron_sword":
+		_failures.append("[smoke-book] 切到觉醒后角色应显示觉醒版，装备不变")
+	book.set_sort("strength")
+	strengths = book.shown.map(func(id): return CardDB.card(CardDB.form(id, true)).get("strength", 0))
+	if strengths[0] != strengths.max() or strengths.max() == CardDB.all().values().map(func(c): return c.get("strength", 0)).max():
+		_failures.append("[smoke-book] 切到觉醒后应按觉醒后的战斗力排序")
+	book.set_sort("no")
+	detail = book.open_detail("soldier")
+	if detail.card_id != "soldier_awakened" or not detail.awakened_form:
+		_failures.append("[smoke-book] 切到觉醒后点开应是觉醒版，实际 %s" % detail.card_id)
+	detail.close()
+	book.awakened_toggle.button_pressed = false
+	if book._cells["soldier"].get_child(0)._character.get("id") != "soldier":
+		_failures.append("[smoke-book] 关掉觉醒应换回原版")
 
 
 ## 布阵交互规则（docs/design/game-design.md 第 7 节），用第一关的手牌：
@@ -1389,6 +1577,33 @@ func _check_detail(page: Control) -> void:
 	await _frames(1)
 	if is_instance_valid(detail):
 		fail.call("点右上角的叉应关掉面板")
+	# 有觉醒版的角色：大卡上方"原版 / 觉醒后"，打开时是这张牌本来的形态；切到觉醒后多"觉醒：变了什么"，点大卡也切，只是预览；
+	# 看单张的装备、单独的装备没有切换；觉醒牌打开时是觉醒后
+	detail = CardDetail.open(page, "soldier", "iron_sword")
+	await _frames(1)
+	if not detail.above_card.visible or detail.awakened_form or detail.change.visible:
+		fail.call("有觉醒版的角色应有切换，打开时是原版、没有变了什么")
+	detail._forms[true].pressed.emit()
+	var lines: Array = detail.change.get_child(1).get_children().map(func(l): return l.text) if detail.change.get_child_count() > 1 else []
+	if detail._big._character.get("id") != "soldier_awakened" or detail.card_id != "soldier" or not detail.change.visible \
+			or lines != load_card.awakening_changes("soldier"):
+		fail.call("切到觉醒后大卡应是觉醒版、列出变了什么（%s），打开的牌不变；实际 %s、%s" % [load_card.awakening_changes("soldier"), detail._big._character.get("id"), lines])
+	release.call(detail._big.get_parent())
+	if detail.awakened_form or detail._big._character.get("id") != "soldier" or detail._forms[true].button_pressed:
+		fail.call("点大卡应切回原版")
+	detail.show_single("iron_sword")
+	if detail.above_card.visible:
+		fail.call("看单张的装备时不应有切换")
+	detail.close()
+	detail = CardDetail.open(page, "", "iron_sword")
+	if detail.above_card.visible:
+		fail.call("装备不应有切换")
+	detail.close()
+	detail = CardDetail.open(page, "soldier_awakened", "")
+	await _frames(1)
+	if not detail.awakened_form or not detail.change.visible or not detail._forms[true].button_pressed:
+		fail.call("觉醒牌打开时应是觉醒后")
+	detail.close()
 	# 未知的牌：未知的角色、单独的未知装备打不开，也没有快看；角色已知、装备未知的照常打开，组成里的装备点不开
 	var U := CardFace.UNKNOWN
 	if CardDetail.open(page, U, "") != null or CardDetail.open(page, U, U) != null or CardDetail.open(page, "", U) != null:
@@ -1438,6 +1653,21 @@ func _check_peek(peek: CardPeek) -> void:
 	peek.hover_off()
 	if peek.visible:
 		fail.call("移开应消失")
+	# PC 上按住 Shift：临时显示另一种形态（原版的显示觉醒后，觉醒的显示原版），松开换回来
+	var shift := func(pressed: bool) -> void:
+		var key := InputEventKey.new()
+		key.keycode = KEY_SHIFT
+		key.pressed = pressed
+		Input.parse_input_event(key)
+		Input.flush_buffered_events()
+	for id in ["soldier", "soldier_awakened"]:
+		peek.show_card(id, "", anchor)
+		shift.call(true)
+		var held: String = peek._face._character.get("id", "")
+		shift.call(false)
+		if held != CardDB.form(id, not CardDB.is_awakened(id)) or peek._face._character.get("id") != id:
+			fail.call("%s：按住 Shift 应显示另一种形态、松开换回来，实际 %s、%s" % [id, held, peek._face._character.get("id")])
+	peek.hide_card()
 	global_var.touch = true
 	peek.hover_on("soldier", "", anchor)
 	await create_timer(CardPeek.HOVER_DELAY + 0.1).timeout
@@ -1598,7 +1828,7 @@ func _check_hand(setup: Node) -> void:
 
 
 ## 手机上的安全区和点击范围（按样稿的数模拟安全区，页面画在 2376 × 1080 的视口里）：科研模式、闯关布阵的齿轮、按钮、卡位、手牌、选卡区都在安全区里面；
-## 右列按钮、选卡区顶栏的点击范围不小于 110、相邻的不重叠，勾选块排在顶栏里（屏幕窄时收进"筛选"按钮和面板）；
+## 右列按钮、选卡区顶栏的点击范围不小于 110、相邻的不重叠，勾选块排在顶栏里（屏幕窄时收进"筛选"按钮和面板，觉醒、我方 / 对方留在顶栏）；
 ## 右列不压住齿轮和选卡区（安全区上下多留一些也是）
 func _check_safe_area() -> void:
 	var fail := func(text: String) -> void: _failures.append("[smoke-safe] " + text)
@@ -1648,16 +1878,16 @@ func _check_safe_area() -> void:
 		inside.call("选卡区", picker.get_global_rect(), room)
 		for slot in sandbox._slots[1] + sandbox._slots[2]:
 			inside.call("科研模式的卡位", Rect2(slot.global_position - slot.size / 2, slot.size), room)
+	# 选卡区的顶栏：标签页、星级和种族的勾选块、搜索框、觉醒、我方 / 对方的切换排在一行放得下（不左右拖动，没有"筛选"按钮），
+	# 点击范围都在顶栏里、不小于 110、不重叠；搜索框不窄于 PHONE_SEARCH_MIN
 	SafeArea.simulated = SafeArea.MOCKUP
 	sandbox._layout()
 	await _frames(1)
-	# 选卡区的顶栏：标签页、星级和种族的勾选块、搜索框、我方 / 对方一行放得下（不左右拖动，没有"筛选"按钮），
-	# 点击范围都在顶栏里、不小于 110、不重叠；搜索框不窄于 PHONE_SEARCH_MIN
 	var search_box: LineEdit = picker.find_children("*", "LineEdit", true, false)[0]
+	var tabs := picker.find_children("*", "TabButton", true, false)
 	if not picker.inline_filters or picker.filter_button.is_visible_in_tree() or search_box.size.x < CardPicker.PHONE_SEARCH_MIN - 0.5:
 		fail.call("手机宽度下勾选块应排在顶栏里，搜索框至少 %d 宽，实际 %d" % [CardPicker.PHONE_SEARCH_MIN, search_box.size.x])
-	var head: Array = picker.find_children("*", "TabButton", true, false) + picker._stars.values() + picker._races.values() \
-		+ [search_box] + picker._sides.values()
+	var head: Array = tabs + picker._stars.values() + picker._races.values() + [search_box, picker.awakened_toggle, picker.side_toggle]
 	check_hits.call("选卡区的顶栏", head)
 	var cards_top: float = picker._scroll.get_global_rect().position.y
 	for control in head:
@@ -1673,7 +1903,7 @@ func _check_safe_area() -> void:
 	await _frames(1)
 	if picker.inline_filters or not picker.filter_button.is_visible_in_tree():
 		fail.call("顶栏放不下时勾选块应收进“筛选”按钮")
-	check_hits.call("选卡区的顶栏（收起勾选块）", picker.find_children("*", "TabButton", true, false) + [picker.filter_button, search_box] + picker._sides.values())
+	check_hits.call("选卡区的顶栏（收起勾选块）", tabs + [picker.filter_button, search_box, picker.awakened_toggle, picker.side_toggle])
 	var panel: Modal = picker.open_filters()
 	await _frames(2)
 	if Modal.top(self) != panel:

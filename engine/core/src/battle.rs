@@ -11,7 +11,7 @@ use crate::cards::{BaseSkills, CardIdx, Deck, Params, Pick, SpecialValue, Specia
 use crate::ids::{BaseSkill, Scope, SkillRef, Special, SpecialSet, Target, Timing, Timings};
 
 /// 和 `BattleSim.VERSION` 相同（测试会检查），规则变化时 GDScript 版先加一
-pub const VERSION: i32 = 11;
+pub const VERSION: i32 = 12;
 /// 致命的攻击值
 pub const LETHAL_ATTACK: i32 = 10000;
 /// 平局：连续多少次交战无人阵亡
@@ -526,7 +526,7 @@ impl Battle {
         self.timing = None;
     }
 
-    /// 被动：〈范围〉〈时机〉多触发一轮（extra_round），返回给 u 带来几轮（每个持有者一轮）。
+    /// 被动：〈范围〉〈时机〉多触发一轮（extra_round），返回给 u 带来几轮（每个持有者一轮，带 times 的 times 轮）。
     /// 范围：自身；己方全体；开战时位于己方第 1 位的角色（持有者自己在第 1 位时没有效果）；
     /// 自身和开战时位于己方第 2 位的角色（持有者自己在第 2 位时只算一次）；
     /// 自身和队列里紧挨在自己前面的那一位（按当时的队列）（`BattleSim._extra_rounds`）
@@ -577,7 +577,7 @@ impl Battle {
         }
     }
 
-    /// 被动：〈范围〉〈技能〉多结算一次（extra_resolve），返回给 u 带来几次（每个持有者一次）。
+    /// 被动：〈范围〉〈技能〉多结算一次（extra_resolve），返回给 u 带来几次（每个持有者一次，带 times 的 times 次）。
     /// 范围：自身；己方全体（`BattleSim._extra_resolves`）
     fn extra_resolves(&self, u: UnitId, skill: BaseSkill) -> usize {
         let side = self.unit(u).side;
@@ -656,7 +656,8 @@ impl Battle {
         }
     }
 
-    /// 对象：自身、下一位、下两位（队列里排在自己后面的两位）、己方全体、对方全体、对方前两位（`BattleSim.targets`）
+    /// 对象：自身、下一位、下两位 / 下四位（队列里排在自己后面的两位 / 四位）、己方全体、对方全体、对方前两位 / 前四位
+    /// （`BattleSim.targets`）
     fn targets(&self, u: UnitId, target: Target) -> Line {
         let side = self.unit(u).side;
         match target {
@@ -709,7 +710,7 @@ impl Battle {
                 }
             }
             Special::CopySkills => {
-                // 鹦鹉：额外获得一份对方交战位的基础技能（和已有的相加，同"获得"）
+                // 鹦鹉：额外获得一份对方交战位的基础技能（和已有的相加，同"获得"）；带 times 的获得 times 份
                 for _ in 0..params.times() {
                     for skill in BaseSkill::ALL {
                         if let Some(value) = records.copy_skills.get(skill) {

@@ -120,7 +120,6 @@ Godot 版单进程约 4300 场/秒。
 ## 和 GDScript 版不同的地方
 
 卡牌数据的校验和 `CardDB.problems` 完全一致（共用 `tests/cases/card_checks.json`，规则见 [data/README.md](../data/README.md)），结算结果逐场一致。
-为卡牌觉醒加的两样东西只有 Rust 版认，GDScript 版还没有（正式数据里也没有用到，所以对拍不受影响；见 [docs/design/awakening.md](../docs/design/awakening.md)）：多结算、多触发、额外获得可以多写一个次数 `times`；对象多了 `next_four`（下四位）、`enemy_first_four`（对方前四位）。在游戏里实现觉醒时要按下面的流程补到 GDScript 版。
 阵容的检查更严：角色的位置放了装备、装备的位置放了角色，或者一方超过 7 个单位（游戏里最多 7 个卡位），都直接报错。
 
 ## 改规则的流程

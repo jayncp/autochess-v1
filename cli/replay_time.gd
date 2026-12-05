@@ -1,7 +1,8 @@
 extends SceneTree
 ## 估算回放时长（1 倍速，秒）：随机对局在战斗场景里按事件播放，只把主流程要等的时间加起来（battle_manager.measuring），不真的等。
 ## 打印平均、中位、P90、最长，以及各段落平均占多少秒。
-## 用法：just replay-time [场数] [--stars 1,2]（--stars 只用这些星级的卡）
+## 用法：just replay-time [场数] [--stars 1,2] [--awakened]（--stars 只用这些星级的卡；--awakened 角色都换成觉醒版，
+## 种子相同，阵容和不带时一一对应，用来比较觉醒牌的回放会不会明显变长）
 
 const COUNT := 600
 const SEED := 20261118
@@ -21,7 +22,8 @@ func _initialize() -> void:
 		stars = Array(args[at + 1].split(",")).map(func(x): return int(x))
 	var pool := func(type: String) -> Array:
 		return CardDB.ids(type).filter(func(id): return stars.is_empty() or CardDB.card(id).star in stars)
-	var chars: Array = pool.call("character")
+	var awakened := "--awakened" in args
+	var chars: Array = pool.call("character").map(func(id): return CardDB.form(id, awakened))
 	var equips: Array = pool.call("equipment")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED
@@ -60,8 +62,8 @@ func _initialize() -> void:
 	for t in times:
 		mean += t
 	mean /= times.size()
-	print("回放时长（1 倍速，%d 场，每方 %d–%d 人%s）：平均 %.1f 秒，中位 %.1f，P90 %.1f，最长 %.1f" % [count, SIZES[0], SIZES[1],
-		"" if stars.is_empty() else "，只用 %s★" % ",".join(stars.map(func(x): return str(x))),
+	print("回放时长（1 倍速，%d 场，每方 %d–%d 人%s%s）：平均 %.1f 秒，中位 %.1f，P90 %.1f，最长 %.1f" % [count, SIZES[0], SIZES[1],
+		"" if stars.is_empty() else "，只用 %s★" % ",".join(stars.map(func(x): return str(x))), "，角色都是觉醒版" if awakened else "",
 		mean, times[times.size() / 2], times[int(times.size() * 0.9)], times[-1]])
 	var keys := segments.keys()
 	keys.sort_custom(func(a, b): return segments[a] > segments[b])

@@ -34,5 +34,15 @@
 {"case": 23, "note": "英文 id 改了：用旧 id 写的认不出", "setup": {"rename_id": {"parrot": "parrot_v2"}}, "text": "parrot+lionheart / soldier", "slots": [[], ["soldier", ""]], "problems": [{"slot": 1, "kind": "unknown", "name": "parrot"}]},
 {"case": 24, "note": "换了游戏语言：用英文 id 写的照常导入", "setup": {"locale": "en", "names": {"parrot": "Parrot", "soldier": "Soldier"}}, "text": "parrot+lionheart / soldier", "slots": [["parrot", "lionheart"], ["soldier", ""]], "problems": []},
 {"case": 24, "note": "换了游戏语言：用现在语言的卡名写的照常导入", "setup": {"locale": "en", "names": {"parrot": "Parrot", "soldier": "Soldier"}}, "text": "Parrot+lionheart / Soldier", "slots": [["parrot", "lionheart"], ["soldier", ""]], "problems": []},
-{"case": 24, "note": "换了游戏语言：用另一种语言的卡名写的，认不出的位置空着", "setup": {"locale": "en", "names": {"parrot": "Parrot", "soldier": "Soldier"}}, "text": "鹦鹉+lionheart / Soldier", "slots": [[], ["soldier", ""]], "problems": [{"slot": 1, "kind": "unknown", "name": "鹦鹉"}]}
+{"case": 24, "note": "换了游戏语言：用另一种语言的卡名写的，认不出的位置空着", "setup": {"locale": "en", "names": {"parrot": "Parrot", "soldier": "Soldier"}}, "text": "鹦鹉+lionheart / Soldier", "slots": [[], ["soldier", ""]], "problems": [{"slot": 1, "kind": "unknown", "name": "鹦鹉"}]},
+{"case": 25, "note": "觉醒牌：卡名后加 *", "lineup": [["parrot_awakened", "lionheart"], ["soldier", ""]], "text": "鹦鹉*+狮心 / 士兵"},
+{"case": 25, "note": "整局模拟报告里的阵容（觉醒牌带 *）照原样导入", "lineup": [["mimic", "wooden_sword"], ["soldier", "clover"], ["tiger_awakened", "thorns"], ["soldier", "ring"], ["sludge", "clover"]], "text": "宝箱怪+木剑 / 士兵+四叶草 / 老虎*+荆棘 / 士兵+戒指 / 淤泥怪+四叶草"},
+{"case": 25, "note": "整局模拟报告里的阵容：7 个位置、4 张觉醒牌", "lineup": [["yao_bikuni", "elf_veil"], ["spider_lily_awakened", "tiger_tally"], ["hydra", "treasure_bowl"], ["rafflesia_awakened", "golden_serpent_head"], ["shaman_awakened", "elf_veil"], ["dream_mushroom", "venom_sac"], ["elf_princess_awakened", "scorpion_stinger"]], "text": "八百比丘尼+精灵头纱 / 彼岸花妖*+虎符 / 海德拉+聚宝盆 / 大王花*+金色蛇首 / 萨满*+精灵头纱 / 幻梦菇+毒囊 / 精灵公主*+蝎尾毒钩"},
+{"case": 26, "note": "全角的＊当半角，* 和名字之间有空格也认", "text": "鹦鹉 ＊ ＋ 狮心 / 士兵 *", "slots": [["parrot_awakened", "lionheart"], ["soldier_awakened", ""]], "problems": []},
+{"case": 27, "note": "英文 id：觉醒牌的 id、原卡的 id 加 *", "text": "parrot_awakened+lionheart / soldier*", "slots": [["parrot_awakened", "lionheart"], ["soldier_awakened", ""]], "problems": []},
+{"case": 28, "note": "装备带 *：装备没有觉醒版，按原版带上并提示", "text": "鹦鹉+狮心* / 士兵", "slots": [["parrot", "lionheart"], ["soldier", ""]], "problems": [{"slot": 1, "kind": "no_awakened", "name": "狮心*"}]},
+{"case": 28, "note": "没有觉醒版的角色带 *：按原版导入并提示", "setup": {"add": [{"id": "mod_knight", "no": 0, "type": "character", "star": 1, "races": ["human"], "strength": 5}], "names": {"mod_knight": "模组骑士"}}, "text": "模组骑士* / 士兵", "slots": [["mod_knight", ""], ["soldier", ""]], "problems": [{"slot": 1, "kind": "no_awakened", "name": "模组骑士*"}]},
+{"case": 29, "note": "认不出的名字带 *：问题里照写的名字", "text": "士宾* / 士兵", "slots": [[], ["soldier", ""]], "problems": [{"slot": 1, "kind": "unknown", "name": "士宾*"}]},
+{"case": 29, "note": "角色的位置写了带 * 的装备：不是角色", "text": "狮心* / 士兵", "slots": [[], ["soldier", ""]], "problems": [{"slot": 1, "kind": "not_character", "name": "狮心*"}]},
+{"case": 29, "note": "只有一个 *：没有角色", "text": "* / 士兵", "slots": [[], ["soldier", ""]], "problems": [{"slot": 1, "kind": "no_character", "name": ""}]}
 ]

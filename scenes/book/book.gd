@@ -2,6 +2,8 @@ extends Control
 ## 图鉴：左侧筛选栏，右侧卡牌网格（上下滚动）；点卡（PC 也可以右键）打开细看面板（CardDetail），PC 悬停、手机长按快看。
 ## 筛选：组内满足任一、组间同时满足，没勾的组不限制；类型默认两种都勾上。
 ## 搜索匹配卡名、种族、时机、技能和效果文字。布局按画布宽度算，宽屏时侧栏加宽、网格多一列。
+## 顶栏的"觉醒"勾选块（和科研模式选卡区的同一个）：亮着时角色都显示觉醒版，点开细看也是觉醒版（面板里可以临时切回原版），
+## 筛选、搜索、排序按觉醒后的文字和数值；装备不受影响。不存档，重置筛选也不动它。
 
 signal back_to_menu
 
@@ -17,8 +19,11 @@ const STARS := [1, 2, 3, 4, 5]
 var filters := {}
 var search := ""
 var sort := "no"
-## 当前显示的卡，按排序
+## 当前显示的卡，按排序（原卡的 id）
 var shown: Array = []
+## 角色显示觉醒版
+var awakened := false
+var awakened_toggle := FilterOption.awakening()
 
 var _cells := {}  # id -> 网格里的格子
 var _options := {}  # 组 -> {值: 勾选块}
@@ -33,6 +38,10 @@ func _ready() -> void:
 	GameMenu.add_gear(self, open_menu)
 	_build_filters()
 	_build_cards()
+	awakened_toggle.size_flags_vertical = SIZE_SHRINK_CENTER
+	awakened_toggle.toggled.connect(set_awakened)
+	$Head.add_child(awakened_toggle)
+	$Head.move_child(awakened_toggle, %Sort.get_index())
 	for key in SORTS:
 		%Sort.add_item("ui.book.sort_" + key)
 	%Sort.item_selected.connect(func(i): set_sort(SORTS[i]))
@@ -87,9 +96,25 @@ func reset_filters() -> void:
 	_sync_options()
 
 
+## id 是原卡的；切到觉醒时打开觉醒版
 func open_detail(id: String) -> CardDetail:
 	var character: bool = CardDB.card(id).type == "character"
-	return CardDetail.open(self, id if character else "", "" if character else id)
+	return CardDetail.open(self, shown_id(id) if character else "", "" if character else id)
+
+
+## 网格里这一格显示着的卡：切到觉醒时角色是觉醒版
+func shown_id(id: String) -> String:
+	return CardDB.form(id, awakened)
+
+
+func set_awakened(on: bool) -> void:
+	awakened = on
+	awakened_toggle.set_pressed_no_signal(on)
+	awakened_toggle.queue_redraw()
+	for id in _cells:
+		if CardDB.card(id).type == "character":
+			_cells[id].get_child(0).show_cards(shown_id(id), "")
+	_refresh()
 
 
 # ---------- 筛选 ----------
@@ -194,7 +219,7 @@ func _sync_options() -> void:
 
 
 func _matches(id: String) -> bool:
-	var data := CardDB.card(id)
+	var data := CardDB.card(shown_id(id))
 	var terms := CardDetail.card_terms(data)
 	var of_kind := func(kind: String): return terms.filter(func(t): return t[0] == kind).map(func(t): return t[1])
 	return data.type in filters.types \
@@ -213,8 +238,8 @@ func _any(selected: Array, values: Array) -> bool:
 
 ## 排序：序号；星级从低到高；战斗力从高到低。相同时按序号
 func _before(a: String, b: String) -> bool:
-	var x := CardDB.card(a)
-	var y := CardDB.card(b)
+	var x := CardDB.card(shown_id(a))
+	var y := CardDB.card(shown_id(b))
 	match sort:
 		"star":
 			if x.star != y.star:
@@ -279,7 +304,7 @@ func _build_cards() -> void:
 		cell.add_child(face)
 		# 点卡打开细看面板：按下和松开的位置差不多才算点击（拖动是在滚动网格）
 		var character: bool = CardDB.card(id).type == "character"
-		_peek.watch(cell, id if character else "", "" if character else id, open_detail.bind(id), open_detail.bind(id))
+		_peek.watch_with(cell, func(): return [shown_id(id), ""] if character else ["", id], open_detail.bind(id), open_detail.bind(id))
 		_grid.add_child(cell)
 		_cells[id] = cell
 

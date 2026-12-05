@@ -31,7 +31,7 @@ levels:
 level-check *file:
     {{limit}} {{godot}} --headless --path . --script res://cli/levels.gd -- {{file}}
 
-# 估算回放时长（1 倍速）：随机对局的平均、中位、P90 和各段落的占比；可指定场数、--stars 1,2 只用这些星级
+# 估算回放时长（1 倍速）：随机对局的平均、中位、P90 和各段落的占比；可指定场数、--stars 1,2 只用这些星级、--awakened 角色都换成觉醒版
 replay-time *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/replay_time.gd -- {{args}}
 
@@ -83,7 +83,7 @@ experiment name:
 balance module *args:
     cd tools && uv run --group balance python -m autochess_tools.balance.{{module}} {{args}}
 
-# 卡牌觉醒：按觉醒方案（tools/balance/awaken-templates.json）把各角色觉醒后的数值写进设计表的"觉醒"页
+# 卡牌觉醒：按觉醒方案（data/awaken-templates.json）写觉醒牌 data/awakened.json，再把各角色觉醒后的数值写进设计表的"觉醒"页
 awaken *args:
     cd tools && uv run --group balance python -m autochess_tools.awaken {{args}}
 

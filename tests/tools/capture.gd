@@ -197,6 +197,33 @@ func _card_pages() -> void:
 	CardDB.all().erase("demo_hero")
 	CardDB.all().erase("demo_gear")
 	TranslationServer.remove_translation(names)
+	var awakened := awakened_rows()
+	await _card_page("cards_awakened", awakened.slice(0, 3))
+	await _card_page("cards_awakened_more", awakened.slice(3))
+
+
+## 觉醒牌（和样稿 awaken.html 对照）：1★–5★ 原版、觉醒版各一排（3★ 以上还没有卡图，借 1★/2★ 的卡图、只换星级），
+## 缩小的一对（拖动的小卡、叠压的手牌那么大），带装备、紧凑卡、战斗中、还没有卡图的
+static func awakened_rows() -> Array:
+	var ids := ["soldier", "half_elf", "paladin", "angel", "fey_tiger"]
+	var original := []
+	var awakened := []
+	var small := []
+	for i in ids.size():
+		var awake := CardDB.awakened_id(ids[i])
+		original.append({"card": ids[i], "star": i + 1, "scale": 0.68})
+		awakened.append({"card": awake, "star": i + 1, "scale": 0.68})
+		small.append({"card": ids[i], "star": i + 1, "scale": 0.4})
+		small.append({"card": awake, "star": i + 1, "scale": 0.4})
+	var other := [
+		{"card": "tiger_man_awakened", "equip": "war_banner", "scale": 0.68, "caption": "带装备"},
+		{"card": "half_elf_awakened", "compact": true, "scale": 0.68, "caption": "紧凑卡"},
+		{"card": "half_elf", "compact": true, "scale": 0.68, "caption": "紧凑卡原版"},
+		{"card": "fey_tiger_awakened", "live": {"firing": "pre_battle", "strength": 30}, "scale": 0.68, "caption": "战斗中"},
+		{"card": "medusa_awakened", "scale": 0.68, "caption": "还没有卡图"},
+		{"card": "forest_archer_awakened", "compact": true, "scale": 0.68, "caption": "紧凑卡、没有卡图"},
+	]
+	return [["原版", original], ["觉醒", awakened], ["缩小（0.4 倍）：左原版、右觉醒", small], ["别的样子", other]]
 
 
 ## 一页：每行一个标题和一排卡
@@ -277,8 +304,8 @@ func _card_cell(spec: Dictionary) -> Control:
 	return cell
 
 
-## 各界面：图鉴（默认、筛选中、点卡放大）、关卡选择（展开详情、关卡多阵容长）、闯关布阵（默认、拖动中、紧凑模式、手牌多）、
-## 科研模式（默认、紧凑模式加装备页）、战斗开始前、战斗中、点卡查看、战斗结束
+## 各界面：图鉴（默认、筛选中、点卡放大、切到觉醒）、关卡选择（展开详情、关卡多阵容长）、闯关布阵（默认、拖动中、紧凑模式、手牌多）、
+## 科研模式（默认、切到觉醒和场上的觉醒牌、紧凑模式加装备页）、战斗开始前（带觉醒牌）、战斗中、点卡查看、战斗结束
 func _screens() -> void:
 	var manager: Node = load("res://scenes/app/scene_manager.tscn").instantiate()
 	_view.add_child(manager)
@@ -304,6 +331,15 @@ func _screens() -> void:
 	await create_timer(CardDetail.open_time() + 0.05).timeout
 	await _shot("book_detail")
 	detail.free()
+	# 切到觉醒：小卡都是觉醒版；点开是觉醒后，多"觉醒：变了什么"
+	book.set_awakened(true)
+	await _frames(5)
+	await _shot("book_awakened")
+	detail = book.open_detail("paladin")
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("detail_awakened")
+	detail.free()
+	book.set_awakened(false)
 	detail = CardDetail.open(book, "tiger_man", "war_banner")
 	detail.show_single("war_banner")
 	await create_timer(CardDetail.open_time() + 0.05).timeout
@@ -348,6 +384,7 @@ func _screens() -> void:
 	# 手机上屏幕窄时的筛选面板（星级、种族收进"筛选"按钮；这里直接切过去看样子）
 	var picker: CardPicker = sandbox.get_node("Picker")
 	if picker.filter_button:
+		var inline := picker.inline_filters
 		picker._set_inline(false)
 		picker._toggle_race("beast")
 		var filters := picker.open_filters()
@@ -355,7 +392,8 @@ func _screens() -> void:
 		await _shot("sandbox_filters")
 		filters.close()
 		picker._toggle_race("beast")
-		picker._set_inline(true)
+		picker._set_inline(inline)
+		sandbox._layout()
 		await _frames(3)
 	var menu: GameMenu = sandbox.open_menu()
 	await _frames(5)
@@ -366,6 +404,22 @@ func _screens() -> void:
 	await _frames(3)
 	await _shot("sandbox_peek")
 	sandbox._peek.hide_card()
+	# 觉醒：选卡区切到觉醒，场上有几张觉醒牌（之后的阵容码、战斗都带着）；场上觉醒牌的面板（设为原版、卸下装备、移除）
+	sandbox.set_unit(1, 1, "toad_awakened")
+	sandbox.set_unit(2, 1, "fairy_awakened", "holy_water")
+	picker.set_awakened(true)
+	await _frames(5)
+	await _shot("sandbox_awakened")
+	# 右上角的"我方 / 对方"切到对方（红色）
+	picker.set_side(1)
+	await _frames(3)
+	await _shot("sandbox_side_enemy")
+	picker.set_side(2)
+	var awakened_detail: CardDetail = sandbox.get_node("board").open_detail(sandbox._slots[2][1].card_in_slot)
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("sandbox_detail_awakened")
+	awakened_detail.free()
+	picker.set_awakened(false)
 	# 拖动中：选卡区的角色停在我方第 5 位上；场上的卡停在选卡区（右半边，大图在左边）
 	var board: Node = sandbox.get_node("board")
 	board.start_drag_new("soldier")

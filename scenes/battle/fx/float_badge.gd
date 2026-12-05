@@ -80,7 +80,7 @@ static func keyword(keyword_id: String, n: Variant = null, count := false) -> Fl
 static func card_name(card_id: String, n: Variant = null) -> FloatBadge:
 	var badge := FloatBadge.new()
 	badge.kind = Kind.NAME
-	badge.text = TranslationServer.translate("card." + card_id)
+	badge.text = CardDB.card_name(card_id)
 	badge._set_number(n, Color())
 	return badge
 
