@@ -216,6 +216,8 @@ target.next_two,下两位
 target.allies,己方全体
 target.enemies,对方全体
 target.enemy_first_two,对方前两位
+target.next_four,下四位
+target.enemy_first_four,对方前四位
 keyword.any,基础技能
 keyword.any_value,基础技能数值
 level.boar_rush,猪突猛进

@@ -37,7 +37,8 @@
   - `timings`：带时机的特殊技能在哪些时机生效，如 `{"awaken": {"timings": ["pre_battle"]}}`；
   - `skill`、`amount`：作用于哪个基础技能、数值，如队长 `{"on_trigger_boost": {"skill": "rally", "amount": 2}}`；神佑的层数、财富的金币数也是 `amount`：`{"bless": {"timings": ["on_enter"], "amount": 2}}`、`{"wealth": {"timings": ["on_enter"], "amount": 2}}`；
   - `scope`：范围，`self`（自身）、`allies`（己方全体）、`first`（开战时位于己方第 1 位的角色）、`self_and_second`（自身和开战时位于己方第 2 位的角色）、`self_and_front`（自身和前一位）；`timing`：作用于哪个时机。如精灵公主 `{"extra_round": {"scope": "first", "timing": "pre_battle"}}`；
-  - `target`：对象，`self`（自身）、`next`（下一位）、`next_two`（下两位）、`allies`（己方全体）、`enemies`（对方全体）、`enemy_first_two`（对方前两位）。获得的 `skill` 可以是基础技能或词条，没有数值的词条 `amount` 写 `null`，如彼岸花妖 `{"grant": {"timings": ["pre_battle"], "target": "next_two", "skill": "lethal", "amount": null}}`；
+  - `times`：按次数算的效果（多结算一次 `extra_resolve`、多触发一轮 `extra_round`、额外获得一份 `copy_skills`）可以多写一个次数，正整数，不写等于 1。觉醒牌写 2，如觉醒的密林射手 `{"extra_resolve": {"scope": "self", "skill": "corrode", "times": 2}}`；别的效果不能写；
+  - `target`：对象，`self`（自身）、`next`（下一位）、`next_two`（下两位）、`next_four`（下四位）、`allies`（己方全体）、`enemies`（对方全体）、`enemy_first_two`（对方前两位）、`enemy_first_four`（对方前四位）。获得的 `skill` 可以是基础技能或词条，没有数值的词条 `amount` 写 `null`，如彼岸花妖 `{"grant": {"timings": ["pre_battle"], "target": "next_two", "skill": "lethal", "amount": null}}`；
   - `skill` 写 `"any"` 表示任意 / 所有基础技能（星辰法师、尤姆卡克斯）；
   - 只有一个数值的效果也写成字典，如千机魔女的倍数 `{"equipment_times": {"amount": 3}}`。
 - 没有参数的描述型效果写 `null`，如千机之匣 `{"double_skills": null}`。

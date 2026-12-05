@@ -72,7 +72,7 @@ pub struct Params {
     pub scope: Option<Scope>,
     pub timing: Option<Timing>,
     pub target: Option<Target>,
-    /// 试验（卡牌觉醒）：多结算、多触发、额外获得的次数，不写是 1
+    /// 多结算、多触发、额外获得的次数（觉醒后是 2），不写是 1
     pub times: Option<i32>,
 }
 
@@ -503,7 +503,7 @@ fn parse_specials(slot: &str, value: &Value, bad: &mut Vec<String>) -> Option<Sp
 fn parse_params(value: &Value, effect: Special) -> Result<Params, String> {
     let keys = effect.params();
     let names: Vec<&str> = keys.iter().map(|k| k.id()).collect();
-    // 试验（卡牌觉醒）：多结算、多触发、额外获得可以多写一个次数 times
+    // 按次数算的效果（`CardDB.COUNTED_SPECIALS`）：多结算、多触发、额外获得可以多写一个次数 times
     let counted = matches!(effect, Special::ExtraResolve | Special::ExtraRound | Special::CopySkills);
     let times = value.get("times").filter(|_| counted);
     let Some(dict) = value

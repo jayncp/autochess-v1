@@ -56,5 +56,5 @@
 ## 4. 实现的现状
 
 - 觉醒的牌在结算里是另一张卡（id = 原 id 加 `_awakened`），由 `tools/autochess_tools/awaken.py` 按方案从原卡生成，只用于模拟和搜索，还没有写进 `data/cards.json`。
-- **两次 / 两轮 / 两份（`times`）和两个新范围（`next_four`、`enemy_first_four`）现在只有 Rust 版认**，GDScript 版还没有。在游戏里实现觉醒时，要按"改战斗规则"的流程先在 GDScript 版补上，再对拍。
+- 两次 / 两轮 / 两份（参数 `times`）和两个新范围（`next_four`、`enemy_first_four`）两个版本的结算都认（规则见 [battle-rules.md](battle-rules.md) 4.3、6.3）。
 - 测试的方法和结论见 [../plans/gold-search.md](../plans/gold-search.md)，各回合档的出场率见 [gold-report-2026-11-26.html](gold-report-2026-11-26.html)。

@@ -376,6 +376,14 @@ func _test_event_details() -> void:
 	var rounds: Array = events.call("rule-extra-round-stack").filter(func(e): return e.type == "round").map(func(e): return [e.round, e.units, e.sources])
 	if rounds != [[2, ["1-0"], ["1-0"]], [3, ["1-0"], ["1-1"]]]:
 		_failures.append("[unit-events] 熊猫大侠的两次多一轮应来自自己和金甲虎王，实际 %s" % [rounds])
+	# 多两次、多两轮：和两个持有者各带来一次的写法一样，只是来源都是同一个
+	var twice: Array = events.call("rule-times-resolve").filter(func(e): return e.type == "beat" and e.skill == "corrode")[0].effects
+	again = twice.filter(func(f): return f.has("again")).map(func(f): return [f.again, f.again_by])
+	if again != [[1, "1-0"], [2, "1-0"]]:
+		_failures.append("[unit-events] 多结算两次应标 again 1、2，都来自 1-0，实际 %s" % [again])
+	rounds = events.call("rule-times-round").filter(func(e): return e.type == "round").map(func(e): return [e.round, e.units, e.sources])
+	if rounds != [[2, ["1-0"], ["1-0"]], [3, ["1-0"], ["1-0"]]]:
+		_failures.append("[unit-events] 熊猫大侠（觉醒）的两轮应都来自自己，实际 %s" % [rounds])
 	var assists: Array = events.call("rule-assist-order").filter(func(e): return e.type == "assist").map(func(e): return e.effects.map(func(f): return f.by))
 	if assists != [["1-1"], ["1-2"]]:
 		_failures.append("[unit-events] 协战应按位置分成两个事件（1-1、1-2），实际 %s" % [assists])
@@ -391,6 +399,9 @@ func _test_event_details() -> void:
 	var cleared: Array = events.call("rule-clear").filter(func(e): return e.type == "special" and e.skill == "clear_skills")[0].effects
 	if cleared.map(func(f): return [f.unit, f.skills]) != [["2-0", ["rally"]], ["2-1", ["rage"]]]:
 		_failures.append("[unit-events] 美杜莎入场应清除 2-0 的集结、2-1 的狂暴，实际 %s" % [cleared])
+	cleared = events.call("rule-clear-first-four").filter(func(e): return e.type == "special" and e.skill == "clear_skills")[0].effects
+	if cleared.map(func(f): return f.unit) != ["2-0", "2-1", "2-2", "2-3"]:
+		_failures.append("[unit-events] 前四位的美杜莎入场应清除 2-0 到 2-3，实际 %s" % [cleared])
 	# 尤姆卡克斯：没有基础技能的不加，财富是特殊技能也不加
 	var raised: Array = events.call("rule-raise-all").filter(func(e): return e.type == "special").map(
 		func(e): return e.effects.map(func(f): return [f.unit, f.skill, f.value]))
@@ -418,6 +429,9 @@ func _test_event_details() -> void:
 	var copied: Dictionary = events.call("rule-copy").filter(func(e): return e.type == "special" and e.skill == "copy_skills")[0].effects[0]
 	if [copied.from, copied.skills] != ["2-0", {"rage": 5, "corrode": 2}]:
 		_failures.append("[unit-events] 鹦鹉应从 2-0 获得后是狂暴5、腐蚀2，实际 %s" % [copied])
+	var copies: Array = events.call("rule-times-copy").filter(func(e): return e.type == "special" and e.skill == "copy_skills")[0].effects
+	if copies.map(func(f): return [f.from, f.skills]) != [["2-0", {"rage": 8, "corrode": 4}]]:
+		_failures.append("[unit-events] 鹦鹉（觉醒）获得两份应只记一条、之后是狂暴8、腐蚀4，实际 %s" % [copies])
 
 
 ## 卡面文字：带时机的特殊技能、描述型特殊技能、按结算顺序排列

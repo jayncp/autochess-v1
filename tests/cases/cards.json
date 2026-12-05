@@ -89,5 +89,10 @@
 {"id": "t_wolf_king", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 10, "timing_1": ["on_engage"], "skills_1": {"rage": 2}, "special_skills": {"grant": {"timings": ["on_engage"], "target": "self", "skill": "rage", "amount": 3}}},
 {"id": "t_lily_two", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 10, "timing_1": ["pre_battle"], "special_skills": {"grant": {"timings": ["pre_battle"], "target": "next_two", "skill": "lethal", "amount": null}}},
 {"id": "t_witch_3", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 15, "timing_1": ["pre_battle"], "skills_1": {"rally": 2}, "special_skills": {"equipment_times": {"amount": 3}}},
-{"id": "t_ward", "no": 0, "type": "equipment", "star": 4, "special_skills": {"halve_noncombat_damage": null}}
+{"id": "t_ward", "no": 0, "type": "equipment", "star": 4, "special_skills": {"halve_noncombat_damage": null}},
+{"id": "t_forest_archer_twice", "no": 0, "type": "character", "star": 3, "races": ["elf", "nature"], "strength": 7, "timing_1": ["pre_battle"], "skills_1": {"corrode": 7}, "special_skills": {"extra_resolve": {"scope": "self", "skill": "corrode", "times": 2}}},
+{"id": "t_panda_hero_twice", "no": 0, "type": "character", "star": 4, "races": ["beast"], "strength": 12, "timing_1": ["on_engage"], "skills_1": {"rage": 5}, "special_skills": {"extra_round": {"scope": "self", "timing": "on_engage", "times": 2}}},
+{"id": "t_parrot_twice", "no": 0, "type": "character", "star": 3, "races": ["beast", "elf"], "strength": 10, "timing_1": ["on_engage"], "special_skills": {"copy_skills": {"timings": ["pre_battle"], "times": 2}}},
+{"id": "t_lily_four", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 10, "timing_1": ["pre_battle"], "special_skills": {"grant": {"timings": ["pre_battle"], "target": "next_four", "skill": "lethal", "amount": null}}},
+{"id": "t_medusa_four", "no": 0, "type": "character", "star": 5, "races": ["beast", "nature"], "strength": 18, "timing_1": ["on_engage"], "skills_1": {"rage": 3}, "special_skills": {"clear_skills": {"timings": ["on_enter"], "target": "enemy_first_four"}}}
 ]
