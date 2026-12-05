@@ -38,6 +38,12 @@ func run() -> Array[String]:
 	_test_buy()
 	_test_level()
 	_test_sell()
+	_test_drops()
+	_test_shop_drops()
+	_test_merge()
+	_test_entries()
+	_test_unknown_items()
+	_test_event_kinds()
 	print("对局状态：%d 组" % _groups)
 	return failures
 
@@ -467,3 +473,259 @@ func _test_sell() -> void:
 	state.blocked = ["sell"]
 	_same(state.sell([RunState.HAND, 0]).reason, "blocked", "不能卖出的回合")
 	_conserved(state, "卖了之后")
+
+
+## 商店摆上指定的牌（先把原来的放回牌库，再从牌库拿出），张数守恒
+func _stock_shop(state: RunState, ids: Array) -> void:
+	for id in state.shop:
+		if id != "":
+			state.pool.put(id)
+	for id in ids:
+		if id != "":
+			state.pool.take(id)
+	state.shop = ids.duplicate()
+
+
+## 手里放上指定的牌（从牌库拿出），张数守恒
+func _deal(state: RunState, hand: Array, lineup := {}) -> void:
+	for item in hand + lineup.values():
+		state.pool.take(CardDB.base_id(item.card), 3 if CardDB.is_awakened(item.card) else 1)
+		if item.equip:
+			state.pool.take(item.equip)
+	state.hand = hand.duplicate(true)
+	for k in lineup:
+		state.lineup_slots[k] = lineup[k].duplicate()
+
+
+## 摆阵表的每一行（手牌、场上之间），没解锁的卡位，第一个空卡位
+func _test_drops() -> void:
+	_groups += 1
+	var state := _state()
+	state.level = 3  # 3 个卡位
+	var H := RunState.HAND
+	var L := RunState.LINEUP
+	_deal(state, [_item("tiger", "lionheart"), _item("soldier"), _item("venom_sac"), _item("tiger_man")])
+	_same(state.first_empty_slot(), 0, "第一个空卡位")
+	var out := state.drop([H, 0], [L, 1])
+	_same(out.events, [{"type": "move", "card": "tiger", "from": [H, 0], "to": [L, 1]}], "手牌的角色上场")
+	_same([state.lineup_slots[1], state.hand.size()], [_item("tiger", "lionheart"), 3], "上场带着装备")
+	_same(state.first_empty_slot(), 0, "第一个空卡位（中间可以空着）")
+	_same(state.drop([H, 0], [L, state.first_empty_slot()]).events[0].to, [L, 0], "双击上场到第一个空卡位")
+	_same(state.lineup(), [["soldier", ""], ["tiger", "lionheart"]], "交给战斗的阵容")
+	# 手牌：venom_sac、tiger_man
+	out = state.drop([H, 1], [L, 1])
+	_same(out.events, [{"type": "move", "card": "tiger_man", "from": [H, 1], "to": [L, 1]}, {"type": "move", "card": "tiger", "from": [L, 1], "to": [H, 1]}], "手牌的角色替换场上的")
+	_same([state.lineup_slots[1], state.hand], [_item("tiger_man"), [_item("venom_sac"), _item("tiger", "lionheart")]], "被换下来的带着装备回到手牌原来的位置")
+	_same(state.can_drop([H, 0], [L, 2]), "no_target", "装备不能放到空卡位")
+	out = state.drop([H, 0], [L, 1])
+	_same(out.events, [{"type": "equip", "card": "venom_sac", "from": [H, 0], "at": [L, 1]}], "手牌的装备装上")
+	state.hand.insert(0, _item("lionheart"))
+	state.pool.take("lionheart")
+	out = state.drop([H, 0], [L, 1])
+	_same(out.events, [{"type": "equip", "card": "lionheart", "from": [H, 0], "at": [L, 1]}, {"type": "unequip", "card": "venom_sac", "from": [L, 1], "to": [H, 0]}], "换装备")
+	_same([state.lineup_slots[1], state.hand[0]], [_item("tiger_man", "lionheart"), _item("venom_sac")], "旧装备回到手牌原来的位置")
+	# 场上：soldier、tiger_man+lionheart、空
+	out = state.drop([L, 0], [L, 2])
+	_same([out.events, state.lineup_slots.slice(0, 3)], [[{"type": "move", "card": "soldier", "from": [L, 0], "to": [L, 2]}], [{}, _item("tiger_man", "lionheart"), _item("soldier")]], "场上的角色移到空卡位，原位置空出来")
+	out = state.drop([L, 1], [L, 2])
+	_same(state.lineup_slots.slice(0, 3), [{}, _item("soldier"), _item("tiger_man", "lionheart")], "场上的角色互换，各带各的装备")
+	_same(_types(out.events), ["move", "move"], "互换记两条")
+	_same([state.can_drop([L, 1], [L, 3]), state.can_drop([H, 1], [L, 5]), state.can_drop([H, 1], [L, -1])], ["locked_slot", "locked_slot", "no_slot"], "没解锁的卡位、没有空卡位")
+	_same([state.can_drop([L, 1], [L, 1]), state.can_drop([L, 0], [L, 1]), state.can_drop([L, 1], [RunState.SHOP, 0])], ["same", "empty", "invalid"], "放回原处、空卡位拿不起来、不能放到商店")
+	# 手牌：venom_sac、tiger+lionheart
+	out = state.drop([L, 2], [H, 1])
+	_same(state.hand, [_item("venom_sac"), _item("tiger_man"), _item("lionheart"), _item("tiger", "lionheart")], "场上的角色回手牌，和装备拆成两张")
+	_same(out.events, [{"type": "move", "card": "tiger_man", "from": [L, 2], "to": [H, 1]}, {"type": "unequip", "card": "lionheart", "from": [L, 2], "to": [H, 2]}], "回手牌记的事")
+	out = state.split(3)
+	_same([state.hand.slice(3), out.events], [[_item("tiger"), _item("lionheart")], [{"type": "unequip", "card": "lionheart", "from": [H, 3], "to": [H, 4]}]], "手牌里带装备的角色拆开")
+	_same([state.split(3).reason, state.split(0).reason, state.split(9).reason], ["no_equip", "no_equip", "empty"], "没有装备的不能拆")
+	out = state.drop([H, 0], [H, 99])
+	_same([state.hand[-1], out.events], [_item("venom_sac"), [{"type": "move", "card": "venom_sac", "from": [H, 0], "to": [H, 4]}]], "手牌调整顺序（放到末尾）")
+	state.drop([H, 4], [H, 1])
+	_same(state.hand.map(func(i): return i.card), ["tiger_man", "venom_sac", "lionheart", "tiger", "lionheart"], "手牌调整顺序（放到中间）")
+	_same(state.can_drop([H, 4], [H, 4]), "same", "放回原处")
+	state.level = 1  # 只有 2 个卡位：第 3 格的人还在，但不上场
+	state.lineup_slots[2] = state.lineup_slots[1]
+	state.lineup_slots[1] = {}
+	_same([state.lineup(), state.first_empty_slot()], [[], 0], "没解锁的卡位不交给战斗")
+	_conserved(state, "摆阵之后")
+
+
+## 商店的牌 → 手牌、卡位、场上的角色：先买再放；买不起整个操作不发生
+func _test_shop_drops() -> void:
+	_groups += 1
+	var state := _state()
+	state.level = 3
+	var H := RunState.HAND
+	var L := RunState.LINEUP
+	var S := RunState.SHOP
+	_deal(state, [_item("tiger")], {0: _item("soldier", "lionheart")})
+	_stock_shop(state, ["tiger_man", "minotaur", "venom_sac"])
+	state.gold = 1
+	_same([state.can_drop([S, 0], [L, 1]), state.drop([S, 0], [L, 1]).reason, state.shop[0], state.lineup_slots[1], state.gold], ["no_gold", "no_gold", "tiger_man", {}, 1], "买不起整个操作不发生")
+	state.gold = 20
+	_same(state.can_drop([S, 2], [L, 1]), "no_target", "商店的装备不能放到空卡位")
+	var out := state.drop([S, 0], [L, 1])
+	_same(out.events, [{"type": "buy", "slot": 0, "card": "tiger_man", "cost": 2}, {"type": "gain", "card": "tiger_man", "to": [L, 1]}], "从商店拖到空卡位直接上场")
+	out = state.drop([S, 1], [L, 0])
+	_same([state.lineup_slots[0], state.hand[-1]], [_item("minotaur"), _item("soldier", "lionheart")], "从商店拖到有人的卡位替换，换下来的放在手牌末尾")
+	_same(_types(out.events), ["buy", "gain", "move"], "替换记的事")
+	out = state.drop([S, 2], [L, 1])
+	_same([state.lineup_slots[1], _types(out.events)], [_item("tiger_man", "venom_sac"), ["buy", "gain", "equip"]], "从商店拖到场上的角色直接装备")
+	_stock_shop(state, ["soldier", "", "lionheart"])
+	state.drop([S, 0], [H, 0])
+	_same(state.hand[0], _item("soldier"), "从商店拖到手牌的指定位置")
+	_same(state.gold, 20 - 2 - 3 - 2 - 1, "花的钱")
+	_conserved(state, "从商店拖之后")
+
+
+## 三张合成：三张都在手牌、两张在场一张买来、三张都带装备；落点和空出来的位置；觉醒的不再合成；买第三张时钱不够不合成
+func _test_merge() -> void:
+	_groups += 1
+	var H := RunState.HAND
+	var L := RunState.LINEUP
+	var state := _state()
+	_deal(state, [_item("soldier"), _item("tiger"), _item("lionheart"), _item("tiger")])
+	_stock_shop(state, ["tiger", "soldier", "venom_sac"])
+	var counts := state.pool.counts.duplicate()
+	var out := state.buy(0)
+	_same(state.hand, [_item("soldier"), _item("tiger_awakened"), _item("lionheart")], "三张都在手牌：落在最靠前那张的位置，另外两张去掉")
+	_same(out.events.slice(2), [{"type": "awaken", "card": "tiger_awakened", "at": [H, 1], "from": [[H, 3], [H, 4]]}], "合成记的事")
+	_same([state.pool.counts, state.owned("tiger")], [counts, 3], "合成不动牌库，觉醒的算 3 张")
+
+	state = _state()
+	state.level = 4
+	_deal(state, [_item("lionheart"), _item("tiger", "venom_sac")], {1: _item("tiger", "lionheart"), 3: _item("tiger", "lionheart")})
+	_stock_shop(state, ["tiger", "", ""])
+	state.gold = 0
+	_same([state.buy(0).reason, state.lineup_slots[1].card], ["no_gold", "tiger"], "买第三张时钱不够不合成")
+	state.gold = 1
+	_conserved(state, "合成之前")
+	out = state.drop([RunState.SHOP, 0], [L, 0])
+	# 四张 tiger：场上第 0 格（买来的）、第 1 格、第 3 格，手牌第 1 张；先看场上，所以合成场上的三张，落在第 0 格
+	_same(state.lineup_slots.slice(0, 4), [_item("tiger_awakened"), {}, {}, {}], "落在场上最靠前那张的位置，另外两张的位置空出来、不往前补")
+	_same(state.hand, [_item("lionheart"), _item("tiger", "venom_sac"), _item("lionheart"), _item("lionheart")], "另外两张的装备回手牌末尾，第四张留在手牌")
+	_same(out.events.filter(func(e): return e.type == "awaken"), [{"type": "awaken", "card": "tiger_awakened", "at": [L, 0], "from": [[L, 1], [L, 3]]}], "场上的合成")
+	_conserved(state, "场上合成之后")
+
+	state = _state()
+	state.level = 4
+	_deal(state, [_item("soldier", "venom_sac"), _item("tiger_man", "lionheart")], {2: _item("soldier", "lionheart")})
+	out = state.drop([RunState.HAND, 0], [L, 0])
+	_same(out.events, [{"type": "move", "card": "soldier", "from": [H, 0], "to": [L, 0]}], "摆阵不让牌变多，不合成")
+	out = state.replace([H, 0], "soldier")  # 原地换出第三张：三张都带装备
+	_same([state.lineup_slots[0], state.lineup_slots[2], state.hand], [_item("soldier_awakened", "venom_sac"), {}, [_item("lionheart"), _item("lionheart")]], "三张都带装备：保留落点的装备，另外两张的回手牌")
+	_same(out.events.slice(1), [{"type": "awaken", "card": "soldier_awakened", "at": [L, 0], "from": [[L, 2], [H, 0]]},
+		{"type": "unequip", "card": "lionheart", "from": [L, 2], "to": [H, 0]}, {"type": "unequip", "card": "lionheart", "from": [H, 0], "to": [H, 1]}], "三张带装备合成记的事")
+	state.gain("soldier")
+	state.gain("soldier")
+	state.gain("soldier_awakened")
+	_same(state.owned("soldier"), 3 + 2 + 3, "觉醒的不和普通的、觉醒的合成")
+	_conserved(state, "带装备合成之后")
+
+
+## 三个入口：拿到（指定、牌库里没有、觉醒的）、拿走（回牌库、这一局移除）、原地换（普通、觉醒、带装备）
+func _test_entries() -> void:
+	_groups += 1
+	var H := RunState.HAND
+	var L := RunState.LINEUP
+	var state := _state()
+	state.level = 3
+	var out := state.gain("erlang")
+	_same([out.events, state.pool.counts.erlang, state.pool.left("erlang")], [[{"type": "gain", "card": "erlang", "to": [H, 0]}], -1, 0], "拿到一张卡池里没有的牌：牌库欠着")
+	state.gain("minotaur")
+	state.gain("minotaur")
+	out = state.gain("minotaur")
+	_same([state.hand, _types(out.events)], [[_item("erlang"), _item("minotaur_awakened")], ["gain", "awaken"]], "拿到 3 张相同的自动合成")
+	var counts: int = state.pool.counts.tiger_man
+	out = state.gain("tiger_man_awakened")
+	_same([state.hand[-1], state.pool.counts.tiger_man - counts], [_item("tiger_man_awakened"), -3], "拿到一张觉醒的：牌库拿 3 张")
+	_same(state.gain("nothing").reason, "unknown", "不是卡牌的 id")
+	state.drop([H, 1], [L, 0])
+	state.drop([H, 1], [L, 1])
+	state.gain("venom_sac")
+	state.drop([H, 1], [L, 1])
+	# 场上：minotaur*、tiger_man*+venom_sac；手牌：erlang
+	var before := state.pool.counts.duplicate()
+	out = state.replace([L, 1], "tiger")
+	_same(out.events, [{"type": "replace", "at": [L, 1], "old": "tiger_man_awakened", "card": "tiger_awakened"}], "原地换觉醒的")
+	_same([state.lineup_slots[1], state.pool.counts.tiger_man - before.tiger_man, state.pool.counts.tiger - before.tiger], [_item("tiger_awakened", "venom_sac"), 3, -3], "觉醒的换完仍是觉醒的、装备不变，旧的还 3 张、新的拿 3 张")
+	out = state.replace([H, 0], "soldier", CardPool.REMOVE)
+	_same([state.hand[0], state.pool.counts.erlang, state.pool.removed.get("erlang", 0)], [_item("soldier"), 0, 0], "原地换普通的；去向是移除时先填平欠着的")
+	_same([state.replace([H, 0], "lionheart").reason, state.replace([H, 5], "tiger").reason], ["wrong_type", "empty"], "角色不能换成装备、空位置不能换")
+	state.gain("soldier")
+	out = state.replace([L, 0], "soldier_awakened")
+	_same([state.lineup_slots[0], state.hand.size()], [_item("soldier_awakened"), 2], "给觉醒牌的 id 也按原来的形态换")
+	state.replace([H, 1], "tiger")
+	state.replace([H, 0], "tiger")
+	_same(state.hand, [_item("tiger"), _item("tiger")], "换成两张普通的")
+	out = state.replace([L, 0], "minotaur")
+	_same(_types(out.events), ["replace"], "觉醒的换完不和普通的合成")
+	out = state.replace([H, 0], "tiger_man")
+	_same(_types(out.events), ["replace"], "原地换让牌变少时不合成")
+	state.replace([H, 0], "tiger")
+	state.gain("soldier")
+	out = state.replace([H, 2], "tiger")
+	_same([_types(out.events), state.hand], [["replace", "awaken"], [_item("tiger_awakened")]], "原地换凑够三张合成")
+	_conserved(state, "三个入口之后")
+	var owed: int = state.pool.counts.minotaur
+	out = state.lose([L, 0], CardPool.REMOVE)
+	_same([out.events, state.pool.counts.minotaur, state.pool.removed.get("minotaur", 0)], [[{"type": "lose", "card": "minotaur_awakened", "from": [L, 0], "to": CardPool.REMOVE}], 0, 3 + owed], "拿走一张觉醒的、这一局移除：先填平欠着的，其余移除")
+	out = state.lose([L, 1])
+	_same([_types(out.events), state.hand[-1]], [["lose", "unequip"], _item("venom_sac")], "拿走带装备的：装备留在手牌")
+	_same(state.lose([L, 1]).reason, "empty", "空卡位拿不走")
+	_conserved(state, "拿走之后")
+
+
+## 手牌里有认不出的项：能挪顺序，不能上场、装备、卖、拿走、换；别的操作照常
+func _test_unknown_items() -> void:
+	_groups += 1
+	var H := RunState.HAND
+	var L := RunState.LINEUP
+	var state := _state()
+	var scroll := {"item": "xp_scroll", "uses": 1}
+	state.hand = [scroll.duplicate(), {"card": "nothing", "equip": ""}]
+	state.gain("tiger")
+	_same([state.can_drop([H, 0], [L, 0]), state.can_drop([H, 1], [L, 0]), state.sell([H, 0]).reason, state.lose([H, 1]).reason, state.replace([H, 0], "tiger").reason, state.split(0).reason], ["unknown", "unknown", "unknown", "unknown", "unknown", "no_equip"], "认不出的牌")
+	state.drop([H, 0], [H, 2])
+	_same(state.hand, [{"card": "nothing", "equip": ""}, _item("tiger"), scroll], "认不出的牌能挪顺序")
+	state.drop([H, 1], [L, 0])
+	state.gain("tiger")
+	state.gain("tiger")
+	_same([state.lineup_slots[0], state.hand], [_item("tiger_awakened"), [{"card": "nothing", "equip": ""}, scroll]], "别的操作照常")
+	_same(state.owned("nothing"), 0, "认不出的牌不算张数")
+
+
+## "发生了什么"：3.4 列的每件事都有一条（进入回合、利息、发钱、经验、升级、免费刷新、刷新、锁定、买、卖、得到、失去、合成……）
+func _test_event_kinds() -> void:
+	_groups += 1
+	var H := RunState.HAND
+	var L := RunState.LINEUP
+	var state := RunState.new(RunConfig.new(11, ECONOMY.duplicate(true), CARDS))
+	var seen := {}
+	var log := func(out: RunState.Outcome):
+		for e in out.events:
+			seen[e.type] = true
+	log.call(state.start_round())
+	state.gold = 30
+	state.modifiers = [{"stat": "round_free_refreshes", "op": "add", "value": 1}]
+	log.call(state.start_round())
+	log.call(state.refresh())
+	log.call(state.refresh())
+	log.call(state.set_locked(true))
+	log.call(state.buy_level())
+	_stock_shop(state, ["tiger", "tiger", "lionheart"])
+	log.call(state.buy(0))
+	log.call(state.drop([RunState.SHOP, 1], [L, 0]))
+	log.call(state.gain("tiger"))
+	log.call(state.drop([RunState.SHOP, 2], [L, 0]))
+	log.call(state.gain("venom_sac"))
+	log.call(state.drop([H, 0], [L, 0]))
+	log.call(state.drop([L, 0], [L, 1]))
+	log.call(state.replace([L, 1], "soldier"))
+	log.call(state.sell([L, 1]))
+	log.call(state.lose([H, 0]))
+	var kinds := ["round", "interest", "income", "xp", "level_up", "free_refreshes", "refresh", "lock", "buy", "sell", "gain", "lose",
+		"unequip", "move", "equip", "replace", "awaken"]
+	_same(kinds.filter(func(k): return not seen.has(k)), [], "没有出现的事")
+	_same(seen.keys().filter(func(k): return not k in kinds), [], "文档里没写的事")
