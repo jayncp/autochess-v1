@@ -7,6 +7,7 @@ import pytest
 
 pytest.importorskip("openpyxl")
 
+from autochess_tools.economy import export  # noqa: E402
 from autochess_tools.economy.model import MAX_LEVEL, Plan, Target, load, prices, simulate, target  # noqa: E402
 
 LINEUP = [["soldier", ""], ["soldier", ""], ["tiger", "lionheart"], ["parrot", ""]]
@@ -22,6 +23,11 @@ def test_load() -> None:
     # 赢一场 +1；连胜、连败从第 2 场起有额外的，场数超出表格的按最后一格
     assert [eco.battle_gold(True, n) for n in (1, 2, 3, 4, 9)] == [1, 2, 3, 4, 4]
     assert [eco.battle_gold(False, n) for n in (1, 2, 3, 4, 9)] == [0, 1, 2, 3, 3]
+
+
+def test_economy_json_is_current() -> None:
+    """data/economy.json 和从经济表现算的一样（改了表格要重跑 just economy export）。"""
+    assert export.PATH.read_text(encoding="utf-8") == export.to_json(export.economy(load()))
 
 
 def test_single_card() -> None:

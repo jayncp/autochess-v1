@@ -71,3 +71,20 @@
 - `hand`：玩家可用的卡（角色和装备混在一起）；
 - `slots`（可选）：我方能用的卡位数，默认 7；其余卡位显示"未解锁"；
 - 关卡名的翻译 key 是 `level.<id>`。
+
+## economy.json
+
+经济规则里游戏要用的数（规则见 [docs/design/economy.md](../docs/design/economy.md)）。**不要手改**：由 `just economy export` 从经济表 `docs/design/economic-system.xlsx` 导出，改了表格之后重跑，不然 `just tools-check` 的一致性测试会挂。多人才用的（连胜连败、拍卖、扣血、天赋）不导出。
+
+| 字段 | 含义 |
+|---|---|
+| `odds` | 各等级（1–7 级）商店的一格出各星级（1★–5★）的概率，`odds[等级-1][星级-1]`，每级加起来是 1 |
+| `slots` | 各等级的上阵人数 |
+| `xp` | 升到下一级要的经验，`xp[等级-1]`（7 级是满级，没有） |
+| `copies` | 牌库里每种牌几张：`{"character": [1★, …, 5★], "equipment": [...]}`；觉醒牌不进牌库，一张按 3 张原卡算 |
+| `shop` | 商店一批的格子：`{"character": 角色格, "equipment": 装备格}` |
+| `start_gold` | 开局的金币 |
+| `round_gold`、`round_xp` | 第 2 回合起每回合给的金币、经验 |
+| `refresh` | 手动刷新一次的价格 |
+| `sell` | 卖出一张普通牌得的金币（觉醒的 3 倍）；买的价格是星级，不单独存 |
+| `interest_step`、`interest_cap` | 利息：进入新回合时，按上一回合结束时手里的金币，每满 `interest_step` 给 1 个，最多 `interest_cap` 个（表里写成几档，导出时换成这两个数） |

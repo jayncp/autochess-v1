@@ -91,7 +91,7 @@ awaken *args:
 workbook *args:
     cd tools && uv run --group balance python -m autochess_tools.workbook {{args}}
 
-# 经济系统的估算（tools/autochess_tools/economy/<模块>.py）：price 给均衡阵容算价格和成型回合，report 做成一页图表。
+# 经济系统（tools/autochess_tools/economy/<模块>.py）：export 把游戏要用的数写成 data/economy.json，price 给均衡阵容算价格和成型回合，report 做成一页图表。
 # 规则在 docs/design/economic-system.xlsx，用法见 tools/README.md
 economy module *args:
     cd tools && uv run --group balance python -m autochess_tools.economy.{{module}} {{args}}

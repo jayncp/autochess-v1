@@ -43,6 +43,7 @@
 |---|---|
 | `price [阵容目录]` | 给阵容搜索存下的均衡阵容（默认 `balance/pools`）算期望花费、花费的分布、第几回合凑齐，写到 `balance/runs/economy.json`。`--shops 5/1,4/2`、`--round-xp 2,3` 可以一次比较几种商店格子数、每回合经验（其他的数改表格）；`--runs` 每套阵容每种打法模拟几次（默认 500）；`--workers` 进程数（默认一半核心） |
 | `report <输出.html> [结果.json]` | 把结果做成一页图表 |
+| `export` | 把游戏要用的数（各等级的概率、上阵人数、升级经验，牌库的张数，商店的格子，金币、经验、刷新、卖出、利息）写成 `data/economy.json`。改了表格之后重跑，`just tools-check` 的一致性测试会核对 |
 | `budget` | 标定各回合的累计预算（期望花费多少的阵容平均在这个回合凑齐），写到 `balance/budgets.json`，按金币约束的搜索从它读。改了经济表里的收入、天赋、概率之后重跑，笔记本上一分多钟 |
 
 `model.py` 是算法：`load()` 读表格，`Plan(经济, target(阵容))` 是动态规划（`.cost` 期望花费），`simulate(plan, rng, timed, reserve)` 照规则抽卡。
