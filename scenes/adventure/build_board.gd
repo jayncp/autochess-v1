@@ -11,6 +11,8 @@ extends BoardDrag
 
 ## 卡位、手牌之间移动的时长（放回原处用 BoardDrag.MOVE_TIME）
 const SETTLE_TIME := 0.14
+## PC 悬停在商店的牌上抬起多少
+const HOVER_LIFT := 6.0
 
 var page
 var state: RunState:
@@ -251,6 +253,21 @@ func deploy(card) -> void:
 		page.apply(state.drop(at, [RunState.LINEUP, state.first_empty_slot()]), card)
 
 
+## PC 悬停在商店的牌上：抬起一点、金框（买得起的才有，表示点一下就买）；快看照常
+func on_hovered_over_card(card) -> void:
+	super.on_hovered_over_card(card)
+	if card.has_meta("shop") and card_being_dragged == null and not global_var.touch and can_pick(card):
+		card.face.glow = true
+		card.position.y = card.starting_position.y - HOVER_LIFT
+
+
+func on_hovered_off_card(card) -> void:
+	super.on_hovered_off_card(card)
+	if card.has_meta("shop") and is_instance_valid(card):
+		card.face.glow = false
+		card.position.y = card.starting_position.y
+
+
 # ---------- 拖动 ----------
 
 func drag_price(card) -> int:
@@ -258,6 +275,8 @@ func drag_price(card) -> int:
 
 
 func begin_drag() -> void:
+	if card_being_dragged and card_being_dragged.has_meta("shop"):
+		card_being_dragged.face.glow = false
 	super.begin_drag()
 	page.set_dragging(true)
 

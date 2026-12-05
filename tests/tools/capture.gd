@@ -2,7 +2,8 @@ extends SceneTree
 ## 界面截图：把各界面截到指定目录，用来对照样稿、给用户看。需要窗口（不能 --headless）。
 ## 用法：just shots <输出目录> [宽度] [高度] [安全区]，默认 1920 × 1080，手机用 2376（宽度超过 2100 时按手机画）；更高的屏幕比如 1920 × 1200（16:10）、1920 × 1440（4:3）。
 ## 按手机画时按样稿的数模拟安全区（左右 132、底部 50，SafeArea.simulated），第四个参数给 nosafe 不模拟；*_safe 几页把安全区外画成斜纹
-## 截图：主菜单、主题控件、对话框；卡牌一览（cards_*，缩放 1，和样稿 cards.html 的几页对应）；用到卡牌的各界面（含科研模式的阵容码面板）；设置
+## 截图：主菜单、主题控件、对话框；卡牌一览（cards_*，缩放 1，和样稿 cards.html 的几页对应）；用到卡牌的各界面（含科研模式的阵容码面板）；
+## 冒险试玩的备战页面（shop_*，和样稿 mockups/shop/ 的同名图对应）；设置
 ## 设置和存档用截图专用的文件，不读写玩家的存档
 
 var out: String
@@ -476,6 +477,8 @@ func _screens() -> void:
 	manager.current_scene._on_back_button_pressed()
 	await _frames(3)
 
+	await _shop_shots(manager)
+
 	# 设置：第 1 关已通关
 	SaveData.mark_cleared(LevelDB.all().keys()[0])
 	manager.get_node("MenuScene")._on_settings_pressed()
@@ -617,3 +620,127 @@ func _shot(name: String) -> void:
 	await RenderingServer.frame_post_draw
 	_view.get_texture().get_image().save_png("%s/%s.png" % [out, name])
 	print("截图 ", name)
+
+
+## 冒险（试玩）的备战页面，摆成样稿 mockups/shop/default_*.png 的样子（第 6 回合、3 级、21 金币，商店、队列、手牌同样的牌）；
+## 名字和样稿的截图对应：default、states（买不起、已有 2、买走、钱不够升级、锁定）、detail_shop / hand / equip、drag_buy / hand / sell、
+## hand_equip、hand_mid（8 张）、hand_many（12 张）、awake_queue、menu、menu_quit；手机另有 safe（安全区外画成斜纹）
+func _shop_shots(manager: Node) -> void:
+	var run := TrialRun.start(6)
+	var state := run.player
+	var stock := func(ids: Array) -> void:
+		for id in state.shop:
+			if id != "":
+				state.pool.put(id)
+		for id in ids:
+			if id != "":
+				state.pool.take(id)
+		state.shop = ids.duplicate()
+		state.shop_stock = ids.map(func(id): return state.stock(id) if id else 0)
+	var deal := func(hand: Array, lineup: Array) -> void:
+		for item in state.hand + state.lineup_slots:
+			if item:
+				state.pool.put(CardDB.base_id(item.card), 3 if CardDB.is_awakened(item.card) else 1)
+				if item.equip:
+					state.pool.put(item.equip)
+		state.hand = []
+		for i in RunState.LINEUP_SIZE:
+			state.lineup_slots[i] = {}
+		for i in lineup.size():
+			if lineup[i]:
+				state.lineup_slots[i] = {"card": lineup[i][0], "equip": lineup[i][1]}
+		for item in hand:
+			state.hand.append({"card": item[0], "equip": item[1] if item.size() > 1 else ""})
+		for item in state.hand + state.lineup_slots:
+			if item:
+				state.pool.take(CardDB.base_id(item.card), 3 if CardDB.is_awakened(item.card) else 1)
+				if item.equip:
+					state.pool.take(item.equip)
+	state.turn = 6
+	state.level = 3
+	state.xp = 14
+	state.gold = 21
+	var lineup := [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]]
+	var hand := [["tiger"], ["holy_water"], ["porcupine"], ["wooden_sword"], ["shield_guard"]]
+	deal.call(hand, lineup)
+	stock.call(["soldier", "half_elf", "tiger", "holy_lion", "lionheart", "spiked_gauntlet"])
+	var page: Control = load("res://scenes/adventure/build.tscn").instantiate()
+	manager._switch(page)
+	await _frames(8)
+	await _shot("shop_default")
+	if global_var.touch:
+		await _safe_shot(page, "shop_safe")
+	var board: BuildBoard = page.board
+	# 细看面板：商店的牌（没有按钮）、手牌的牌（上场、卖出）
+	var detail := board.open_detail(board.shop_cards[2])
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("shop_detail_shop")
+	detail.free()
+	detail = board.open_detail(board.hand_node.player_hand[0])
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("shop_detail_hand")
+	detail.free()
+	# 拖动：商店的老虎到空卡位、手牌的老虎到空卡位、手牌的豪猪到卖出
+	board.start_drag(board.shop_cards[2])
+	board.drag_to(board.slots[4].position)
+	await _frames(5)
+	await _shot("shop_drag_buy")
+	board.cancel_drag()
+	board.start_drag(board.hand_node.player_hand[0])
+	board.drag_to(board.slots[4].position)
+	await _frames(5)
+	await _shot("shop_drag_hand")
+	board.cancel_drag()
+	board.start_drag(board.hand_node.player_hand[2])
+	board.drag_to(board.sell_rect.get_center())
+	await _frames(5)
+	await _shot("shop_drag_sell")
+	board.cancel_drag()
+	await _frames(3)
+	# 各种状态：已有 2（士兵）、买走的空位、买不起、钱不够升级、锁定
+	state.gold = 2
+	stock.call(["soldier", "", "tiger", "holy_lion", "lionheart", "spiked_gauntlet"])
+	state.set_locked(true)
+	page.refresh()
+	await _frames(5)
+	await _shot("shop_states")
+	state.set_locked(false)
+	state.gold = 21
+	# 手牌里带装备的角色、它的细看面板（组成、拆开）
+	deal.call([["tiger", "iron_sword"], ["holy_water"], ["porcupine"], ["wooden_sword"], ["shield_guard"]], lineup)
+	page.refresh()
+	await _frames(5)
+	await _shot("shop_hand_equip")
+	detail = board.open_detail(board.hand_node.player_hand[0])
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("shop_detail_equip")
+	detail.free()
+	# 手牌多了：8 张整排缩小，12 张叠压
+	var many := [["tiger"], ["holy_water"], ["porcupine"], ["wooden_sword"], ["shield_guard"], ["half_elf"], ["pegasus"], ["iron_sword"],
+		["vulture"], ["marksman"], ["naga"], ["fey_tiger"]]
+	deal.call(many.slice(0, 8), lineup)
+	page.refresh()
+	await _frames(5)
+	await _shot("shop_hand_mid")
+	deal.call(many, lineup)
+	page.refresh()
+	await _frames(5)
+	await _shot("shop_hand_many")
+	# 队列里一张觉醒的士兵
+	deal.call(hand, [["tiger_man", "war_banner"], ["soldier_awakened", ""], [], ["fairy", ""]])
+	page.refresh()
+	await _frames(5)
+	await _shot("shop_awake_queue")
+	# 菜单、返回主菜单的确认
+	var menu: GameMenu = page.open_menu()
+	await _frames(3)
+	await _shot("shop_menu")
+	menu.find_child("Quit", true, false).pressed.emit()
+	await _frames(3)
+	await _shot("shop_menu_quit")
+	for dialog in page.find_children("*", "Dialog", true, false):
+		dialog._close(false)
+	await _frames(2)
+	TrialRun.current = null
+	manager.load_menu_scene()
+	await _frames(3)

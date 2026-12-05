@@ -251,7 +251,8 @@ func _draw_sell(zone: Dictionary, on: bool) -> void:
 	_marks.draw_style_box(box, paint)
 	var text := tr(zone.label)
 	var font_size := 46 if on else 40
-	var center := Vector2(rect.get_center().x, rect.end.y - rect.size.y * 0.42)
+	# 写在这一条的下半段（跟手的小卡多半在上半段）
+	var center := Vector2(rect.get_center().x, rect.position.y + rect.size.y * 0.66)
 	var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var baseline := center.y + (FONT.get_ascent(font_size) - FONT.get_descent(font_size)) / 2
 	_marks.draw_string_outline(FONT, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color(0.2, 0, 0, 0.8))
