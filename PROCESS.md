@@ -35,7 +35,7 @@
 ## 待办
 - 整局模拟留下的：5★ 装备集中、没人用的那批牌、盾和大当不了主体系（先给真人试玩）；存钱走不通、到 7 级的人少、财富和天赋的配合（和天赋系统一起重测）；统一阶段搜索、按金币搜索、整局模拟的流程和标准
 - 手机上别的页面（图鉴、关卡选择、战斗、设置、主菜单）的点击范围和安全区：这次只挪了齿轮和左上角的返回（图鉴连侧栏一起），其余的等各页面下次改动时按 `art-direction.md` 5.1 核对
-- [ ] 商店构筑页面的开发（规则 `docs/plans/shop-build-ui.md`，状态和操作都在 `RunState`；齿轮按统一交互的约定放右上角）
+- [ ] 商店构筑页面的开发（计划 `docs/plans/shop-build-dev.md`，分 2a、2b 两个 PR；规则 `docs/plans/shop-build-ui.md`，状态和操作都在 `RunState`；齿轮按统一交互的约定放右上角）
 - [ ] 冒险模式（规则已讨论，计划 `docs/plans/adventure-mode.md` 是讨论稿，还没开工）
 - [ ] 卡图（计划 `docs/plans/card-art.md`：和开发独立，按星级分批，先定调；原图和成品暂时都在仓库外的 `../design-workspace/cards/`）
 - 之后再定：构筑阶段的拖放反馈、音效；Android 的存档导入导出；正式发布前定 Android 包名（现在是占位的 `com.example.autochess`，改了存档会丢）
