@@ -89,8 +89,10 @@ static func card_filter(where: Dictionary) -> Callable:
 	return func(id: String) -> bool:
 		if id in where.get("exclude", []):
 			return false
+		if not CardDB.has(id):
+			return false
 		var c := CardDB.card(id)
-		if c.is_empty() or where.has("type") and c.type != where.type:
+		if where.has("type") and c.type != where.type:
 			return false
 		if where.has("star"):
 			var stars: Array = where.star if where.star is Array else [where.star, where.star]

@@ -90,7 +90,12 @@ static func all_awakened() -> Dictionary:
 	return _awakened
 
 
-## 一张卡，原卡和觉醒牌都认得
+## 认不认得这个 id（原卡或觉醒牌）
+static func has(id: String) -> bool:
+	return all().has(id) or _awakened.has(id)
+
+
+## 一张卡，原卡和觉醒牌都认得（不认得的 id 报错，先用 has 查）
 static func card(id: String) -> Dictionary:
 	var cards := all()
 	return cards[id] if cards.has(id) else _awakened[id]
