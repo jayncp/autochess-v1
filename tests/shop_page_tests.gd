@@ -334,7 +334,7 @@ func _check_battle(manager: Node) -> void:
 		_fail("打完回来应进入第 %d 回合、发金币，实际第 %d 回合、金币 %d → %d" % [turn + 1, state.turn, gold, state.gold])
 	if state.shop != shop or state.locked:
 		_fail("锁着的商店下一回合不换，然后解锁")
-	if page.round_label.text != tr("ui.shop.round") % state.turn:
+	if page.round_label.text != str(state.turn):
 		_fail("回合数应跟着变")
 
 

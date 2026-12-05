@@ -50,6 +50,7 @@ var state: RunState:
 var econ := EconPanel.new()
 var shop_frame := Control.new()
 var battle := VBoxContainer.new()
+## 回合数：数字单独放大（"第 6 回合"）
 var round_label := Label.new()
 var sort_button: HitButton
 var start_button := UiButton.new()
@@ -153,7 +154,7 @@ func refresh(events: Array = []) -> void:
 		minis[i].visible = collapsed and i < state.shop.size()
 		if minis[i].visible:
 			minis[i].show_offer(state, i)
-	round_label.text = tr("ui.shop.round") % state.turn
+	round_label.text = str(state.turn)
 
 
 # ---------- 快捷键（PC，docs/plans/shop-build-ui.md 4.6）----------
@@ -467,11 +468,26 @@ func _build_battle() -> void:
 	battle.mouse_filter = MOUSE_FILTER_IGNORE
 	battle.alignment = BoxContainer.ALIGNMENT_CENTER
 	battle.add_theme_constant_override("separation", 22)
-	round_label.theme_type_variation = &"GroupLabel"
-	round_label.add_theme_font_size_override("font_size", 30)
-	round_label.add_theme_color_override("font_color", Color("ffe7a8"))
-	round_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	battle.add_child(round_label)
+	var round_row := HBoxContainer.new()
+	round_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	round_row.add_theme_constant_override("separation", 8)
+	round_row.mouse_filter = MOUSE_FILTER_IGNORE
+	var parts := tr("ui.shop.round").split("%d")
+	for i in parts.size():
+		if i > 0:
+			round_label.add_theme_font_override("font", preload("res://assets/fonts/sans_bold.tres"))
+			round_label.add_theme_font_size_override("font_size", 38)
+			round_label.add_theme_constant_override("outline_size", 6)
+			round_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+			round_row.add_child(round_label)
+		if parts[i].strip_edges():
+			var label := Label.new()
+			label.text = parts[i].strip_edges()
+			label.theme_type_variation = &"GroupLabel"
+			label.add_theme_font_size_override("font_size", 28)
+			label.add_theme_color_override("font_color", Color("ffe7a8"))
+			round_row.add_child(label)
+	battle.add_child(round_row)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 24 if touch else 18)
