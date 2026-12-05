@@ -157,14 +157,17 @@ func _place_big(left: bool) -> void:
 	var y := _band.position.y + half.y if _band.get_center().y < _bounds.get_center().y else _band.end.y - CAPTION_BELOW - half.y
 	_big.position = Vector2(x, clampf(y, _bounds.position.y + MARGIN + half.y, _bounds.end.y - CAPTION_BELOW - MARGIN - half.y))
 	var big := Rect2(_big.position - half, half * 2).grow(MARGIN * 2)
+	# 只有一排的区域（手牌、选卡区）让开大图；卡位、角上的卖出、不画的区域不动（大图总在指针的另一侧，挡住它们时指针也不在那里）。
+	# 让开后宽度不小于 0（大图整个盖住它时就是空的）
 	for i in zones.size():
 		var rect := _rects[i]
-		if zones[i]["style"] in ["", "slot"] or not rect.intersects(big):
+		if not zones[i]["style"] in ["hand", "remove"] or not rect.intersects(big):
 			zones[i]["rect"] = rect
 		elif left:
-			zones[i]["rect"] = Rect2(big.end.x, rect.position.y, rect.end.x - big.end.x, rect.size.y)
+			var start := minf(big.end.x, rect.end.x)
+			zones[i]["rect"] = Rect2(start, rect.position.y, rect.end.x - start, rect.size.y)
 		else:
-			zones[i]["rect"] = Rect2(rect.position.x, rect.position.y, big.position.x - rect.position.x, rect.size.y)
+			zones[i]["rect"] = Rect2(rect.position.x, rect.position.y, maxf(0, big.position.x - rect.position.x), rect.size.y)
 	_update_dim()
 	_marks.queue_redraw()
 	_caption.queue_redraw()

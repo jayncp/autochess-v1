@@ -94,7 +94,7 @@ ICONS = {
     "play": '<path d="M14 8v32l26-16z"/>',
     "chevron_down": '<path d="M10 16l14 14 14-14 3.5 3.5L24 37 6.5 19.5z"/>',
     # 商店页面（样稿 mockups/shop.js 的 ICON，24 网格放大 2 倍）：刷新、开着的锁、升级、查看对手、冒险事件（罗盘）、
-    # 整理手牌、牌库（一叠牌）、收起 / 展开商店
+    # 整理手牌、牌库（一叠牌）、收起 / 展开商店（fold_up、fold_down）
     "refresh": _x2(
         '<path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z"/>'
     ),
@@ -110,7 +110,8 @@ ICONS = {
     "compass": _x2('<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm2.2 12.2L6 18l3.8-8.2L18 6z"/>'),
     "sort": _x2('<path d="M3 5h18v2.5H3zm0 5.75h12v2.5H3zM3 16.5h6V19H3zM17 13h2.5v5H22l-3.75 4-3.75-4H17z"/>'),
     "deck": _x2('<path d="M8 2h11a2 2 0 0 1 2 2v14h-2V4H8z"/><rect x="3" y="6" width="13.5" height="16" rx="2"/>'),
-    "chevron_up": _x2('<path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z"/>'),
+    "fold_up": _x2('<path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z"/>'),
+    "fold_down": _x2('<path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/>'),
 }
 ## 压在卡图上的图标（种族、时机），要导出描边版
 OUTLINED = ["human", "beast", "divine", "elf", "nature", "treasure", "pre_battle", "on_enter", "on_engage"]

@@ -926,3 +926,7 @@ func _test_page_queries() -> void:
 	_same(range(RunState.LINEUP_SIZE).map(state.unlock_level), [1, 1, 2, 4, 5, 6, 7], "各卡位几级解锁（上阵人数 2/3/3/4/5/6/7）")
 	state.modifiers = [{"stat": "slots", "op": "add", "value": 1}]
 	_same(range(RunState.LINEUP_SIZE).map(state.unlock_level), [1, 1, 1, 2, 4, 5, 6], "上阵人数 +1 时")
+	# 概率表：各等级的上阵人数、概率（权重被改过时放大到 100%）、升级经验
+	_same([state.slots_at(1), state.slots_at(7), state.xp_to_next(1), state.xp_to_next(7)], [3, 7, 2, 0], "概率表的上阵人数、升级经验")
+	state.modifiers = [{"stat": "odds_1", "op": "mul", "value": 3}]
+	_same(state.odds_percent(2).map(func(x): return roundi(x * 100)), [75, 25, 0, 0, 0], "1★ 的权重 ×3 后 2 级的概率")

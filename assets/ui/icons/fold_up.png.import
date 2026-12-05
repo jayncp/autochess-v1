@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://e44vsh2tsyew"
-path="res://.godot/imported/chevron_up.png-1f4a443861899e1797dc06e2fcc9bd08.ctex"
+uid="uid://dpq6qgj6g0nnc"
+path="res://.godot/imported/fold_up.png-a14d0c29c8514229a88d369ffb5d2aa8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/icons/chevron_up.png"
-dest_files=["res://.godot/imported/chevron_up.png-1f4a443861899e1797dc06e2fcc9bd08.ctex"]
+source_file="res://assets/ui/icons/fold_up.png"
+dest_files=["res://.godot/imported/fold_up.png-a14d0c29c8514229a88d369ffb5d2aa8.ctex"]
 
 [params]
 

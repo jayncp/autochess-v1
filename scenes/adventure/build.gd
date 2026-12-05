@@ -14,8 +14,8 @@ const MARGIN := 14.0
 const GAP_ROW := 32.0
 ## 队列和手牌之间
 const GAP_AH := 24.0
-## 齿轮那一竖条的宽（齿轮在安全区的右上角，经济区让开它）
-const GEAR_STRIP := GameMenu.GEAR_INSET.x + GameMenu.GEAR_SIZE + 12
+## 齿轮那一竖条的宽（齿轮在安全区的右上角，经济区、收起时的队列让开它；手机上让开点击范围）
+const GEAR_STRIP := {false: GameMenu.GEAR_INSET.x + GameMenu.GEAR_SIZE + 12, true: GameMenu.GEAR_INSET.x + (GameMenu.GEAR_SIZE + HitButton.HIT) / 2 + 8}
 ## 经济区、战斗区的宽：PC、手机
 const RIGHT_W := {false: 352.0, true: 420.0}
 ## 商店：上下左右的空、角色和装备之间多出来的空、相邻两张最少空多少；经济区最矮多少
@@ -28,6 +28,12 @@ const ECON_MIN := 316.0
 ## 卖出那一条的宽（安全区里面）、和手牌区之间的空带
 const CORNER_W := {false: 140.0, true: 150.0}
 const BAND := 60.0
+## 收起后的细栏：高（手机上点击范围 110，PC 100）、里面的边距和简写之间的空
+const BAR_HEIGHT := {false: 100.0, true: 110.0}
+const BAR_PAD := 14.0
+const MINI_GAP := 10.0
+## 齿轮下面的收起 / 展开按钮离齿轮多远（手机上两个的点击范围各 110、不重叠）
+const FOLD_GAP := {false: 12.0, true: 44.0}
 ## 战斗区：图标按钮的图形边长、开始战斗的高
 const ICON_BUTTON := {false: 66.0, true: 96.0}
 const START_HEIGHT := {false: 84.0, true: 104.0}
@@ -44,17 +50,26 @@ var state: RunState:
 var econ := EconPanel.new()
 var shop_frame := Control.new()
 var battle := VBoxContainer.new()
+## 回合数：数字单独放大（"第 6 回合"）
 var round_label := Label.new()
 var sort_button: HitButton
 var start_button := UiButton.new()
 var front_mark := HBoxContainer.new()
 var peek := CardPeek.new()
+## 商店收起成细栏（这一页里记着，不存档）
+var collapsed := false
+var fold_button: HitButton
+var shop_bar := Control.new()
+var minis: Array[ShopMini] = []
+## 按住 Tab 显示的快捷键（PC）
+var keys := KeyHints.new()
 var slots: Array[CardSlot] = []
 ## 开战了还没回来
 var _in_battle := false
 ## 商店每一格的中心（布局给出）、商店那一块的范围、分隔线的 x
 var _shop_rect := Rect2()
 var _separator_x := 0.0
+var _bar_separator_x := 0.0
 
 
 func _ready() -> void:
@@ -68,6 +83,8 @@ func _ready() -> void:
 	econ.buy_level_pressed.connect(func(): apply(state.buy_level(), econ.upgrade))
 	econ.refresh_pressed.connect(func(): apply(state.refresh(), econ.refresh_button))
 	econ.lock_pressed.connect(func(): apply(state.set_locked(not state.locked), econ.lock_button))
+	econ.draw.connect(func(): shop_bar.queue_redraw())
+	econ.level_pressed.connect(open_odds)
 	_build_front_mark()
 	_build_battle()
 	for i in RunState.LINEUP_SIZE:
@@ -80,6 +97,10 @@ func _ready() -> void:
 	board.peek = peek
 	add_child(peek)
 	GameMenu.add_gear(self, open_menu)
+	_build_bar()
+	keys.buttons = [[econ.refresh_button, KeyHints.key_name(KeyHints.KEYS.refresh)], [econ.upgrade, KeyHints.key_name(KeyHints.KEYS.level)],
+		[econ.lock_button, KeyHints.key_name(KeyHints.KEYS.lock)]]
+	add_child(keys)
 	resized.connect(_layout)
 	visibility_changed.connect(_on_visibility_changed)
 	_layout()
@@ -129,7 +150,74 @@ func refresh(events: Array = []) -> void:
 	board.sync(events)
 	econ.show_state(state)
 	shop_frame.queue_redraw()
-	round_label.text = tr("ui.shop.round") % state.turn
+	for i in minis.size():
+		minis[i].visible = collapsed and i < state.shop.size()
+		if minis[i].visible:
+			minis[i].show_offer(state, i)
+	round_label.text = str(state.turn)
+
+
+# ---------- 快捷键（PC，docs/plans/shop-build-ui.md 4.6）----------
+
+## 按住 Tab 显示快捷键、松开收起（不让 Tab 切换焦点）
+func _input(event: InputEvent) -> void:
+	if global_var.touch or not (event is InputEventKey and event.keycode == KEY_TAB):
+		return
+	get_viewport().set_input_as_handled()
+	if event.echo:
+		return
+	keys.table_center = Vector2(size.x / 2, slots[0].position.y)
+	keys.set_shown(event.pressed and Modal.top(get_tree()) == null)
+	keys.set_card(board.hovered, board.place_of(board.hovered) if board.hovered else [])
+
+
+## F 买悬停的商店牌，E 卖悬停的牌，D 刷新，R 升级，Q 锁定；有盖着的一层、拖动中不响应
+func _unhandled_key_input(event: InputEvent) -> void:
+	if global_var.touch or not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if Modal.top(get_tree()) or board.card_being_dragged:
+		return
+	var card = board.hovered if board.hovered and is_instance_valid(board.hovered) else null
+	var at: Array = board.place_of(card) if card else []
+	match event.keycode:
+		KeyHints.KEYS.buy:
+			if at and at[0] == RunState.SHOP:
+				board.return_card(card)
+				apply(state.buy(at[1]), card)
+		KeyHints.KEYS.sell:
+			if at and at[0] != RunState.SHOP:
+				apply(state.sell(at), card)
+		KeyHints.KEYS.refresh:
+			apply(state.refresh(), econ.refresh_button)
+		KeyHints.KEYS.level:
+			apply(state.buy_level(), econ.upgrade)
+		KeyHints.KEYS.lock:
+			apply(state.set_locked(not state.locked), econ.lock_button)
+		_:
+			return
+	get_viewport().set_input_as_handled()
+
+
+## 悬停的牌换了（按住 Tab 时跟着换提示）
+func hover_changed() -> void:
+	if keys.visible:
+		keys.set_card(board.hovered, board.place_of(board.hovered) if board.hovered else [])
+
+
+## 概率表：挂在"等级 + 经验条"那一块下面；已经开着就关掉
+func open_odds() -> OddsTable:
+	for table in find_children("*", "OddsTable", true, false):
+		table.close()
+		return null
+	return OddsTable.open(self, state, econ.level_block)
+
+
+## 商店收起成细栏 / 展开：队列和手牌跟着变大 / 变小
+func set_collapsed(on: bool) -> void:
+	collapsed = on
+	fold_button.icon = load("res://assets/ui/icons/%s.png" % ("fold_down" if on else "fold_up"))
+	_layout()
+	refresh()
 
 
 ## 拖动时战斗区收起来（手牌区一直到卖出那一条）
@@ -174,8 +262,19 @@ func _layout() -> void:
 	var side := 20.0 if touch else 40.0
 	var right_w: float = RIGHT_W[touch]
 
+	# 齿轮下面是收起 / 展开商店
+	var gear_top: float = HitButton.top_inset() + safe.top
+	fold_button.position = Vector2(x1 - GameMenu.GEAR_INSET.x - GameMenu.GEAR_SIZE, gear_top + GameMenu.GEAR_SIZE + FOLD_GAP[touch])
+	fold_button.size = Vector2.ONE * GameMenu.GEAR_SIZE
+	shop_frame.visible = not collapsed
+	shop_bar.visible = collapsed
+	board.show_shop = not collapsed
+	econ.bar = collapsed
+	if collapsed:
+		_layout_bar(x0, x1, safe)
+
 	# 商店和经济区
-	var econ_rect := Rect2(x1 - GEAR_STRIP - right_w + 10, MARGIN + safe.top, right_w - 10, 0)
+	var econ_rect := Rect2(x1 - float(GEAR_STRIP[touch]) - right_w + 10, MARGIN + safe.top, right_w - 10, 0)
 	var shop_left := x0 + (8.0 if touch else 16.0)
 	var shop_w := econ_rect.position.x - 22 - shop_left
 	var room := shop_w - 2 * SHOP_PAD.x - SHOP_SEP
@@ -189,8 +288,9 @@ func _layout() -> void:
 	var gap := minf(SHOP_MAX_GAP[touch], (room - count * card_w) / (count - 1))
 	_shop_rect = Rect2(shop_left, econ_rect.position.y, shop_w, shop_h)
 	econ_rect.size.y = shop_h
-	econ.position = econ_rect.position
-	econ.size = econ_rect.size
+	if not collapsed:
+		econ.position = econ_rect.position
+		econ.size = econ_rect.size
 	var x := shop_left + SHOP_PAD.x + (room - count * card_w - (count - 1) * gap) / 2
 	var top := _shop_rect.position.y + SHOP_PAD.top + (shop_h - SHOP_PAD.top - SHOP_PAD.bottom - offer_h) / 2
 	var centers := []
@@ -206,10 +306,11 @@ func _layout() -> void:
 	shop_frame.position = _shop_rect.position
 	shop_frame.size = _shop_rect.size
 
-	# 队列和手牌
-	var queue_top := _shop_rect.end.y + GAP_ROW
+	# 队列和手牌（收起时队列让开齿轮那一竖条）
+	var queue_top := (shop_bar.get_rect().end.y if collapsed else _shop_rect.end.y) + GAP_ROW
 	var room_y := bottom - queue_top - GAP_AH
-	var columns := BoardLayout.columns(x0 + side, x1 - side, minf(1.0, room_y / 2 / BoardLayout.card_height(1, false)))
+	var queue_right: float = x1 - GEAR_STRIP[touch] if collapsed else x1 - side
+	var columns := BoardLayout.columns(x0 + side, queue_right, minf(1.0, room_y / 2 / BoardLayout.card_height(1, false)))
 	var row_h := BoardLayout.card_height(columns.scale, false)
 	var hand_scale := minf(1.0, (bottom - queue_top - row_h - GAP_AH) / BoardLayout.card_height(1, false))
 	var hand_h := BoardLayout.card_height(hand_scale, false)
@@ -237,6 +338,7 @@ func _layout() -> void:
 	board.band_zones = [Rect2(x0 + corner, hand_y - 12, BAND, board.hand_zone.size.y), Rect2(x1 - corner - BAND, hand_y - 12, BAND, board.hand_zone.size.y)]
 	board.sell_rect = Rect2(x1 - corner, hand_y - 12, corner, size.y - safe.bottom - hand_y + 12)
 	board.sell_paint = Rect2(x1 - corner, hand_y - 12, size.x - x1 + corner, size.y - hand_y + 12)
+	board.gain_origin = size / 2
 	if is_node_ready():
 		board.sync([], 0)
 
@@ -278,7 +380,68 @@ func _draw_shop_frame() -> void:
 	shop_frame.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)]), Color("ffd98a"))
 
 
+## 收起后的细栏（样稿 collapsed_*.png）：左边这批牌的简写（点一下就买，角色和装备之间一道分隔），右边经济区排成一行
+func _layout_bar(x0: float, x1: float, safe: Dictionary) -> void:
+	var touch: bool = global_var.touch
+	var left := x0 + (8.0 if touch else 16.0)
+	shop_bar.position = Vector2(left, MARGIN + safe.top)
+	shop_bar.size = Vector2(x1 - float(GEAR_STRIP[touch]) - left, BAR_HEIGHT[touch])
+	var econ_w := EconPanel.bar_width()
+	econ.size = Vector2(econ_w, shop_bar.size.y)
+	econ.position = Vector2(shop_bar.get_rect().end.x - BAR_PAD - econ_w, shop_bar.position.y)
+	var count := minis.size()
+	var characters := int(state.economy.shop.character)
+	var room := econ.position.x - MINI_GAP - shop_bar.position.x - BAR_PAD - (count - 1) * MINI_GAP - ShopMini.SEPARATOR
+	var width := room / count
+	var height: float = EconPanel.BAR_BUTTON[touch]
+	var x := shop_bar.position.x + BAR_PAD
+	for i in count:
+		if i == characters:
+			_bar_separator_x = x + ShopMini.SEPARATOR / 2 - MINI_GAP / 2
+			x += ShopMini.SEPARATOR
+		minis[i].position = Vector2(x, shop_bar.position.y + (shop_bar.size.y - height) / 2)
+		minis[i].size = Vector2(width, height)
+		x += width + MINI_GAP
+
+
+func _draw_bar() -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.05, 0.065, 0.16, 0.9)
+	box.set_corner_radius_all(8)
+	var locked := state.locked
+	box.border_color = Color("9fd0ff") if locked else Color(1, 0.851, 0.541, 0.5)
+	box.set_border_width_all(2 if locked else 1)
+	box.shadow_color = Color(0.47, 0.7, 1, 0.35) if locked else Color(0, 0, 0, 0.55)
+	box.shadow_size = 22 if locked else 16
+	shop_bar.draw_style_box(box, Rect2(Vector2.ZERO, shop_bar.size))
+	var x := _bar_separator_x - shop_bar.position.x
+	var c := Vector2(x, shop_bar.size.y / 2)
+	shop_bar.draw_line(c - Vector2(0, 28), c + Vector2(0, 28), Color(1, 0.851, 0.541, 0.6), 2)
+	var d := 4.0
+	shop_bar.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)]), Color("ffd98a"))
+
+
 # ---------- 搭界面 ----------
+
+## 齿轮下面的收起 / 展开按钮和收起后的细栏（简写按钮；经济区在细栏里时由 econ 自己排）
+func _build_bar() -> void:
+	fold_button = HitButton.make(load("res://assets/ui/icons/fold_up.png"), GameMenu.GEAR_SIZE)
+	fold_button.name = "Fold"
+	fold_button.pressed.connect(func(): set_collapsed(not collapsed))
+	add_child(fold_button)
+	shop_bar.mouse_filter = MOUSE_FILTER_IGNORE
+	shop_bar.draw.connect(_draw_bar)
+	shop_bar.visible = false
+	add_child(shop_bar)
+	move_child(shop_bar, econ.get_index())
+	for i in state.shop.size():
+		var mini := ShopMini.new()
+		mini.name = "Mini%d" % i
+		mini.visible = false
+		mini.pressed.connect(func(): apply(state.buy(i), mini))
+		add_child(mini)
+		minis.append(mini)
+
 
 func _build_front_mark() -> void:
 	front_mark.mouse_filter = MOUSE_FILTER_IGNORE
@@ -305,11 +468,26 @@ func _build_battle() -> void:
 	battle.mouse_filter = MOUSE_FILTER_IGNORE
 	battle.alignment = BoxContainer.ALIGNMENT_CENTER
 	battle.add_theme_constant_override("separation", 22)
-	round_label.theme_type_variation = &"GroupLabel"
-	round_label.add_theme_font_size_override("font_size", 30)
-	round_label.add_theme_color_override("font_color", Color("ffe7a8"))
-	round_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	battle.add_child(round_label)
+	var round_row := HBoxContainer.new()
+	round_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	round_row.add_theme_constant_override("separation", 8)
+	round_row.mouse_filter = MOUSE_FILTER_IGNORE
+	var parts := tr("ui.shop.round").split("%d")
+	for i in parts.size():
+		if i > 0:
+			round_label.add_theme_font_override("font", preload("res://assets/fonts/sans_bold.tres"))
+			round_label.add_theme_font_size_override("font_size", 38)
+			round_label.add_theme_constant_override("outline_size", 6)
+			round_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+			round_row.add_child(round_label)
+		if parts[i].strip_edges():
+			var label := Label.new()
+			label.text = parts[i].strip_edges()
+			label.theme_type_variation = &"GroupLabel"
+			label.add_theme_font_size_override("font_size", 28)
+			label.add_theme_color_override("font_color", Color("ffe7a8"))
+			round_row.add_child(label)
+	battle.add_child(round_row)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 24 if touch else 18)

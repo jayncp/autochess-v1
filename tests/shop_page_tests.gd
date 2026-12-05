@@ -32,6 +32,9 @@ func run(manager: Node) -> Array[String]:
 	await _check_detail()
 	await _check_merge()
 	await _check_buttons()
+	await _check_collapsed()
+	await _check_odds()
+	await _check_keys()
 	await _check_menu(manager)
 	await _check_battle(manager)
 	page.back_to_menu.emit()
@@ -254,10 +257,17 @@ func _check_merge() -> void:
 	_stock([id, "", "", "", "", ""])
 	board.tap_card(board.shop_cards[0])
 	await runner._frames(1)
-	if state.lineup_slots[0].get("card") != CardDB.awakened_id(id) or board.slots[0].card_in_slot.card_id != CardDB.awakened_id(id):
-		_fail("凑够三张应合成觉醒的，落在场上那张的位置，实际 %s" % [state.lineup_slots[0]])
-	if state.owned(id) != 3 or state.hand.any(func(item): return item.card == id):
-		_fail("合成后另外两张应去掉")
+	if state.lineup_slots[0].get("card") != CardDB.awakened_id(id) or state.owned(id) != 3 or state.hand.any(func(item): return item.card == id):
+		_fail("凑够三张应立刻合成觉醒的，落在场上那张的位置，另外两张去掉，实际 %s" % [state.lineup_slots[0]])
+	# 动画不挡操作：播放中接着刷新
+	page.econ.refresh_pressed.emit()
+	await runner.create_timer(MergeFx.LIFT + MergeFx.FLY + MergeFx.GATHER + MergeFx.POP + 0.6).timeout
+	if board.slots[0].card_in_slot.card_id != CardDB.awakened_id(id) or board.slots[0].card_in_slot.scale != Vector2.ONE:
+		_fail("合成的动画播完，落点应是觉醒的卡面、原大小")
+	var cards := board.get_children().filter(func(c): return "card_id" in c and not c.is_queued_for_deletion())
+	var expect := state.hand.size() + state.lineup().size() + state.shop.filter(func(x): return x != "").size()
+	if cards.size() != expect or board.get_children().any(func(c): return c is MergeFx):
+		_fail("合成的动画播完不应留下多余的卡牌节点，实际 %d 张，应为 %d" % [cards.size(), expect])
 
 
 ## 按钮：刷新（花钱、换一批）、锁定（商店的框变蓝，下一回合不换）、升级、整理手牌
@@ -324,7 +334,7 @@ func _check_battle(manager: Node) -> void:
 		_fail("打完回来应进入第 %d 回合、发金币，实际第 %d 回合、金币 %d → %d" % [turn + 1, state.turn, gold, state.gold])
 	if state.shop != shop or state.locked:
 		_fail("锁着的商店下一回合不换，然后解锁")
-	if page.round_label.text != tr("ui.shop.round") % state.turn:
+	if page.round_label.text != str(state.turn):
 		_fail("回合数应跟着变")
 
 
@@ -337,3 +347,113 @@ func _check_empty_battle(manager: Node) -> void:
 	await runner._frames(2)
 	if winner != 1 or state.turn != 2:
 		_fail("队列空着开战应算输、回来是第 2 回合，实际胜负 %d、第 %d 回合" % [winner, state.turn])
+
+
+## 商店收起成细栏：商店牌的节点去掉，细栏里六张简写（买走的只留虚线框），点简写就买；经济区排成一行，刷新照常；展开回来
+func _check_collapsed() -> void:
+	_stock(["tiger", "soldier", "", "pixie", "lionheart", "venom_sac"])
+	page.fold_button.pressed.emit()
+	await runner._frames(1)
+	if not page.collapsed or board.shop_cards.any(func(c): return c != null and is_instance_valid(c) and not c.is_queued_for_deletion()):
+		_fail("收起后商店的牌应去掉")
+	if not page.econ.bar or page.minis.filter(func(m): return m.visible).size() != 6 or page.minis[2].id != "":
+		_fail("收起后细栏里应有六张简写（第 3 格买走了）、经济区排成一行")
+	var gold := state.gold
+	page.minis[0].pressed.emit()
+	await runner._frames(1)
+	if state.shop[0] != "" or state.gold != gold - 1 or page.minis[0].id != "":
+		_fail("点细栏里的简写应买下")
+	page.econ.refresh_pressed.emit()
+	await runner._frames(1)
+	if page.minis.any(func(m): return m.id == "") and state.shop.all(func(id): return id != ""):
+		_fail("细栏里刷新后简写应跟着换")
+	# 收起时手牌那一排更高，拖动时的大图会压到手牌区和卖出那一条：指针在左半边（大图在右边）、右半边各拖一次，不报错
+	_give(["pixie"])
+	var card = board.hand_node.player_hand[-1]
+	board.start_drag(card)
+	board.drag_to(Vector2(page.size.x * 0.1, board.hand_zone.get_center().y))
+	board.drag_to(Vector2(page.size.x * 0.9, board.hand_zone.get_center().y))
+	board.drag_to(board.sell_rect.get_center())
+	board.cancel_drag()
+	page.econ.lock_pressed.emit()  # 刷新会解锁；后面开战要检查锁着的商店不换
+	page.fold_button.pressed.emit()
+	await runner._frames(1)
+	if page.collapsed or page.econ.bar or board.shop_cards.filter(func(c): return c != null).size() != state.shop.filter(func(id): return id != "").size():
+		_fail("展开后商店的牌应回来")
+
+
+## 概率表：点"等级 + 经验条"弹出，7 行，当前级、下一级标出来，数是 RunState 的；再点、点框外关闭
+func _check_odds() -> void:
+	page.econ.level_block.pressed.emit()
+	await runner._frames(2)
+	var tables := page.find_children("*", "OddsTable", true, false)
+	if tables.size() != 1:
+		_fail("点等级那一块应弹出概率表")
+		return
+	var table: OddsTable = tables[0]
+	var rows := table.find_children("Level*", "PanelContainer", true, false)
+	if rows.size() != RunState.MAX_LEVEL:
+		_fail("概率表应有 %d 行，实际 %d" % [RunState.MAX_LEVEL, rows.size()])
+	var row: Node = table.find_child("Level%d" % state.level, true, false)
+	var texts: Array = row.find_children("*", "Label", true, false).map(func(l): return l.text)
+	var odds: Array = state.odds_percent(state.level).map(func(p): return "%d%%" % roundi(p * 100))
+	if not tr("ui.shop.odds_current") in texts or not odds.all(func(t): return t in texts) or not str(state.slots()) in texts:
+		_fail("当前级那一行应标“当前”、写上场人数和概率，实际 %s" % [texts])
+	page.econ.level_block.pressed.emit()
+	await runner._frames(1)
+	if page.find_children("*", "OddsTable", true, false).any(func(t): return not t.is_queued_for_deletion()):
+		_fail("再点等级那一块应关掉概率表")
+	await runner._frames(1)
+	if page.econ.level_block.z_index != 0:
+		_fail("关掉概率表后等级那一块应回到原来的图层")
+
+
+func _key(keycode: int, pressed := true) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.pressed = pressed
+	return event
+
+
+## PC 快捷键：D 刷新、Q 锁定、R 升级、F 买悬停的商店牌、E 卖悬停的牌；按住 Tab 显示快捷键（按钮提到暗层上面），松开收起
+func _check_keys() -> void:
+	state.gold = 40
+	var locked := state.locked
+	page._unhandled_key_input(_key(KEY_Q))
+	if state.locked == locked:
+		_fail("Q 应切换锁定")
+	page._unhandled_key_input(_key(KEY_Q))
+	var gold := state.gold
+	page._unhandled_key_input(_key(KEY_D))
+	if state.gold != gold - state.refresh_cost() - 0 and state.gold != gold - 1:
+		_fail("D 应刷新")
+	var level := state.level
+	if state.level < RunState.MAX_LEVEL:
+		page._unhandled_key_input(_key(KEY_R))
+		if state.level != level + 1:
+			_fail("R 应升级")
+	_stock(["tiger", "soldier", "pixie", "angel", "lionheart", "venom_sac"])
+	var shop_card = board.shop_cards[1]
+	board.on_hovered_over_card(shop_card)
+	page._unhandled_key_input(_key(KEY_F))
+	await runner._frames(1)
+	if state.shop[1] != "" or not state.hand.any(func(item): return item.card == "soldier"):
+		_fail("F 应买下悬停的商店牌")
+	board.on_hovered_off_card(shop_card)
+	var hand_card = board.hand_node.player_hand[-1]
+	var count := state.hand.size()
+	board.on_hovered_over_card(hand_card)
+	page._input(_key(KEY_TAB))
+	if not page.keys.visible or page.econ.refresh_button.z_index <= KeyHints.Z or page.keys.card != hand_card:
+		_fail("按住 Tab 应显示快捷键，按钮和悬停的牌提到暗层上面")
+	page._input(_key(KEY_TAB, false))
+	if page.keys.visible or page.econ.refresh_button.z_index != 0 or hand_card.z_as_relative == false:
+		_fail("松开 Tab 应收起快捷键，按钮和牌放回原来的图层")
+	page._unhandled_key_input(_key(KEY_E))
+	await runner._frames(1)
+	if state.hand.size() != count - 1:
+		_fail("E 应卖掉悬停的牌")
+	board.hovered = null
+	if state.locked != locked:  # 刷新会解锁；后面开战要检查锁着的商店不换
+		state.set_locked(locked)
+		page.refresh()

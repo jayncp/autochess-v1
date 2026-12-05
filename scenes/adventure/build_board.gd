@@ -13,6 +13,9 @@ extends BoardDrag
 const SETTLE_TIME := 0.14
 ## PC 悬停在商店的牌上抬起多少
 const HOVER_LIFT := 6.0
+## 一次得到几张牌：依次飞进手牌的间隔、每张飞多久
+const GAIN_STAGGER := 0.1
+const GAIN_FLY := 0.25
 
 var page
 var state: RunState:
@@ -36,21 +39,36 @@ var hand_zone := Rect2()
 var band_zones: Array = []
 var sell_rect := Rect2()
 var sell_paint := Rect2()
+## PC 上鼠标悬停的牌（卡牌节点）；没有为 null
+var hovered = null
+## 商店展开着（收起成细栏时没有商店牌的节点，买在细栏的简写上）
+var show_shop := true
+## 一次得到几张牌时，牌从这里亮出来（屏幕中间）
+var gain_origin := Vector2(960, 540)
 
 
 # ---------- 按状态摆卡 ----------
 
 ## 按 RunState 摆好商店、队列、手牌的卡牌节点：已有的节点移过去，新的生成（从商店买来的从那一格飞过去），没了的去掉。
-## events 是刚做完的操作发生了什么（找买来的牌从哪一格来）
+## events 是刚做完的操作发生了什么：找买来的牌从哪一格来；一次得到几张牌（不是买的）时从屏幕中间依次飞进手牌，
+## 间隔 GAIN_STAGGER；有合成（awaken）时，合掉的两张不马上去掉，交给 MergeFx 飞到落点再去掉（触发合成的那张到位后才开始）
 func sync(events: Array = [], speed := SETTLE_TIME) -> void:
 	var bought := {}  # 得到的牌落在哪 -> 从商店第几格来
+	var bought_slots := []
 	var last_buy := -1
+	var gains := 0  # 不是买来的、得到的牌
+	var gain_order := {}  # 得到的牌落在哪 -> 第几张
 	for e in events:
 		if e.type == "buy":
 			last_buy = e.slot
+			bought_slots.append(e.slot)
 		elif e.type == "gain" and last_buy >= 0:
 			bought[str(e.to)] = last_buy
 			last_buy = -1
+		elif e.type == "gain":
+			gain_order[str(e.to)] = gains
+			gains += 1
+	var staggered := {}  # 新生成、要依次飞进来的节点 -> 第几张
 	var kept := []
 	var new_pairs := []
 	var hand_cards := []
@@ -58,6 +76,8 @@ func sync(events: Array = [], speed := SETTLE_TIME) -> void:
 		var pair := _pair_for(state.hand[i], bought.get(str([RunState.HAND, i]), -1))
 		new_pairs.append(pair)
 		hand_cards.append(pair[1])
+		if gains > 1 and not _has_node(state.hand[i]) and gain_order.has(str([RunState.HAND, i])):
+			staggered[pair[1]] = gain_order[str([RunState.HAND, i])]
 	for k in RunState.LINEUP_SIZE:
 		var slot: CardSlot = slots[k]
 		slot.card_in_slot = null
@@ -77,9 +97,10 @@ func sync(events: Array = [], speed := SETTLE_TIME) -> void:
 		card.move_to(slot.position, speed)
 	for pair in new_pairs:
 		kept.append(pair[1])
+	var leaving := []
 	for pair in _pairs:
 		if not pair[1] in kept and is_instance_valid(pair[1]):
-			pair[1].queue_free()
+			leaving.append(pair[1])
 	_pairs = new_pairs
 	for card in hand_cards:
 		card.card_slot_card_is_in = null
@@ -87,7 +108,63 @@ func sync(events: Array = [], speed := SETTLE_TIME) -> void:
 		card.set_behind(true)
 	hand_node.player_hand = hand_cards
 	hand_node.update_hand_positions(speed)
+	for card in staggered:
+		_fly_in(card, staggered[card])
+	for e in events:
+		if e.type == "awaken":
+			_merge(e, leaving, bought_slots, gain_order, gains)
+	for card in leaving:
+		card.queue_free()
 	_sync_shop()
+
+
+## 一次得到几张牌：第 k 张从屏幕中间亮出来，等 k × GAIN_STAGGER 秒再飞进手牌
+func _fly_in(card, k: int) -> void:
+	card.stop_moving()
+	card.position = gain_origin
+	var tween: Tween = card.create_tween()
+	tween.tween_interval(k * GAIN_STAGGER)
+	tween.tween_property(card, "position", card.starting_position, GAIN_FLY).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	card.set_meta("tween", tween)
+
+
+## 一次合成：飞的两张从刚去掉的节点里找（同一张原卡的），不够的是买来的那张（商店那一格的节点）、
+## 或者刚得到就合掉的那张（从屏幕中间生成一张）；落点是合成后的那一项的节点
+func _merge(e: Dictionary, leaving: Array, bought_slots: Array, gain_order: Dictionary, gains: int) -> void:
+	var base := CardDB.base_id(e.card)
+	var flyers := []
+	var delay := 0.0
+	for card in leaving.duplicate():
+		if flyers.size() < 2 and CardDB.base_id(card.card_id) == base:
+			flyers.append(card)
+			leaving.erase(card)
+	for s in bought_slots:
+		var shop_card = shop_cards[s] if s < shop_cards.size() else null
+		if flyers.size() < 2 and shop_card and is_instance_valid(shop_card) and CardDB.base_id(shop_card.get_meta("shop_id")) == base:
+			flyers.append(shop_card)
+			shop_card.remove_meta("shop")
+			shop_card.set_meta("bought", true)
+			shop_card.get_meta("offer").queue_free()
+			shop_card.face.hide_stars = false
+			shop_card.face.modulate = Color.WHITE
+			shop_cards[s] = null
+	for from in e.from:
+		if flyers.size() < 2 and gain_order.has(str(from)):
+			var card = load_card.generate(base)
+			card.position = gain_origin
+			card.set_look(hand_node.shown_scale, false)
+			add_child(card)
+			flyers.append(card)
+			if gains > 1:
+				delay = maxf(delay, gain_order[str(from)] * GAIN_STAGGER + GAIN_FLY)
+	MergeFx.play(self, card_at(e.at), flyers, e.card, delay)
+
+
+func _has_node(item: Dictionary) -> bool:
+	for pair in _pairs:
+		if is_same(pair[0], item):
+			return true
+	return false
 
 
 ## 一项对应的卡牌节点：有就沿用（卡面跟着这一项换），没有就生成（from_shop 是从商店第几格买来的，-1 是别处来的）
@@ -123,7 +200,7 @@ func _sync_shop() -> void:
 	while shop_cards.size() < state.shop.size():
 		shop_cards.append(null)
 	for i in shop_cards.size():
-		var id: String = state.shop[i] if i < state.shop.size() else ""
+		var id: String = state.shop[i] if i < state.shop.size() and show_shop else ""
 		var card = shop_cards[i]
 		if card and (not is_instance_valid(card) or card.get_meta("shop_id") != id):
 			if is_instance_valid(card):
@@ -253,16 +330,22 @@ func deploy(card) -> void:
 		page.apply(state.drop(at, [RunState.LINEUP, state.first_empty_slot()]), card)
 
 
-## PC 悬停在商店的牌上：抬起一点、金框（买得起的才有，表示点一下就买）；快看照常
+## PC 悬停在商店的牌上：抬起一点、金框（买得起的才有，表示点一下就买）；快看照常。悬停的牌记在 hovered（快捷键 F、E 用）
 func on_hovered_over_card(card) -> void:
 	super.on_hovered_over_card(card)
+	if card_being_dragged == null:
+		hovered = card
+		page.hover_changed()
 	if card.has_meta("shop") and card_being_dragged == null and not global_var.touch and can_pick(card):
 		card.face.glow = true
 		card.position.y = card.starting_position.y - HOVER_LIFT
 
 
 func on_hovered_off_card(card) -> void:
+	if hovered == card:
+		hovered = null
 	super.on_hovered_off_card(card)
+	page.hover_changed()
 	if card.has_meta("shop") and is_instance_valid(card):
 		card.face.glow = false
 		card.position.y = card.starting_position.y

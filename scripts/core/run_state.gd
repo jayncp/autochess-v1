@@ -180,7 +180,12 @@ func level_cost() -> int:
 
 ## 升到下一级一共要的经验（满级是 0）
 func xp_needed() -> int:
-	return 0 if level >= MAX_LEVEL else int(economy.xp[level - 1])
+	return xp_to_next(level)
+
+
+## 从 lv 级升到下一级要的经验（满级是 0；概率表用）
+func xp_to_next(lv: int) -> int:
+	return 0 if lv >= MAX_LEVEL else int(economy.xp[lv - 1])
 
 
 ## 进入下一回合时的利息（按现在手里的金币）：每满 interest_step 给 1 个，不超过上限
@@ -224,23 +229,42 @@ func round_xp() -> int:
 
 ## 上阵人数：解锁了队列的前几格
 func slots() -> int:
-	return clampi(stat("slots", int(economy.slots[level - 1])), 0, LINEUP_SIZE)
+	return slots_at(level)
+
+
+## lv 级的上阵人数（概率表用）
+func slots_at(lv: int) -> int:
+	return clampi(stat("slots", int(economy.slots[lv - 1])), 0, LINEUP_SIZE)
 
 
 ## 第 i 个卡位（从 0 数）几级解锁（按现在的上阵人数的算法）；到满级也解锁不了是 0
 func unlock_level(i: int) -> int:
 	for lv in range(1, MAX_LEVEL + 1):
-		if clampi(stat("slots", int(economy.slots[lv - 1])), 0, LINEUP_SIZE) > i:
+		if slots_at(lv) > i:
 			return lv
 	return 0
 
 
 ## 现在的等级商店一格出各星级的权重（1★ … 5★）
 func shop_odds() -> Array:
+	return odds_at(level)
+
+
+## lv 级商店一格出各星级的权重
+func odds_at(lv: int) -> Array:
 	var odds := []
 	for star in 5:
-		odds.append(weight(ODDS[star], economy.odds[level - 1][star]))
+		odds.append(weight(ODDS[star], economy.odds[lv - 1][star]))
 	return odds
+
+
+## lv 级商店一格出各星级的概率（权重放大到加起来是 1；概率表用）
+func odds_percent(lv: int) -> Array:
+	var odds := odds_at(lv)
+	var total := 0.0
+	for w in odds:
+		total += w
+	return odds.map(func(w): return w / total if total > 0 else 0.0)
 
 
 ## 花 cost 之后不低于金币的下限

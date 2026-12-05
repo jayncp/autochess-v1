@@ -671,6 +671,19 @@ func _shop_shots(manager: Node) -> void:
 	if global_var.touch:
 		await _safe_shot(page, "shop_safe")
 	var board: BuildBoard = page.board
+	# PC：按住 Tab 显示快捷键（悬停在半精灵人上）
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	if not global_var.touch:
+		board.on_hovered_over_card(board.shop_cards[1])
+		tab.pressed = true
+		page._input(tab)
+		await _frames(5)
+		await _shot("shop_keys")
+		tab.pressed = false
+		page._input(tab)
+		board.on_hovered_off_card(board.shop_cards[1])
+		board.peek.hide_card()
 	# 细看面板：商店的牌（没有按钮）、手牌的牌（上场、卖出）
 	var detail := board.open_detail(board.shop_cards[2])
 	await create_timer(CardDetail.open_time() + 0.05).timeout
@@ -731,6 +744,30 @@ func _shop_shots(manager: Node) -> void:
 	page.refresh()
 	await _frames(5)
 	await _shot("shop_awake_queue")
+	# 概率表
+	deal.call(hand, lineup)
+	page.refresh()
+	var odds: OddsTable = page.open_odds()
+	await _frames(5)
+	await _shot("shop_odds")
+	odds.free()
+	await _frames(2)
+	# 商店收起成细栏
+	stock.call(["soldier", "half_elf", "tiger", "holy_lion", "lionheart", "spiked_gauntlet"])
+	page.set_collapsed(true)
+	await _frames(5)
+	await _shot("shop_collapsed")
+	if global_var.touch:
+		await _safe_shot(page, "shop_safe_collapsed")
+	else:
+		tab.pressed = true
+		page._input(tab)
+		await _frames(5)
+		await _shot("shop_keys_collapsed")
+		tab.pressed = false
+		page._input(tab)
+	page.set_collapsed(false)
+	await _frames(3)
 	# 菜单、返回主菜单的确认
 	var menu: GameMenu = page.open_menu()
 	await _frames(3)
