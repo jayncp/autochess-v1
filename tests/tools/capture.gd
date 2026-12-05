@@ -731,6 +731,16 @@ func _shop_shots(manager: Node) -> void:
 	page.refresh()
 	await _frames(5)
 	await _shot("shop_awake_queue")
+	# 商店收起成细栏
+	deal.call(hand, lineup)
+	stock.call(["soldier", "half_elf", "tiger", "holy_lion", "lionheart", "spiked_gauntlet"])
+	page.set_collapsed(true)
+	await _frames(5)
+	await _shot("shop_collapsed")
+	if global_var.touch:
+		await _safe_shot(page, "shop_safe_collapsed")
+	page.set_collapsed(false)
+	await _frames(3)
 	# 菜单、返回主菜单的确认
 	var menu: GameMenu = page.open_menu()
 	await _frames(3)

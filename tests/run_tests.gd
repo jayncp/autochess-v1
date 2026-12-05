@@ -1972,6 +1972,17 @@ func _check_safe_area() -> void:
 	inside.call("卖出的判定范围", build.board.sell_rect, safe)
 	if not build.board.sell_paint.encloses(build.board.sell_rect) or build.board.sell_paint.end.x < view.size.x - 0.5:
 		fail.call("卖出的底色应铺到屏幕边")
+	# 收起成细栏：细栏里的简写和经济区的按钮、齿轮、收起按钮，点击范围不小于 110、不重叠，都在安全区里面；队列让开齿轮那一竖条
+	build.set_collapsed(true)
+	await _frames(2)
+	var bar_buttons: Array = build.minis + [econ.refresh_button, econ.lock_button, econ.level_block, econ.upgrade, build.get_node("Gear"), build.fold_button]
+	check_hits.call("备战页面收起后的细栏", bar_buttons)
+	for control in bar_buttons:
+		inside.call("细栏的 " + control.name, hit.call(control), safe)
+	var last_slot: CardSlot = build.slots[6]
+	if hit.call(build.fold_button).intersects(Rect2(last_slot.global_position - last_slot.size / 2, last_slot.size).grow(-1)):
+		fail.call("收起后队列应让开收起按钮")
+	build.set_collapsed(false)
 	TrialRun.current = null
 	view.free()
 	global_var.touch = touch

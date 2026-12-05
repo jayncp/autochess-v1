@@ -32,6 +32,7 @@ func run(manager: Node) -> Array[String]:
 	await _check_detail()
 	await _check_merge()
 	await _check_buttons()
+	await _check_collapsed()
 	await _check_menu(manager)
 	await _check_battle(manager)
 	page.back_to_menu.emit()
@@ -344,3 +345,28 @@ func _check_empty_battle(manager: Node) -> void:
 	await runner._frames(2)
 	if winner != 1 or state.turn != 2:
 		_fail("队列空着开战应算输、回来是第 2 回合，实际胜负 %d、第 %d 回合" % [winner, state.turn])
+
+
+## 商店收起成细栏：商店牌的节点去掉，细栏里六张简写（买走的只留虚线框），点简写就买；经济区排成一行，刷新照常；展开回来
+func _check_collapsed() -> void:
+	_stock(["tiger", "soldier", "", "pixie", "lionheart", "venom_sac"])
+	page.fold_button.pressed.emit()
+	await runner._frames(1)
+	if not page.collapsed or board.shop_cards.any(func(c): return c != null and is_instance_valid(c) and not c.is_queued_for_deletion()):
+		_fail("收起后商店的牌应去掉")
+	if not page.econ.bar or page.minis.filter(func(m): return m.visible).size() != 6 or page.minis[2].id != "":
+		_fail("收起后细栏里应有六张简写（第 3 格买走了）、经济区排成一行")
+	var gold := state.gold
+	page.minis[0].pressed.emit()
+	await runner._frames(1)
+	if state.shop[0] != "" or state.gold != gold - 1 or page.minis[0].id != "":
+		_fail("点细栏里的简写应买下")
+	page.econ.refresh_pressed.emit()
+	await runner._frames(1)
+	if page.minis.any(func(m): return m.id == "") and state.shop.all(func(id): return id != ""):
+		_fail("细栏里刷新后简写应跟着换")
+	page.econ.lock_pressed.emit()  # 刷新会解锁；后面开战要检查锁着的商店不换
+	page.fold_button.pressed.emit()
+	await runner._frames(1)
+	if page.collapsed or page.econ.bar or board.shop_cards.filter(func(c): return c != null).size() != state.shop.filter(func(id): return id != "").size():
+		_fail("展开后商店的牌应回来")

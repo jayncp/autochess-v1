@@ -5,6 +5,7 @@ extends Control
 ## 2. 等级菱形 + 经验条（一整块，虚线段是下一回合白送的经验；以后点它弹出概率表）、升级按钮（箭头 + 价格；钱不够灰、价格红；满级写"满级"）；
 ## 3. 刷新（价格；有免费次数时写"免费"）、锁定（锁上是蓝色）。
 ## 数都问 RunState（show_state），按钮按下发信号，由页面调操作。手机上第 2、3 行高 110（点击范围），PC 84。
+## 商店收起时（bar）同样的按钮排成一行放进细栏：刷新、锁定 | 金币和利息 | 等级和经验条、升级（样稿 collapsed_*.png），不画底板。
 
 signal level_pressed
 signal buy_level_pressed
@@ -27,6 +28,20 @@ const ICONS := {
 }
 
 var state: RunState
+## 收起后的细栏里：排成一行
+var bar := false:
+	set(value):
+		bar = value
+		_layout()
+		queue_redraw()
+## 细栏里按钮的高（手机上点击范围扩到 110）、相邻两个的空
+const BAR_BUTTON := {false: 70.0, true: 84.0}
+const BAR_GAP := {false: 11.0, true: 14.0}
+const BAR_REFRESH := 150.0
+const BAR_GOLD := 230.0
+const BAR_XP := {false: 96.0, true: 120.0}
+## 细栏里两段之间的竖线（x）
+var _separators: Array = []
 
 var level_block := PlateButton.new()
 var upgrade := PlateButton.new()
@@ -115,7 +130,18 @@ func row_height() -> float:
 	return ROW[global_var.touch]
 
 
+## 细栏里经济这一段一共多宽
+static func bar_width() -> float:
+	var touch: bool = global_var.touch
+	var h: float = BAR_BUTTON[touch]
+	var g: float = BAR_GAP[touch]
+	return BAR_REFRESH + g + h + 3 * g + BAR_GOLD + 3 * g + (h - 10 + 26 + BAR_XP[touch]) + g + h + 16
+
+
 func _layout() -> void:
+	if bar:
+		_layout_bar()
+		return
 	var row := row_height()
 	var inner := size - PAD * 2
 	var bottom := size.y - PAD.y
@@ -130,7 +156,34 @@ func _layout() -> void:
 	level_block.size = Vector2(inner.x - row - GAP, row)
 
 
+## 一行：刷新、锁定 | 金币和利息 | 等级和经验条、升级，都上下居中
+func _layout_bar() -> void:
+	var touch: bool = global_var.touch
+	var h: float = BAR_BUTTON[touch]
+	var g: float = BAR_GAP[touch]
+	var y := (size.y - h) / 2
+	var x := 0.0
+	refresh_button.position = Vector2(x, y)
+	refresh_button.size = Vector2(BAR_REFRESH, h)
+	x += BAR_REFRESH + g
+	lock_button.position = Vector2(x, y)
+	lock_button.size = Vector2(h, h)
+	x += h + g
+	_separators = [x + g / 2]
+	x += 2 * g + BAR_GOLD
+	_separators.append(x + g / 2)
+	x += 2 * g
+	level_block.position = Vector2(x, y)
+	level_block.size = Vector2(h - 10 + 26 + BAR_XP[touch], h)
+	x += level_block.size.x + g
+	upgrade.position = Vector2(x, y)
+	upgrade.size = Vector2(h + 16, h)
+
+
 func _draw() -> void:
+	if bar:
+		_draw_bar()
+		return
 	var plate := StyleBoxFlat.new()
 	plate.bg_color = Color(0.05, 0.065, 0.16, 0.86)
 	plate.border_color = Color(1, 0.851, 0.541, 0.5)
@@ -152,16 +205,31 @@ func _draw() -> void:
 	var baseline := center_y + (SANS.get_ascent(56) - SANS.get_descent(56)) / 2
 	draw_string_outline(SANS, Vector2(PAD.x + 2 * r + 14, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 56, 6, Color.BLACK)
 	draw_string(SANS, Vector2(PAD.x + 2 * r + 14, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 56, Color.WHITE)
-	_draw_interest(Vector2(size.x - PAD.x, center_y))
+	_draw_interest(Vector2(size.x - PAD.x, center_y), 17.0, 19 if global_var.touch else 17)
+
+
+## 细栏里：两道竖线，中间金币和利息（小一号）
+func _draw_bar() -> void:
+	for x in _separators:
+		draw_line(Vector2(x, 16), Vector2(x, size.y - 16), Color(1, 0.851, 0.541, 0.3), 1.5)
+	if state == null or _separators.size() < 2:
+		return
+	var left: float = _separators[0] + BAR_GAP[global_var.touch]
+	var center_y := size.y / 2
+	var r := 21.0
+	Coin.draw(self, Vector2(left + r, center_y), r)
+	var amount := str(state.gold)
+	var baseline := center_y + (SANS.get_ascent(46) - SANS.get_descent(46)) / 2
+	draw_string_outline(SANS, Vector2(left + 2 * r + 10, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, 5, Color.BLACK)
+	draw_string(SANS, Vector2(left + 2 * r + 10, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, Color.WHITE)
+	_draw_interest(Vector2(_separators[1] - BAR_GAP[global_var.touch], center_y), 14.0, 16)
 
 
 ## 利息：一排金币（上限几档就几枚），到了的亮，下一枚按进度从下往上涂；下面小字"利息 +N"（right_center 是右边缘的中点）
-func _draw_interest(right_center: Vector2) -> void:
+func _draw_interest(right_center: Vector2, r: float, small: int) -> void:
 	var count := state.interest_cap()
-	var r := 17.0
-	var gap := 8.0
+	var gap := r * 0.47
 	var width := count * 2 * r + (count - 1) * gap
-	var small := 17 if not global_var.touch else 19
 	var text_w := SANS_MEDIUM.get_string_size(tr("ui.shop.interest") + " +0", HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
 	var center_x := right_center.x - maxf(width, text_w) / 2
 	var coins_y := right_center.y - 12

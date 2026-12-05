@@ -39,6 +39,8 @@ var hand_zone := Rect2()
 var band_zones: Array = []
 var sell_rect := Rect2()
 var sell_paint := Rect2()
+## 商店展开着（收起成细栏时没有商店牌的节点，买在细栏的简写上）
+var show_shop := true
 ## 一次得到几张牌时，牌从这里亮出来（屏幕中间）
 var gain_origin := Vector2(960, 540)
 
@@ -196,7 +198,7 @@ func _sync_shop() -> void:
 	while shop_cards.size() < state.shop.size():
 		shop_cards.append(null)
 	for i in shop_cards.size():
-		var id: String = state.shop[i] if i < state.shop.size() else ""
+		var id: String = state.shop[i] if i < state.shop.size() and show_shop else ""
 		var card = shop_cards[i]
 		if card and (not is_instance_valid(card) or card.get_meta("shop_id") != id):
 			if is_instance_valid(card):
