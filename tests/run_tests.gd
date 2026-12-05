@@ -6,6 +6,7 @@ extends SceneTree
 
 const Harness := preload("res://tests/battle_harness.gd")
 const RunStateTests := preload("res://tests/run_state_tests.gd")
+const ShopPageTests := preload("res://tests/shop_page_tests.gd")
 ## 回放开头的停顿（battle_manager.PACE.start），不属于任何时点
 const PACE_START := 0.4
 const TIMEOUT_SEC := 300.0
@@ -951,6 +952,10 @@ func _run_smoke() -> void:
 	book_menu.close()
 	await _frames(2)
 	manager.current_scene._on_back_button_pressed()
+	await _frames(2)
+
+	# 冒险（试玩）的备战页面
+	_failures.append_array(await ShopPageTests.new(self).run(manager))
 	await _frames(2)
 
 	await _check_safe_area()
@@ -1943,6 +1948,31 @@ func _check_safe_area() -> void:
 	for slot in setup.get_node("player_card_slots").get_children():
 		inside.call("闯关布阵的卡位", Rect2(slot.global_position - slot.size / 2, slot.size), safe)
 	inside.call("手牌那一排", setup.get_node("player_hand").row_rect().grow_individual(0, -12, 0, -12), safe)
+	setup.free()
+
+	# 冒险（试玩）的备战页面：齿轮、经济区的按钮、战斗区的按钮点击范围不小于 110、不重叠，都在安全区里面；
+	# 商店的牌、卡位、手牌那一排、卖出的判定范围也在里面（卖出的底色铺到屏幕边）
+	TrialRun.start(3)
+	var build: Control = load("res://scenes/adventure/build.tscn").instantiate()
+	view.add_child(build)
+	await _frames(2)
+	var econ: EconPanel = build.econ
+	var econ_buttons: Array = [build.get_node("Gear"), econ.level_block, econ.upgrade, econ.refresh_button, econ.lock_button]
+	check_hits.call("备战页面的齿轮和经济区", econ_buttons)
+	var battle_buttons: Array = build.battle.find_children("*", "HitButton", true, false) + [build.start_button]
+	check_hits.call("备战页面的战斗区", battle_buttons)
+	for control in econ_buttons + battle_buttons:
+		inside.call("备战页面的 " + control.name, hit.call(control), safe)
+	for card in build.board.shop_cards:
+		var face_size: Vector2 = card.face.get_size()
+		inside.call("商店的牌", Rect2(card.global_position - face_size / 2, face_size + Vector2(0, ShopOffer.INFO_GAP + ShopOffer.INFO_H)), safe)
+	for slot in build.slots:
+		inside.call("备战页面的卡位", Rect2(slot.global_position - slot.size / 2, slot.size), safe)
+	inside.call("备战页面的手牌那一排", build.hand.row_rect().grow_individual(0, -12, 0, -12), safe)
+	inside.call("卖出的判定范围", build.board.sell_rect, safe)
+	if not build.board.sell_paint.encloses(build.board.sell_rect) or build.board.sell_paint.end.x < view.size.x - 0.5:
+		fail.call("卖出的底色应铺到屏幕边")
+	TrialRun.current = null
 	view.free()
 	global_var.touch = touch
 	SafeArea.simulated = {}

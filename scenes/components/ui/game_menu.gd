@@ -3,7 +3,8 @@ extends Modal
 ## 齿轮菜单：页面右上角的齿轮打开（图鉴、关卡选择、闯关布阵、科研模式、战斗；主菜单和设置页面没有）。
 ## 屏幕中间的对话框（Dialog.frame，顶上菱形里是齿轮），右上角叉、点框外关闭；没有别的面板时 Esc / 返回手势也打开它（SceneManager）。
 ## 项目：继续（金色，关掉菜单）、紧凑模式（开关，只在有队列的页面：闯关布阵、科研模式、战斗；切了立刻生效、立刻保存）、
-## 设置（盖在页面上面打开，这时菜单藏起来，关掉设置回到菜单）、返回（回上一页，由页面接 back_pressed）。
+## 设置（盖在页面上面打开，这时菜单藏起来，关掉设置回到菜单）、页面自己加的项（extra，冒险试玩的"加 50 金币"）、
+## 返回（回上一页，由页面接 back_pressed；冒险试玩写"返回主菜单"）。
 ## 用法：页面 _ready 里 GameMenu.add_gear(self, open_menu)；open_menu 里 GameMenu.open(self).back_pressed.connect(...)，
 ## 页面的 open_menu 也给 SceneManager 的 Esc 用
 
@@ -24,10 +25,11 @@ const GEAR_SIZE := 66.0
 const GEAR_INSET := Vector2(25, 16)
 
 
-static func open(parent: Node, compact_item := false, pause_below_ := false) -> GameMenu:
+## extra：设置和返回之间多加的项，每项 [翻译 key, 图标, 点了做什么]（点了先关菜单）；back_key 是"返回"那一项写什么
+static func open(parent: Node, compact_item := false, pause_below_ := false, extra: Array = [], back_key := "ui.common.back") -> GameMenu:
 	var menu := GameMenu.new()
 	menu.pause_below = pause_below_
-	menu._build(compact_item)
+	menu._build(compact_item, extra, back_key)
 	parent.add_child(menu)
 	return menu
 
@@ -68,7 +70,7 @@ func set_compact(on: bool) -> void:
 	compact_changed.emit()
 
 
-func _build(compact_item: bool) -> void:
+func _build(compact_item: bool, extra: Array, back_key: String) -> void:
 	var column := Dialog.frame(self, tr("ui.game_menu.title"), WIDTH)
 	var box: Dialog.Box = column.get_parent().get_parent()
 	box.emblem_icon = GEAR
@@ -87,7 +89,11 @@ func _build(compact_item: bool) -> void:
 		compact.add_theme_constant_override("icon_max_width", 0)
 		items.add_child(compact)
 	items.add_child(_item("ui.menu.settings", GEAR, open_settings))
-	items.add_child(_item("ui.common.back", BACK, func():
+	for entry in extra:
+		items.add_child(_item(entry[0], entry[1], func():
+			close()
+			entry[2].call()))
+	items.add_child(_item(back_key, BACK, func():
 		close()
 		back_pressed.emit()))
 

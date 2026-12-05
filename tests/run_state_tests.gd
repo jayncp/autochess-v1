@@ -50,6 +50,8 @@ func run() -> Array[String]:
 	_test_event_kinds()
 	_test_save()
 	_test_random_ops()
+	_test_bot()
+	_test_page_queries()
 	print("对局状态：%d 组" % _groups)
 	return failures
 
@@ -495,6 +497,8 @@ func _stock_shop(state: RunState, ids: Array) -> void:
 ## 手里放上指定的牌（从牌库拿出），张数守恒
 func _deal(state: RunState, hand: Array, lineup := {}) -> void:
 	for item in hand + lineup.values():
+		if not CardDB.has(item.get("card", "")):
+			continue
 		state.pool.take(CardDB.base_id(item.card), 3 if CardDB.is_awakened(item.card) else 1)
 		if item.equip:
 			state.pool.take(item.equip)
@@ -731,8 +735,11 @@ func _test_event_kinds() -> void:
 	log.call(state.replace([L, 1], "soldier"))
 	log.call(state.sell([L, 1]))
 	log.call(state.lose([H, 0]))
+	state.gain("venom_sac")
+	state.gain("soldier")
+	log.call(state.sort_hand())
 	var kinds := ["round", "interest", "income", "xp", "level_up", "free_refreshes", "refresh", "lock", "buy", "sell", "gain", "lose",
-		"unequip", "move", "equip", "replace", "awaken"]
+		"unequip", "move", "equip", "replace", "awaken", "sort"]
 	_same(kinds.filter(func(k): return not seen.has(k)), [], "没有出现的事")
 	_same(seen.keys().filter(func(k): return not k in kinds), [], "文档里没写的事")
 
@@ -866,3 +873,56 @@ func _test_random_ops() -> void:
 	var kinds := ["gain", "lose", "replace", "awaken", "buy", "sell", "move", "equip", "unequip", "refresh", "level_up"]
 	_same(kinds.filter(func(k): return not done.has(k)), [], "随机操作里没出现的事")
 	_check(state.hand.has({"item": "xp_scroll"}), "认不出的手牌一直留着")
+
+
+## 机器人（RunBot，临时对手和 just run-demo 用）：正式数据，固定种子打 15 个回合，每一步都是做成了的操作、张数守恒，
+## 买、刷新、升级、装备、合成都有
+func _test_bot() -> void:
+	_groups += 1
+	var state := RunState.new(RunConfig.new(3))
+	var seen := {}
+	var bad := []
+	var bot := RunBot.new(state, func(label: String, out: RunState.Outcome):
+		if not out.ok():
+			bad.append("%s：%s" % [label, out.reason])
+		for e in out.events:
+			seen[e.type] = true
+		var count := failures.size()
+		_conserved(state, "机器人：" + label)
+		if failures.size() > count:
+			bad.append(label))
+	for i in 15:
+		state.start_round()
+		bot.act()
+		if bad:
+			break
+	_same(bad, [], "机器人做了没做成的操作")
+	var kinds := ["buy", "refresh", "level_up", "awaken", "equip"]
+	_same(kinds.filter(func(k): return not seen.has(k)), [], "机器人 15 个回合里没做过的事")
+	_check(state.lineup().size() == state.slots(), "机器人 15 个回合后场上是满的：%s" % [state.lineup()])
+
+
+## 页面用的查询和整理手牌：利息到了第几档、往下一档走了多少；还有几张不在自己手里；整理手牌的顺序
+func _test_page_queries() -> void:
+	_groups += 1
+	var state := _state()
+	var seen := []
+	for gold in [0, 7, 10, 14, 25, 40, -3]:
+		state.gold = gold
+		seen.append([state.interest_tier(), roundi(state.interest_progress() * 100)])
+	_same(seen, [[0, 0], [0, 70], [1, 0], [1, 40], [2, 0], [2, 0], [0, 0]], "利息的档和进度（%，上限 2 档，到了不再涂）")
+	_stock_shop(state, ["tiger", "tiger", "lionheart"])
+	_deal(state, [_item("tiger_awakened")])
+	_same([state.stock("tiger"), state.stock("tiger_awakened"), state.owned("tiger")], [2, 2, 3], "牌库里的（欠着的算 0）、商店里的都算，自己的不算")
+	state.sell([RunState.HAND, 0])
+	_same(state.stock("tiger"), 3, "卖掉回到牌库")
+	state.hand = []
+	_deal(state, [_item("venom_sac"), {"item": "scroll"}, _item("minotaur"), _item("tiger", "lionheart"), _item("lionheart"), _item("tiger_man_awakened")])
+	var out := state.sort_hand()
+	_same(state.hand.map(func(i): return i.get("card", "?")), ["tiger", "tiger_man_awakened", "minotaur", "lionheart", "venom_sac", "?"], "整理手牌：序号从小到大，角色在前、装备在后，认不出的在最后")
+	_same(out.events, [{"type": "sort"}], "整理手牌记一条")
+	_same(state.sort_hand().reason, "same", "已经整理好了")
+	_conserved(state, "整理手牌之后")
+	_same(range(RunState.LINEUP_SIZE).map(state.unlock_level), [1, 1, 2, 4, 5, 6, 7], "各卡位几级解锁（上阵人数 2/3/3/4/5/6/7）")
+	state.modifiers = [{"stat": "slots", "op": "add", "value": 1}]
+	_same(range(RunState.LINEUP_SIZE).map(state.unlock_level), [1, 1, 1, 2, 4, 5, 6], "上阵人数 +1 时")

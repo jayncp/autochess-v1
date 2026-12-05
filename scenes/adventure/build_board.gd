@@ -1,0 +1,352 @@
+class_name BuildBoard
+extends BoardDrag
+## 冒险（试玩）备战页面的卡牌和拖放（docs/plans/shop-build-ui.md 第 4 节）。拖动的公共部分见 BoardDrag。
+## 状态只在 RunState：这里按它摆卡（sync），每个拖放、点击翻译成 RunState 的一个操作，结果交给页面（page.apply）。
+## 手牌、队列里的卡牌节点和 RunState 里的那一项（字典）一一对应（搬动时整个字典搬，所以节点跟着它走、有移动的动画）。
+## - 商店的牌：点一下就买（进手牌）；买不起的点了不买、拖不动，抖一下；拖到手牌区进手牌，拖到卡位上场 / 替换 / 装备；
+##   PC 右键、手机长按出快看后原地松开打开细看面板（没有按钮）。
+## - 手牌、场上的牌：点一下打开细看面板（上场、卖出、拆开 / 回手牌、卖出）；双击手牌的角色上场到第一个空卡位，没有空位抖一下；
+##   拖到卡位、手牌区（按松手的位置排进去，等于整理顺序）、右下角的卖出。手牌区和卖出之间的空带算放回手牌。
+## 拖动时能放的区域和动作名都问 RunState.can_drop。
+
+## 卡位、手牌之间移动的时长（放回原处用 BoardDrag.MOVE_TIME）
+const SETTLE_TIME := 0.14
+## PC 悬停在商店的牌上抬起多少
+const HOVER_LIFT := 6.0
+
+var page
+var state: RunState:
+	get:
+		return page.state
+## 商店每一格的卡牌节点（空格是 null）
+var shop_cards: Array = []
+## 手牌、队列里的卡牌节点：[RunState 里的那一项, 节点]
+var _pairs: Array = []
+## 队列的卡位（CardSlot），由页面建好
+var slots: Array = []
+var hand_node
+## 页面给的位置：商店每一格的中心、卡牌的样子
+var shop_centers: Array = []
+var shop_scale := 0.68
+var lineup_scale := 0.7
+## 拖动时的大图放在商店那一排
+var preview := Rect2()
+## 手牌区（拖动时"放回手牌"）、两边的空带、右下角卖出（判定范围、底色）
+var hand_zone := Rect2()
+var band_zones: Array = []
+var sell_rect := Rect2()
+var sell_paint := Rect2()
+
+
+# ---------- 按状态摆卡 ----------
+
+## 按 RunState 摆好商店、队列、手牌的卡牌节点：已有的节点移过去，新的生成（从商店买来的从那一格飞过去），没了的去掉。
+## events 是刚做完的操作发生了什么（找买来的牌从哪一格来）
+func sync(events: Array = [], speed := SETTLE_TIME) -> void:
+	var bought := {}  # 得到的牌落在哪 -> 从商店第几格来
+	var last_buy := -1
+	for e in events:
+		if e.type == "buy":
+			last_buy = e.slot
+		elif e.type == "gain" and last_buy >= 0:
+			bought[str(e.to)] = last_buy
+			last_buy = -1
+	var kept := []
+	var new_pairs := []
+	var hand_cards := []
+	for i in state.hand.size():
+		var pair := _pair_for(state.hand[i], bought.get(str([RunState.HAND, i]), -1))
+		new_pairs.append(pair)
+		hand_cards.append(pair[1])
+	for k in RunState.LINEUP_SIZE:
+		var slot: CardSlot = slots[k]
+		slot.card_in_slot = null
+		var item: Dictionary = state.lineup_slots[k]
+		if item.is_empty():
+			continue
+		var pair := _pair_for(item, bought.get(str([RunState.LINEUP, k]), -1))
+		new_pairs.append(pair)
+		var card = pair[1]
+		card.face.shadow = false
+		card.set_behind(false)
+		card.set_look(lineup_scale, false)
+		card.card_slot_card_is_in = slot
+		slot.card_in_slot = card
+		card.z_index = 0
+		card.old_z_index = 0
+		card.move_to(slot.position, speed)
+	for pair in new_pairs:
+		kept.append(pair[1])
+	for pair in _pairs:
+		if not pair[1] in kept and is_instance_valid(pair[1]):
+			pair[1].queue_free()
+	_pairs = new_pairs
+	for card in hand_cards:
+		card.card_slot_card_is_in = null
+		card.face.shadow = true
+		card.set_behind(true)
+	hand_node.player_hand = hand_cards
+	hand_node.update_hand_positions(speed)
+	_sync_shop()
+
+
+## 一项对应的卡牌节点：有就沿用（卡面跟着这一项换），没有就生成（from_shop 是从商店第几格买来的，-1 是别处来的）
+func _pair_for(item: Dictionary, from_shop: int) -> Array:
+	var ids := ids_of(item)
+	for pair in _pairs:
+		if is_same(pair[0], item):
+			var card = pair[1]
+			if card.card_id != ids[0] or card.equip_id != ids[1]:
+				load_card.show_cards(card, ids[0], ids[1])
+				if card.behind:
+					card.set_behind(true)
+			return [item, card]
+	var card = load_card.generate(ids[0], ids[1])
+	if from_shop >= 0 and shop_cards[from_shop]:
+		card.position = shop_cards[from_shop].position
+		card.set_look(shop_scale, false)
+	elif from_shop >= 0:
+		card.position = shop_centers[from_shop]
+	else:
+		card.position = _new_card_position()
+	add_child(card)
+	return [item, card]
+
+
+## 新出现的牌（拆开的装备、合成后回手牌的装备）从哪里飞过去：手牌那一排的右端
+func _new_card_position() -> Vector2:
+	return Vector2(hand_zone.end.x, hand_zone.get_center().y)
+
+
+## 商店：每格的牌（买走、刷不出的格子没有牌）；标注问 RunState
+func _sync_shop() -> void:
+	while shop_cards.size() < state.shop.size():
+		shop_cards.append(null)
+	for i in shop_cards.size():
+		var id: String = state.shop[i] if i < state.shop.size() else ""
+		var card = shop_cards[i]
+		if card and (not is_instance_valid(card) or card.get_meta("shop_id") != id):
+			if is_instance_valid(card):
+				card.queue_free()
+			card = null
+		if card == null and id != "":
+			var ids := ids_of({"card": id, "equip": ""})
+			card = load_card.generate(ids[0], ids[1])
+			card.set_meta("shop_id", id)
+			card.set_meta("shop", i)
+			var offer := ShopOffer.new()
+			card.set_meta("offer", offer)
+			card.add_child(offer)
+			add_child(card)
+			card.set_look(shop_scale, false)
+		shop_cards[i] = card
+		if card:
+			card.set_look(shop_scale, false)
+			card.starting_position = shop_centers[i]
+			card.move_to(shop_centers[i], 0)
+			card.z_index = 0
+			card.old_z_index = 0
+			_label_offer(card, i)
+
+
+func _label_offer(card, i: int) -> void:
+	var id: String = state.shop[i]
+	var near: bool = CardDB.card(id).type == "character" and state.owned(id) == 2
+	card.get_meta("offer").set_info(state.buy_cost(id), state.owned(id), state.shop_stock[i], state.total_copies(id), state.can_buy(i) == "no_gold", near)
+
+
+## 一项的卡牌节点要的 [角色 id, 装备 id]：装备牌是 ["", 装备 id]
+static func ids_of(item: Dictionary) -> Array:
+	var id: String = item.get("card", "")
+	if CardDB.has(id) and CardDB.card(id).type == "equipment":
+		return ["", id]
+	return [id, item.get("equip", "")]
+
+
+## 卡牌节点在 RunState 里的位置 [区域, 下标]；找不到是 []（拖动时卡位已经不记着它，所以按对应的那一项在状态里找）
+func place_of(card) -> Array:
+	if card.has_meta("shop"):
+		return [RunState.SHOP, card.get_meta("shop")]
+	for pair in _pairs:
+		if pair[1] != card:
+			continue
+		for i in state.hand.size():
+			if is_same(state.hand[i], pair[0]):
+				return [RunState.HAND, i]
+		for k in RunState.LINEUP_SIZE:
+			if is_same(state.lineup_slots[k], pair[0]):
+				return [RunState.LINEUP, k]
+	return []
+
+
+## 某个位置上的卡牌节点（手牌、队列）
+func card_at(at: Array):
+	var item := state.item_at(at)
+	for pair in _pairs:
+		if is_same(pair[0], item):
+			return pair[1]
+	return shop_cards[at[1]] if at[0] == RunState.SHOP else null
+
+
+# ---------- 点击 ----------
+
+func can_pick(card) -> bool:
+	if card.has_meta("shop"):
+		return state.can_buy(card.get_meta("shop")) == ""
+	return true
+
+
+func tap_card(card) -> void:
+	if card.has_meta("shop"):
+		return_card(card)
+		page.apply(state.buy(card.get_meta("shop")), card)
+		return
+	super.tap_card(card)
+
+
+## 商店的牌：长按出快看后原地松开，固定成细看面板
+func long_press_release(card) -> void:
+	super.long_press_release(card)
+	if card.has_meta("shop"):
+		open_detail(card)
+
+
+func open_detail(card) -> CardDetail:
+	var detail := CardDetail.open(page, card.card_id, card.equip_id, {"actions": detail_actions(card), "default": default_action(card),
+		"status": func(id: String) -> Dictionary: return {"owned": state.owned(id), "stock": state.stock(id), "total": state.total_copies(id)}})
+	if detail == null:
+		CardDetail.shake(card)
+	return detail
+
+
+## 手牌：上场（角色；没有空位时灰掉）、卖出 +N（带装备的下面写"装备回手牌"）、拆开（带装备的角色）；场上：回手牌、卖出；商店的牌没有按钮
+func detail_actions(card) -> Array:
+	var at := place_of(card)
+	if at.is_empty() or at[0] == RunState.SHOP:
+		return []
+	var item := state.item_at(at)
+	var sell_text := tr("ui.shop.sell_action") % state.sell_price(item.card)
+	var note := tr("ui.shop.equip_back") if item.get("equip", "") else ""
+	var sell := CardDetail.Action.new(sell_text, func(): page.apply(state.sell(place_of(card)), card), state.can_sell(at) != "", false, note)
+	if at[0] == RunState.LINEUP:
+		return [CardDetail.Action.new("ui.level_setup.to_hand", func(): page.apply(state.drop(place_of(card), [RunState.HAND, state.hand.size()]), card)), sell]
+	var actions := []
+	if card.card_id:
+		actions.append(CardDetail.Action.new("ui.level_setup.deploy", deploy.bind(card), state.first_empty_slot() < 0, true))
+	actions.append(sell)
+	if card.card_id and card.equip_id:
+		actions.append(CardDetail.Action.new("ui.level_setup.split", func(): page.apply(state.split(place_of(card)[1]), card)))
+	return actions
+
+
+func default_action(card) -> Callable:
+	var at := place_of(card)
+	if at.is_empty() or at[0] != RunState.HAND or card.card_id == "":
+		return Callable()
+	return deploy.bind(card)
+
+
+## 手牌的角色上场到第一个空卡位；没有空位时牌抖一下
+func deploy(card) -> void:
+	var at := place_of(card)
+	if not at.is_empty():
+		page.apply(state.drop(at, [RunState.LINEUP, state.first_empty_slot()]), card)
+
+
+## PC 悬停在商店的牌上：抬起一点、金框（买得起的才有，表示点一下就买）；快看照常
+func on_hovered_over_card(card) -> void:
+	super.on_hovered_over_card(card)
+	if card.has_meta("shop") and card_being_dragged == null and not global_var.touch and can_pick(card):
+		card.face.glow = true
+		card.position.y = card.starting_position.y - HOVER_LIFT
+
+
+func on_hovered_off_card(card) -> void:
+	super.on_hovered_off_card(card)
+	if card.has_meta("shop") and is_instance_valid(card):
+		card.face.glow = false
+		card.position.y = card.starting_position.y
+
+
+# ---------- 拖动 ----------
+
+func drag_price(card) -> int:
+	return state.buy_cost(card.get_meta("shop_id")) if card.has_meta("shop") else 0
+
+
+func begin_drag() -> void:
+	if card_being_dragged and card_being_dragged.has_meta("shop"):
+		card_being_dragged.face.glow = false
+	super.begin_drag()
+	page.set_dragging(true)
+
+
+func end_drag() -> void:
+	super.end_drag()
+	page.set_dragging(false)
+
+
+func preview_band() -> Rect2:
+	return preview
+
+
+## 这次能放的区域：解锁了的卡位（问 can_drop，动作名按那一格有没有人）、手牌区和两边的空带、右下角卖出（从商店拖的没有）
+func drop_zones(card) -> Array:
+	var from := place_of(card)
+	var zones := []
+	var kind: String = "equipment" if card.card_id == "" else "character"
+	for k in state.slots():
+		var to := [RunState.LINEUP, k]
+		if to == from or state.can_drop(from, to) != "":
+			continue
+		var filled: bool = not state.lineup_slots[k].is_empty()
+		var label := "ui.drop.equip"
+		if from[0] == RunState.LINEUP:
+			label = "ui.drop.swap" if filled else "ui.drop.move"
+		elif kind == "character":
+			label = "ui.drop.replace" if filled else "ui.drop.deploy"
+		zones.append({"rect": slot_rect(slots[k]), "label": label, "target": slots[k], "style": "slot", "empty": not filled})
+	if from[0] != RunState.SHOP:
+		zones.append({"rect": sell_rect, "paint": sell_paint, "label": "ui.shop.sell", "target": "sell", "style": "sell",
+			"price": state.sell_price(state.item_at(from).card)})
+	var hand_label := "ui.drop.into_hand" if from[0] == RunState.SHOP else "ui.drop.hand"
+	zones.append({"rect": hand_zone, "label": hand_label, "target": "hand", "style": "hand"})
+	for band in band_zones:
+		zones.append({"rect": band, "label": "", "target": "hand", "style": ""})
+	return zones
+
+
+## 放下：卡位、手牌区（按松手的位置排进去）、卖出；松在别处放回原处
+func drop_card(target) -> void:
+	var card = card_being_dragged
+	var from := place_of(card)
+	var pointer: Vector2 = layer.pointer if layer else card.position
+	end_drag()
+	var out: RunState.Outcome = null
+	if target is CardSlot:
+		out = state.drop(from, [RunState.LINEUP, slots.find(target)])
+	elif target is String and target == "hand":
+		out = state.drop(from, [RunState.HAND, _hand_index(pointer.x, card)])
+	elif target is String and target == "sell":
+		out = state.sell(from)
+	if out == null or out.reason == "same":
+		return_card(card)
+		return
+	page.apply(out, card)
+
+
+## 松在手牌区：排在指针左边的几张后面（不算拖着的这张）
+func _hand_index(x: float, dragged) -> int:
+	var count := 0
+	for card in hand_node.player_hand:
+		if card != dragged and card.position.x < x:
+			count += 1
+	return count
+
+
+## 放回原处（点一下、取消、放不下）：按状态重新摆
+func return_card(card) -> void:
+	if card.has_meta("shop"):
+		card.move_to(card.starting_position, MOVE_TIME)
+		return
+	sync([], MOVE_TIME)

@@ -133,11 +133,9 @@ script = ExtResource("3_item")
 [node name="adventure_mode" type="Button" parent="Menu"]
 custom_minimum_size = Vector2(0, 96)
 layout_mode = 2
-disabled = true
 text = "ui.menu.adventure"
 alignment = 0
 script = ExtResource("3_item")
-note = "ui.menu.locked"
 
 [node name="offline_battle_mode" type="Button" parent="Menu"]
 custom_minimum_size = Vector2(0, 96)
@@ -164,5 +162,6 @@ script = ExtResource("3_item")
 
 [connection signal="pressed" from="Menu/test_mode" to="." method="_on_test_mode_pressed"]
 [connection signal="pressed" from="Menu/single_mode" to="." method="_on_single_mode_pressed"]
+[connection signal="pressed" from="Menu/adventure_mode" to="." method="_on_adventure_pressed"]
 [connection signal="pressed" from="Menu/book_mode" to="." method="_on_book_mode_pressed"]
 [connection signal="pressed" from="Menu/settings" to="." method="_on_settings_pressed"]

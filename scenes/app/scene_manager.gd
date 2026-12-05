@@ -1,5 +1,5 @@
 extends Node
-## 场景切换：主菜单 → 科研模式 / 闯关（关卡选择 → 布阵）/ 图鉴 / 设置。启动时读设置和进度存档。
+## 场景切换：主菜单 → 科研模式 / 闯关（关卡选择 → 布阵）/ 冒险（试玩：带商店的备战页面）/ 图鉴 / 设置。启动时读设置和进度存档。
 ## Esc 和手机的返回手势也在这里（back）。
 ## 开战时战斗场景盖在当前场景上面，当前场景隐藏并停用（停用后它的卡牌不参与物理拾取），战斗结束后回到它。
 
@@ -8,6 +8,7 @@ const SANDBOX := preload("res://scenes/sandbox/sandbox.tscn")
 const LEVEL_SELECT := preload("res://scenes/level/level_select.tscn")
 const LEVEL_SETUP := preload("res://scenes/level/level_setup.tscn")
 const BOOK := preload("res://scenes/book/book.tscn")
+const ADVENTURE := preload("res://scenes/adventure/build.tscn")
 const SETTINGS := preload("res://scenes/settings/settings.tscn")
 const BATTLE := preload("res://scenes/battle/battle.tscn")
 
@@ -58,6 +59,7 @@ func load_menu_scene() -> void:
 	var menu := MENU.instantiate()
 	menu.to_test_mode.connect(_on_to_test_mode)
 	menu.to_single_mode.connect(_show_level_select)
+	menu.to_adventure.connect(_on_to_adventure)
 	menu.to_book_mode.connect(_on_to_book_mode)
 	menu.to_settings.connect(_on_to_settings)
 	add_child(menu)
@@ -93,6 +95,17 @@ func _on_select_level(level_id: String) -> void:
 	setup.back_to_level_select.connect(_show_level_select)
 	setup.start_battle.connect(_on_start_battle)
 	_switch(setup)
+
+
+## 冒险（试玩）：开一局新的，进备战页面
+func _on_to_adventure() -> void:
+	TrialRun.start()
+	var page := ADVENTURE.instantiate()
+	page.start_battle.connect(_on_start_battle)
+	page.back_to_menu.connect(func():
+		TrialRun.current = null
+		load_menu_scene())
+	_switch(page)
 
 
 func _on_to_book_mode() -> void:

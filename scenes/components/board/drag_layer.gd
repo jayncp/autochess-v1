@@ -9,8 +9,10 @@ extends Control
 ## - 跟手的小卡：手机在手指上方 FINGER_GAP（手指从下面伸过来，挡不住上面），PC 在光标处；不出安全区。
 ## 区域是字典：rect（画布坐标）、label（动作名的翻译 key）、target（松手时交给 BoardDrag.drop_card 的东西）、
 ## empty（空卡位：动作名写在位置号下面，不压住数字）、
-## style（slot 卡位、hand 手牌那一排、remove 移除；空字符串是不画的区域，比如原来的卡位：松在那里是放回原处）。
-## 以后商店页面加"屏幕角上的投放区"（卖出、使用）也是加一种 style。
+## style（slot 卡位、hand 手牌那一排、remove 移除、sell 屏幕右下角的卖出；空字符串是不画的区域，比如原来的卡位：松在那里是放回原处）。
+## 卖出（商店页面，样稿 mockups/shop/drag_sell_*.png）是右下角的一条红色窄条：rect 是判定范围（安全区里面），
+## paint 是底色的范围（手机上铺到屏幕边），price 是卖出得几金币，写在"卖出"下面。以后的"使用"是左下角的另一种 style。
+## 从商店拖的牌：follow_price 不为 0 时跟手的小卡左上角带着价格金币（压住星级）。
 ## 盖住整个界面、接收点击（拖动时页面上的按钮不响应）；图层在盖着的一层（Modal）下面。
 
 const Z := 1400
@@ -27,6 +29,9 @@ const STYLES := {
 	"remove": {"line": Color(1, 0.52, 0.44, 0.8), "glow": Color(1, 0.4, 0.3), "fill": Color(1, 0.4, 0.3, 0.06),
 		"text": Color("ffd2c8"), "edge": Color(1, 0.52, 0.44, 0.7), "hot": Color("f08a6e"), "hot_text": Color("2a0800")},
 }
+## 右下角卖出那一条：底色（平时、指针在上面时）、里侧上角的圆角
+const SELL := {"fill": Color(0.5, 0.1, 0.09, 0.94), "hot": Color(0.78, 0.16, 0.12, 0.97), "edge": Color(1, 0.55, 0.45, 0.8)}
+const SELL_RADIUS := 44.0
 const LABEL_SIZE := 26
 const HOT_LABEL_SIZE := 34
 ## 跟手的小卡：缩放（PC、手机）、手机上离手指的距离、倾斜
@@ -42,6 +47,8 @@ const MARGIN := 6.0
 const DIM := Color(0.012, 0.02, 0.055, 0.5)
 
 var zones: Array = []
+## 从商店拖的牌：价格（0 是不带价格）
+var follow_price := 0
 ## 指针所在的区域；不在任何区域上是空字典
 var hot := {}
 ## 大图在左边
@@ -60,9 +67,10 @@ var _follow := CardFace.new()
 
 
 ## 打开拖动层：card_id、equip_id 是拖着的牌；zones 见上；band 是放大图的那一排；bounds 是安全区（跟手的小卡、大图不出去）
-static func open(parent: Node, card_id: String, equip_id: String, zones_: Array, band: Rect2, bounds: Rect2) -> DragLayer:
+static func open(parent: Node, card_id: String, equip_id: String, zones_: Array, band: Rect2, bounds: Rect2, price := 0) -> DragLayer:
 	var layer := DragLayer.new()
 	layer.zones = zones_
+	layer.follow_price = price
 	for zone in zones_:
 		layer._rects.append(zone.rect)
 	layer._band = band
@@ -103,6 +111,14 @@ func _build(card_id: String, equip_id: String) -> void:
 	_follow.rotation_degrees = TILT
 	_follow.glow = true
 	add_child(_follow)
+	if follow_price:
+		_follow.hide_stars = true
+		var coin := Node2D.new()
+		coin.draw.connect(func():
+			var half := _follow.get_size() / 2
+			var r := half.x * 0.22
+			Coin.draw_price(coin, -half + Vector2.ONE * (6 * _follow.display_scale + r), r, follow_price))
+		_follow.add_child(coin)
 	resized.connect(_update_dim)
 	_place_big(true)
 
@@ -159,7 +175,8 @@ func _update_dim() -> void:
 	var holes := PackedVector4Array()
 	for zone in zones:
 		if zone["style"] != "" and holes.size() < MAX_HOLES:
-			holes.append(Vector4(zone.rect.position.x, zone.rect.position.y, zone.rect.size.x, zone.rect.size.y))
+			var rect: Rect2 = zone.get("paint", zone.rect)
+			holes.append(Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
 	_dim.material.set_shader_parameter("size", size)
 	_dim.material.set_shader_parameter("holes", holes)
 	_dim.material.set_shader_parameter("count", holes.size())
@@ -168,6 +185,9 @@ func _update_dim() -> void:
 func _draw_zones() -> void:
 	for zone in zones:
 		if zone["style"] == "":
+			continue
+		if zone["style"] == "sell":
+			_draw_sell(zone, zone == hot)
 			continue
 		var style: Dictionary = STYLES[zone["style"]]
 		var on: bool = zone == hot
@@ -214,6 +234,33 @@ func _draw_zones() -> void:
 			center = Vector2(rect.get_center().x, minf(y, rect.end.y - 8 - pill.y / 2))
 		_pill(_marks, Rect2(center - pill / 2, pill), text, font_size,
 			style.hot if on else Color(0.03, 0.04, 0.094, 0.88), style.hot_text if on else style.text, Color.BLACK if on else style.edge, on)
+
+
+## 右下角卖出那一条：红色底（里侧上角大圆角），"卖出"，下面金币和得几
+func _draw_sell(zone: Dictionary, on: bool) -> void:
+	var paint: Rect2 = zone.get("paint", zone.rect)
+	var rect: Rect2 = zone.rect
+	var box := StyleBoxFlat.new()
+	box.bg_color = SELL.hot if on else SELL.fill
+	box.corner_radius_top_left = roundi(SELL_RADIUS)
+	box.border_color = SELL.edge
+	box.border_width_left = 2
+	box.border_width_top = 2
+	box.shadow_color = Color(1, 0.3, 0.2, 0.55 if on else 0.25)
+	box.shadow_size = 36 if on else 16
+	_marks.draw_style_box(box, paint)
+	var text := tr(zone.label)
+	var font_size := 46 if on else 40
+	# 写在这一条的下半段（跟手的小卡多半在上半段）
+	var center := Vector2(rect.get_center().x, rect.position.y + rect.size.y * 0.66)
+	var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var baseline := center.y + (FONT.get_ascent(font_size) - FONT.get_descent(font_size)) / 2
+	_marks.draw_string_outline(FONT, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color(0.2, 0, 0, 0.8))
+	_marks.draw_string(FONT, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
+	var price := "+%d" % zone.get("price", 0)
+	var r := 18.0
+	var price_w := Coin.amount_width(r, price, 40)
+	Coin.draw_amount(_marks, Vector2(center.x - price_w / 2, center.y + font_size * 1.3), r, price, 40, Color("fff3d0"))
 
 
 ## 大图下沿的"当前卡牌"

@@ -14,7 +14,7 @@ ui.card.unknown,未知
 ui.menu.title,牛马自走棋
 ui.menu.sandbox,科研模式
 ui.menu.levels,闯关模式
-ui.menu.adventure,冒险模式
+ui.menu.adventure,冒险（试玩）
 ui.menu.lan,线下对战
 ui.menu.book,图鉴模式
 ui.menu.settings,设置
@@ -35,6 +35,7 @@ ui.drop.swap,互换
 ui.drop.hand,放回手牌
 ui.drop.remove,移除
 ui.drop.current,当前卡牌
+ui.drop.into_hand,放进手牌
 ui.level_select.title,闯关模式
 ui.level_select.tutorial,教学关
 ui.level_select.puzzle,解谜关
@@ -136,3 +137,19 @@ ui.settings.clear_text,所有关卡的通关记录都会清除，设置不受影
 ui.save.restored,存档读取失败，已用备份恢复。
 ui.save.reset,存档读取失败，进度已重置。
 ui.save.newer,存档来自更新版本的游戏，这次的进度不会保存。
+ui.shop.owned,已有
+ui.shop.pool,牌库
+ui.shop.interest,利息
+ui.shop.level,级
+ui.shop.max_level,满级
+ui.shop.free,免费
+ui.shop.round,第 %d 回合
+ui.shop.unlock_at,%d 级解锁
+ui.shop.sell,卖出
+ui.shop.sell_action,卖出 +%d
+ui.shop.equip_back,装备回手牌
+ui.shop.no_slot,没有空位
+ui.shop.add_gold,加 50 金币
+ui.shop.quit,返回主菜单
+ui.shop.quit_title,返回主菜单？
+ui.shop.quit_text,这一局的进度会丢弃。

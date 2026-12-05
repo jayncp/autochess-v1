@@ -31,6 +31,11 @@ def gear(teeth: int = 8, outer: float = 21.5, inner: float = 16.5, hole: float =
     return f'<path fill-rule="evenodd" d="{ring} {circle}"/>'
 
 
+def _x2(body: str) -> str:
+    """24 网格的图标放到 48 网格"""
+    return f'<g transform="scale(2)">{body}</g>'
+
+
 ICONS = {
     # 人族：燕尾旗
     "human": '<circle cx="11" cy="5.5" r="3.2"/><rect x="9.4" y="7" width="3.2" height="37" rx="1.2"/>'
@@ -88,6 +93,24 @@ ICONS = {
     "gear": gear(),
     "play": '<path d="M14 8v32l26-16z"/>',
     "chevron_down": '<path d="M10 16l14 14 14-14 3.5 3.5L24 37 6.5 19.5z"/>',
+    # 商店页面（样稿 mockups/shop.js 的 ICON，24 网格放大 2 倍）：刷新、开着的锁、升级、查看对手、冒险事件（罗盘）、
+    # 整理手牌、牌库（一叠牌）、收起 / 展开商店
+    "refresh": _x2(
+        '<path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z"/>'
+    ),
+    "unlock": _x2(
+        '<path d="M9.5 10V7a2.5 2.5 0 0 1 5 0h2.5a5 5 0 0 0-10 0v3H5.5A1.5 1.5 0 0 0 4 11.5v9A1.5 1.5 0 0 0 5.5 22h13'
+        'a1.5 1.5 0 0 0 1.5-1.5v-9a1.5 1.5 0 0 0-1.5-1.5z"/>'
+    ),
+    "level_up": _x2('<path d="M12 2 3 11h5.5v4h7v-4H21zM8.5 17h7v2h-7zm0 3h7v2h-7z"/>'),
+    "eye": _x2(
+        '<path d="M12 4.5C7 4.5 2.7 7.6 1 12c1.7 4.4 6 7.5 11 7.5s9.3-3.1 11-7.5c-1.7-4.4-6-7.5-11-7.5zM12 17a5 5 0 1 1 0-10'
+        ' 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>'
+    ),
+    "compass": _x2('<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm2.2 12.2L6 18l3.8-8.2L18 6z"/>'),
+    "sort": _x2('<path d="M3 5h18v2.5H3zm0 5.75h12v2.5H3zM3 16.5h6V19H3zM17 13h2.5v5H22l-3.75 4-3.75-4H17z"/>'),
+    "deck": _x2('<path d="M8 2h11a2 2 0 0 1 2 2v14h-2V4H8z"/><rect x="3" y="6" width="13.5" height="16" rx="2"/>'),
+    "chevron_up": _x2('<path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z"/>'),
 }
 ## 压在卡图上的图标（种族、时机），要导出描边版
 OUTLINED = ["human", "beast", "divine", "elf", "nature", "treasure", "pre_battle", "on_enter", "on_engage"]

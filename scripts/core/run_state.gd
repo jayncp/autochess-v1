@@ -45,6 +45,7 @@ extends RefCounted
 ## - equip {card, from, at}：装备放到 at 的角色身上（从手牌或商店）
 ## - replace {at, old, card}：原地换了一张牌（位置和装备不变）
 ## - awaken {card, at, from}：三张合成了觉醒的 card，落在 at；from 是另外两张合成前的位置（空出来了）
+## - sort：整理了手牌
 
 const VERSION := 1
 const MAX_LEVEL := 7
@@ -198,6 +199,19 @@ func interest_gap() -> int:
 	return 0 if tiers >= interest_cap() else (tiers + 1) * step - gold
 
 
+## 利息到了第几档（不超过上限；界面的利息金币亮几枚）
+func interest_tier() -> int:
+	return mini(floori(maxi(gold, 0) / float(economy.interest_step)), interest_cap())
+
+
+## 往下一档走了多少（0 到 1；界面上下一枚利息金币从下往上涂多少）；已经到上限是 0
+func interest_progress() -> float:
+	if interest_tier() >= interest_cap():
+		return 0.0
+	var step := float(economy.interest_step)
+	return (maxi(gold, 0) - interest_tier() * step) / step
+
+
 ## 每回合给的金币
 func round_gold() -> int:
 	return stat("round_gold", int(economy.round_gold))
@@ -211,6 +225,14 @@ func round_xp() -> int:
 ## 上阵人数：解锁了队列的前几格
 func slots() -> int:
 	return clampi(stat("slots", int(economy.slots[level - 1])), 0, LINEUP_SIZE)
+
+
+## 第 i 个卡位（从 0 数）几级解锁（按现在的上阵人数的算法）；到满级也解锁不了是 0
+func unlock_level(i: int) -> int:
+	for lv in range(1, MAX_LEVEL + 1):
+		if clampi(stat("slots", int(economy.slots[lv - 1])), 0, LINEUP_SIZE) > i:
+			return lv
+	return 0
 
 
 ## 现在的等级商店一格出各星级的权重（1★ … 5★）
@@ -243,6 +265,12 @@ func owned(id: String) -> int:
 ## 一种牌一共几张（界面的"▮B/C"的 C）
 func total_copies(id: String) -> int:
 	return config.copies(id)
+
+
+## 这种牌还有几张不在自己手里：牌库里剩的（负数算 0）加商店里摆着的（细看面板的"牌库"）
+func stock(id: String) -> int:
+	var base := CardDB.base_id(id)
+	return pool.left(base) + shop.count(base)
 
 
 func can_refresh() -> String:
@@ -468,6 +496,20 @@ func split(i: int) -> Outcome:
 	item.equip = ""
 	hand.insert(i + 1, {"card": equip, "equip": ""})
 	return Outcome.new("", [{"type": "unequip", "card": equip, "from": [HAND, i], "to": [HAND, i + 1]}])
+
+
+## 整理手牌：按图鉴的默认顺序（卡牌序号，角色在前、装备在后；带装备的角色按角色算），一样的保持原来的先后；
+## 认不出的牌放在最后、保持原来的先后
+func sort_hand() -> Outcome:
+	var order := range(hand.size())
+	var key := func(i: int) -> Array:
+		var item: Dictionary = hand[i]
+		return [1, 0, i] if _kind(item) == "" else [0, CardDB.card(item.card).no, i]
+	order.sort_custom(func(a, b): return key.call(a) < key.call(b))
+	if order == range(hand.size()):
+		return Outcome.new("same")
+	hand.assign(order.map(func(i): return hand[i]))
+	return Outcome.new("", [{"type": "sort"}])
 
 
 ## 拿到一张牌（3.8）：从牌库拿出（普通 1 张，觉醒 3 张，不够就欠着），放进手牌末尾，检查合成。一次给几张就调用几次

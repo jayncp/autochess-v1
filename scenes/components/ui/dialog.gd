@@ -20,18 +20,19 @@ static func notice(parent: Node, title: String, text: String) -> Dialog:
 	return _open(parent, title, text, false)
 
 
-static func confirm(parent: Node, title: String, text: String) -> Dialog:
-	return _open(parent, title, text, true)
+## ok_key 是确认那个按钮写什么（默认"确定"）
+static func confirm(parent: Node, title: String, text: String, ok_key := "ui.dialog.confirm") -> Dialog:
+	return _open(parent, title, text, true, ok_key)
 
 
-static func _open(parent: Node, title: String, text: String, ask: bool) -> Dialog:
+static func _open(parent: Node, title: String, text: String, ask: bool, ok_key := "ui.dialog.confirm") -> Dialog:
 	var dialog := Dialog.new()
-	dialog._build(title, text, ask)
+	dialog._build(title, text, ask, ok_key)
 	parent.add_child(dialog)
 	return dialog
 
 
-func _build(title: String, text: String, ask: bool) -> void:
+func _build(title: String, text: String, ask: bool, ok_key: String) -> void:
 	var column := frame(self, title, WIDTH)
 	var body := Label.new()
 	body.text = text
@@ -47,7 +48,7 @@ func _build(title: String, text: String, ask: bool) -> void:
 	column.add_child(buttons)
 	if ask:
 		buttons.add_child(_button("ui.dialog.cancel", false, false))
-		buttons.add_child(_button("ui.dialog.confirm", true, true))
+		buttons.add_child(_button(ok_key, true, true))
 	else:
 		buttons.add_child(_button("ui.dialog.ok", true, true))
 
