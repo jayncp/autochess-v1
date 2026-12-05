@@ -83,6 +83,8 @@ func _check_data() -> void:
 		keys.append("target." + target)
 	keys.append("keyword." + CardDB.ANY)
 	keys.append("keyword.any_value")
+	# 按次数算的效果的次数（数据里只有 1、2）
+	keys.append_array(["times.1", "times.2"])
 	for level_id in LevelDB.all():
 		keys.append("level." + level_id)
 	var locale := TranslationServer.get_locale()
@@ -278,6 +280,7 @@ func _run_unit_tests() -> void:
 	_test_bonus_sources()
 	_test_event_details()
 	_test_skill_text()
+	_test_awakened_text()
 	_test_live_specials()
 	_test_card_checks()
 	_test_badge_placed()
@@ -460,6 +463,17 @@ func _test_event_details() -> void:
 	var copies: Array = events.call("rule-times-copy").filter(func(e): return e.type == "special" and e.skill == "copy_skills")[0].effects
 	if copies.map(func(f): return [f.from, f.skills]) != [["2-0", {"rage": 8, "corrode": 4}]]:
 		_failures.append("[unit-events] 鹦鹉（觉醒）获得两份应只记一条、之后是狂暴8、腐蚀4，实际 %s" % [copies])
+
+
+## 觉醒牌的特殊技能文字和设计表"觉醒"页的一样：tests/cases/awakened_texts.json 由 just awaken 和设计表一起生成
+func _test_awakened_text() -> void:
+	var expected: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/cases/awakened_texts.json"))
+	if expected.keys() != CardDB.all_awakened().keys():
+		_failures.append("[awakened-text] awakened_texts.json 和觉醒牌对不上，重跑 just awaken")
+	for id in CardDB.all_awakened():
+		var text = load_card.special_skill_text(CardDB.card(id).get("special_skills"))
+		if (text if text != null else "") != expected.get(id):
+			_failures.append("[awakened-text] %s 的卡面是「%s」，设计表是「%s」" % [id, text, expected.get(id)])
 
 
 ## 卡面文字：带时机的特殊技能、描述型特殊技能、按结算顺序排列

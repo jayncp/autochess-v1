@@ -1,7 +1,8 @@
 """卡牌觉醒：三张相同的角色合成一张更强的。这里是"怎么变强"的规则（规则的说明见 docs/design/awakening.md）。
 
 觉醒牌只在这里生成：游戏读的 data/awakened.json 也是它写的（格式同 data/cards.json，一卡一行），
-tests/test_awaken.py 核对文件和按现在的方案、现在的卡牌现算的一样。
+同时写一份特殊技能的文字给 Godot 的测试核对卡面（tests/cases/awakened_texts.json）；
+tests/test_awaken.py 核对两个文件和按现在的方案、现在的卡牌现算的一样。
 
 用法（在 tools/ 下）：
   uv run --group balance python -m autochess_tools.awaken [设计表.xlsx] [觉醒方案.json]
@@ -33,16 +34,16 @@ SKILLS = {
     "corrode": "腐蚀",
     "annihilate": "湮灭",
 }
-NUMBERS = {1: "一", 2: "两"}
-UNITS = {"extra_resolve": "次", "extra_round": "轮", "copy_skills": "份"}
-"""按次数算的效果：觉醒后是两次，数据里写 times（原版不写，等于 1）"""
+COUNTED = ("extra_resolve", "extra_round", "copy_skills")
+"""按次数算的效果：觉醒后是两次，数据里写 times（原版不写，等于 1）；卡面文字里的 {times} 是翻译表的 times.<次数>"""
 OVERRIDES = {("clockwork_witch", "equipment_times"): 4}
 """不按倍数算的数值：(角色 id, 效果) -> 觉醒后的 amount（千机魔女 3 倍 → 4 倍，记作特殊技能 ×1.5）"""
 WIDER = {"next_two": "next_four", "enemy_first_two": "enemy_first_four"}
-WIDER_NAMES = {"next_four": "下四位", "enemy_first_four": "对方前四位"}
 DIMENSIONS = ("战力", "基础技能", "特殊技能")
 TEMPLATES = data.REPO / "data" / "awaken-templates.json"
 AWAKENED = data.REPO / "data" / "awakened.json"
+TEXTS = data.REPO / "tests" / "cases" / "awakened_texts.json"
+"""觉醒牌的特殊技能文字（和设计表"觉醒"页的一样），Godot 的测试拿它和卡面文字逐张核对"""
 WORKBOOK = Path(__file__).parents[2] / "docs" / "design" / "card-workbook.xlsx"
 SHEET = "觉醒"
 
@@ -71,7 +72,7 @@ def awakened(card: data.Card, strength: float = 2, skills: float = 2, special: f
         for effect, value in special_skills.items():
             if isinstance(value, int):
                 special_skills[effect] = scaled(value, special)
-            elif effect in UNITS:
+            elif effect in COUNTED:
                 special_skills[effect] = {**(value or {}), "times": 2}
             elif isinstance(value, dict):
                 amount = value.get("amount")
@@ -88,7 +89,8 @@ def skill_text(skills) -> str:
 
 
 def special_text(special) -> str:
-    """特殊技能的卡面文字（和游戏里的写法一致，用来对照）。"""
+    """特殊技能的卡面文字，和游戏里的写法（LoadCard.one_skill_text）逐字一致：用同一套翻译 key，
+    觉醒牌的由 Godot 的测试拿 TEXTS 核对。"""
     if not isinstance(special, dict):
         return ""
     texts = data.texts()
@@ -100,18 +102,16 @@ def special_text(special) -> str:
             body = texts[f"keyword.{effect}"] + (str(amount) if amount else "")
         else:
             skill = params.get("skill")
-            name = "任意基础技能" if skill == "any" else texts.get(f"keyword.{skill}", SKILLS.get(str(skill), ""))
+            name = texts[f"keyword.{skill}"] if skill else ""
             body = texts[f"effect.{effect}"].format(
                 scope=texts.get(f"scope.{params.get('scope')}", ""),
-                target=texts.get(f"target.{params.get('target')}", WIDER_NAMES.get(str(params.get("target")), "")),
+                target=texts.get(f"target.{params.get('target')}", ""),
                 timing=texts.get(f"timing.{params.get('timing')}", ""),
                 skill=name,
-                skill_value="基础技能数值" if skill == "any" else f"{name}值",
+                skill_value=texts["keyword.any_value"] if skill == "any" else f"{name}值",
                 amount=params.get("amount") or "",
+                times=texts[f"times.{params.get('times', 1)}"],
             )
-            if effect in UNITS and params.get("times", 1) != 1:
-                unit = UNITS[effect]
-                body = body.replace(f"一{unit}", f"{NUMBERS[params['times']]}{unit}")
         timings = "、".join(texts[f"timing.{t}"] for t in params.get("timings", []))
         parts.append(f"{timings}：{body}" if timings else body)
     return "；".join(parts)
@@ -132,10 +132,18 @@ def cards_json(cards: list[data.Card]) -> str:
     return "[\n" + ",\n".join(json.dumps(card, ensure_ascii=False) for card in cards) + "\n]\n"
 
 
+def texts_json(cards: list[data.Card]) -> str:
+    """觉醒牌的特殊技能文字 {id: 文字}，一卡一行；没有特殊技能的是空字符串。"""
+    texts = {c["id"]: special_text(c.get("special_skills")) for c in cards}
+    lines = (f"{json.dumps(key)}: {json.dumps(text, ensure_ascii=False)}" for key, text in texts.items())
+    return "{\n" + ",\n".join(lines) + "\n}\n"
+
+
 def write_data(templates: Path = TEMPLATES) -> None:
     cards = awakened_cards(templates)
     AWAKENED.write_text(cards_json(cards), encoding="utf-8")
-    print(f"{AWAKENED.relative_to(data.REPO)}：{len(cards)} 张觉醒牌")
+    TEXTS.write_text(texts_json(cards), encoding="utf-8")
+    print(f"{AWAKENED.relative_to(data.REPO)}、{TEXTS.relative_to(data.REPO)}：{len(cards)} 张觉醒牌")
 
 
 def describe(card: data.Card) -> tuple[int, str, str]:

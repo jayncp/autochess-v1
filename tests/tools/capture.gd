@@ -197,6 +197,33 @@ func _card_pages() -> void:
 	CardDB.all().erase("demo_hero")
 	CardDB.all().erase("demo_gear")
 	TranslationServer.remove_translation(names)
+	var awakened := awakened_rows()
+	await _card_page("cards_awakened", awakened.slice(0, 3))
+	await _card_page("cards_awakened_more", awakened.slice(3))
+
+
+## 觉醒牌（和样稿 awaken.html 对照）：1★–5★ 原版、觉醒版各一排（3★ 以上还没有卡图，借 1★/2★ 的卡图、只换星级），
+## 缩小的一对（拖动的小卡、叠压的手牌那么大），带装备、紧凑卡、战斗中、还没有卡图的
+static func awakened_rows() -> Array:
+	var ids := ["soldier", "half_elf", "paladin", "angel", "fey_tiger"]
+	var original := []
+	var awakened := []
+	var small := []
+	for i in ids.size():
+		var awake := CardDB.awakened_id(ids[i])
+		original.append({"card": ids[i], "star": i + 1, "scale": 0.68})
+		awakened.append({"card": awake, "star": i + 1, "scale": 0.68})
+		small.append({"card": ids[i], "star": i + 1, "scale": 0.4})
+		small.append({"card": awake, "star": i + 1, "scale": 0.4})
+	var other := [
+		{"card": "tiger_man_awakened", "equip": "war_banner", "scale": 0.68, "caption": "带装备"},
+		{"card": "half_elf_awakened", "compact": true, "scale": 0.68, "caption": "紧凑卡"},
+		{"card": "half_elf", "compact": true, "scale": 0.68, "caption": "紧凑卡原版"},
+		{"card": "fey_tiger_awakened", "live": {"firing": "pre_battle", "strength": 30}, "scale": 0.68, "caption": "战斗中"},
+		{"card": "medusa_awakened", "scale": 0.68, "caption": "还没有卡图"},
+		{"card": "forest_archer_awakened", "compact": true, "scale": 0.68, "caption": "紧凑卡、没有卡图"},
+	]
+	return [["原版", original], ["觉醒", awakened], ["缩小（0.4 倍）：左原版、右觉醒", small], ["别的样子", other]]
 
 
 ## 一页：每行一个标题和一排卡

@@ -134,7 +134,7 @@
 ### 3.4 实现
 
 - 卡牌根节点 `card.tscn`（`Node2D`）管拖放、悬停和动画；卡面是子节点 `face`（`CardFace`，`scenes/components/card/card_face.gd`），原点在卡牌中心。
-- 卡面全部在 `_draw` 里画，一张卡只有三个节点（卡面、背景、光晕）。布局按缩放 1 写，乘以 `display_scale`；文字按显示字号栅格化，缩小显示时也清楚。背景渐变是着色器 `card_background.gdshader`。
+- 卡面在 `_draw` 里画，从下到上是光晕、背景、卡图层、流金蒙版（只有觉醒牌显示）四个子节点，然后是卡面自己画的边框、文字和面板。布局按缩放 1 写，乘以 `display_scale`；文字按显示字号栅格化，缩小显示时也清楚。背景渐变是着色器 `card_background.gdshader`，流金蒙版是 `card_gild.gdshader`（3.7）。
 - 接口：`show_cards(角色 id, 装备 id)`；`compact`、`display_scale`；`glow`（拖动、出列时的金光）、`shadow`（叠压的手牌）、`engaged`（交战位的红框）；战斗中 `start_live(开战时的单位属性)`，之后 `set_strength`、`set_specials`、`set_firing(时机)`，细看面板和快看用 `copy_live` 复制实时状态；id 写 `UNKNOWN` 是未知的牌（3.6）。
 - 卡面以外也要画卡面元素的地方（关卡头像、图鉴的筛选和词条说明）用它的静态函数：`apply_background`、`draw_chip`、`draw_placeholder`；在 `_draw` 里画的纹理都用 `cached_texture` 取（绘制命令只记纹理的 RID，没人持有的纹理会被释放）。
 - 卡面贴图和卡图导入时生成 mipmap（项目的导入默认值），缩小显示时不起锯齿。
@@ -154,6 +154,15 @@
 - **头像**（`UnitPortrait`）：未知的是灰蓝底、灰圈，圆里一个问号，名字写"未知"；装备圈同样。
 - 未知的角色、单独的未知装备没有快看，点了不打开面板，牌（或头像）左右抖一下（`CardDetail.shake`）；角色已知、装备未知的照常快看、打开面板，面板的"组成"里装备是问号、点了抖一下，说明只有角色的。
 - 四种可见度的拼法：完全可见是全部正常；"装备是问号"是角色正常、装备未知；"只看到前几位"是后面的角色和装备都未知；"看不到顺序"的牌都正常，由页面另外提示顺序是打乱的。
+
+### 3.7 觉醒牌
+
+觉醒的牌（规则见 [awakening.md](awakening.md)，界面要求见 [../plans/shop-build-ui.md](../plans/shop-build-ui.md) 5.2，样稿 `../design-workspace/mockups/awaken.html`）是另一张卡，卡面只看"是哪张卡"（`CardDB.is_awakened`），不另存标志。截图 `cards_awakened`、`cards_awakened_more` 摆出了各种大小。
+
+- **边框不变**。卡图上盖一层流金的蒙版（`card_gild.gdshader`），在卡图之上、边框和文字之下：一层淡金（正常混合，卡图和背景偏暖、变浅），框内一圈淡金光，一片很淡的斜向柔光约 8 秒来回一次，金色光点在卡图那一段慢慢往上飘（后三样是叠加）。
+- **卡名**后加 `*`（`CardDB.card_name`），金色（`GILD_NAME`），黑边照旧。
+- 静止时（截图）靠淡金、金光和金色卡名就认得出；缩到 0.4 倍（拖动的小卡、叠压的手牌）、紧凑卡、没有卡图的占位也认得出。设置里没有"减少动效"。
+- 卡图、序号用原卡的。
 
 ## 4. 紧凑模式
 

@@ -82,7 +82,8 @@ static func _skill_text(skills, separator: String):
 	return separator.join(parts)
 
 
-## 一个技能的显示文字，如"狂暴3"、"战前、入场：唤醒"；描述型的写整句（翻译模板里的 {参数名} 换成参数）
+## 一个技能的显示文字，如"狂暴3"、"战前、入场：唤醒"；描述型的写整句（翻译模板里的 {参数名} 换成参数）。
+## 按次数算的效果的 {times} 是"一""两"（times.<次数>，不写 times 是一）
 static func one_skill_text(skill: String, value) -> String:
 	var text: String
 	if skill in CardDB.DESCRIPTIVE_SPECIALS:
@@ -97,6 +98,8 @@ static func one_skill_text(skill: String, value) -> String:
 					params[key] = _t("%s.%s" % [key, value[key]])
 				_:
 					params[key] = value[key] if value[key] != null else ""
+		if skill in CardDB.COUNTED_SPECIALS:
+			params.times = _t("times.%d" % value.get("times", 1))
 		text = _t("effect." + skill).format(params)
 	else:
 		var amount = value.get("amount") if value is Dictionary else value

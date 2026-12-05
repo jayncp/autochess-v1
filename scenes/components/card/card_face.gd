@@ -5,7 +5,9 @@ extends Node2D
 ## - 战斗中（start_live 之后）：同样是"时机图标 + 基础技能"，发动的时机发亮，战斗中改变的数值显示紫色，战斗力是当前值；
 ##   正在结算的技能方块、正在起作用的特殊技能栏亮起，战斗力变化时跳动，有庇护时罩着保护罩。
 ## 全部在 _draw 里画：布局按缩放 1 写，乘以 display_scale；文字按显示字号栅格化，缩小显示时也清楚。
-## 卡图背景的渐变是子节点上的着色器（card_background.gdshader）。
+## 从下到上：卡图背景的渐变（子节点上的着色器 card_background.gdshader）→ 法阵、卡图和底部的压暗（子节点 _art）→
+## 觉醒牌的流金蒙版（子节点上的着色器 card_gild.gdshader，只有觉醒牌有）→ 边框、星级、卡名、种族、装备框、面板（_draw）。
+## 觉醒牌（CardDB.is_awakened）另有卡名金色加 *；是不是觉醒只看是哪张卡，不另存标志。
 ## 未知的牌（id 写 UNKNOWN）：未知的角色、装备是灰蓝底、没有星级、卡图处一个大问号、名字写"未知"、战斗力是"?"；
 ## 角色已知、装备未知时照常画角色，装备框里是问号（冒险模式查看对手时的信息遮挡）。
 
@@ -76,6 +78,9 @@ const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
 const SERIF := preload("res://assets/fonts/serif_heavy.tres")
 const BACKGROUND_SHADER := preload("res://scenes/components/card/card_background.gdshader")
+const GILD_SHADER := preload("res://scenes/components/card/card_gild.gdshader")
+## 觉醒牌的卡名
+const GILD_NAME := Color("ffd45a")
 const CHIP := preload("res://assets/ui/card/chip.png")
 const DIAMOND := preload("res://assets/ui/theme/diamond.png")
 ## 描边版图标（*_outline.png）四周各留了 4 格给描边：48 格的图标画成 56 格
@@ -139,6 +144,8 @@ var _origin := {}  # 开战时的实时状态，用来标出战斗中改变的�
 var _offset := Vector2.ZERO  # 左上角（像素）
 var _background := ColorRect.new()
 var _halo := Node2D.new()  # 光晕和投影：画在卡面背后
+var _art := Node2D.new()  # 法阵、卡图、底部的压暗：在背景之上、流金蒙版之下
+var _gild := ColorRect.new()  # 觉醒牌的流金蒙版
 ## 战斗力跳动的进度（1 → 0，由 pulse_strength 的补间推进）和方向
 var _pulse := 0.0:
 	set(value):
@@ -189,6 +196,14 @@ func _init() -> void:
 	_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_background.material = ShaderMaterial.new()
 	add_child(_background)
+	_art.show_behind_parent = true
+	_art.draw.connect(_draw_art_layer)
+	add_child(_art)
+	_gild.show_behind_parent = true
+	_gild.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gild.material = ShaderMaterial.new()
+	_gild.material.shader = GILD_SHADER
+	add_child(_gild)
 
 
 ## 显示角色（可带装备）或单独的装备，回到构筑阶段的样子；id 是 UNKNOWN 时是未知的牌
@@ -204,6 +219,11 @@ func show_cards(card_id: String, equip_id: String) -> void:
 ## 整张卡是未知的：未知的角色，或单独一件未知的装备
 func is_unknown() -> bool:
 	return _unknown_character or (_unknown_equipment and _character.is_empty())
+
+
+## 角色是觉醒牌
+func is_awakened() -> bool:
+	return not _character.is_empty() and CardDB.is_awakened(_character.id)
 
 
 ## 进入战斗实时状态；unit 是 BattleSim 开战时的单位属性
@@ -284,7 +304,14 @@ func _refresh() -> void:
 	_background.position = _offset
 	_background.size = size
 	_update_background()
+	_gild.visible = is_awakened()
+	if _gild.visible:
+		_gild.position = _offset
+		_gild.size = size
+		_gild.material.set_shader_parameter("size", size)
+		_gild.material.set_shader_parameter("card", Vector2(WIDTH, _layout().height))
 	_halo.queue_redraw()
+	_art.queue_redraw()
 	queue_redraw()
 
 
@@ -360,9 +387,6 @@ func _draw() -> void:
 	var layout := _layout()
 	var tier: int = main.star
 	_unit_space()
-	_draw_pattern(layout, tier)
-	_draw_art(layout, main)
-	draw_texture_rect(_fade, Rect2(6, layout.height - layout.fade, WIDTH - 12, layout.fade - 6), false)
 	var frame := cached_texture("res://assets/ui/card/%s_%d.png" % ["frame_compact" if compact else "frame", tier])
 	draw_texture_rect(frame, Rect2(-32, -32, WIDTH + 64, layout.height + 64), false)
 	_draw_header(main, tier)
@@ -436,21 +460,33 @@ func _draw_shelter(rect: Rect2) -> void:
 
 # ---------- 卡图区 ----------
 
+## 子节点 _art 画的一层：法阵、卡图、底部的压暗（未知的牌整张在 _draw_unknown 里画）
+func _draw_art_layer() -> void:
+	var main := _character if _character else _equipment
+	if is_unknown() or main.is_empty():
+		return
+	var layout := _layout()
+	_art.draw_set_transform(_offset, 0, Vector2.ONE * display_scale)
+	_draw_pattern(layout, main.star)
+	_draw_art(layout, main)
+	_art.draw_texture_rect(_fade, Rect2(6, layout.height - layout.fade, WIDTH - 12, layout.fade - 6), false)
+
+
 ## 法阵：角色是圆形法阵，装备是六边形附魔阵，颜色和复杂度随星级
 func _draw_pattern(layout: Dictionary, tier: int) -> void:
 	var texture := cached_texture("res://assets/ui/card/%s_%d.png" % ["circle" if _character else "array", tier])
 	var center: Vector2 = layout.pattern if _character else layout.equip_pattern
 	var size: Vector2 = Vector2.ONE * layout.pattern_size
-	draw_texture_rect(texture, Rect2(center - size / 2, size), false, Color(1, 1, 1, 0.85))
+	_art.draw_texture_rect(texture, Rect2(center - size / 2, size), false, Color(1, 1, 1, 0.85))
 
 
 ## 卡图；还没有卡图时画占位
 func _draw_art(layout: Dictionary, main: Dictionary) -> void:
 	var texture := art(main.id)
 	if texture:
-		_draw_contained(texture, layout.art if _character else layout.equip_art)
+		_draw_contained(_art, texture, layout.art if _character else layout.equip_art)
 	else:
-		draw_placeholder(self, main, layout.placeholder, layout.placeholder_size)
+		draw_placeholder(_art, main, layout.placeholder, layout.placeholder_size)
 
 
 ## 还没有卡图：角色画第一种族的大图标，装备画虚线六边形（按 48 格的图标画），都淡显；size 是边长
@@ -466,16 +502,16 @@ static func draw_placeholder(canvas: CanvasItem, data: Dictionary, center: Vecto
 
 
 ## 按比例放进 box，靠底居中
-func _draw_contained(texture: Texture2D, box: Rect2) -> void:
+static func _draw_contained(canvas: CanvasItem, texture: Texture2D, box: Rect2) -> void:
 	var size := texture.get_size() * minf(box.size.x / texture.get_width(), box.size.y / texture.get_height())
-	draw_texture_rect(texture, Rect2(box.position.x + (box.size.x - size.x) / 2, box.end.y - size.y, size.x, size.y), false)
+	canvas.draw_texture_rect(texture, Rect2(box.position.x + (box.size.x - size.x) / 2, box.end.y - size.y, size.x, size.y), false)
 
 
-## 直接压在卡图上的：左上星级（竖排）、上中卡名、右上种族图标（竖排），都带黑色描边
+## 直接压在卡图上的：左上星级（竖排）、上中卡名（觉醒牌是金色）、右上种族图标（竖排），都带黑色描边
 func _draw_header(main: Dictionary, tier: int) -> void:
 	for i in tier:
 		_text("★", SANS, Vector2(31.5, 31.5 + i * 23), 23, PRISM_STARS[i] if tier == 5 else TIER_STAR[tier], 3)
-	_text(CardDB.card_name(main.id), SERIF, Vector2(150, 36), NAME_SIZE, Color.WHITE, 4, NAME_WIDTH, true)
+	_text(CardDB.card_name(main.id), SERIF, Vector2(150, 36), NAME_SIZE, GILD_NAME if is_awakened() else Color.WHITE, 4, NAME_WIDTH, true)
 	if _character:
 		var races := CardDB.sorted_races(_character.races)
 		for i in races.size():
@@ -499,7 +535,7 @@ func _draw_equip_box(layout: Dictionary) -> void:
 	var image: Vector2 = layout.equip_image
 	var texture := art(_equipment.id)
 	if texture:
-		_draw_contained(texture, Rect2(x - image.x / 2, y, image.x, image.y))
+		_draw_contained(self, texture, Rect2(x - image.x / 2, y, image.x, image.y))
 	else:
 		draw_placeholder(self, _equipment, Vector2(x, y + image.y / 2), image.y)
 	y += image.y
