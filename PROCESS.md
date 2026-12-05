@@ -18,9 +18,9 @@
 - 阶段 3 第二轮开发（issue #25，PR #26–#29，计划和执行记录 `docs/plans/stage-3-high-stars-dev.md`）：结算结构改造（时点内七步、被动挂在事件上、用例迁到 `tests/cases/`），神佑、协战、免疫致命、多一次、多一轮，全部描述型特殊技能，98 张新卡（现在共 87 张角色、57 件装备），回放表现和节奏，回放时长工具 `just replay-time`。
 - Rust 版结算（issue #30，PR #31–#33，计划和执行记录 `docs/plans/rust-engine.md`）：`engine/` 的核心库（和 GDScript 版逐函数对应）、命令行 `engine-cli`、Python 绑定 `autochess_engine`（`tools/` 的批量模拟默认用它）；对拍 `just diff-sim` 100 万场零差异，单线程约为 Godot 版的 130 倍；顺带收紧了卡牌数据的校验（`tests/cases/card_checks.json`）。
 
-- 数值校正（记录 `docs/plans/balance-tuning.md`，经验 `docs/design/balance-notes.md`）：按对局阶段搜索均衡阵容，校正到"没有废卡、没有一家独大"；试验数值在 `docs/design/balance-trial.xlsx`，测试工具在 `tools/autochess_tools/balance/`（`just balance`）。
+- 数值校正（记录 `docs/plans/balance-tuning.md`，经验 `docs/design/balance-notes.md`）：按对局阶段搜索均衡阵容，校正到"没有废卡、没有一家独大"，测试工具在 `tools/autochess_tools/balance/`（`just balance`）。
 - 数值校正写进正式版（issue #36，三个 PR，计划和执行记录 `docs/plans/balance-port.md`）：新机制在 GDScript 版实现、Rust 版去掉试验开关；118 张卡的数值写进 `data/cards.json`，5 件装备改名改 id；回放的合并显示（八咫镜、两个萨满）、战前减半和致命伤害的表现；规则、决策、设计文档同步。两个关卡因此待重做。
-- 平衡指标（issue #39）：只用阶段搜索，警戒线写进 `card-design.md` 第 1 节；去掉各星级有效战力的目标均值、有效战力和 1★ 基准矩阵的工具；设计表的有效战力列换成六个阶段的出场率（`just balance usage`）。
+- 平衡指标（issue #39）：只用阶段搜索，警戒线写进 `card-design.md` 第 1 节；去掉各星级有效战力的目标均值、有效战力和 1★ 基准矩阵的工具；设计表的有效战力列换成出场率。
 - 阵容码（issue #44，计划和执行记录 `docs/plans/lineup-code.md`，规范 `docs/design/lineup-code.md`）：一方阵容写成一段文字（`鹦鹉+狮心 / 士兵`），读写在 `LineupCode`；共用的阵容码面板，科研模式里导出、导入；用例 `tests/cases/lineup_codes.json`。
 - 经济系统的初步建立和摸底（issue #46，记录 `docs/plans/economy-survey.md`，规则和结论 `docs/design/economy.md`）：经济表 `docs/design/economic-system.xlsx`（等级、商店、利息、天赋、拍卖），估算工具 `just economy`（一套阵容的期望花费、第几回合凑齐）；用均衡阵容摸底后定了商店 4 角色 + 2 装备、升级经验 5/10/25/30/45/60。
 - 按金币约束搜索阵容、卡牌觉醒的第一轮测试（issue #48，记录 `docs/plans/gold-search.md`，规则 `docs/design/awakening.md`）：期望花费的动态规划和按金币约束的爬山进了 Rust 版，搜索工具 `just balance gold`（可限时、续跑）；觉醒按"战力、基础技能、特殊技能各 ×1.5 / ×2"给每张角色定了方案（现在在 `data/awaken-templates.json`，数值在设计表的"觉醒"页），五轮测试后各回合档都有可选的觉醒牌、没有必选的。只做了 Rust 版和工具。
@@ -28,12 +28,12 @@
 - 统一交互 1a：查看和菜单（issue #52，计划和执行记录 `docs/plans/interaction-unify.md` 第 2 节）：快看 `CardPeek`（悬停 0.15 秒、长按 0.4 秒，所有页面）、细看面板 `CardDetail`（单张、带装备钻一层、战斗中的实时状态，按钮由页面给），未知的牌，右上角的齿轮菜单 `GameMenu` 和 Esc / 返回手势，设置盖在页面上面打开，紧凑模式进菜单并记住（战斗也有），盖在页面上的一层共用 `Modal`。
 - 统一交互 1b：摆阵（issue #54，计划和执行记录 `docs/plans/interaction-unify.md` 第 3 节）：拖动层 `DragLayer`（跟手的小卡、上排的大图、能放的区域写动作名、其余压暗，拖回原处、右键、Esc 取消），双击手牌和选卡区的角色上场，科研模式去掉选中卡位（选卡区右上角"我方 / 对方"，场上的卡松在空白处放回原处、拖到选卡区才移除），手牌的排法（整排缩小、叠压，带装备的后面叠着装备牌），手机的安全区 `SafeArea` 和 110 的点击范围（闯关布阵、科研模式；齿轮和左上角的返回在所有页面挪进安全区）。
 - 觉醒进游戏（issue #56，计划和执行记录 `docs/plans/awakening-in-game.md`）：GDScript 版补上两次 / 两轮 / 两份（`times`）和下四位、对方前四位，`BattleSim.VERSION` 12，两种对拍零差异；觉醒牌写进 `data/awakened.json`（`just awaken` 生成，Python 测试核对），`CardDB` 认它们、`all()` 仍只有原卡；卡面的流金蒙版和金色卡名 `*`；阵容码认 `鹦鹉*`；细看面板"原版 / 觉醒后"和变了什么、Shift 快看，图鉴和选卡区的"觉醒"勾选块，科研模式的"设为觉醒版"；回放检查和 `just replay-time --awakened`。
+- 整理卡牌相关的 Excel 表（2026-12-05，记录 `docs/plans/workbook-sync.md`）：设计表的角色、装备两页改成由 `just workbook` 从正式数据生成（备注和新设计手写、保留，有测试核对），出场率单独一页（定版那一轮整局模拟的数），删掉旧设计的行和草稿页，说明页、词条页重写；删掉数值试验表（要用时 `just balance sheet write` 现生成）和 `just balance usage`。
 - 实战测试（issue #50，记录 `docs/plans/route-sim.md`，定版那一轮的报告 `docs/design/lobby-report-2026-11-29.md`）：整局模拟 `just balance lobby run / report / check`（8 人照经济表打完整局，按名次演化）；财富改成带时机的特殊技能，军团圣盾改成"受到的非战斗伤害减半"，鹦鹉、圣狮、精灵祭司的觉醒方案，商店概率，大王花、噬心药剂、精灵头纱、冲锋战鼓的数值；这一版卡牌数据定版。
 
 ## 待办
 - 整局模拟留下的：5★ 装备集中、没人用的那批牌、盾和大当不了主体系（先给真人试玩）；存钱走不通、到 7 级的人少、财富和天赋的配合（和天赋系统一起重测）；统一阶段搜索、按金币搜索、整局模拟的流程和标准
 - 手机上别的页面（图鉴、关卡选择、战斗、设置、主菜单）的点击范围和安全区：这次只挪了齿轮和左上角的返回（图鉴连侧栏一起），其余的等各页面下次改动时按 `art-direction.md` 5.1 核对
-- [ ] 整理卡牌相关的 Excel 表，同步到最新版（讨论稿 `docs/plans/workbook-sync.md`，等用户定几件事；设计表"觉醒"页的文字现在和卡面一致，重跑 `just awaken` 会有几处小改动，如"任意基础技能"写成"基础技能"）
 - [ ] 对局状态的纯逻辑（金币、商店、牌库、三张合成），然后是商店构筑页面的开发（规则 `docs/plans/shop-build-ui.md`；齿轮按统一交互的约定放右上角）
 - [ ] 冒险模式（规则已讨论，计划 `docs/plans/adventure-mode.md` 是讨论稿，还没开工）
 - [ ] 卡图

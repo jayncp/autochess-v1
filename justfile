@@ -78,7 +78,7 @@ experiment name:
     cd tools && uv run python -m autochess_tools.experiments.{{name}}
 
 # 数值试验（tools/autochess_tools/balance/<模块>.py）：run 六个阶段的阵容搜索，stage 单个阶段，check 复核一张卡，
-# compare 比较两份报告，trend 趋势页，sheet 读写试验表，usage 把出场率填进设计表；
+# compare 比较两份报告，trend 趋势页，sheet 读写试验表；
 # gold 按金币约束的阵容搜索（带卡牌觉醒），gold_trend 它的趋势页；lobby 整局模拟（run 演化、report 出报告、check 定点检查一处数据改动）。用法见 tools/README.md
 balance module *args:
     cd tools && uv run --group balance python -m autochess_tools.balance.{{module}} {{args}}
@@ -86,6 +86,10 @@ balance module *args:
 # 卡牌觉醒：按觉醒方案（data/awaken-templates.json）写觉醒牌 data/awakened.json，再把各角色觉醒后的数值写进设计表的"觉醒"页
 awaken *args:
     cd tools && uv run --group balance python -m autochess_tools.awaken {{args}}
+
+# 卡牌设计表（docs/design/card-workbook.xlsx）：按正式数据重写"角色""装备"两页（备注和新设计留着），按整局模拟的报告重写"出场率"页
+workbook *args:
+    cd tools && uv run --group balance python -m autochess_tools.workbook {{args}}
 
 # 经济系统的估算（tools/autochess_tools/economy/<模块>.py）：price 给均衡阵容算价格和成型回合，report 做成一页图表。
 # 规则在 docs/design/economic-system.xlsx，用法见 tools/README.md

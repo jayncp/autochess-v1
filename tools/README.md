@@ -55,6 +55,7 @@
 
 - 各角色的觉醒方案在 `data/awaken-templates.json`（游戏数据的来源）：`{角色 id: [战力, 基础技能, 特殊技能]}`，三个倍数各是 1、1.5、2。
 - `just awaken [设计表] [方案]`：按方案写游戏读的 `data/awakened.json` 和给 Godot 测试核对卡面的 `tests/cases/awakened_texts.json`，再把各角色的方案、原版和觉醒后的数值写进设计表（默认 `docs/design/card-workbook.xlsx`）的"觉醒"页，整页重写。改了方案或卡牌数据之后重跑；`tests/test_awaken.py` 核对这两个文件是最新的。
+- `just workbook [设计表] [整局模拟的报告]`：重写设计表里由正式数据生成的几页。"角色""装备"两页已实现的行按 `data/cards.json`、翻译表、卡图现算（特殊技能是卡面的写法），手写的"备注""来源角色"按 id 带过去，黄色分隔行下面的新设计原样留着；"出场率"页取报告（默认 `docs/design/lobby-report-2026-11-29.md`）里"每张牌上过场的玩家"那张表。改了卡牌数据、卡名或加了卡图之后重跑，测试会核对表和现算的一样。"说明""词条"两页是手写的。
 - `just balance gold run <回合> [--minutes N] [--threads N] [--out 目录] [--fresh]`：搜一个回合档（5、8、11、14、17、20）。每一轮都存盘（默认 `balance/runs/gold/<回合>.json`），到时间或收到中断信号时跑完当前这一轮就停，再跑会接着来；日志里"最强回应"的得分越接近 0.5 越收敛，出现"搜索完成"才算收敛。`--templates` 换一份方案，`--uniform 2 2 1` 全部角色用同样的三个倍数；换方案时要换 `--out`。
 - `just balance gold report <回合> [--forced] [--out 目录] > 目录/<回合>.md`：从存盘出报告，搜索没跑完也能出；`--forced` 加上每张卡必须带时的最好得分（慢）。
 - `just balance gold_trend <输出.html> <说明> <报告目录> <方案.json>`：把六档带 `--forced` 的报告做成一页趋势图（角色分合计、普通、觉醒）。
@@ -113,7 +114,6 @@
 | `compare <新报告> [旧报告]` | 汇总一份报告，或者列出两份报告之间每张卡的变化 |
 | `trend <输出.html> <说明> <报告>` | 把报告做成一页趋势图：每张卡各阶段的出场率和带卡得分 |
 | `sheet read/write` | 试验表（Excel）和"改过的卡"之间互转 |
-| `usage <设计表> <报告> <说明>` | 把一份报告里各阶段的出场率填进设计表（`card-workbook.xlsx` 的"出场率"六列），说明写进表头批注。只在定版时整列重填 |
 
 数据在 `tools/balance/`：
 
@@ -123,12 +123,12 @@
 
 **一轮的流程**
 
-1. 设计者改 `docs/design/balance-trial.xlsx`。
-2. `just balance sheet read ../docs/design/balance-trial.xlsx balance/trial.json`：读回改动，特殊技能按"数据"列算。先核对它列出的差别；设计者只改了文字的特殊技能，要在数据列里补上对应的数据（新效果要先按改规则的流程实现，见 `engine/README.md`）。改的卡多时，也可以把"文字 → 数据"写成一份对照表（`{卡 id: {"text": 文字, "special": 数据}}`），作为第三个参数传进去：文字和对照表一致的按对照表的数据算，不一致的会提示。
+1. `just balance sheet write <试验表.xlsx>` 按正式数据现生成一张试验表（不进 git），设计者在上面改。
+2. `just balance sheet read <试验表.xlsx> balance/trial.json`：读回改动，特殊技能按"数据"列算。先核对它列出的差别；设计者只改了文字的特殊技能，要在数据列里补上对应的数据（新效果要先按改规则的流程实现，见 `engine/README.md`）。改的卡多时，也可以把"文字 → 数据"写成一份对照表（`{卡 id: {"text": 文字, "special": 数据}}`），作为第三个参数传进去：文字和对照表一致的按对照表的数据算，不一致的会提示。
 3. `just balance run <名字> --warm balance/pools balance/runs/<上一轮>/pools ...`：起点写上最近三四轮的阵容目录。
 4. `just balance compare balance/runs/<名字>/report.md balance/runs/<上一轮>/report.md --changed 5`：看哪些卡变了。
 5. 出场率很低、带卡得分又明显低于 0.5 的卡，下结论之前用 `check` 复核；带 `--save` 存下找到的阵容，把那个目录加进下一次的 `--warm` 重跑，才是这些卡真实的出场率。
-6. 一轮定下来后，把 `runs/<名字>/pools/` 复制成 `balance/pools/`，并用 `usage` 把这一轮的出场率填进设计表。
+6. 一轮定下来后，把 `runs/<名字>/pools/` 复制成 `balance/pools/`。
 
 **在哪里跑**
 

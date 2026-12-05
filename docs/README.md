@@ -17,9 +17,8 @@
 | [design/awakening.md](design/awakening.md) | 卡牌觉醒：合成的规则、觉醒后怎么变强（战力、基础技能、特殊技能各 ×1.5 / ×2）、定方案的原则、实现的现状（觉醒牌的数据、游戏里哪里有） | 活文档 |
 | [design/gold-report-2026-11-26.html](design/gold-report-2026-11-26.html) | 按金币约束搜索的结果：各回合档每张卡普通、觉醒的出场率和带卡得分（一页趋势图） | 快照，带时效 |
 | [design/lobby-report-2026-11-29.md](design/lobby-report-2026-11-29.md) | 整局模拟定版那一轮的报告：节奏、各回合的等级和金币、每张牌的出场率和名次、各类玩法、环境里的几套阵容（做法和怎么读见 [plans/route-sim.md](plans/route-sim.md)） | 快照，带时效 |
-| [design/card-workbook.xlsx](design/card-workbook.xlsx) | 卡牌设计表：全部角色和装备（和正式数据一致，带各阶段的出场率）、各角色觉醒后的数值（"觉醒"页，脚本生成）、旧设计（参考） | 设计草稿，正式数据以 `data/cards.json` 为准 |
+| [design/card-workbook.xlsx](design/card-workbook.xlsx) | 卡牌设计表：全部角色和装备（`just workbook` 从正式数据生成，备注和新设计手写）、各角色觉醒后的数值（"觉醒"页，`just awaken` 生成）、定版那一轮整局模拟的出场率、词条 | 设计草稿，正式数据以 `data/cards.json` 为准 |
 | [design/balance-notes.md](design/balance-notes.md) | 调数值的经验：怎么读数据、时机、体系和辅助卡、强卡和克制、调整的方法 | 活文档 |
-| [design/balance-trial.xlsx](design/balance-trial.xlsx) | 数值试验表：校正后的数值，已写进正式数据；下一轮试验在这张表上改（流程见 [tools/README.md](../tools/README.md)） | 设计草稿，正式数据以 `data/cards.json` 为准 |
 | [design/balance-report-*](design/) | 模拟实验报告；`2026-11-22` 是数值校正收尾版的全阶段结果（`.html` 是趋势图） | 快照，带时效 |
 | [takeover/](takeover/README.md) | 接手调查：Godot 现状、旧 Python 脚本、桌游资料、素材库 | 快照，不再更新 |
 | `plans/` | 各阶段的执行计划，按需创建 | — |
