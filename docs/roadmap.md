@@ -20,7 +20,7 @@
 1. **第一轮：1★/2★ 打底**（已完成，[plans/stage-3-cards.md](plans/stage-3-cards.md)）：统一规范（术语、显示顺序、格子模型）→ 新机制（支援、唤醒、条件触发、财富只做特效）→ 新卡（卡图先用占位图）。
 2. **3★/4★/5★**（已完成）：设计见 [plans/stage-3-high-stars.md](plans/stage-3-high-stars.md)（60 张角色、38 件装备），开发分四批，记录见 [plans/stage-3-high-stars-dev.md](plans/stage-3-high-stars-dev.md)。
 3. **卡图**（基础版已完成，[plans/card-art.md](plans/card-art.md)）：144 张都有了新画风的卡图，只画形象；特效、每张卡的变体以后单独做。
-4. **高性能版和强度测试**：Rust 版结算已完成（[plans/rust-engine.md](plans/rust-engine.md)，和 GDScript 版用同一份卡牌数据和用例、对拍零差异，Python 通过绑定调用）；数值校正已做完一轮（[plans/balance-tuning.md](plans/balance-tuning.md)：按对局阶段搜索均衡阵容，候选数值在 [design/balance-trial.xlsx](design/balance-trial.xlsx)）；校正的结果（新机制、数据、回放表现）已经写进正式版（[plans/balance-port.md](plans/balance-port.md)）；平衡指标只用阶段搜索，警戒线见 [design/card-design.md](design/card-design.md) 第 1 节。
+4. **高性能版和强度测试**：Rust 版结算已完成（[plans/rust-engine.md](plans/rust-engine.md)，和 GDScript 版用同一份卡牌数据和用例、对拍零差异，Python 通过绑定调用）；数值校正已做完一轮（[plans/balance-tuning.md](plans/balance-tuning.md)：按对局阶段搜索均衡阵容）；校正的结果（新机制、数据、回放表现）已经写进正式版（[plans/balance-port.md](plans/balance-port.md)）；平衡指标只用阶段搜索，警戒线见 [design/card-design.md](design/card-design.md) 第 1 节；整局模拟之后卡牌数据定版（[plans/route-sim.md](plans/route-sim.md)）。
 
 ## 阶段 4：闯关模式
 
@@ -32,10 +32,20 @@
 
 ## 阶段 5：冒险模式
 
-连续对战 AI，赢金币，买角色和装备构筑。需要商店、经济、对手生成（用模拟器调难度）、局内存档。经济规则的设计和估算见 [design/economy.md](design/economy.md)（表格 `design/economic-system.xlsx`）。按金币约束的阵容搜索和卡牌觉醒的第一轮测试已做完（[plans/gold-search.md](plans/gold-search.md)，觉醒的规则 [design/awakening.md](design/awakening.md)）；带商店的构筑页面有了样稿和交互规则（[plans/shop-build-ui.md](plans/shop-build-ui.md)）。实战测试（整局模拟）做完了一轮，卡牌数据定版（[plans/route-sim.md](plans/route-sim.md)）。冒险模式的规则有了讨论稿（[plans/adventure-mode.md](plans/adventure-mode.md)）。各模式的查看、点击和摆阵已经统一（[plans/interaction-unify.md](plans/interaction-unify.md)）。觉醒牌已经进了游戏（科研模式、图鉴、阵容码，[plans/awakening-in-game.md](plans/awakening-in-game.md)）。对局状态的纯逻辑已完成（金币、商店、牌库、买卖升级、摆阵、三张合成、存和读，[plans/run-state.md](plans/run-state.md)），带商店的备战页面做完了（[plans/shop-build-dev.md](plans/shop-build-dev.md)：主菜单进"冒险（试玩）"，打临时对手；合成的动画、收起的细栏、概率表、PC 快捷键）。之后是冒险模式的设计和开发。
+单人，20 回合的一局：每回合备战（商店、买卖、升级、摆阵），两个对手选一个，赢了开卡包，输了扣生命；中间有天赋和特殊事件。规则见 [plans/adventure-mode.md](plans/adventure-mode.md)（讨论稿，数值是初值），分五步做：
 
-- 局外规则重新设计，桌游版（[takeover/05](takeover/05-design-materials.md#2-局外循环规则规则xlsx--docx)）只作参考。
-- 羁绊、升星、经济系统（财富产生金币）可能在这一阶段引入；经济卡在阶段 3 录入，财富在那之前只有特效。
+| 步 | 内容 | 状态 |
+|---|---|---|
+| 1 | 对局状态的纯逻辑、觉醒进游戏 | 已完成（[plans/run-state.md](plans/run-state.md)、[plans/awakening-in-game.md](plans/awakening-in-game.md)） |
+| 2 | 最小可玩版本：带商店的备战页面、20 回合的流程、对手库、两个对手选一个、卡包、生命、存档点和"重来" | 备战页面已完成（[plans/shop-build-dev.md](plans/shop-build-dev.md)，主菜单的"冒险（试玩）"）；其余先出样稿和素材（[plans/adventure-mvp-ui.md](plans/adventure-mvp-ui.md)），再写开发计划 |
+| 3 | 内容：特殊事件、对手信息的遮挡、第一批天赋 | |
+| 4 | 三档难度和挑战模式 | |
+| 5 | 局外货币、抽奖、解锁 | |
+
+之前做的准备：经济规则的设计和估算（[design/economy.md](design/economy.md)，表格 `design/economic-system.xlsx`）、按金币约束的阵容搜索和觉醒的方案（[plans/gold-search.md](plans/gold-search.md)，规则 [design/awakening.md](design/awakening.md)）、整局模拟（[plans/route-sim.md](plans/route-sim.md)）、各模式统一的查看和摆阵（[plans/interaction-unify.md](plans/interaction-unify.md)）、备战页面的交互规则（[plans/shop-build-ui.md](plans/shop-build-ui.md)）。
+
+- 财富在结算里已经给出双方各得的数，游戏里还只有特效，金币等接进对局状态。
+- 羁绊暂不做。
 
 ## 阶段 6：线下对战（局域网）
 

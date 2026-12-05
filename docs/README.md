@@ -21,6 +21,42 @@
 | [design/balance-notes.md](design/balance-notes.md) | 调数值的经验：怎么读数据、时机、体系和辅助卡、强卡和克制、调整的方法 | 活文档 |
 | [design/balance-report-*](design/) | 模拟实验报告；`2026-11-22` 是数值校正收尾版的全阶段结果（`.html` 是趋势图） | 快照，带时效 |
 | [takeover/](takeover/README.md) | 接手调查：Godot 现状、旧 Python 脚本、桌游资料、素材库 | 快照，不再更新 |
-| `plans/` | 各阶段的执行计划，按需创建 | — |
 
 项目根目录还有 [AGENTS.md](../AGENTS.md)（给 AI 代理的项目概览）和 [PROCESS.md](../PROCESS.md)（进度）；数据格式见 [data/README.md](../data/README.md)；Rust 版结算见 [engine/README.md](../engine/README.md)。
+
+## 计划（`plans/`）
+
+每个阶段开工前写一份，做完补上执行记录，之后就是存档、不再改；现行的规则和规范以上面的活文档为准。
+
+**还在用的**
+
+| 计划 | 内容 |
+|---|---|
+| [adventure-mode.md](plans/adventure-mode.md) | 冒险模式的规则（讨论稿）、存档点、分步、给后面留的余地、排除掉的方案；做的过程中直接改 |
+| [adventure-mvp-ui.md](plans/adventure-mvp-ui.md) | 冒险模式最小可玩版本的样稿和素材的设计任务（进行中） |
+| [shop-build-ui.md](plans/shop-build-ui.md) | 带商店的备战页面的交互规则（现行，页面的样子以 `art-direction.md` 5.11 为准） |
+| [interaction-unify.md](plans/interaction-unify.md) | 各模式统一的查看、点击和摆阵的规则（现行）和执行记录 |
+
+**存档**（按时间）
+
+| 计划 | 内容 |
+|---|---|
+| [stage-0.5-baseline.md](plans/stage-0.5-baseline.md) | 阶段 0.5：行为基线测试和规则修复 |
+| [stage-1-reorg.md](plans/stage-1-reorg.md) | 阶段 1：英文 id、数据外置、目录整理 |
+| [stage-2-battle-core.md](plans/stage-2-battle-core.md) | 阶段 2：战斗核心纯逻辑化、回放、无头模拟 |
+| [stage-3-cards.md](plans/stage-3-cards.md) | 阶段 3 第一轮：1★/2★ 的规范、机制、新卡 |
+| [ui-redesign.md](plans/ui-redesign.md) | UI 重做 |
+| [effects-pacing.md](plans/effects-pacing.md) | 战斗特效和回放节奏 |
+| [settings-save.md](plans/settings-save.md) | 设置和存档 |
+| [stage-3-high-stars.md](plans/stage-3-high-stars.md)、[stage-3-high-stars-dev.md](plans/stage-3-high-stars-dev.md) | 3★/4★/5★ 的设计和开发 |
+| [rust-engine.md](plans/rust-engine.md) | Rust 版结算 |
+| [balance-tuning.md](plans/balance-tuning.md)、[balance-port.md](plans/balance-port.md) | 数值校正，和把结果写进正式版 |
+| [lineup-code.md](plans/lineup-code.md) | 阵容码 |
+| [economy-survey.md](plans/economy-survey.md) | 经济系统的建立和摸底 |
+| [gold-search.md](plans/gold-search.md) | 按金币约束搜索阵容、觉醒的第一轮测试 |
+| [route-sim.md](plans/route-sim.md) | 实战测试（整局模拟），卡牌数据定版 |
+| [awakening-in-game.md](plans/awakening-in-game.md) | 觉醒进游戏 |
+| [workbook-sync.md](plans/workbook-sync.md) | 整理卡牌相关的 Excel 表 |
+| [run-state.md](plans/run-state.md) | 对局状态的纯逻辑、牌库和抽取 |
+| [shop-build-dev.md](plans/shop-build-dev.md) | 带商店的备战页面的开发 |
+| [card-art.md](plans/card-art.md) | 卡图的基础版：计划、每张的设计、踩过的坑 |

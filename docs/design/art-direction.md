@@ -1,7 +1,7 @@
 # 美术与界面规范
 
 > 活文档：画风、卡面、各界面的布局和控件。实现进度见 [../plans/ui-redesign.md](../plans/ui-redesign.md)。
-> 样稿（HTML 和截图）在仓库外的工作区 `design-workspace/mockups/`。和样稿不一致时以本文为准。
+> 样稿（HTML 和截图）在仓库外的工作区 `../design-workspace/mockups/`，是做每个页面之前的设计稿；和样稿不一致时以本文为准。
 
 ## 1. 风格
 

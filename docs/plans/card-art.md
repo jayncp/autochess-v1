@@ -252,4 +252,4 @@
 - `design-workspace/cards/cut/` 的 144 张放进 `assets/cards/<id>.png`（全透明的像素颜色清零，无损压缩，共约 34 MB），Godot 重新导入；原来的 28 张旧图被替换。
 - `just workbook` 重跑（"卡图"一列都是"有"）；设计表备注里"有桌游期的旧图""暂用旧图，待重画"之类的话删掉了。
 - 在游戏里看过图鉴和卡牌一览的截图（`just shots`）：卡图在卡框里的位置、大小和样稿一致。
-- 以后改一张卡图：在工作区重出、`finish.py` 处理，再拷进 `assets/cards/`；工作区的 `README.md` 有脚本的用法和踩过的坑。
+- 以后改一张卡图：在工作区重出、`finish.py` 处理，再用 `export.py` 放进 `assets/cards/`；步骤、脚本的用法和踩过的坑在工作区的 `cards/README.md`。

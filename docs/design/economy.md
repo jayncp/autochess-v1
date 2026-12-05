@@ -1,7 +1,7 @@
 # 经济系统
 
 冒险、对战模式里的等级、商店和金币。规则的数字都在 [economic-system.xlsx](economic-system.xlsx)，以表格为准；这里写规则怎么读、怎么估算它的节奏、现在的结论。
-游戏里的规则写成了纯逻辑（`RunState`，[../plans/run-state.md](../plans/run-state.md)），读的数由 `just economy export` 从表格导出到 `data/economy.json`；商店页面还没有。
+游戏里的规则写成了纯逻辑（`RunState`，[../plans/run-state.md](../plans/run-state.md)），读的数由 `just economy export` 从表格导出到 `data/economy.json`；玩家操作的是冒险（试玩）的备战页面（[art-direction.md](art-direction.md) 5.11）。
 
 ## 1. 规则
 
@@ -70,5 +70,4 @@
 
 - 估算工具和整局模拟改成一次买一整级经验（游戏里已经这样），之后重新标定各回合的预算。
 - 拍卖的竞价、非金币的天赋进入估算和整局模拟；存钱走不通、到 7 级的人少，和天赋系统一起重测。
-- 商店页面（规则和操作都在 `RunState` 里了）。
 - 估算工具和整局模拟里，某个星级抽空了那一格就空着；游戏里是去掉这个星级、其余按比例放大。只在牌库快抽空时有差别，以后重测时统一。

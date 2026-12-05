@@ -5,9 +5,14 @@
 
 ## 现状
 
-- 阶段：阶段 3（卡牌补全）第一轮完成：1★/2★ 共 27 张角色、19 件装备，记录见 `docs/plans/stage-3-cards.md`。UI 重做已完成（计划 `docs/plans/ui-redesign.md`，规范 `docs/design/art-direction.md`，设计稿在仓库外的 `../design-workspace/`）；战斗特效和回放节奏已完成（计划和执行记录 `docs/plans/effects-pacing.md`，样稿和节奏原型也在 `../design-workspace/`）；设置和存档已完成（计划 `docs/plans/settings-save.md`，存档格式 `docs/design/save-data.md`）；阶段 3 第二轮（3★/4★/5★）已完成：设计记录 `docs/plans/stage-3-high-stars.md`，开发记录 `docs/plans/stage-3-high-stars-dev.md`，现在共 87 张角色、57 件装备。Rust 版结算已完成（计划和执行记录 `docs/plans/rust-engine.md`，PR #31–#33）；数值校正已做完一轮（记录 `docs/plans/balance-tuning.md`，经验 `docs/design/balance-notes.md`），校正的结果已经写进正式版（新机制、数据、回放表现，计划和执行记录 `docs/plans/balance-port.md`，issue #36）；两个关卡因此待重做（`docs/design/levels.md`）；平衡指标只用阶段搜索，有效战力的工具和目标已去掉（issue #39）；阵容码（一方阵容写成一段文字，科研模式里导出、导入）已完成，规范 `docs/design/lineup-code.md`（issue #44）；经济系统已有初步的设计和估算（经济表 `docs/design/economic-system.xlsx`，说明 `docs/design/economy.md`，issue #46）；按金币约束的阵容搜索和卡牌觉醒的第一轮测试已完成（记录 `docs/plans/gold-search.md`，觉醒的规则 `docs/design/awakening.md`，issue #48）；实战测试（整局模拟）做完了，卡牌数据定版（记录 `docs/plans/route-sim.md`，定版那一轮的报告 `docs/design/lobby-report-2026-11-29.md`，issue #50）：财富改成了带时机的特殊技能，军团圣盾改成"受到的非战斗伤害减半"，鹦鹉、圣狮、精灵祭司的觉醒方案和几张牌的数值改了；模拟只用来找明显的毛病，留下的（5★ 装备集中、一批没人用的牌、存钱走不通）给真人试玩和天赋系统；冒险模式的规则有了讨论稿（`docs/plans/adventure-mode.md`）；带商店的构筑页面有了样稿和交互规则（`docs/plans/shop-build-ui.md`）；统一各模式的查看、点击和摆阵（计划 `docs/plans/interaction-unify.md`）已完成：1a 是查看和菜单（快看、细看面板、未知的牌、右上角的齿轮菜单、盖着的设置、紧凑模式进菜单，issue #52），1b 是摆阵（拖动层的区域和动作名、双击上场、科研模式去掉选中卡位、手牌的排法、手机的安全区和点击范围，issue #54）；觉醒进游戏已完成（计划和执行记录 `docs/plans/awakening-in-game.md`，issue #56）：两种结算都认两次 / 两轮 / 两份和下四位、对方前四位，觉醒牌在 `data/awakened.json`（`just awaken` 生成），卡面是流金的蒙版加金色卡名 `*`，科研模式、图鉴、阵容码、细看面板、快看都认得；卡牌相关的 Excel 表已整理到这一版（记录 `docs/plans/workbook-sync.md`）；对局状态的纯逻辑已完成（计划和执行记录 `docs/plans/run-state.md`，issue #58）：`RunState` 管一局里备战那一半（金币、经验、等级、商店、手牌、队列、买卖升级、摆阵、三张合成、存和读），牌库 `CardPool` 和统一的抽取，经济规则从经济表导出到 `data/economy.json`，`just run-demo` 在终端里走几个回合；商店构筑页面已完成（计划和执行记录 `docs/plans/shop-build-dev.md`，issue #60）：主菜单进"冒险（试玩）"就是带商店的备战页面，按正式的经济规则买卖、刷新、锁定、升级、摆阵、三张合成，开战打一个临时对手（机器人运营的另一个 `RunState`），打完进下一回合；还有合成的动画、商店收起的细栏、概率表、PC 快捷键和按住 Tab 的提示；144 张卡都有了新画风的卡图（基础版，只画形象、没有特效；计划和每张的设计 `docs/plans/card-art.md`，原图、提示词、脚本在仓库外的 `../design-workspace/cards/`）；之后是冒险模式的设计（对手库、卡包、生命、存档点）。卡牌设计表在 `docs/design/card-workbook.xlsx`（角色、装备、出场率三页由 `just workbook` 生成，觉醒页由 `just awaken` 生成，说明、词条手写）。仓库 `main`，远程 `jayncp/autochess-v1`（公开）。进度见 `PROCESS.md`，路线图见 `docs/roadmap.md`。
-- 可用：科研模式（自由摆阵对战，可以用觉醒牌，阵容码导出、导入）、闯关（2 个解谜关，记录通关；数值校正后待重做）、图鉴（可以切到觉醒版）、战斗演出（速度/跳过）、设置。冒险（试玩）：带商店的备战页面和临时对手，没有对手库、卡包、生命、存档。线下对战未实现。
-- 战斗结算在纯逻辑模块 `scripts/core/battle_sim.gd`（`BattleSim`），输出结果和事件日志；装备合并和各种显示顺序在 `CardDB`。战斗场景 `scenes/battle/battle_manager.gd` 只按事件日志回放动画。Rust 版结算在 `engine/`，只算结果、供批量模拟（命令行和 Python 绑定，`tools/` 默认用它），GDScript 版是规则的基准实现。
+- **做到哪了**：卡牌（87 张角色、57 件装备，1★–5★，数据已定版）、战斗结算（GDScript 和 Rust 两版）、界面和战斗演出、设置和存档、阵容码、卡牌觉醒、卡图（144 张，基础版）都已完成。正在做冒险模式：对局状态的纯逻辑和带商店的备战页面做完了，接着是最小可玩版本的后一半（对手库、选对手、卡包、生命、存档点和"重来"），先出样稿和素材（设计任务 `docs/plans/adventure-mvp-ui.md`，规则 `docs/plans/adventure-mode.md`）。每个阶段做了什么、对应的计划和 issue 见 `PROCESS.md`，路线图见 `docs/roadmap.md`，计划的索引见 `docs/README.md`。仓库 `main`，远程 `jayncp/autochess-v1`（公开）。
+- **可用**：科研模式（自由摆阵对战，可以用觉醒牌，阵容码导出、导入）、闯关（2 个解谜关，记录通关；数值校正后待重做，见 `docs/design/levels.md`）、图鉴（可以切到觉醒版）、战斗演出（速度、跳过）、设置。冒险（试玩）：带商店的备战页面，按正式的经济规则买卖、刷新、锁定、升级、摆阵、三张合成，开战打一个临时对手（机器人运营的另一个 `RunState`），打完进下一回合；没有对手库、卡包、生命、存档。线下对战未实现。
+- **战斗结算**：纯逻辑模块 `scripts/core/battle_sim.gd`（`BattleSim`），输出结果和事件日志；装备合并和各种显示顺序在 `CardDB`。战斗场景 `scenes/battle/battle_manager.gd` 只按事件日志回放动画。Rust 版在 `engine/`，只算结果、供批量模拟（命令行和 Python 绑定，`tools/` 默认用它），GDScript 版是规则的基准实现。
+- **对局状态**：`RunState` 管一局里备战那一半（金币、经验、等级、商店、手牌、队列、买卖升级、摆阵、三张合成、存和读），牌库 `CardPool` 和统一的抽取，对局设定 `RunConfig`；页面只调它的操作、问它的数。经济规则的数在经济表 `docs/design/economic-system.xlsx`，导出到 `data/economy.json`（说明 `docs/design/economy.md`）。
+- **觉醒**：三张相同的角色合成一张觉醒牌，规则 `docs/design/awakening.md`；觉醒牌在 `data/awakened.json`（`just awaken` 生成），两种结算、科研模式、图鉴、阵容码、细看面板、快看都认得。
+- **平衡**：数值按对局阶段搜索均衡阵容来校正，整局模拟只用来找明显的毛病；留下的（5★ 装备集中、一批没人用的牌、存钱走不通）给真人试玩和天赋系统。方法和经验见 `docs/design/card-design.md`、`docs/design/balance-notes.md`，工具见 `tools/README.md`。
+- **卡牌设计表**：`docs/design/card-workbook.xlsx`（角色、装备、出场率三页由 `just workbook` 生成，觉醒页由 `just awaken` 生成，说明、词条手写）。
+- **界面和美术**：规范 `docs/design/art-direction.md`。样稿、卡图的原图和脚本在仓库外的 `../design-workspace/`（先读它的 `README.md`）。
 - 已知 bug 都已修复；规则的待实现项见 `docs/design/battle-rules.md`。
 
 ## 核心规则（详见 `docs/design/`，以 `docs/decisions.md` 为准）
@@ -22,7 +27,7 @@
 - 术语见 `docs/design/battle-rules.md` 第 1 节，卡面写法、显示顺序、分隔符见第 7 节：用"基础技能"不用"普通技能"，卡面不说"在场"。
 - 规则的现行规范和待实现项见 `docs/design/battle-rules.md`。
 - 平衡：角色和装备各自平衡；数值按对局阶段搜索均衡阵容来校正（验收：没有废卡、没有一家独大，`docs/plans/balance-tuning.md`）。不给各星级定强度目标，警戒线见 `docs/design/card-design.md` 第 1 节。
-- 羁绊和升星暂不做。
+- 羁绊暂不做；升星只有"三张相同的角色合成觉醒牌"这一种（`docs/design/awakening.md`）。
 
 ## 目录
 
