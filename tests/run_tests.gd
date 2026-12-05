@@ -386,6 +386,20 @@ func _event_marks(events: Array) -> Array:
 				var attacker: Dictionary = _unit_info(events, e.effects[1 - k].by)
 				if attacker.special_skills.has("lethal") and e.attacks[k] != BattleSim.LETHAL_ATTACK:
 					marks["immune"] = true
+		# 觉醒牌：一个持有者带来的第二次多结算、第三轮；一下清除、获得了三位以上（前四位、下四位）
+		for f in e.get("effects", []):
+			if f.get("again") == 2 and e.effects.any(func(g): return g.get("again") == 1 and g.get("again_by") == f.again_by):
+				marks["again-twice"] = true
+		if e.type == "round" and e.round == 3:
+			var second: Array = events.filter(func(g): return g.type == "round" and g.round == 2 and g.units == e.units)
+			if not second.is_empty() and second[-1].sources == e.sources:
+				marks["round-twice"] = true
+		if e.type == "special" and e.skill in ["clear_skills", "grant"]:
+			var counts := {}
+			for f in e.effects:
+				counts[f.source] = counts.get(f.source, 0) + 1
+			if counts.values().any(func(n): return n > 2):
+				marks[e.skill + "-four"] = true
 	return marks.keys()
 
 
@@ -596,6 +610,10 @@ func _run_replay_checks() -> void:
 			[["snow_yak", ""], ["king_cobra", ""], ["forest_archer", ""], ["king_cobra", "iron_sword"], ["king_cobra", ""],
 				["white_wolf_king", "iron_sword"], ["tiger", "legion_shield"]], -1,
 			["on_trigger_boost", "on_resolve_gain", "on_enemy_resolve_gain_all", "gain_all_if_outnumbered", "execute", "execute@immune", "halved", "round"]],
+		# 觉醒牌：多结算两次、多触发两轮、下四位获得、清除对方前四位
+		["awakened", [["forest_archer_awakened", ""], ["spider_lily_awakened", ""], ["tiger", ""], ["tiger", ""], ["soldier", ""], ["pixie", ""]],
+			[["medusa_awakened", ""], ["panda_hero_awakened", ""], ["tiger", ""], ["soldier", ""]], -1,
+			["again-twice", "round-twice", "grant-four", "clear_skills-four"]],
 		# 财富：战前、入场、交战三种时机，角色和装备都有
 		["wealth", [["mimic", ""], ["golden_elf", "clover"], ["leopard", "necklace"]], [["soldier", "ring"], ["tiger", ""], ["fortune_god", ""]], -1,
 			["wealth"]],
