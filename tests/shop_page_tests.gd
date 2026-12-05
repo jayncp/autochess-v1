@@ -34,6 +34,7 @@ func run(manager: Node) -> Array[String]:
 	await _check_buttons()
 	await _check_collapsed()
 	await _check_odds()
+	await _check_keys()
 	await _check_menu(manager)
 	await _check_battle(manager)
 	page.back_to_menu.emit()
@@ -397,3 +398,54 @@ func _check_odds() -> void:
 	await runner._frames(1)
 	if page.econ.level_block.z_index != 0:
 		_fail("关掉概率表后等级那一块应回到原来的图层")
+
+
+func _key(keycode: int, pressed := true) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.pressed = pressed
+	return event
+
+
+## PC 快捷键：D 刷新、Q 锁定、R 升级、F 买悬停的商店牌、E 卖悬停的牌；按住 Tab 显示快捷键（按钮提到暗层上面），松开收起
+func _check_keys() -> void:
+	state.gold = 40
+	var locked := state.locked
+	page._unhandled_key_input(_key(KEY_Q))
+	if state.locked == locked:
+		_fail("Q 应切换锁定")
+	page._unhandled_key_input(_key(KEY_Q))
+	var gold := state.gold
+	page._unhandled_key_input(_key(KEY_D))
+	if state.gold != gold - state.refresh_cost() - 0 and state.gold != gold - 1:
+		_fail("D 应刷新")
+	var level := state.level
+	if state.level < RunState.MAX_LEVEL:
+		page._unhandled_key_input(_key(KEY_R))
+		if state.level != level + 1:
+			_fail("R 应升级")
+	_stock(["tiger", "soldier", "pixie", "angel", "lionheart", "venom_sac"])
+	var shop_card = board.shop_cards[1]
+	board.on_hovered_over_card(shop_card)
+	page._unhandled_key_input(_key(KEY_F))
+	await runner._frames(1)
+	if state.shop[1] != "" or not state.hand.any(func(item): return item.card == "soldier"):
+		_fail("F 应买下悬停的商店牌")
+	board.on_hovered_off_card(shop_card)
+	var hand_card = board.hand_node.player_hand[-1]
+	var count := state.hand.size()
+	board.on_hovered_over_card(hand_card)
+	page._input(_key(KEY_TAB))
+	if not page.keys.visible or page.econ.refresh_button.z_index <= KeyHints.Z or page.keys.card != hand_card:
+		_fail("按住 Tab 应显示快捷键，按钮和悬停的牌提到暗层上面")
+	page._input(_key(KEY_TAB, false))
+	if page.keys.visible or page.econ.refresh_button.z_index != 0 or hand_card.z_as_relative == false:
+		_fail("松开 Tab 应收起快捷键，按钮和牌放回原来的图层")
+	page._unhandled_key_input(_key(KEY_E))
+	await runner._frames(1)
+	if state.hand.size() != count - 1:
+		_fail("E 应卖掉悬停的牌")
+	board.hovered = null
+	if state.locked != locked:  # 刷新会解锁；后面开战要检查锁着的商店不换
+		state.set_locked(locked)
+		page.refresh()

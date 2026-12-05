@@ -39,6 +39,8 @@ var hand_zone := Rect2()
 var band_zones: Array = []
 var sell_rect := Rect2()
 var sell_paint := Rect2()
+## PC 上鼠标悬停的牌（卡牌节点）；没有为 null
+var hovered = null
 ## 商店展开着（收起成细栏时没有商店牌的节点，买在细栏的简写上）
 var show_shop := true
 ## 一次得到几张牌时，牌从这里亮出来（屏幕中间）
@@ -328,16 +330,22 @@ func deploy(card) -> void:
 		page.apply(state.drop(at, [RunState.LINEUP, state.first_empty_slot()]), card)
 
 
-## PC 悬停在商店的牌上：抬起一点、金框（买得起的才有，表示点一下就买）；快看照常
+## PC 悬停在商店的牌上：抬起一点、金框（买得起的才有，表示点一下就买）；快看照常。悬停的牌记在 hovered（快捷键 F、E 用）
 func on_hovered_over_card(card) -> void:
 	super.on_hovered_over_card(card)
+	if card_being_dragged == null:
+		hovered = card
+		page.hover_changed()
 	if card.has_meta("shop") and card_being_dragged == null and not global_var.touch and can_pick(card):
 		card.face.glow = true
 		card.position.y = card.starting_position.y - HOVER_LIFT
 
 
 func on_hovered_off_card(card) -> void:
+	if hovered == card:
+		hovered = null
 	super.on_hovered_off_card(card)
+	page.hover_changed()
 	if card.has_meta("shop") and is_instance_valid(card):
 		card.face.glow = false
 		card.position.y = card.starting_position.y

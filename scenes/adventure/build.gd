@@ -60,6 +60,8 @@ var collapsed := false
 var fold_button: HitButton
 var shop_bar := Control.new()
 var minis: Array[ShopMini] = []
+## 按住 Tab 显示的快捷键（PC）
+var keys := KeyHints.new()
 var slots: Array[CardSlot] = []
 ## 开战了还没回来
 var _in_battle := false
@@ -95,6 +97,9 @@ func _ready() -> void:
 	add_child(peek)
 	GameMenu.add_gear(self, open_menu)
 	_build_bar()
+	keys.buttons = [[econ.refresh_button, KeyHints.key_name(KeyHints.KEYS.refresh)], [econ.upgrade, KeyHints.key_name(KeyHints.KEYS.level)],
+		[econ.lock_button, KeyHints.key_name(KeyHints.KEYS.lock)]]
+	add_child(keys)
 	resized.connect(_layout)
 	visibility_changed.connect(_on_visibility_changed)
 	_layout()
@@ -149,6 +154,53 @@ func refresh(events: Array = []) -> void:
 		if minis[i].visible:
 			minis[i].show_offer(state, i)
 	round_label.text = tr("ui.shop.round") % state.turn
+
+
+# ---------- 快捷键（PC，docs/plans/shop-build-ui.md 4.6）----------
+
+## 按住 Tab 显示快捷键、松开收起（不让 Tab 切换焦点）
+func _input(event: InputEvent) -> void:
+	if global_var.touch or not (event is InputEventKey and event.keycode == KEY_TAB):
+		return
+	get_viewport().set_input_as_handled()
+	if event.echo:
+		return
+	keys.table_center = Vector2(size.x / 2, slots[0].position.y)
+	keys.set_shown(event.pressed and Modal.top(get_tree()) == null)
+	keys.set_card(board.hovered, board.place_of(board.hovered) if board.hovered else [])
+
+
+## F 买悬停的商店牌，E 卖悬停的牌，D 刷新，R 升级，Q 锁定；有盖着的一层、拖动中不响应
+func _unhandled_key_input(event: InputEvent) -> void:
+	if global_var.touch or not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if Modal.top(get_tree()) or board.card_being_dragged:
+		return
+	var card = board.hovered if board.hovered and is_instance_valid(board.hovered) else null
+	var at: Array = board.place_of(card) if card else []
+	match event.keycode:
+		KeyHints.KEYS.buy:
+			if at and at[0] == RunState.SHOP:
+				board.return_card(card)
+				apply(state.buy(at[1]), card)
+		KeyHints.KEYS.sell:
+			if at and at[0] != RunState.SHOP:
+				apply(state.sell(at), card)
+		KeyHints.KEYS.refresh:
+			apply(state.refresh(), econ.refresh_button)
+		KeyHints.KEYS.level:
+			apply(state.buy_level(), econ.upgrade)
+		KeyHints.KEYS.lock:
+			apply(state.set_locked(not state.locked), econ.lock_button)
+		_:
+			return
+	get_viewport().set_input_as_handled()
+
+
+## 悬停的牌换了（按住 Tab 时跟着换提示）
+func hover_changed() -> void:
+	if keys.visible:
+		keys.set_card(board.hovered, board.place_of(board.hovered) if board.hovered else [])
 
 
 ## 概率表：挂在"等级 + 经验条"那一块下面；已经开着就关掉
