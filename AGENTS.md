@@ -26,7 +26,7 @@
 
 ## 目录
 
-- `data/`：`cards.json`（一卡一行）、`levels.json`，字段见 `data/README.md`
+- `data/`：`cards.json`（一卡一行）、觉醒牌 `awakened.json`（`just awaken` 按各卡的方案 `awaken-templates.json` 生成，不要手改）、`levels.json`，字段见 `data/README.md`
 - `i18n/`：翻译表 `data.csv`（`card.<id>`、`race.<id>`、`timing.<id>`、`timing_desc.<id>`（时机说明）、`keyword.<id>`、`keyword_desc.<id>`（词条说明）、`effect.<id>`（描述型特殊技能的整句）、`level.<id>`）、`ui.csv`（`ui.<场景>.<名称>`）
 - `scenes/`：场景和脚本放在一起
   - `app/`：启动场景
@@ -37,7 +37,7 @@
 - `assets/`：`cards/<id>.png`（没有卡图的卡，卡面上显示淡显的种族图标）、`backgrounds/`、`ui/`（主题 `theme.tres`、图标、卡牌边框和法阵、控件贴图、飘字的饰板 `ui/fx/`，都由脚本生成）、`fonts/`（子集化的字体和字体变体）
 - `tests/`：测试。规则用例和测试卡在 `tests/cases/`（规则用例只用测试卡，Rust 版共用；阵容码的用例用正式卡），说明见 `tests/README.md`
 - `engine/`：Rust 版结算（Cargo 工作区，带 `.gdignore`），和 GDScript 版逐函数对应、逐场一致，说明见 `engine/README.md`
-- `tools/`：Python 分析和平衡实验、美术素材生成（uv 管理，带 `.gdignore`；批量模拟通过 Rust 版的 Python 绑定，第一次运行时自动编译），说明见 `tools/README.md`；数值试验（分阶段的阵容搜索）在 `tools/autochess_tools/balance/`，数据在 `tools/balance/`；经济系统的估算在 `tools/autochess_tools/economy/`；卡牌觉醒的生成在 `tools/autochess_tools/awaken.py`，各卡的方案在 `tools/balance/awaken-templates.json`
+- `tools/`：Python 分析和平衡实验、美术素材生成（uv 管理，带 `.gdignore`；批量模拟通过 Rust 版的 Python 绑定，第一次运行时自动编译），说明见 `tools/README.md`；数值试验（分阶段的阵容搜索）在 `tools/autochess_tools/balance/`，数据在 `tools/balance/`；经济系统的估算在 `tools/autochess_tools/economy/`；卡牌觉醒的生成在 `tools/autochess_tools/awaken.py`（觉醒牌只在这里生成）
 
 ## 命令
 
@@ -45,7 +45,7 @@
 - Rust 版：`just rs-test`（测试，含共用用例）、`just rs-check`（`cargo fmt --check` 和 `cargo clippy`，含 Python 绑定，警告当错误）
 - 批量模拟：`just sim <输入.jsonl> <输出.jsonl> [--cards <额外卡牌.json>] [--trace] [--threads N]`（Rust 版，单线程约 57 万场/秒，默认用全部核心）；`just sim-godot`（Godot 版 `cli/sim.gd`，格式相同，单进程约 4300 场/秒，`--log` 带事件日志）
 - 对拍和测速：`just diff-sim [场数] [--cards 额外卡牌.json]`（同一批随机对局分别用 Godot 和 Rust 跑，逐场比较，默认 100 万场）、`just bench`；`just rs-build` 构建 Rust 版的命令行并更新 Python 绑定（上面几条会自动先做）
-- 关卡检查：`just level-check [关卡文件.json]`；回放时长：`just replay-time [场数] [--stars 1,2]`（1 倍速，随机对局的平均、P90、各段落和最长的时点）；平衡实验：`just experiment <名字>`；数值试验：`just balance <模块> [参数]`（`run` 六个阶段的阵容搜索、`check` 复核一张卡、`compare` 比较报告、`sheet` 读写试验表、`usage` 把出场率填进设计表，流程见 `tools/README.md`）；经济系统的估算：`just economy <模块> [参数]`（`price` 给均衡阵容算期望花费和凑齐的回合，`report` 做成一页图表，读 `docs/design/economic-system.xlsx`）；卡牌觉醒：`just awaken`（按方案把觉醒后的数值写进设计表的"觉醒"页），按金币约束的搜索是 `just balance gold run/report <回合>`，整局模拟是 `just balance lobby run/report/check`（演化、出报告、定点检查一处数据改动，用法见 `tools/README.md`）；Python 检查：`just tools-check`
+- 关卡检查：`just level-check [关卡文件.json]`；回放时长：`just replay-time [场数] [--stars 1,2]`（1 倍速，随机对局的平均、P90、各段落和最长的时点）；平衡实验：`just experiment <名字>`；数值试验：`just balance <模块> [参数]`（`run` 六个阶段的阵容搜索、`check` 复核一张卡、`compare` 比较报告、`sheet` 读写试验表、`usage` 把出场率填进设计表，流程见 `tools/README.md`）；经济系统的估算：`just economy <模块> [参数]`（`price` 给均衡阵容算期望花费和凑齐的回合，`report` 做成一页图表，读 `docs/design/economic-system.xlsx`）；卡牌觉醒：`just awaken`（按方案写觉醒牌 `data/awakened.json` 和设计表的"觉醒"页），按金币约束的搜索是 `just balance gold run/report <回合>`，整局模拟是 `just balance lobby run/report/check`（演化、出报告、定点检查一处数据改动，用法见 `tools/README.md`）；Python 检查：`just tools-check`
 - 美术素材：`just fonts`（字体子集）、`just art`（图标、卡框、法阵、控件贴图、飘字饰板，之后重建主题）、`just theme`（只重建主题）；截图：`just shots <目录> [宽度] [高度] [nosafe]`（需要窗口；画在固定大小的视口里，手机宽度 2376 也是原尺寸，按样稿模拟手机的安全区，给 `nosafe` 不模拟）。规范见 `docs/design/art-direction.md`
 - Godot：`/Applications/Godot.app/Contents/MacOS/Godot`（`justfile` 里可用环境变量 `GODOT` 覆盖）
 - 无头脚本：`... --headless --path . --script <file.gd>`
@@ -56,7 +56,7 @@
 
 - `docs/decisions.md`：决策记录，已拍板的事项以它为准
 - `docs/roadmap.md`：路线图和功能待办
-- `docs/design/`：设计总纲、战斗规则、卡牌数值、调数值的经验 `balance-notes.md`（活文档）；`balance-report-*` 是带时效的快照；`balance-trial.xlsx` 是数值试验表；卡牌觉醒的规则 `awakening.md`（Rust 版为觉醒加的 `times` 和两个新范围 GDScript 版还没有）；经济系统的规则和估算 `economy.md`，数字在 `economic-system.xlsx`
+- `docs/design/`：设计总纲、战斗规则、卡牌数值、调数值的经验 `balance-notes.md`（活文档）；`balance-report-*` 是带时效的快照；`balance-trial.xlsx` 是数值试验表；卡牌觉醒的规则 `awakening.md`；经济系统的规则和估算 `economy.md`，数字在 `economic-system.xlsx`
 - `docs/takeover/`：接手调查快照，不再更新
 - `docs/plans/`：各阶段计划
 

@@ -1,9 +1,12 @@
 """卡牌觉醒：三张相同的角色合成一张更强的。这里是"怎么变强"的规则（规则的说明见 docs/design/awakening.md）。
 
+觉醒牌只在这里生成：游戏读的 data/awakened.json 也是它写的（格式同 data/cards.json，一卡一行），
+tests/test_awaken.py 核对文件和按现在的方案、现在的卡牌现算的一样。
+
 用法（在 tools/ 下）：
   uv run --group balance python -m autochess_tools.awaken [设计表.xlsx] [觉醒方案.json]
-把各角色的觉醒方案、原版和觉醒后的数值写进设计表的"觉醒"页（整页重写），默认是
-docs/design/card-workbook.xlsx 和 balance/awaken-templates.json。
+按觉醒方案写 data/awakened.json，再把各角色的方案、原版和觉醒后的数值写进设计表的"觉醒"页（整页重写），默认是
+docs/design/card-workbook.xlsx 和 data/awaken-templates.json。
 
 觉醒方案：每张角色三个倍数 [战力, 基础技能, 特殊技能]，各是 1（不变）、1.5、2。
 - 战力、基础技能的数值乘倍数，四舍五入。
@@ -12,7 +15,6 @@ docs/design/card-workbook.xlsx 和 balance/awaken-templates.json。
   范围"下两位""对方前两位"变成"下四位""对方前四位"。后两种没有 1.5 倍，只要不是 1 就加强。
 - 不带数值的词条（致命、协战、免疫致命）和没有数值的效果（唤醒、清除、一半、减半、之和）不变。
 - 个别数值不按倍数算，写在 OVERRIDES 里。
-times 和两个新范围现在只有 Rust 版认。
 """
 
 import copy
@@ -39,7 +41,8 @@ OVERRIDES = {("clockwork_witch", "equipment_times"): 4}
 WIDER = {"next_two": "next_four", "enemy_first_two": "enemy_first_four"}
 WIDER_NAMES = {"next_four": "下四位", "enemy_first_four": "对方前四位"}
 DIMENSIONS = ("战力", "基础技能", "特殊技能")
-TEMPLATES = Path(__file__).parents[1] / "balance" / "awaken-templates.json"
+TEMPLATES = data.REPO / "data" / "awaken-templates.json"
+AWAKENED = data.REPO / "data" / "awakened.json"
 WORKBOOK = Path(__file__).parents[2] / "docs" / "design" / "card-workbook.xlsx"
 SHEET = "觉醒"
 
@@ -118,6 +121,23 @@ def characters() -> list[data.Card]:
     return [card for card in data.cards().values() if card["type"] == "character"]
 
 
+def awakened_cards(templates: Path = TEMPLATES) -> list[data.Card]:
+    """全部角色的觉醒版，顺序和 data/cards.json 一致。"""
+    chosen = json.loads(templates.read_text())
+    return [awakened(card, *chosen[card["id"]]) for card in characters()]
+
+
+def cards_json(cards: list[data.Card]) -> str:
+    """写成 data/cards.json 的格式：一卡一行。"""
+    return "[\n" + ",\n".join(json.dumps(card, ensure_ascii=False) for card in cards) + "\n]\n"
+
+
+def write_data(templates: Path = TEMPLATES) -> None:
+    cards = awakened_cards(templates)
+    AWAKENED.write_text(cards_json(cards), encoding="utf-8")
+    print(f"{AWAKENED.relative_to(data.REPO)}：{len(cards)} 张觉醒牌")
+
+
 def describe(card: data.Card) -> tuple[int, str, str]:
     """一张卡的战力、基础技能、特殊技能（卡面的写法）。"""
     skills = "、".join(text for text in (skill_text(card.get("skills_1")), skill_text(card.get("skills_2"))) if text)
@@ -176,4 +196,6 @@ def write_sheet(book_path: Path, templates: Path) -> None:
 
 if __name__ == "__main__":
     paths = [Path(arg) for arg in sys.argv[1:]]
-    write_sheet(*(paths + [WORKBOOK, TEMPLATES][len(paths) :]))
+    book, templates = paths + [WORKBOOK, TEMPLATES][len(paths) :]
+    write_data(templates)
+    write_sheet(book, templates)

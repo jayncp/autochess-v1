@@ -267,7 +267,7 @@ func _head(main: Dictionary) -> HBoxContainer:
 		head.add_child(back)
 	var name_label := Label.new()
 	name_label.theme_type_variation = &"TitleLabel"
-	name_label.text = tr("card." + main.id)
+	name_label.text = CardDB.card_name(main.id)
 	name_label.size_flags_vertical = SIZE_SHRINK_END
 	var gold := ShaderMaterial.new()
 	gold.shader = Dialog.GOLD_TEXT_SHADER

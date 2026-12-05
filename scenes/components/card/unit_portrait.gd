@@ -37,7 +37,7 @@ func _init(card_id_: String, equip_id_: String, number: int) -> void:
 	add_child(badge)
 	var label := Label.new()
 	label.mouse_filter = MOUSE_FILTER_IGNORE
-	label.text = tr("ui.card.unknown") if card_id == CardFace.UNKNOWN else tr("card." + card_id)
+	label.text = tr("ui.card.unknown") if card_id == CardFace.UNKNOWN else CardDB.card_name(card_id)
 	label.add_theme_font_override("font", SANS_BOLD)
 	label.add_theme_font_size_override("font_size", 21)
 	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))

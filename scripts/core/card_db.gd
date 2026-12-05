@@ -1,8 +1,14 @@
 class_name CardDB
-## 卡牌数据：读取 data/cards.json，按 id 查询；装备与角色的合并规则也在这里。
+## 卡牌数据：读取 data/cards.json 和觉醒牌 data/awakened.json，按 id 查询；装备与角色的合并规则也在这里。
 ## 字段说明见 data/README.md。
 
 const PATH := "res://data/cards.json"
+## 觉醒牌（docs/design/awakening.md）：由 just awaken 按方案从原卡生成，格式同 cards.json。
+## 是另一张卡，id 是原卡的 id 加 AWAKENED_SUFFIX，序号、卡图沿用原卡，卡名是原卡名加 AWAKENED_MARK。
+## all()、ids() 只有原卡；判断、换算觉醒只用 is_awakened、base_id、awakened_id，别处不要自己拼后缀
+const AWAKENED_PATH := "res://data/awakened.json"
+const AWAKENED_SUFFIX := "_awakened"
+const AWAKENED_MARK := "*"
 const TYPES := ["character", "equipment"]
 ## 下面几个列表的顺序就是显示顺序（docs/design/battle-rules.md 第 1 节），卡面、实时状态、图鉴都按它排
 const RACES := ["beast", "human", "elf", "divine", "nature", "treasure"]
@@ -68,27 +74,61 @@ const FIELDS := ["id", "no", "type", "star", "races", "strength",
 const CLEAR := "clear"
 
 static var _cards := {}
+static var _awakened := {}
 
 
-## 全部卡牌：id -> 卡牌数据，顺序与文件一致
+## 全部卡牌（不含觉醒牌）：id -> 卡牌数据，顺序与文件一致
 static func all() -> Dictionary:
 	if _cards.is_empty():
 		_load()
 	return _cards
 
 
+## 全部觉醒牌：id -> 卡牌数据，顺序与原卡一致
+static func all_awakened() -> Dictionary:
+	all()
+	return _awakened
+
+
+## 一张卡，原卡和觉醒牌都认得
 static func card(id: String) -> Dictionary:
-	return all()[id]
+	var cards := all()
+	return cards[id] if cards.has(id) else _awakened[id]
+
+
+static func is_awakened(id: String) -> bool:
+	all()
+	return _awakened.has(id)
+
+
+## 原卡的 id；本来就是原卡时返回自己
+static func base_id(id: String) -> String:
+	return id.trim_suffix(AWAKENED_SUFFIX) if is_awakened(id) else id
+
+
+## 觉醒版的 id（本来就是觉醒牌时返回自己）；没有觉醒版时返回空字符串，装备就是这样
+static func awakened_id(id: String) -> String:
+	var awakened := base_id(id) + AWAKENED_SUFFIX
+	return awakened if is_awakened(awakened) else ""
+
+
+## 卡名（当前语言）：觉醒牌是原卡名加 AWAKENED_MARK
+static func card_name(id: String) -> String:
+	var name := String(TranslationServer.translate("card." + base_id(id)))
+	return name + AWAKENED_MARK if is_awakened(id) else name
 
 
 ## 临时加入额外的卡牌（只在本次运行有效），供平衡实验使用，比如白板单位、某张卡的不同数值版本。
-## 与已有 id 相同时覆盖原卡
+## 与已有 id 相同时覆盖原卡（觉醒牌覆盖觉醒牌）
 static func add_cards(raw_cards: Array) -> void:
 	all()
 	for raw in raw_cards:
 		var c := _normalize(raw)
 		_report(c)
-		_cards[c.id] = c
+		if _awakened.has(c.id):
+			_awakened[c.id] = c
+		else:
+			_cards[c.id] = c
 
 
 ## 某一类型的全部 id，顺序与文件一致
@@ -166,12 +206,14 @@ static func sorted_skills(skills: Dictionary) -> Array:
 
 
 static func _load() -> void:
-	for raw in JSON.parse_string(FileAccess.get_file_as_string(PATH)):
-		var c := _normalize(raw)
-		if _cards.has(c.id):
-			push_error("cards.json：id 重复 %s" % c.id)
-		_report(c)
-		_cards[c.id] = c
+	for path in [PATH, AWAKENED_PATH]:
+		var into: Dictionary = _cards if path == PATH else _awakened
+		for raw in JSON.parse_string(FileAccess.get_file_as_string(path)):
+			var c := _normalize(raw)
+			if _cards.has(c.id) or _awakened.has(c.id):
+				push_error("%s：id 重复 %s" % [path.get_file(), c.id])
+			_report(c)
+			into[c.id] = c
 
 
 ## JSON 的数字都读成 float，这里把整数转回 int（含特殊技能的参数）；不是整数的留着，校验时报错

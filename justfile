@@ -83,7 +83,7 @@ experiment name:
 balance module *args:
     cd tools && uv run --group balance python -m autochess_tools.balance.{{module}} {{args}}
 
-# 卡牌觉醒：按觉醒方案（tools/balance/awaken-templates.json）把各角色觉醒后的数值写进设计表的"觉醒"页
+# 卡牌觉醒：按觉醒方案（data/awaken-templates.json）写觉醒牌 data/awakened.json，再把各角色觉醒后的数值写进设计表的"觉醒"页
 awaken *args:
     cd tools && uv run --group balance python -m autochess_tools.awaken {{args}}
 

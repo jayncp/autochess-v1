@@ -97,4 +97,4 @@ static func _lookup() -> Dictionary:
 
 
 static func _name(id: String) -> String:
-	return String(TranslationServer.translate("card." + id))
+	return CardDB.card_name(id)

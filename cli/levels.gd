@@ -31,8 +31,7 @@ static func describe_report(level_id: String, report: Dictionary) -> String:
 
 
 static func describe_team(team: Array) -> String:
-	var t := func(id): return String(TranslationServer.translate("card." + id))
-	return " / ".join(team.map(func(u): return t.call(u[0]) + ("+" + t.call(u[1]) if u[1] != "" else "")))
+	return " / ".join(team.map(func(u): return CardDB.card_name(u[0]) + ("+" + CardDB.card_name(u[1]) if u[1] != "" else "")))
 
 
 ## 全部不同的摆法：角色有序选取 k 个（k ≥ 1），每件装备不用或装给一个没装备的角色

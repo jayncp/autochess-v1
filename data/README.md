@@ -18,6 +18,14 @@
 
 一卡一行，按序号排列。没有的字段直接省略；技能字典写 `{}` 和省略等价。
 
+## awakened.json、awaken-templates.json
+
+觉醒牌（规则见 [docs/design/awakening.md](../docs/design/awakening.md)），格式同 `cards.json`，每张角色一张，顺序相同。id 是原卡的 id 加 `_awakened`，序号、类型、星级、种族、时机和原卡相同，只有数值和 `times`、范围不同；卡图用原卡的，卡名是原卡名加 `*`（代码拼，不进翻译表）。
+
+- **不要手改**：由 `just awaken` 按 `awaken-templates.json`（各角色的觉醒方案 `{角色 id: [战力, 基础技能, 特殊技能]}`，三个倍数各是 1、1.5、2）从 `cards.json` 生成。改了原卡或方案之后重跑，不然 `just tools-check` 的一致性测试会挂。
+- 游戏里 `CardDB.all()`、`ids()` 只有原卡，`CardDB.card()` 两种都认；判断、换算觉醒用 `CardDB.is_awakened`、`base_id`、`awakened_id`，卡名用 `CardDB.card_name`。
+- Rust 版只读 `cards.json`，要用觉醒牌时作为额外的卡传进去（`--cards ../data/awakened.json`，`tools/` 的搜索和整局模拟由 `awaken.py` 现算）。
+
 | 字段 | 含义 |
 |---|---|
 | `id` | 英文 id，代码、卡图（`assets/cards/<id>.png`）、翻译 key（`card.<id>`）都用它 |

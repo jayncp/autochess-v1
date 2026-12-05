@@ -1,7 +1,7 @@
 # 卡牌觉醒
 
 > 现行规则（第一轮测试后的方案，2026-11-26）。游戏里还没有实现；数值会在实战模拟后再调。
-> 每张角色的方案在 `tools/balance/awaken-templates.json`，觉醒后的数值在设计表 `card-workbook.xlsx` 的"觉醒"页（脚本生成）。
+> 每张角色的方案在 `data/awaken-templates.json`，觉醒牌在 `data/awakened.json`，觉醒后的数值也写在设计表 `card-workbook.xlsx` 的"觉醒"页（都由 `just awaken` 生成）。
 
 ## 1. 规则
 
@@ -55,6 +55,6 @@
 
 ## 4. 实现的现状
 
-- 觉醒的牌在结算里是另一张卡（id = 原 id 加 `_awakened`），由 `tools/autochess_tools/awaken.py` 按方案从原卡生成，只用于模拟和搜索，还没有写进 `data/cards.json`。
+- 觉醒的牌在结算里是另一张卡（id = 原 id 加 `_awakened`），由 `tools/autochess_tools/awaken.py` 按方案从原卡生成，写进 `data/awakened.json`（不混进 `cards.json`），游戏和工具用的是同一份。
 - 两次 / 两轮 / 两份（参数 `times`）和两个新范围（`next_four`、`enemy_first_four`）两个版本的结算都认（规则见 [battle-rules.md](battle-rules.md) 4.3、6.3）。
 - 测试的方法和结论见 [../plans/gold-search.md](../plans/gold-search.md)，各回合档的出场率见 [gold-report-2026-11-26.html](gold-report-2026-11-26.html)。

@@ -37,7 +37,7 @@ static func show_cards(card, card_id: String, equip_id: String):
 static func matches_search(data: Dictionary, text: String) -> bool:
 	if text == "":
 		return true
-	var names := [_t("card." + data.id)]
+	var names := [CardDB.card_name(data.id)]
 	for race in data.get("races", []):
 		names.append(_t("race." + race))
 	for slot in CardDB.TIMING_SLOTS:

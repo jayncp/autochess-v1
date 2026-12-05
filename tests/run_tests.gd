@@ -92,8 +92,9 @@ func _check_data() -> void:
 			_failures.append("[data] 缺少中文名：%s" % key)
 	TranslationServer.set_locale(locale)
 	_check_card_names()
+	_check_awakened()
 	_check_font_coverage()
-	print("数据检查：%d 张卡，%d 个关卡" % [CardDB.all().size(), LevelDB.all().size()])
+	print("数据检查：%d 张卡（另有 %d 张觉醒牌），%d 个关卡" % [CardDB.all().size(), CardDB.all_awakened().size(), LevelDB.all().size()])
 	if not no_art.is_empty():
 		print("  还没有卡图的卡：%s" % ", ".join(no_art))
 
@@ -111,10 +112,37 @@ func _check_card_names() -> void:
 		names[name] = id
 
 
+## 觉醒牌（data/awakened.json，由 just awaken 生成）：每张都有原卡，三个函数换算得回来；
+## 序号、类型、星级、种族、时机和原卡相同（觉醒只改数值）
+func _check_awakened() -> void:
+	for id in CardDB.all_awakened():
+		var base := CardDB.base_id(id)
+		if base == id or not CardDB.all().has(base):
+			_failures.append("[data] 觉醒牌 %s 没有原卡" % id)
+			continue
+		if not CardDB.is_awakened(id) or CardDB.is_awakened(base) or CardDB.awakened_id(base) != id or CardDB.awakened_id(id) != id:
+			_failures.append("[data] 觉醒牌 %s 的换算不对" % id)
+		var awakened := CardDB.card(id)
+		var original := CardDB.card(base)
+		for field in ["no", "type", "star", "races", "timing_1", "timing_2"]:
+			if awakened.get(field) != original.get(field):
+				_failures.append("[data] 觉醒牌 %s 的 %s 和原卡不同" % [id, field])
+		if CardDB.card_name(id) != tr("card." + base) + CardDB.AWAKENED_MARK:
+			_failures.append("[data] 觉醒牌 %s 的卡名应是原卡名加 %s：%s" % [id, CardDB.AWAKENED_MARK, CardDB.card_name(id)])
+	for id in CardDB.ids("equipment"):
+		if CardDB.awakened_id(id) != "":
+			_failures.append("[data] 装备 %s 不应有觉醒版" % id)
+	if CardDB.all().keys().any(CardDB.is_awakened):
+		_failures.append("[data] CardDB.all() 不应含觉醒牌")
+
+
 ## 字体是子集化的（just fonts）：翻译表里的每个字都要在两种字体里，缺了就重新子集化
 func _check_font_coverage() -> void:
 	var fonts := ["res://assets/fonts/NotoSansSC.ttf", "res://assets/fonts/NotoSerifSC-Bold.ttf"].map(func(path): return load(path))
 	var missing := {}
+	# 觉醒牌的卡名是代码拼的，加的记号不在翻译表里
+	if fonts.any(func(font): return not font.has_char(CardDB.AWAKENED_MARK.unicode_at(0))):
+		missing[CardDB.AWAKENED_MARK] = true
 	for table in DirAccess.get_files_at("res://i18n"):
 		if not table.ends_with(".csv"):
 			continue

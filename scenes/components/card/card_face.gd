@@ -167,9 +167,9 @@ static func _static_init() -> void:
 	_glow.fill_to = Vector2(1, 0.5)
 
 
-## 卡图的纹理；还没有卡图时返回 null（卡面上画淡显的种族图标或虚线六边形）
+## 卡图的纹理（觉醒牌用原卡的）；还没有卡图时返回 null（卡面上画淡显的种族图标或虚线六边形）
 static func art(id: String) -> Texture2D:
-	var path := "res://assets/cards/%s.png" % id
+	var path := "res://assets/cards/%s.png" % CardDB.base_id(id)
 	return cached_texture(path) if ResourceLoader.exists(path) else null
 
 
@@ -266,7 +266,7 @@ func set_firing(timing: String) -> void:
 
 ## 卡名在缩放 1 时的宽度（太长的会缩小到 NAME_WIDTH）：手牌叠压时要露出居中的卡名
 static func name_width(id: String) -> float:
-	return minf(NAME_WIDTH, SERIF.get_string_size(TranslationServer.translate("card." + id), HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x)
+	return minf(NAME_WIDTH, SERIF.get_string_size(CardDB.card_name(id), HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x)
 
 
 ## 显示尺寸（像素）
@@ -475,7 +475,7 @@ func _draw_contained(texture: Texture2D, box: Rect2) -> void:
 func _draw_header(main: Dictionary, tier: int) -> void:
 	for i in tier:
 		_text("★", SANS, Vector2(31.5, 31.5 + i * 23), 23, PRISM_STARS[i] if tier == 5 else TIER_STAR[tier], 3)
-	_text(tr("card." + main.id), SERIF, Vector2(150, 36), NAME_SIZE, Color.WHITE, 4, NAME_WIDTH, true)
+	_text(CardDB.card_name(main.id), SERIF, Vector2(150, 36), NAME_SIZE, Color.WHITE, 4, NAME_WIDTH, true)
 	if _character:
 		var races := CardDB.sorted_races(_character.races)
 		for i in races.size():
@@ -503,7 +503,7 @@ func _draw_equip_box(layout: Dictionary) -> void:
 	else:
 		draw_placeholder(self, _equipment, Vector2(x, y + image.y / 2), image.y)
 	y += image.y
-	_text(tr("card." + _equipment.id), SANS_BOLD, Vector2(x, y + layout.equip_name * 0.6), layout.equip_name, Color.WHITE, 3, box.size.x - 6)
+	_text(CardDB.card_name(_equipment.id), SANS_BOLD, Vector2(x, y + layout.equip_name * 0.6), layout.equip_name, Color.WHITE, 3, box.size.x - 6)
 
 
 ## 未知的牌：灰蓝底、1★ 的边框和淡淡的法阵，卡图处一个大问号，名字写"未知"，没有星级；面板空着，战斗力是"?"

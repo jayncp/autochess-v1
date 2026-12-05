@@ -53,8 +53,8 @@
 
 规则见 [`docs/design/awakening.md`](../docs/design/awakening.md)，方法和第一轮的结论见 [`docs/plans/gold-search.md`](../docs/plans/gold-search.md)。
 
-- 各角色的觉醒方案在 `balance/awaken-templates.json`：`{角色 id: [战力, 基础技能, 特殊技能]}`，三个倍数各是 1、1.5、2。
-- `just awaken [设计表] [方案]`：把各角色的方案、原版和觉醒后的数值写进设计表（默认 `docs/design/card-workbook.xlsx`）的"觉醒"页，整页重写。改了方案或卡牌数据之后重跑。
+- 各角色的觉醒方案在 `data/awaken-templates.json`（游戏数据的来源）：`{角色 id: [战力, 基础技能, 特殊技能]}`，三个倍数各是 1、1.5、2。
+- `just awaken [设计表] [方案]`：按方案写游戏读的 `data/awakened.json`，再把各角色的方案、原版和觉醒后的数值写进设计表（默认 `docs/design/card-workbook.xlsx`）的"觉醒"页，整页重写。改了方案或卡牌数据之后重跑；`tests/test_awaken.py` 核对 `data/awakened.json` 是最新的。
 - `just balance gold run <回合> [--minutes N] [--threads N] [--out 目录] [--fresh]`：搜一个回合档（5、8、11、14、17、20）。每一轮都存盘（默认 `balance/runs/gold/<回合>.json`），到时间或收到中断信号时跑完当前这一轮就停，再跑会接着来；日志里"最强回应"的得分越接近 0.5 越收敛，出现"搜索完成"才算收敛。`--templates` 换一份方案，`--uniform 2 2 1` 全部角色用同样的三个倍数；换方案时要换 `--out`。
 - `just balance gold report <回合> [--forced] [--out 目录] > 目录/<回合>.md`：从存盘出报告，搜索没跑完也能出；`--forced` 加上每张卡必须带时的最好得分（慢）。
 - `just balance gold_trend <输出.html> <说明> <报告目录> <方案.json>`：把六档带 `--forced` 的报告做成一页趋势图（角色分合计、普通、觉醒）。
