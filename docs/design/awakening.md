@@ -1,6 +1,6 @@
 # 卡牌觉醒
 
-> 现行规则（第一轮测试后的方案，2026-11-26；实战模拟后改了几张，2026-11-29）。觉醒牌已经进了游戏（科研模式、图鉴、阵容码），三张合成还没有（见第 4 节）。
+> 现行规则（第一轮测试后的方案，2026-11-26；实战模拟后改了几张，2026-11-29）。觉醒牌已经进了游戏（科研模式、图鉴、阵容码），三张合成在对局状态的纯逻辑里，还没有界面（见第 4 节）。
 > 每张角色的方案在 `data/awaken-templates.json`，觉醒牌在 `data/awakened.json`，觉醒后的数值也写在设计表 `card-workbook.xlsx` 的"觉醒"页（都由 `just awaken` 生成）。
 
 ## 1. 规则
@@ -58,5 +58,6 @@
 - 觉醒的牌在结算里是另一张卡（id = 原 id 加 `_awakened`），由 `tools/autochess_tools/awaken.py` 按方案从原卡生成，写进 `data/awakened.json`（不混进 `cards.json`），游戏和工具用的是同一份。
 - 两次 / 两轮 / 两份（参数 `times`）和两个新范围（`next_four`、`enemy_first_four`）两个版本的结算都认（规则见 [battle-rules.md](battle-rules.md) 4.3、6.3）。
 - 游戏里（[../plans/awakening-in-game.md](../plans/awakening-in-game.md)）：`CardDB` 认觉醒牌（`all()`、`ids()` 只有原卡，判断和换算用 `is_awakened`、`base_id`、`awakened_id`、`form`，卡名 `card_name` 是原卡名加 `*`）；卡面是流金的蒙版加金色卡名（[art-direction.md](art-direction.md) 3.7）；阵容码写 `鹦鹉*`（[lineup-code.md](lineup-code.md)）；细看面板可以在原版、觉醒后之间预览，列出变了什么；图鉴和科研模式选卡区的"觉醒"勾选块；科研模式场上的角色可以直接"设为觉醒版"；PC 快看按住 Shift 看另一种形态。
-- 还没有：三张自动合成、合成动画、卖出价格、牌库按 3 张算，属于对局状态和商店页面。
+- 对局状态（`RunState`，[../plans/run-state.md](../plans/run-state.md)）：手里的牌变多之后检查三张自动合成（落点、保留的装备、空出来的位置按 [../plans/shop-build-ui.md](../plans/shop-build-ui.md) 5.1），卖出 3 倍，牌库里按 3 张算（卖出、拿走还 3 张，给一张觉醒的拿 3 张），原地换时觉醒的换完仍是觉醒的。
+- 还没有：合成动画，属于商店页面。
 - 测试的方法和结论见 [../plans/gold-search.md](../plans/gold-search.md)，各回合档的出场率见 [gold-report-2026-11-26.html](gold-report-2026-11-26.html)。

@@ -55,13 +55,13 @@ const AWAKENED_COPIES := 3
 const HAND := "hand"
 const LINEUP := "lineup"
 const SHOP := "shop"
-## 改数的条目能改的数（3.7）。花费：取整后不低于 0，几个固定值取小的
+## 改数的条目能改的数（3.7）：
+## - 花费（取整后不低于 0，几个固定值取小的）：COSTS；
+## - 收入和别的整数（几个固定值取大的）：sell_price、round_gold、round_xp、interest、interest_cap、slots，
+##   round_free_refreshes（每回合给几次免费刷新，平时 0）；
+## - 权重（不取整）：ODDS，商店一格出各星级的权重。
 const COSTS := ["refresh_cost", "level_cost", "buy_cost"]
-## 收入和别的整数：几个固定值取大的。round_free_refreshes 是每回合给几次免费刷新（平时 0）
-const GAINS := ["sell_price", "round_gold", "round_xp", "interest", "interest_cap", "slots", "round_free_refreshes"]
-## 权重（不取整）：odds_1 … odds_5 是商店一格出各星级的权重
 const ODDS := ["odds_1", "odds_2", "odds_3", "odds_4", "odds_5"]
-const OPS := ["add", "mul", "set"]
 
 
 ## 一个操作的结果：reason 不为空就是没做（原因见文件开头），events 是发生了什么
@@ -87,7 +87,7 @@ var level := 1
 var economy := {}
 ## 金币的下限：花完不能低于它（平时 0）
 var gold_floor := 0
-## 改数的条目（3.7）：每条 {stat, op, value}，stat 见 COSTS、GAINS、ODDS，op 是 add（加减）、mul（乘除）、set（变为固定值）
+## 改数的条目（3.7）：每条 {stat, op, value}，stat 见上面，op 是 add（加减）、mul（乘除）、set（变为固定值）
 var modifiers: Array = []
 ## 不能做的操作：refresh、buy、level_up、sell（平时是空的）
 var blocked: Array = []

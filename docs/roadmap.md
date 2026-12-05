@@ -32,7 +32,7 @@
 
 ## 阶段 5：冒险模式
 
-连续对战 AI，赢金币，买角色和装备构筑。需要商店、经济、对手生成（用模拟器调难度）、局内存档。经济规则的设计和估算见 [design/economy.md](design/economy.md)（表格 `design/economic-system.xlsx`）。按金币约束的阵容搜索和卡牌觉醒的第一轮测试已做完（[plans/gold-search.md](plans/gold-search.md)，觉醒的规则 [design/awakening.md](design/awakening.md)）；带商店的构筑页面有了样稿和交互规则（[plans/shop-build-ui.md](plans/shop-build-ui.md)）。实战测试（整局模拟）做完了一轮，卡牌数据定版（[plans/route-sim.md](plans/route-sim.md)）。冒险模式的规则有了讨论稿（[plans/adventure-mode.md](plans/adventure-mode.md)）。各模式的查看、点击和摆阵已经统一（[plans/interaction-unify.md](plans/interaction-unify.md)）。觉醒牌已经进了游戏（科研模式、图鉴、阵容码，[plans/awakening-in-game.md](plans/awakening-in-game.md)），三张合成留给对局状态。下一步是整理卡牌相关的 Excel 表，然后是对局状态的纯逻辑、商店构筑页面的开发和冒险模式。
+连续对战 AI，赢金币，买角色和装备构筑。需要商店、经济、对手生成（用模拟器调难度）、局内存档。经济规则的设计和估算见 [design/economy.md](design/economy.md)（表格 `design/economic-system.xlsx`）。按金币约束的阵容搜索和卡牌觉醒的第一轮测试已做完（[plans/gold-search.md](plans/gold-search.md)，觉醒的规则 [design/awakening.md](design/awakening.md)）；带商店的构筑页面有了样稿和交互规则（[plans/shop-build-ui.md](plans/shop-build-ui.md)）。实战测试（整局模拟）做完了一轮，卡牌数据定版（[plans/route-sim.md](plans/route-sim.md)）。冒险模式的规则有了讨论稿（[plans/adventure-mode.md](plans/adventure-mode.md)）。各模式的查看、点击和摆阵已经统一（[plans/interaction-unify.md](plans/interaction-unify.md)）。觉醒牌已经进了游戏（科研模式、图鉴、阵容码，[plans/awakening-in-game.md](plans/awakening-in-game.md)）。对局状态的纯逻辑已完成（金币、商店、牌库、买卖升级、摆阵、三张合成、存和读，[plans/run-state.md](plans/run-state.md)），还没有界面。下一步是商店构筑页面的开发和冒险模式。
 
 - 局外规则重新设计，桌游版（[takeover/05](takeover/05-design-materials.md#2-局外循环规则规则xlsx--docx)）只作参考。
 - 羁绊、升星、经济系统（财富产生金币）可能在这一阶段引入；经济卡在阶段 3 录入，财富在那之前只有特效。
