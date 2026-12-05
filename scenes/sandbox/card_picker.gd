@@ -3,7 +3,8 @@ extends PanelContainer
 ## 科研模式的选卡区：标签页分角色、装备，可以按星级、种族（只有角色）筛选，也可以搜索；下面一排卡横向滚动。
 ## 点卡发出 tapped（科研模式打开细看面板，双击上场），PC 右键发出 detail_requested；按住往上拖、或者长按出了快看之后往任意方向拖，
 ## 发出 drag_started（科研模式在指针处生成一张卡接着拖）。PC 悬停、手机长按快看（attach_peek 接上页面的 CardPeek）。
-## 右上角是"我方 / 对方"切换（双击放到哪一方，side_changed）；"原版 / 觉醒"切换的位置留着（variant_toggle，觉醒那一步加）。
+## 右上角是"觉醒"勾选块（variant_toggle：亮着时角色都显示觉醒版，点、双击、拖出来的都是觉醒牌；装备页没有它）和
+## "我方 / 对方"切换（双击放到哪一方，side_changed）。发出的 id 是显示着的那张（觉醒版或原版）。
 ## 顶栏：标签页在左、切换在右，中间是星级、种族的勾选块和搜索框。PC 上放不下时左右拖动，右边渐隐。
 ## 手机上每个勾选块（和切换）放在 110 宽的格子里，图形小一些、居中，点击范围正好是格子，相邻不重叠；搜索框占剩下的宽。
 ## 屏幕窄、搜索框不到 PHONE_SEARCH_MIN 时，勾选块收进一个"筛选"按钮（有筛选条件时金框），点开是筛选面板（FilterPanel）。
@@ -33,8 +34,10 @@ var card_scale := 0.6
 var compact := true
 ## 双击放到哪一方：1 对方，2 我方
 var side := 2
-## "原版 / 觉醒"切换的位置（这一阶段空着、不显示）
+## "觉醒"勾选块所在的一块（手机上是一个格子）；awakened 为真时角色显示觉醒版
 var variant_toggle := HBoxContainer.new()
+var awakened := false
+var awakened_toggle: FilterOption
 
 var _cells := {}  # id -> 格子
 var _tabs := {}
@@ -149,7 +152,9 @@ func _ready() -> void:
 		filter_strip.add_child(filter_fade)
 		var filter_bar := filter_scroll.get_h_scroll_bar()
 		filter_bar.changed.connect(func(): filter_fade.visible = filter_bar.max_value > filter_bar.page + 1)
-	variant_toggle.visible = false
+	awakened_toggle = FilterOption.awakening(chip_height, false)
+	awakened_toggle.toggled.connect(set_awakened)
+	variant_toggle.add_child(_cell(awakened_toggle))
 	_head.add_child(variant_toggle)
 	_sides_row.add_theme_constant_override("separation", 0 if touch else HEAD_GAP)
 	_head.add_child(_sides_row)
@@ -255,7 +260,7 @@ func fit_head(width: float) -> void:
 	var needed := PHONE_SEARCH_MIN
 	for control in _tabs.values() + [_sides_row]:
 		needed += control.get_combined_minimum_size().x
-	for row in [_star_row, _race_row]:
+	for row in [_star_row, _race_row, variant_toggle]:
 		for cell in row.get_children():
 			needed += cell.custom_minimum_size.x
 	var room := width - get_theme_stylebox("panel").get_minimum_size().x
@@ -332,12 +337,29 @@ func attach_peek(peek: CardPeek) -> void:
 	_peek = peek
 	for id in _cells:
 		var character: bool = CardDB.card(id).type == "character"
-		peek.watch(_cells[id], id if character else "", "" if character else id, tapped.emit.bind(id), detail_requested.emit.bind(id))
+		peek.watch_with(_cells[id], func(): return [shown_id(id), ""] if character else ["", id],
+			func(): tapped.emit(shown_id(id)), func(): detail_requested.emit(shown_id(id)))
 
 
-## 选卡区里这张卡（双击没有空位时抖一下）
+## 选卡区里这张卡（双击没有空位时抖一下）；觉醒牌找它的原卡那一格
 func cell(id: String) -> Control:
-	return _cells[id]
+	return _cells[CardDB.base_id(id)]
+
+
+## 这一格显示着的卡：切到觉醒时角色是觉醒版
+func shown_id(id: String) -> String:
+	return CardDB.form(id, awakened)
+
+
+## "觉醒"勾选块：角色都换成觉醒版（或换回原版）
+func set_awakened(on: bool) -> void:
+	awakened = on
+	awakened_toggle.set_pressed_no_signal(on)
+	awakened_toggle.queue_redraw()
+	for id in _cells:
+		if CardDB.card(id).type == "character":
+			_cells[id].get_child(0).show_cards(shown_id(id), "")
+	refresh_cards()
 
 
 func set_tab(type: String) -> void:
@@ -402,6 +424,7 @@ func _sync_filters() -> void:
 	for race in _races:
 		_races[race].set_pressed_no_signal(race in races)
 		_holder(_races[race]).visible = tab == "character"
+	variant_toggle.visible = tab == "character"
 	for option in _stars.values() + _races.values():
 		option.queue_redraw()
 	_update_filter_button()
@@ -410,7 +433,7 @@ func _sync_filters() -> void:
 
 func refresh_cards() -> void:
 	for id in _cells:
-		var data := CardDB.card(id)
+		var data := CardDB.card(shown_id(id))
 		# 种族只筛角色：装备页不显示种族按钮，勾选的种族留着，切回角色页照旧生效
 		var shown: bool = data.type == tab \
 			and (stars.is_empty() or data.star in stars) \
@@ -438,4 +461,4 @@ func _on_cell_input(event: InputEvent, id: String) -> void:
 			accept_event()
 			if _peek:
 				_peek.cancel()
-			drag_started.emit(id)
+			drag_started.emit(shown_id(id))

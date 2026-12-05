@@ -55,6 +55,8 @@ ui.sandbox.clear_confirm,确定要清空双方的阵容吗？
 ui.sandbox.need_both,双方都至少要上场一个角色
 ui.sandbox.remove,移除
 ui.sandbox.unequip,卸下装备
+ui.sandbox.set_awakened,设为觉醒版
+ui.sandbox.set_original,设为原版
 ui.sandbox.all_stars,全部星级
 ui.sandbox.search_hint,卡名、词条
 ui.sandbox.filter,筛选
@@ -94,6 +96,7 @@ ui.book.character,角色
 ui.book.equipment,装备
 ui.book.star,星级
 ui.book.race,种族
+ui.book.awakened,觉醒
 ui.book.timing,时机
 ui.book.base_skill,基础技能
 ui.book.special_skill,特殊技能
@@ -109,6 +112,12 @@ ui.detail.drill_hint,点小卡看单张
 ui.detail.glossary,说明
 ui.detail.meta_character,%s · %d★ 角色
 ui.detail.meta_equipment,%d★ 装备
+ui.detail.original,原版
+ui.detail.awakened,觉醒后
+ui.detail.awakening,觉醒
+ui.detail.change,%s %s → %s
+ui.detail.arrow,%s → %s
+ui.detail.strength,战斗力
 ui.settings.title,设置
 ui.settings.battle,战斗
 ui.settings.speed,默认速度

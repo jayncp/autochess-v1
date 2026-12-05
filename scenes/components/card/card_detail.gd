@@ -8,7 +8,9 @@ extends Modal
 ## 右下角的动作按钮由打开它的页面给（Action），点了先关面板再执行；看单张时不显示。
 ## 未知的牌（CardFace.UNKNOWN）：未知的角色、单独的未知装备打不开（open 返回 null，调用方让牌抖一下，见 shake）；
 ## 角色已知、装备未知时照常打开，大卡的装备框是问号，"组成"里的装备是问号、点了抖一下，说明只有角色的。
-## 给以后留的位置（现在空着、不显示）：大卡上方 above_card（"原版 / 觉醒后"切换）、卡名下面 status（"已有、牌库"）和 change（"觉醒：变了什么"）。
+## 有觉醒版的角色（不是战斗中的）：大卡上方 above_card 是"原版 / 觉醒后"的切换，点大卡也能切；只是预览，不改变这张牌，打开时是这张牌本来的形态。
+## 切到觉醒后，卡名下面 change 列出"觉醒：变了什么"（load_card.awakening_changes）。装备、未知的牌、战斗中的实时大卡没有切换。
+## 给以后留的位置（现在空着、不显示）：卡名下面 status（"已有、牌库"）。
 ## 双击：打开它的页面可以给一个默认动作（default，比如手牌的角色上场）。点一下照常立刻打开面板；DOUBLE_TAP 秒内、
 ## 同一位置（不超过点一下的距离）的第二下落在面板上，面板关掉并执行默认动作。PC 的鼠标双击和手机的两次点按走同一条路。没给就没有双击。
 ## 能双击的面板淡入得慢一点：先停 SOFT_DELAY 秒，再由弱到强（开头几乎看不见），点得快的双击几乎看不到面板。
@@ -51,10 +53,13 @@ var default_action := Callable()
 ## 看单张时是哪一张（角色或装备的 id）；空字符串表示看的是打开的那张
 var single := ""
 
-## 给以后留的位置：大卡上方、卡名下面两行
+## 大卡上方（"原版 / 觉醒后"的切换）、卡名下面两行（status 留给以后，change 是"觉醒：变了什么"）
 var above_card := VBoxContainer.new()
 var status := HBoxContainer.new()
 var change := HBoxContainer.new()
+## 预览的是不是觉醒版（只对有觉醒版的角色）
+var awakened_form := false
+var _forms := {}  # false / true -> 切换里的勾选块
 
 var _box := Dialog.Box.new()
 var _left := VBoxContainer.new()
@@ -93,6 +98,7 @@ static func open(parent: Node, card_id_: String, equip_id_: String, options := {
 	detail.actions.assign(options.get("actions", []))
 	detail.default_action = options.get("default", Callable())
 	detail.pause_below = options.get("pause_below", false)
+	detail.awakened_form = card_id_ != CardFace.UNKNOWN and CardDB.is_awakened(card_id_)
 	detail._build()
 	parent.add_child(detail)
 	return detail
@@ -156,6 +162,46 @@ func show_single(id: String) -> void:
 	_render()
 
 
+## 有"原版 / 觉醒后"的切换：有觉醒版的角色，不是战斗中的
+func has_forms() -> bool:
+	return live == null and card_id != "" and card_id != CardFace.UNKNOWN and CardDB.awakened_id(card_id) != ""
+
+
+## 现在预览的角色（原版或觉醒版）
+func shown_character() -> String:
+	return CardDB.form(card_id, awakened_form) if has_forms() else card_id
+
+
+## 切到原版（false）或觉醒后（true）；看单张的角色时跟着换
+func set_form(on: bool) -> void:
+	var was := shown_character()
+	awakened_form = on
+	if single == was:
+		single = shown_character()
+	for value in _forms:
+		_forms[value].set_pressed_no_signal(value == on)
+		_forms[value].queue_redraw()
+	_render()
+
+
+## 大卡上方的切换：两个勾选块（同科研模式选卡区的"我方 / 对方"）
+func _form_switch() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	var group := ButtonGroup.new()
+	for value in [false, true]:
+		var option := FilterOption.new({"text": tr("ui.detail.awakened" if value else "ui.detail.original")}, 48, false)
+		option.custom_minimum_size.x = maxf(option.custom_minimum_size.x, 150)
+		option.touch_hit = true
+		option.button_group = group
+		option.button_pressed = value == awakened_form
+		option.pressed.connect(set_form.bind(value))
+		row.add_child(option)
+		_forms[value] = option
+	return row
+
+
 func _build() -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0.02, 0.027, 0.063, 0.78)
@@ -183,7 +229,15 @@ func _build() -> void:
 	above_card.visible = false
 	_left.add_child(above_card)
 	_big.display_scale = BIG[global_var.touch]
-	_left.add_child(_holder(_big))
+	var big_holder := _holder(_big)
+	_left.add_child(big_holder)
+	if has_forms():
+		above_card.add_child(_form_switch())
+		# 点大卡也切（看单张的装备时不切）
+		big_holder.mouse_filter = MOUSE_FILTER_STOP
+		big_holder.gui_input.connect(func(event: InputEvent):
+			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and above_card.visible:
+				set_form(not awakened_form))
 	row.add_child(_left)
 	_right.add_theme_constant_override("separation", 18)
 	_right.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -200,7 +254,7 @@ func _render() -> void:
 			child.queue_free()
 	_gloss = VBoxContainer.new()
 	_gloss_scroll = ScrollContainer.new()
-	var shown_card := card_id if single == "" else (single if CardDB.card(single).type == "character" else "")
+	var shown_card := shown_character() if single == "" else (single if CardDB.card(single).type == "character" else "")
 	var shown_equip := equip_id if single == "" else (single if CardDB.card(single).type == "equipment" else "")
 	var known_equip := "" if shown_equip == CardFace.UNKNOWN else shown_equip
 	_big.show_cards(shown_card, shown_equip)
@@ -213,7 +267,10 @@ func _render() -> void:
 	_right.add_child(status)
 	if single == "" and card_id and (equip_id or live):
 		_right.add_child(_composition())
-	change.visible = false
+	above_card.visible = has_forms() and shown_card != ""
+	change.visible = above_card.visible and awakened_form
+	if change.visible:
+		_fill_change()
 	_right.add_child(change)
 	_right.add_child(_glossary(_terms(shown_card, known_equip)))
 	var spacer := Control.new()
@@ -301,7 +358,7 @@ func _composition() -> HBoxContainer:
 	var title := _label(tr("ui.detail.composition"), SERIF, 24, GOLD_TEXT)
 	title.custom_minimum_size.x = 76
 	row.add_child(title)
-	row.add_child(_part(card_id, "", tr("ui.book.character")))
+	row.add_child(_part(shown_character(), "", tr("ui.book.character")))
 	if equip_id:
 		row.add_child(_label("+", SANS_BOLD, 34, Color(1, 1, 1, 0.55)))
 		row.add_child(_part("", equip_id, tr("ui.book.equipment" if equip_id != CardFace.UNKNOWN else "ui.card.unknown")))
@@ -335,6 +392,23 @@ func _part(part_card: String, part_equip: String, caption: String) -> VBoxContai
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(label)
 	return box
+
+
+## "觉醒"加觉醒后变了什么（一行一条）
+func _fill_change() -> void:
+	for child in change.get_children():
+		change.remove_child(child)
+		child.queue_free()
+	change.add_theme_constant_override("separation", 22)
+	var title := _label(tr("ui.detail.awakening"), SERIF, 24, CardFace.GILD_NAME)
+	title.custom_minimum_size.x = 76
+	title.size_flags_vertical = SIZE_SHRINK_BEGIN
+	change.add_child(title)
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 2)
+	for line in load_card.awakening_changes(card_id):
+		lines.add_child(_label(line, SANS_MEDIUM, 25, Color(1, 1, 1, 0.92)))
+	change.add_child(lines)
 
 
 ## 说明：标题加一条条说明；太多时滚动
@@ -412,17 +486,19 @@ func _term(term: Array) -> Control:
 	return box
 
 
-## 右下角的动作按钮，靠右排开
+## 右下角的动作按钮，靠右排开；按钮多时窄一点，不超出右边一列
 func _actions() -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
-	row.add_theme_constant_override("separation", 40)
+	var gap := 40.0 if actions.size() < 3 else 24.0
+	row.add_theme_constant_override("separation", gap)
+	var width := minf(240, floorf((_right_width() - gap * (actions.size() - 1)) / actions.size()))
 	for action in actions:
 		var column := VBoxContainer.new()
 		column.add_theme_constant_override("separation", 8)
 		var button := UiButton.new()
 		button.text = action.text
-		button.custom_minimum_size = Vector2(240, 84)
+		button.custom_minimum_size = Vector2(width, 84)
 		button.add_theme_font_size_override("font_size", 32)
 		button.disabled = action.disabled
 		if action.primary:

@@ -35,7 +35,7 @@ SKILLS = {
     "annihilate": "湮灭",
 }
 COUNTED = ("extra_resolve", "extra_round", "copy_skills")
-"""按次数算的效果：觉醒后是两次，数据里写 times（原版不写，等于 1）；卡面文字里的 {times} 是翻译表的 times.<次数>"""
+"""按次数算的效果：觉醒后是两次，数据里写 times（原版不写是 1）；卡面上的 {times} 是翻译表的 times.<效果>.<次数>"""
 OVERRIDES = {("clockwork_witch", "equipment_times"): 4}
 """不按倍数算的数值：(角色 id, 效果) -> 觉醒后的 amount（千机魔女 3 倍 → 4 倍，记作特殊技能 ×1.5）"""
 WIDER = {"next_two": "next_four", "enemy_first_two": "enemy_first_four"}
@@ -110,7 +110,7 @@ def special_text(special) -> str:
                 skill=name,
                 skill_value=texts["keyword.any_value"] if skill == "any" else f"{name}值",
                 amount=params.get("amount") or "",
-                times=texts[f"times.{params.get('times', 1)}"],
+                times=texts.get(f"times.{effect}.{params.get('times', 1)}", ""),
             )
         timings = "、".join(texts[f"timing.{t}"] for t in params.get("timings", []))
         parts.append(f"{timings}：{body}" if timings else body)

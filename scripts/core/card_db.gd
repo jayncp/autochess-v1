@@ -112,6 +112,12 @@ static func awakened_id(id: String) -> String:
 	return awakened if is_awakened(awakened) else ""
 
 
+## 这张卡的原版（awakened 为假）或觉醒版（为真）；没有觉醒版的（装备）是自己。图鉴、选卡区切到觉醒、细看面板的预览用
+static func form(id: String, awakened: bool) -> String:
+	var other := awakened_id(id) if awakened else base_id(id)
+	return other if other != "" else id
+
+
 ## 卡名（当前语言）：觉醒牌是原卡名加 AWAKENED_MARK
 static func card_name(id: String) -> String:
 	var name := String(TranslationServer.translate("card." + base_id(id)))

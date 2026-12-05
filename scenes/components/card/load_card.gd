@@ -82,31 +82,99 @@ static func _skill_text(skills, separator: String):
 	return separator.join(parts)
 
 
-## 一个技能的显示文字，如"狂暴3"、"战前、入场：唤醒"；描述型的写整句（翻译模板里的 {参数名} 换成参数）。
-## 按次数算的效果的 {times} 是"一""两"（times.<次数>，不写 times 是一）
+## 一个技能的显示文字，如"狂暴3"、"战前、入场：唤醒"；描述型的写整句（翻译模板里的 {参数名} 换成参数）
 static func one_skill_text(skill: String, value) -> String:
 	var text: String
 	if skill in CardDB.DESCRIPTIVE_SPECIALS:
-		var params := {}
-		for key in value if value is Dictionary else {}:
-			match key:
-				"skill":
-					params[key] = _t("keyword." + value[key])
-					# "〈技能〉值"：任意基础技能写"基础技能数值"
-					params.skill_value = _t("keyword.any_value") if value[key] == CardDB.ANY else _t("ui.card.skill_value") % params[key]
-				"scope", "timing", "target":
-					params[key] = _t("%s.%s" % [key, value[key]])
-				_:
-					params[key] = value[key] if value[key] != null else ""
-		if skill in CardDB.COUNTED_SPECIALS:
-			params.times = _t("times.%d" % value.get("times", 1))
-		text = _t("effect." + skill).format(params)
+		text = _t("effect." + skill).format(_effect_params(skill, value))
 	else:
 		var amount = value.get("amount") if value is Dictionary else value
 		text = _t("keyword." + skill) + (str(amount) if amount != null else "")
 	if value is Dictionary and value.has("timings"):
 		return _t("ui.card.timed_special") % [timing_name(value.timings), text]
 	return text
+
+
+## 描述型特殊技能的模板参数。按次数算的效果的 {times} 是"一次""两轮"这样的词（times.<效果>.<次数>，不写 times 是 1）
+static func _effect_params(skill: String, value) -> Dictionary:
+	var params := {}
+	for key in value if value is Dictionary else {}:
+		match key:
+			"skill":
+				params[key] = _t("keyword." + value[key])
+				# "〈技能〉值"：任意基础技能写"基础技能数值"
+				params.skill_value = _t("keyword.any_value") if value[key] == CardDB.ANY else _t("ui.card.skill_value") % params[key]
+			"scope", "timing", "target":
+				params[key] = _t("%s.%s" % [key, value[key]])
+			_:
+				params[key] = value[key] if value[key] != null else ""
+	if skill in CardDB.COUNTED_SPECIALS:
+		params.times = _times(skill, value)
+	return params
+
+
+static func _times(skill: String, value) -> String:
+	return _t("times.%s.%d" % [skill, value.get("times", 1)])
+
+
+## 觉醒后变了什么（细看面板，以后商店的细看也用）：给角色的 id（原卡、觉醒牌都行），返回几行文字，只写数值的变化，按卡面的顺序：
+## 战斗力、基础技能、词条的数值写"支援 13 → 20""庇护 1 → 2"；描述型的写数值所在的那一小句，数值写成"旧 → 新"
+## （"自身战斗力 +4 → +8""自身腐蚀多结算一次 → 两次"）；对象只写"下两位 → 下四位"。没有觉醒版（装备）时是空的
+static func awakening_changes(id: String) -> Array:
+	var awakened := CardDB.awakened_id(id)
+	if awakened == "":
+		return []
+	var before := CardDB.card(CardDB.base_id(id))
+	var after := CardDB.card(awakened)
+	var lines := []
+	if before.strength != after.strength:
+		lines.append(_t("ui.detail.change") % [_t("ui.detail.strength"), before.strength, after.strength])
+	for slot in CardDB.SKILL_SLOTS:
+		var old = before.get(slot)
+		var new = after.get(slot)
+		if old is Dictionary and new is Dictionary:
+			for skill in CardDB.sorted_skills(new):
+				if old.get(skill) != new[skill]:
+					lines.append(_t("ui.detail.change") % [_t("keyword." + skill), old.get(skill), new[skill]])
+	var old_specials = before.get("special_skills")
+	var new_specials = after.get("special_skills")
+	if old_specials is Dictionary and new_specials is Dictionary:
+		for skill in CardDB.sorted_skills(new_specials):
+			if old_specials.get(skill) != new_specials[skill]:
+				lines.append_array(_special_changes(skill, old_specials.get(skill), new_specials[skill]))
+	return lines
+
+
+## 一个特殊技能觉醒后的变化（见 awakening_changes）
+static func _special_changes(skill: String, old, new) -> Array:
+	if not new is Dictionary:
+		return [_t("ui.detail.change") % [_t("keyword." + skill), old, new]]
+	var lines := []
+	for key in new:
+		var before = old.get(key, 1 if key == "times" else null)
+		if before == new[key]:
+			continue
+		if key == "amount" and skill not in CardDB.DESCRIPTIVE_SPECIALS:
+			# 神佑、财富：词条加数值
+			lines.append(_t("ui.detail.change") % [_t("keyword." + skill), before, new[key]])
+		elif key == "target":
+			lines.append(_t("ui.detail.arrow") % [_t("target." + before), _t("target." + new[key])])
+		else:
+			var template := _t("effect." + skill)
+			var params := _effect_params(skill, new)
+			if key == "times":
+				params.times = _t("ui.detail.arrow") % [_times(skill, old), params.times]
+			elif "+{amount}" in template:
+				params.amount = _t("ui.detail.arrow") % [before, "+%s" % new[key]]
+			else:
+				params.amount = _t("ui.detail.arrow") % [before, new[key]]
+			# 只留数值所在的那一小句
+			var text := template.format(params)
+			for clause in text.split("，"):
+				if "→" in clause:
+					text = clause
+			lines.append(text)
+	return lines
 
 
 static func _t(key: String) -> String:
