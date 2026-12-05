@@ -32,24 +32,52 @@ static func top_inset() -> float:
 	return maxf(16.0, (HIT - 66.0) / 2) if global_var.touch else 16.0
 
 
-## 手机上一列按钮（VBoxContainer 里的 UiButton）的点击范围扩到 110：相邻两个按钮之间插一段空，点击范围正好不重叠
+## 手机上按钮的图形高（样稿：开始战斗 104，别的按钮 84；PC 是 84、54）
+const PHONE_PRIMARY := 104.0
+const PHONE_BUTTON := 84.0
+
+
+## 一列按钮（VBoxContainer 里的 UiButton，或者一行并排的几个 UiButton）的点击范围在手机上扩到 110：
+## 手机上按钮换成样稿的大小，列里的空改成一段段的空白，相邻两行按钮之间正好够点击范围不重叠，别的地方是原来的空
 static func space_column(column: VBoxContainer) -> void:
+	var rows := column.get_children()
+	for row in rows:
+		for button in _buttons(row):
+			button.touch_hit = true
+			if global_var.touch:
+				button.custom_minimum_size.y = PHONE_PRIMARY if button.theme_type_variation == &"PrimaryButton" else PHONE_BUTTON
+	if not global_var.touch:
+		return
 	var gap := column.get_theme_constant("separation")
-	var previous: Control = null
-	for child in column.get_children():
-		if not child is UiButton:
-			previous = null
-			continue
-		child.touch_hit = true
-		if previous and global_var.touch:
-			var need: float = HIT - (previous.custom_minimum_size.y + child.custom_minimum_size.y) / 2
-			if need > gap:
-				var spacer := Control.new()
-				spacer.custom_minimum_size.y = maxf(0, need - 2 * gap)
-				spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				column.add_child(spacer)
-				column.move_child(spacer, child.get_index())
-		previous = child
+	column.add_theme_constant_override("separation", 0)
+	for i in range(1, rows.size()):
+		var above: Array = _buttons(rows[i - 1])
+		var below: Array = _buttons(rows[i])
+		var space := float(gap)
+		if not above.is_empty() and not below.is_empty():
+			space = maxf(space, HIT - (above[0].custom_minimum_size.y + below[0].custom_minimum_size.y) / 2)
+		var spacer := Control.new()
+		spacer.custom_minimum_size.y = space
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(spacer)
+		column.move_child(spacer, rows[i].get_index())
+
+
+## 这一行里的按钮：本身是按钮，或者一行并排的按钮
+static func _buttons(row: Node) -> Array:
+	if row is UiButton:
+		return [row]
+	if row is HBoxContainer:
+		return row.get_children().filter(func(c): return c is UiButton)
+	return []
+
+
+## 一列按钮最下面那个按钮的点击范围比列的下边多出来多少（手机上按钮比 110 矮时往下伸）
+static func column_overhang(column: VBoxContainer) -> float:
+	var rows := column.get_children().filter(func(c): return c.visible and not _buttons(c).is_empty())
+	if rows.is_empty() or not global_var.touch:
+		return 0.0
+	return maxf(0, (HIT - _buttons(rows[-1])[0].custom_minimum_size.y) / 2)
 
 
 ## 别的控件（UiButton、TabButton、FilterOption、搜索框）的 touch_hit 用：手机上点击范围向四周扩到至少 HIT 见方，图形不变。

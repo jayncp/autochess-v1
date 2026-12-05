@@ -57,6 +57,7 @@ ui.sandbox.remove,移除
 ui.sandbox.unequip,卸下装备
 ui.sandbox.all_stars,全部星级
 ui.sandbox.search_hint,卡名、词条
+ui.sandbox.filter,筛选
 ui.lineup_code.title,阵容码
 ui.lineup_code.copy,复制
 ui.lineup_code.copied,已复制

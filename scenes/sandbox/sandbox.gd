@@ -36,6 +36,17 @@ func _ready() -> void:
 	add_child(_ally_tag)
 	add_child(_peek)
 	_board.peek = _peek
+	# 手机上按钮变大：交换双方、清空全部并排，阵容码在下一行，右列矮一些
+	if global_var.touch:
+		var column: VBoxContainer = $RightColumn
+		for pair in [[$RightColumn/Swap, $RightColumn/Clear], [$RightColumn/LineupCode]]:
+			var row := HBoxContainer.new()
+			row.alignment = BoxContainer.ALIGNMENT_CENTER
+			row.add_theme_constant_override("separation", 24)  # 两个按钮相邻的菱形不碰到一起
+			row.mouse_filter = MOUSE_FILTER_IGNORE
+			column.add_child(row)
+			for button in pair:
+				button.reparent(row)
 	HitButton.space_column($RightColumn)
 	_picker.attach_peek(_peek)
 	GameMenu.add_gear(self, open_menu)
@@ -151,6 +162,15 @@ func _on_start_battle_pressed() -> void:
 	start_battle.emit()
 
 
+## 右列的标题（和它下面的空白）显示不显示
+func _show_title(on: bool) -> void:
+	var title: Control = $RightColumn/Title
+	title.visible = on
+	var after := title.get_index() + 1
+	if after < $RightColumn.get_child_count() and $RightColumn.get_child(after).get_class() == "Control":
+		$RightColumn.get_child(after).visible = on
+
+
 ## 按阵容重摆卡牌
 func refresh() -> void:
 	_board.render(_slots)
@@ -196,10 +216,15 @@ func _layout() -> void:
 	var tag_x: float = safe.left + (BoardLayout.TAG_COLUMN - SideTag.WIDTH) / 2 + 8
 	_enemy_tag.position = Vector2(tag_x, tops[1] + (row_height - _enemy_tag.size.y) / 2)
 	_ally_tag.position = Vector2(tag_x, tops[2] + (row_height - _ally_tag.size.y) / 2)
-	var column: Control = $RightColumn
-	column.size = column.get_combined_minimum_size()
-	# 右列和两排的分界居中对齐，但不压住右上角的齿轮
+	var column: VBoxContainer = $RightColumn
+	# 右列和两排的分界居中对齐，但不压住右上角的齿轮，按钮的点击范围也不伸进选卡区；放不下时不显示标题
 	var gear_bottom: float = safe.top + HitButton.top_inset() + GameMenu.GEAR_SIZE + 10
-	column.position = Vector2((columns.right + size.x - safe.right - column.size.x) / 2,
-		maxf(gear_bottom, tops[1] + row_height + GAP_ROWS / 2 - column.size.y / 2))
+	var room_bottom: float = picker_top - 8 - HitButton.column_overhang(column)
+	for title in [true, false]:
+		_show_title(title)
+		column.size = column.get_combined_minimum_size()
+		var y := maxf(gear_bottom, tops[1] + row_height + GAP_ROWS / 2 - column.size.y / 2)
+		column.position = Vector2((columns.right + size.x - safe.right - column.size.x) / 2, minf(y, room_bottom - column.size.y))
+		if column.position.y >= gear_bottom:
+			break
 	refresh()

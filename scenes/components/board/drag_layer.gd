@@ -3,11 +3,12 @@ extends Control
 ## 拖动层：拖着一张卡时盖在页面上，由 BoardDrag 打开、关掉（样稿 design-workspace/mockups/shop/drag_*.png）。
 ## - 这次能放的区域（zones）：卡位是金色虚线，动作名写在卡位中间偏下；一排（手牌、选卡区）是银色或红色虚线，动作名在右端；
 ##   指针在哪个上面，哪个实线发光、字变大。区域以外压暗（drag_dim.gdshader 挖掉区域）。
-## - 大图：这张牌的完整卡，和快看一样大（BIG_SCALE），放在 band 那一排（这次不能投放的一排）离指针远的一侧、贴着屏幕那一边
+## - 大图：这张牌的完整卡（BIG_SCALE：PC 比快看大一点，手机屏幕小再大一些），放在 band 那一排（这次不能投放的一排）离指针远的一侧、贴着屏幕那一边
 ##   （band 在上半边就顶着它的上沿，在下半边就贴着它的下沿），比这一排高的部分伸到旁边一排；下沿压一条"当前卡牌"。
 ##   指针总在另一半边，大图不挡指针所在的区域；一排的区域（手牌、选卡区）和大图重叠时让开大图。
 ## - 跟手的小卡：手机在手指上方 FINGER_GAP，PC 在光标处；不出安全区。
 ## 区域是字典：rect（画布坐标）、label（动作名的翻译 key）、target（松手时交给 BoardDrag.drop_card 的东西）、
+## empty（空卡位：动作名写在位置号下面，不压住数字）、
 ## style（slot 卡位、hand 手牌那一排、remove 移除；空字符串是不画的区域，比如原来的卡位：松在那里是放回原处）。
 ## 以后商店页面加"屏幕角上的投放区"（卖出、使用）也是加一种 style。
 ## 盖住整个界面、接收点击（拖动时页面上的按钮不响应）；图层在盖着的一层（Modal）下面。
@@ -32,8 +33,8 @@ const HOT_LABEL_SIZE := 34
 const FOLLOW_SCALE := {false: 0.42, true: 0.46}
 const FINGER_GAP := 60.0
 const TILT := -5.0
-## 大图：缩放（和快看一样大，看得清卡面），离屏幕（安全区）边的距离
-const BIG_SCALE := CardPeek.MIN_SCALE
+## 大图：缩放（PC、手机；手机屏幕小，再大一些才看得清卡面），离屏幕（安全区）边的距离
+const BIG_SCALE := {false: 1.25, true: 1.5}
 const EDGE := 24.0
 ## "当前卡牌"压在大图下沿：往下伸出这么多
 const CAPTION_BELOW := 16.0
@@ -93,7 +94,7 @@ func _build(card_id: String, equip_id: String) -> void:
 	add_child(_marks)
 	_big.show_cards(card_id, equip_id)
 	_big.shadow = true
-	_big.display_scale = minf(BIG_SCALE, (_bounds.size.y - 2 * EDGE) / BoardLayout.card_height(1, false))
+	_big.display_scale = minf(BIG_SCALE[global_var.touch], (_bounds.size.y - 2 * EDGE) / BoardLayout.card_height(1, false))
 	add_child(_big)
 	_caption.draw.connect(_draw_caption)
 	add_child(_caption)
@@ -204,8 +205,13 @@ func _draw_zones() -> void:
 			font_size = maxi(14, floori(font_size * room / width))
 			width = FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var pill := Vector2(width + pad.x * 2, font_size * 1.25 + pad.y * 2)
-		var center := Vector2(rect.get_center().x, rect.position.y + rect.size.y * 0.62) if zone["style"] == "slot" \
-			else Vector2(rect.end.x - 26 - pill.x / 2, rect.get_center().y)
+		var center := Vector2(rect.end.x - 26 - pill.x / 2, rect.get_center().y)
+		if zone["style"] == "slot":
+			# 卡位中间偏下（盖住技能那几行，不挡卡图和卡名）；空卡位写在位置号下面，不压住数字
+			var y := rect.position.y + rect.size.y * 0.62
+			if zone.get("empty", false):
+				y = maxf(y, rect.get_center().y + rect.size.x * CardSlot.NUMBER_SIZE / 2 + 10 + pill.y / 2)
+			center = Vector2(rect.get_center().x, minf(y, rect.end.y - 8 - pill.y / 2))
 		_pill(_marks, Rect2(center - pill / 2, pill), text, font_size,
 			style.hot if on else Color(0.03, 0.04, 0.094, 0.88), style.hot_text if on else style.text, Color.BLACK if on else style.edge, on)
 

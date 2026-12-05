@@ -858,7 +858,7 @@ func _run_smoke() -> void:
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
 
-	await _check_safe_area(manager)
+	await _check_safe_area()
 	manager.free()
 	print("冒烟流程：完成")
 
@@ -1597,15 +1597,16 @@ func _check_hand(setup: Node) -> void:
 		fail.call("场上的卡不应叠着装备牌")
 
 
-## 手机上的安全区和点击范围（按样稿的数模拟安全区）：科研模式、闯关布阵的齿轮、按钮、卡位、手牌、选卡区都在安全区里面；
-## 右列按钮、选卡区顶栏的点击范围不小于 110、相邻的不重叠；右列不压住齿轮和选卡区
-func _check_safe_area(manager: Node) -> void:
+## 手机上的安全区和点击范围（按样稿的数模拟安全区，页面画在 2376 × 1080 的视口里）：科研模式、闯关布阵的齿轮、按钮、卡位、手牌、选卡区都在安全区里面；
+## 右列按钮、选卡区顶栏、筛选面板的点击范围不小于 110、相邻的不重叠；右列不压住齿轮和选卡区（安全区上下多留一些也是）
+func _check_safe_area() -> void:
 	var fail := func(text: String) -> void: _failures.append("[smoke-safe] " + text)
 	var touch := global_var.touch
-	var window_size := root.size
-	root.size = Vector2i(2376, 1080)
 	global_var.touch = true
 	SafeArea.simulated = SafeArea.MOCKUP
+	var view := SubViewport.new()
+	view.size = Vector2i(2376, 1080)
+	root.add_child(view)
 	var hit := func(control: Control) -> Rect2:
 		var r := Rect2(-control.hit_pad, control.size + control.hit_pad * 2) if control is HitButton else HitButton.hit_rect(control, true)
 		return Rect2(control.global_position + r.position, r.size)
@@ -1622,58 +1623,80 @@ func _check_safe_area(manager: Node) -> void:
 				if rects[i].intersection(rects[j]).has_area():
 					fail.call("%s 第 %d、%d 个的点击范围重叠" % [label, i + 1, j + 1])
 
-	manager.get_node("MenuScene")._on_test_mode_pressed()
+	var sandbox: Control = load("res://scenes/sandbox/sandbox.tscn").instantiate()
+	view.add_child(sandbox)
 	await _frames(2)
-	var sandbox: Control = manager.current_scene
-	var safe := SafeArea.rect(sandbox.get_viewport())
-	inside.call("科研模式的齿轮", hit.call(sandbox.get_node("Gear")), safe)
-	var buttons: Array = sandbox.get_node("RightColumn").get_children().filter(func(c): return c is UiButton)
-	check_hits.call("科研模式的右列", buttons)
-	for button in buttons:
-		inside.call("科研模式的 " + button.name, hit.call(button), safe)
+	var safe := SafeArea.rect(view)
 	var picker: CardPicker = sandbox.get_node("Picker")
-	inside.call("选卡区", picker.get_global_rect(), safe)
-	for slot in sandbox._slots[1] + sandbox._slots[2]:
-		inside.call("科研模式的卡位", Rect2(slot.global_position - slot.size / 2, slot.size), safe)
-	var column: Rect2 = sandbox.get_node("RightColumn").get_global_rect()
-	if column.position.y < sandbox.get_node("Gear").get_global_rect().end.y or column.end.y > picker.position.y:
-		fail.call("科研模式的右列应在齿轮下面、选卡区上面，实际 %s" % column)
-	# 选卡区的顶栏：标签页、勾选块、搜索框、我方 / 对方；中间的筛选可以左右拖动，只查竖着在不在顶栏里
-	var head: Array = picker.find_children("*", "TabButton", true, false) + picker._sides.values()
-	check_hits.call("选卡区顶栏两端", head)
-	for control in head:
-		inside.call("选卡区顶栏的 " + control.get_class(), hit.call(control), safe)
-	var filters: Array = picker._stars.values() + picker._races.values() + picker.find_children("*", "LineEdit", true, false)
-	check_hits.call("选卡区的筛选", filters)
+	inside.call("科研模式的齿轮", hit.call(sandbox.get_node("Gear")), safe)
+	# 右列：手机上交换双方、清空全部并排；点击范围不伸进选卡区，也不压住齿轮。安全区上下再多留一些（真机的状态栏、手势条）也要放得下
+	for margins in [SafeArea.MOCKUP, {"left": 132.0, "top": 0.0, "right": 132.0, "bottom": 110.0}]:
+		SafeArea.simulated = margins
+		sandbox._layout()
+		await _frames(1)
+		var room := SafeArea.rect(view)
+		var buttons: Array = sandbox.get_node("RightColumn").find_children("*", "UiButton", true, false)
+		check_hits.call("科研模式的右列", buttons)
+		var lowest := 0.0
+		for button in buttons:
+			inside.call("科研模式的 " + button.name, hit.call(button), room)
+			lowest = maxf(lowest, hit.call(button).end.y)
+		var column: Rect2 = sandbox.get_node("RightColumn").get_global_rect()
+		if column.position.y < sandbox.get_node("Gear").get_global_rect().end.y or lowest > picker.position.y:
+			fail.call("科研模式的右列应在齿轮下面、点击范围在选卡区上面，实际 %s，最下面的点击范围到 %d，选卡区从 %d 开始" % [column, lowest, picker.position.y])
+		inside.call("选卡区", picker.get_global_rect(), room)
+		for slot in sandbox._slots[1] + sandbox._slots[2]:
+			inside.call("科研模式的卡位", Rect2(slot.global_position - slot.size / 2, slot.size), room)
+	SafeArea.simulated = SafeArea.MOCKUP
+	sandbox._layout()
+	await _frames(1)
+	# 选卡区的顶栏：标签页、筛选按钮、搜索框、我方 / 对方，一行放得下（不用拖），点击范围都在顶栏里
+	var head: Array = picker.find_children("*", "TabButton", true, false) + [picker.filter_button] \
+		+ picker.find_children("*", "LineEdit", true, false) + picker._sides.values()
+	check_hits.call("选卡区的顶栏", head)
 	var cards_top: float = picker._scroll.get_global_rect().position.y
-	for control in filters:
+	for control in head:
 		var r: Rect2 = hit.call(control)
-		if r.position.y < picker.position.y or r.end.y > cards_top + 0.5:
-			fail.call("选卡区筛选的点击范围应在顶栏里，不伸进卡牌那一排")
+		inside.call("选卡区顶栏的 " + control.get_class(), r, safe)
+		if r.position.y < picker.position.y or r.end.y > cards_top + 0.5 or r.end.x > picker.get_global_rect().end.x:
+			fail.call("选卡区顶栏的点击范围应在顶栏里，实际 %s" % r)
 			break
-	sandbox._on_back_button_pressed()
+	# 筛选面板：盖在页面上的一层；星级、种族的勾选块点击范围不小于 110、不重叠；点了立刻生效，筛选按钮变金框；关掉后勾选块放回去
+	var panel: Modal = picker.open_filters()
 	await _frames(2)
+	if Modal.top(self) != panel:
+		fail.call("筛选面板应是盖在页面上的一层")
+	var chips: Array = picker._stars.values() + picker._races.values()
+	check_hits.call("筛选面板的勾选块", chips)
+	for chip in chips:
+		inside.call("筛选面板的勾选块", hit.call(chip), safe)
+	picker._races["beast"].pressed.emit()
+	if picker.races != ["beast"] or not picker.filter_button.button_pressed:
+		fail.call("筛选面板里点种族应立刻生效，筛选按钮变金框")
+	panel.close()
+	await _frames(1)
+	if picker._star_row.get_parent() != picker._filter_home or picker._race_row.get_parent() != picker._filter_home:
+		fail.call("关掉筛选面板后勾选块应放回选卡区")
+	picker._toggle_race("beast")
+	if picker.filter_button.button_pressed:
+		fail.call("没有筛选条件时筛选按钮不应是金框")
+	sandbox.free()
 
-	manager.get_node("MenuScene")._on_single_mode_pressed()
+	var setup: Control = load("res://scenes/level/level_setup.tscn").instantiate()
+	setup.level_id = LevelDB.all().keys()[0]
+	view.add_child(setup)
 	await _frames(2)
-	manager.current_scene.enter_level(LevelDB.all().keys()[0])
-	await create_timer(0.3).timeout
-	var setup: Control = manager.current_scene
 	inside.call("闯关布阵的齿轮", hit.call(setup.get_node("Gear")), safe)
-	buttons = setup.get_node("RightColumn").get_children().filter(func(c): return c is UiButton)
+	var buttons: Array = setup.get_node("RightColumn").find_children("*", "UiButton", true, false)
 	check_hits.call("闯关布阵的右列", buttons)
 	for button in buttons:
 		inside.call("闯关布阵的 " + button.name, hit.call(button), safe)
 	for slot in setup.get_node("player_card_slots").get_children():
 		inside.call("闯关布阵的卡位", Rect2(slot.global_position - slot.size / 2, slot.size), safe)
 	inside.call("手牌那一排", setup.get_node("player_hand").row_rect().grow_individual(0, -12, 0, -12), safe)
-	setup._on_back_button_pressed()
-	await _frames(2)
-	manager.current_scene._on_back_button_pressed()
-	await _frames(2)
+	view.free()
 	global_var.touch = touch
 	SafeArea.simulated = {}
-	root.size = window_size
 
 
 ## 紧凑模式：设置里的值和页面的布局（队列是不是紧凑卡）

@@ -8,6 +8,8 @@ const RADIUS := 12.0
 const SERIF := preload("res://assets/fonts/serif_title.tres")
 const SANS := preload("res://assets/fonts/sans_medium.tres")
 const LOCK := preload("res://assets/ui/icons/lock.png")
+## 位置号的字号（相对卡位的宽），画在卡位正中；拖动层把空卡位的动作名写在它下面
+const NUMBER_SIZE := 0.2
 
 static var _stripes: ImageTexture
 
@@ -57,7 +59,7 @@ func _draw() -> void:
 	draw_style_box(_box(Color(0.04, 0.055, 0.13, 0.35), Color.TRANSPARENT, 0), rect)
 	DragLayer.dashed_rect(self, rect.grow(-1), Color(GOLD, 0.5), 1.5, RADIUS)
 	if number > 0:
-		_centered(SERIF, str(number), Vector2.ZERO, roundi(size.x * 0.2), Color(GOLD, 0.45))
+		_centered(SERIF, str(number), Vector2.ZERO, roundi(size.x * NUMBER_SIZE), Color(GOLD, 0.45))
 
 
 func _box(fill: Color, border: Color, width: int) -> StyleBoxFlat:

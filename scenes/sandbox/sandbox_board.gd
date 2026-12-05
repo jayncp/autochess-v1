@@ -59,7 +59,7 @@ func drop_zones(card) -> Array:
 			elif filled:
 				label = "ui.drop.equip"
 			if label:
-				zones.append({"rect": slot_rect(slot), "label": label, "target": slot, "style": "slot"})
+				zones.append({"rect": slot_rect(slot), "label": label, "target": slot, "style": "slot", "empty": not filled})
 	if picked == "":
 		zones.append({"rect": preview_band(), "label": "ui.drop.remove", "target": "remove", "style": "remove"})
 	return zones

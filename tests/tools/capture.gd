@@ -345,6 +345,15 @@ func _screens() -> void:
 	await _frames(5)
 	await _shot("sandbox")
 	await _safe_shot(sandbox, "sandbox_safe")
+	# 手机上的筛选面板（星级、种族收进"筛选"按钮）
+	var picker: CardPicker = sandbox.get_node("Picker")
+	if picker.filter_button:
+		picker._toggle_race("beast")
+		var filters := picker.open_filters()
+		await _frames(5)
+		await _shot("sandbox_filters")
+		filters.close()
+		picker._toggle_race("beast")
 	var menu: GameMenu = sandbox.open_menu()
 	await _frames(5)
 	await _shot("menu")
@@ -362,7 +371,6 @@ func _screens() -> void:
 	await _shot("sandbox_drag")
 	board.cancel_drag()
 	board.start_drag(sandbox._slots[1][2].card_in_slot)
-	var picker: Control = sandbox.get_node("Picker")
 	board.drag_to(picker.get_global_rect().position + picker.size * Vector2(0.7, 0.5))
 	await _frames(5)
 	await _shot("sandbox_drag_lineup")

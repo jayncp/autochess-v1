@@ -4,7 +4,8 @@ extends PanelContainer
 ## 点卡发出 tapped（科研模式打开细看面板，双击上场），PC 右键发出 detail_requested；按住往上拖、或者长按出了快看之后往任意方向拖，
 ## 发出 drag_started（科研模式在指针处生成一张卡接着拖）。PC 悬停、手机长按快看（attach_peek 接上页面的 CardPeek）。
 ## 右上角是"我方 / 对方"切换（双击放到哪一方，side_changed）；"原版 / 觉醒"切换的位置留着（variant_toggle，觉醒那一步加）。
-## 顶栏：标签页在左、切换在右，中间的筛选和搜索放不下时左右拖动（手机上点击范围扩到 110 以后放不下，右边渐隐）。
+## 顶栏：标签页在左、切换在右，中间是筛选和搜索。PC 上星级、种族的勾选块排在顶栏里（放不下时左右拖动，右边渐隐）；
+## 手机上点击范围扩到 110 以后一行放不下，勾选块收进一个"筛选"按钮（有筛选条件时金框），点开是筛选面板（FilterPanel）。
 
 signal tapped(id: String)
 signal detail_requested(id: String)
@@ -36,6 +37,12 @@ var _tabs := {}
 var _stars := {}  # 星级 -> 勾选块；0 是"全部星级"
 var _races := {}
 var _sides := {}  # 1、2 -> 勾选块
+## 星级一行、种族一行的勾选块；手机上平时放在藏起来的 _filter_home 里，打开筛选面板时挪进面板
+var _star_row := HBoxContainer.new()
+var _race_row := HBoxContainer.new()
+var _filter_home := Control.new()
+## 手机上的"筛选"按钮；PC 上为 null
+var filter_button: FilterOption
 var _row := HBoxContainer.new()
 var _scroll := ScrollContainer.new()
 var _fade: TextureRect
@@ -62,25 +69,13 @@ func _ready() -> void:
 		_fit_hit(button)
 		head.add_child(button)
 		_tabs[type] = button
-	# 中间的筛选和搜索：放不下时左右拖动，右边渐隐
-	var filter_strip := Control.new()
-	filter_strip.size_flags_horizontal = SIZE_EXPAND_FILL
-	filter_strip.custom_minimum_size.y = head.custom_minimum_size.y
-	head.add_child(filter_strip)
-	var filter_scroll := ScrollContainer.new()
-	filter_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	filter_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	filter_scroll.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	filter_strip.add_child(filter_scroll)
-	var filters := HBoxContainer.new()
-	filters.add_theme_constant_override("separation", HEAD_GAP)
-	filters.size_flags_vertical = SIZE_EXPAND_FILL
-	filter_scroll.add_child(filters)
 	# 星级、种族的勾选块不画勾选框（星级到 5★ 以后一行放不下），勾上时是金框
+	for row in [_star_row, _race_row]:
+		row.add_theme_constant_override("separation", HEAD_GAP)
 	var all := FilterOption.new({"text": tr("ui.sandbox.all_stars")}, 44, false)
 	all.pressed.connect(_clear_stars)
 	_fit_hit(all)
-	filters.add_child(all)
+	_star_row.add_child(all)
 	_stars[0] = all
 	var star_values := {}
 	for data in CardDB.all().values():
@@ -90,14 +85,50 @@ func _ready() -> void:
 			var option := FilterOption.new({"stars": star}, 44, false)
 			option.pressed.connect(_toggle_star.bind(star))
 			_fit_hit(option)
-			filters.add_child(option)
+			_star_row.add_child(option)
 			_stars[star] = option
 	for race in CardDB.RACES:
 		var option := FilterOption.new({"icon": race, "tint": CardFace.RACE_COLORS[race]}, 44, false)
 		option.pressed.connect(_toggle_race.bind(race))
 		_fit_hit(option)
-		filters.add_child(option)
+		_race_row.add_child(option)
 		_races[race] = option
+	var filters := HBoxContainer.new()
+	filters.add_theme_constant_override("separation", HEAD_GAP)
+	filters.size_flags_vertical = SIZE_EXPAND_FILL
+	if touch:
+		# 手机：勾选块收进"筛选"按钮，顶栏里是按钮和搜索框
+		_filter_home.visible = false
+		column.add_child(_filter_home)
+		for row in [_star_row, _race_row]:
+			row.custom_minimum_size.y = HitButton.HIT
+			_filter_home.add_child(row)
+		filter_button = FilterOption.new({"text": tr("ui.sandbox.filter")}, 44, false)
+		filter_button.pressed.connect(open_filters)
+		_fit_hit(filter_button)
+		filters.add_child(filter_button)
+		filters.size_flags_horizontal = SIZE_EXPAND_FILL
+		head.add_child(filters)
+	else:
+		# PC：勾选块排在顶栏里，放不下时左右拖动，右边渐隐
+		var filter_strip := Control.new()
+		filter_strip.size_flags_horizontal = SIZE_EXPAND_FILL
+		filter_strip.custom_minimum_size.y = head.custom_minimum_size.y
+		head.add_child(filter_strip)
+		var filter_scroll := ScrollContainer.new()
+		filter_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		filter_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		filter_scroll.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		filter_strip.add_child(filter_scroll)
+		filter_scroll.add_child(filters)
+		filters.add_child(_star_row)
+		filters.add_child(_race_row)
+		var filter_fade := _fade_texture()
+		filter_fade.set_anchors_and_offsets_preset(PRESET_RIGHT_WIDE)
+		filter_fade.offset_left = -60
+		filter_strip.add_child(filter_fade)
+		var filter_bar := filter_scroll.get_h_scroll_bar()
+		filter_bar.changed.connect(func(): filter_fade.visible = filter_bar.max_value > filter_bar.page + 1)
 	var search_box := SearchBox.new()
 	search_box.theme_type_variation = &"SearchEdit"
 	search_box.placeholder_text = "ui.sandbox.search_hint"
@@ -114,12 +145,6 @@ func _ready() -> void:
 	icon.mouse_filter = MOUSE_FILTER_IGNORE
 	search_box.add_child(icon)
 	filters.add_child(search_box)
-	var filter_fade := _fade_texture()
-	filter_fade.set_anchors_and_offsets_preset(PRESET_RIGHT_WIDE)
-	filter_fade.offset_left = -60
-	filter_strip.add_child(filter_fade)
-	var filter_bar := filter_scroll.get_h_scroll_bar()
-	filter_bar.changed.connect(func(): filter_fade.visible = filter_bar.max_value > filter_bar.page + 1)
 	variant_toggle.visible = false
 	head.add_child(variant_toggle)
 	var sides := ButtonGroup.new()
@@ -196,6 +221,54 @@ func _fit_hit(control: Control) -> void:
 	control.size_flags_vertical = SIZE_SHRINK_CENTER
 	if control is FilterOption:
 		control.custom_minimum_size.x = maxf(control.custom_minimum_size.x, HitButton.HIT - HEAD_GAP)
+
+
+## 手机上的筛选面板：星级一行、种族一行（装备页没有种族），勾选块点了立刻生效；右上角叉、点框外、Esc 关闭
+func open_filters() -> FilterPanel:
+	var panel := FilterPanel.new(self)
+	_update_filter_button()
+	get_parent().add_child(panel)
+	return panel
+
+
+## "筛选"按钮：有筛选条件（星级，或者角色页的种族）时是金框
+func _update_filter_button() -> void:
+	if filter_button:
+		filter_button.set_pressed_no_signal(not stars.is_empty() or (tab == "character" and not races.is_empty()))
+		filter_button.queue_redraw()
+
+
+class FilterPanel extends Modal:
+	const WIDTH := 920.0
+
+	var _picker: CardPicker
+
+	func _init(picker: CardPicker) -> void:
+		super()  # 带参数的 _init 不会自动调 Modal 的：整屏、图层、"modal" 组都在那里
+		_picker = picker
+		var column := Dialog.frame(self, tr("ui.sandbox.filter"), WIDTH)
+		Dialog.add_close_button(column.get_parent().get_parent(), close)  # 框：column 在框的边距容器里
+		for group in [["ui.book.star", picker._star_row], ["ui.book.race", picker._race_row]]:
+			var label := Label.new()
+			label.theme_type_variation = &"GroupLabel"
+			label.text = group[0]
+			var row: HBoxContainer = group[1]
+			row.alignment = BoxContainer.ALIGNMENT_CENTER
+			label.visible = row == picker._star_row or picker.tab == "character"
+			row.visible = label.visible
+			column.add_child(label)
+			row.reparent(column)
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			close()
+
+	## 勾选块放回选卡区里藏起来的地方
+	func close() -> void:
+		for row in [_picker._star_row, _picker._race_row]:
+			row.visible = true
+			row.reparent(_picker._filter_home)
+		queue_free()
 
 
 ## 搜索框：手机上点击范围扩到 110
@@ -281,6 +354,7 @@ func _sync_filters() -> void:
 		_races[race].visible = tab == "character"
 	for option in _stars.values() + _races.values():
 		option.queue_redraw()
+	_update_filter_button()
 	refresh_cards()
 
 
