@@ -26,6 +26,11 @@ var locked := false:
 		locked = value
 		interactable = not value
 		queue_redraw()
+## 没解锁时写的字（空字符串写"未解锁"；商店页面写"N 级解锁"）
+var lock_text := "":
+	set(value):
+		lock_text = value
+		queue_redraw()
 var size := Vector2(180, 252):
 	set(value):
 		size = value
@@ -54,7 +59,7 @@ func _draw() -> void:
 		draw_texture_rect(_stripes, rect.grow(-2), true)
 		var icon := size.x * 0.18
 		draw_texture_rect(LOCK, Rect2(-icon / 2, -icon / 2 - size.y * 0.04, icon, icon), false, Color(1, 1, 1, 0.3))
-		_centered(SANS, tr("ui.board.locked"), Vector2(0, size.y / 2 - size.y * 0.1), maxi(12, roundi(size.x * 0.085)), Color(1, 1, 1, 0.35))
+		_centered(SANS, lock_text if lock_text else tr("ui.board.locked"), Vector2(0, size.y / 2 - size.y * 0.1), maxi(12, roundi(size.x * 0.085)), Color(1, 1, 1, 0.35))
 		return
 	draw_style_box(_box(Color(0.04, 0.055, 0.13, 0.35), Color.TRANSPARENT, 0), rect)
 	DragLayer.dashed_rect(self, rect.grow(-1), Color(GOLD, 0.5), 1.5, RADIUS)

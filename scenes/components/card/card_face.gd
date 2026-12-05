@@ -109,6 +109,11 @@ var glow := false:
 	set(value):
 		glow = value
 		_halo.queue_redraw()
+## 不画左上角的星级（商店的牌：价格金币压在那里，价格就是星级）
+var hide_stars := false:
+	set(value):
+		hide_stars = value
+		queue_redraw()
 ## 叠压的手牌：一圈柔和的投影，把前后两张分开
 var shadow := false:
 	set(value):
@@ -509,7 +514,7 @@ static func _draw_contained(canvas: CanvasItem, texture: Texture2D, box: Rect2) 
 
 ## 直接压在卡图上的：左上星级（竖排）、上中卡名（觉醒牌是金色）、右上种族图标（竖排），都带黑色描边
 func _draw_header(main: Dictionary, tier: int) -> void:
-	for i in tier:
+	for i in (0 if hide_stars else tier):
 		_text("★", SANS, Vector2(31.5, 31.5 + i * 23), 23, PRISM_STARS[i] if tier == 5 else TIER_STAR[tier], 3)
 	_text(CardDB.card_name(main.id), SERIF, Vector2(150, 36), NAME_SIZE, GILD_NAME if is_awakened() else Color.WHITE, 4, NAME_WIDTH, true)
 	if _character:

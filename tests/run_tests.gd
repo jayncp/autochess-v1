@@ -6,6 +6,7 @@ extends SceneTree
 
 const Harness := preload("res://tests/battle_harness.gd")
 const RunStateTests := preload("res://tests/run_state_tests.gd")
+const ShopPageTests := preload("res://tests/shop_page_tests.gd")
 ## 回放开头的停顿（battle_manager.PACE.start），不属于任何时点
 const PACE_START := 0.4
 const TIMEOUT_SEC := 300.0
@@ -951,6 +952,10 @@ func _run_smoke() -> void:
 	book_menu.close()
 	await _frames(2)
 	manager.current_scene._on_back_button_pressed()
+	await _frames(2)
+
+	# 冒险（试玩）的备战页面
+	_failures.append_array(await ShopPageTests.new(self).run(manager))
 	await _frames(2)
 
 	await _check_safe_area()

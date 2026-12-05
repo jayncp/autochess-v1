@@ -1,0 +1,56 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scenes/adventure/build.gd" id="1_build"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/setup.png" id="2_bg"]
+[ext_resource type="Script" path="res://scenes/adventure/build_board.gd" id="3_board"]
+[ext_resource type="Script" path="res://scenes/level/player_hand.gd" id="4_hand"]
+
+[sub_resource type="Gradient" id="Gradient_shade"]
+colors = PackedColorArray(0.024, 0.031, 0.078, 0.15, 0.024, 0.031, 0.078, 0.55)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_shade"]
+gradient = SubResource("Gradient_shade")
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1.5, 0.5)
+
+[node name="AdventureBuild" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_build")
+
+[node name="Background" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_bg")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Shade" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_shade")
+expand_mode = 1
+
+[node name="slots" type="Node2D" parent="."]
+
+[node name="hand" type="Node2D" parent="."]
+script = ExtResource("4_hand")
+
+[node name="cards" type="Node2D" parent="."]
+script = ExtResource("3_board")

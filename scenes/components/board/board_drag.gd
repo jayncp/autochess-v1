@@ -6,7 +6,8 @@ extends Node2D
 ##   这次能放的区域（drop_zones，带动作名），其余压暗；
 ## - 松开：指针在哪个区域上，就把那个区域的 target 交给子类按规则放下（drop_card）；不在任何区域上是 null；
 ##   拖回原来的卡位、PC 右键、Esc（SceneManager 先问 cancel_drag）是取消，放回原处；
-## - 按下后几乎没动就松开算"点一下"（tap_card），不改变布阵，打开细看面板；紧接着再点一下是双击（default_action）；长按看过再松开不算；
+## - 按下后几乎没动就松开算"点一下"（tap_card），不改变布阵，打开细看面板；紧接着再点一下是双击（default_action）；
+##   长按看过再松开不算点一下（long_press_release，默认放回原处）；
 ## - 不能拖的卡（敌方）只能点一下、长按；PC 右键直接打开细看面板（open_detail）。
 ## 卡牌和卡位用物理拾取：卡牌的 Area2D 在层 1，卡位在层 2。界面上的按钮先拿到输入，所以按下用 _unhandled_input；
 ## 移动和松开用 _input（从选卡区拖出时按下的是界面上的卡，移动和松开事件不会到 _unhandled_input）。
@@ -88,7 +89,12 @@ func _input(event: InputEvent) -> void:
 		elif _held:
 			var card = _held
 			_held = null
-			if not (peek and peek.press_off()) and is_instance_valid(card):
+			var long_press := peek != null and peek.press_off()
+			if not is_instance_valid(card):
+				return
+			if long_press:
+				long_press_release(card)
+			else:
 				tap_card(card)
 
 
@@ -107,6 +113,11 @@ func drop_zones(_card) -> Array:
 ## 放大图的那一排（这次拖动不能投放的一排）
 func preview_band() -> Rect2:
 	return Rect2()
+
+
+## 跟手的小卡带的价格金币（从商店拖的牌）；0 是不带
+func drag_price(_card) -> int:
+	return 0
 
 
 ## 安全区（跟手的小卡、大图不出去）
@@ -142,6 +153,12 @@ func detail_actions(_card) -> Array:
 ## 双击这张卡的默认动作（细看面板接到第二下时执行）；没有为空的 Callable
 func default_action(_card) -> Callable:
 	return Callable()
+
+
+## 长按出了快看之后原地松开：默认什么都不做，拿起来的卡放回原处（商店页面的商店牌改成打开细看面板）
+func long_press_release(card) -> void:
+	if can_pick(card):
+		return_card(card)
 
 
 ## 点了空卡位（没有卡的地方）
@@ -194,7 +211,7 @@ func begin_drag() -> void:
 	var zones := drop_zones(card)
 	if drag_origin_slot:
 		zones.append({"rect": slot_rect(drag_origin_slot), "label": "", "target": drag_origin_slot, "style": ""})
-	layer = DragLayer.open(get_parent(), card.card_id, card.equip_id, zones, preview_band(), safe_rect())
+	layer = DragLayer.open(get_parent(), card.card_id, card.equip_id, zones, preview_band(), safe_rect(), drag_price(card))
 
 
 ## 松开：拖动过就按松手处的区域放下；没动就放回原处，算"点一下"（长按看过的不算）
@@ -213,7 +230,7 @@ func finish_drag() -> void:
 		origin.card_in_slot = card
 		card.card_slot_card_is_in = origin
 	if long_press:
-		return_card(card)
+		long_press_release(card)
 	else:
 		tap_card(card)
 

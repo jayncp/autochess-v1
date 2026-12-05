@@ -10,11 +10,12 @@ extends Modal
 ## 角色已知、装备未知时照常打开，大卡的装备框是问号，"组成"里的装备是问号、点了抖一下，说明只有角色的。
 ## 有觉醒版的角色（不是战斗中的）：大卡上方 above_card 是"原版 / 觉醒后"的切换，点大卡也能切；只是预览，不改变这张牌，打开时是这张牌本来的形态。
 ## 切到觉醒后，卡名下面 change 列出"觉醒：变了什么"（load_card.awakening_changes）。装备、未知的牌、战斗中的实时大卡没有切换。
-## 给以后留的位置（现在空着、不显示）：卡名下面 status（"已有、牌库"）。
+## 卡名下面 status（"已有 N ▮牌库 B/C"）：打开它的页面给 status（按卡牌 id 返回 {owned, stock, total}）时才有（商店页面）。
 ## 双击：打开它的页面可以给一个默认动作（default，比如手牌的角色上场）。点一下照常立刻打开面板；DOUBLE_TAP 秒内、
 ## 同一位置（不超过点一下的距离）的第二下落在面板上，面板关掉并执行默认动作。PC 的鼠标双击和手机的两次点按走同一条路。没给就没有双击。
 ## 能双击的面板淡入得慢一点：先停 SOFT_DELAY 秒，再由弱到强（开头几乎看不见），点得快的双击几乎看不到面板。
-## 用法：CardDetail.open(页面, card_id, equip_id, {"actions": [CardDetail.Action...], "default": Callable, "live": 战斗中的卡面, "pause_below": false})
+## 用法：CardDetail.open(页面, card_id, equip_id, {"actions": [CardDetail.Action...], "default": Callable, "live": 战斗中的卡面, "pause_below": false,
+## "status": Callable(id) -> {owned, stock, total}})
 
 ## 大卡的缩放、面板的宽：PC、手机各一套
 const BIG := {false: 1.36, true: 1.42}
@@ -53,10 +54,12 @@ var default_action := Callable()
 ## 看单张时是哪一张（角色或装备的 id）；空字符串表示看的是打开的那张
 var single := ""
 
-## 大卡上方（"原版 / 觉醒后"的切换）、卡名下面两行（status 留给以后，change 是"觉醒：变了什么"）
+## 大卡上方（"原版 / 觉醒后"的切换）、卡名下面两行（status 是"已有、牌库"，change 是"觉醒：变了什么"）
 var above_card := VBoxContainer.new()
 var status := HBoxContainer.new()
 var change := HBoxContainer.new()
+## 已有几张、牌库几张：Callable(id) -> {owned, stock, total}；不给就没有这一行
+var status_for := Callable()
 ## 预览的是不是觉醒版（只对有觉醒版的角色）
 var awakened_form := false
 var _forms := {}  # false / true -> 切换里的勾选块
@@ -98,6 +101,7 @@ static func open(parent: Node, card_id_: String, equip_id_: String, options := {
 	detail.actions.assign(options.get("actions", []))
 	detail.default_action = options.get("default", Callable())
 	detail.pause_below = options.get("pause_below", false)
+	detail.status_for = options.get("status", Callable())
 	detail.awakened_form = card_id_ != CardFace.UNKNOWN and CardDB.is_awakened(card_id_)
 	detail._build()
 	parent.add_child(detail)
@@ -263,7 +267,9 @@ func _render() -> void:
 	var main := CardDB.card(shown_card if shown_card else known_equip)
 
 	_right.add_child(_head(main))
-	status.visible = false
+	status.visible = status_for.is_valid() and not main.is_empty()
+	if status.visible:
+		_fill_status(main.id)
 	_right.add_child(status)
 	if single == "" and card_id and (equip_id or live):
 		_right.add_child(_composition())
@@ -395,6 +401,29 @@ func _part(part_card: String, part_equip: String, caption: String) -> VBoxContai
 
 
 ## "觉醒"加觉醒后变了什么（一行一条）
+## "已有 N　▮牌库 B/C"
+func _fill_status(id: String) -> void:
+	for child in status.get_children():
+		child.queue_free()
+	status.add_theme_constant_override("separation", 10)
+	var info: Dictionary = status_for.call(id)
+	var hint := Color(1, 1, 1, 0.7)
+	status.add_child(_label(tr("ui.shop.owned"), SANS_MEDIUM, 22, hint))
+	status.add_child(_label(str(info.owned), SANS_BOLD, 26, Color.WHITE))
+	status.add_child(Dialog.gap(0))
+	status.get_child(-1).custom_minimum_size.x = 18
+	var icon := TextureRect.new()
+	icon.texture = preload("res://assets/ui/icons/deck.png")
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.custom_minimum_size = Vector2(22, 22)
+	icon.size_flags_vertical = SIZE_SHRINK_CENTER
+	icon.modulate = Color(1, 1, 1, 0.5)
+	status.add_child(icon)
+	status.add_child(_label(tr("ui.shop.pool"), SANS_MEDIUM, 22, hint))
+	status.add_child(_label(str(info.stock), SANS_BOLD, 26, Color.WHITE))
+	status.add_child(_label("/%d" % info.total, SANS_MEDIUM, 22, hint))
+
+
 func _fill_change() -> void:
 	for child in change.get_children():
 		change.remove_child(child)
