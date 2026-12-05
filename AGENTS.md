@@ -31,7 +31,7 @@
 - `scenes/`：场景和脚本放在一起
   - `app/`：启动场景
   - `menu/`、`sandbox/`（科研模式）、`level/`（关卡选择和布阵）、`battle/`（战斗界面；`battle/fx/` 是战斗特效：飘字 `FloatBadge` 和飘字层 `BadgeLayer`，特效 `FxEffect` 和特效层 `FxLayer`，阵亡烧散的着色器）、`book/`（图鉴）、`settings/`（设置）
-  - `components/`：卡牌、卡位（`CardSlot`）等共用组件；`components/card/`：卡牌根节点 `card.tscn` 管拖放和悬停，卡面由 `CardFace`（`card_face.gd`，含未知的牌、觉醒牌的流金蒙版）画，`load_card.gd` 按 id 生成卡牌、给出卡面文字和觉醒后变了什么，`UnitPortrait` 是关卡详情里的圆形头像，快看 `CardPeek`，细看面板 `CardDetail`；`components/board/` 是布阵界面共用的布局、拖放（`BoardDrag`）和拖动层（`DragLayer`：跟手的小卡、大图、能放的区域和动作名）、阵营旗帜；`components/ui/` 是界面控件（`UiButton`、只有图标的 `HitButton`、`MenuItem`、盖在页面上的一层 `Modal`、`Dialog`、齿轮菜单 `GameMenu`、`FilterOption`、`TabButton`、阵容码面板 `LineupCodePanel`、手机的安全区 `SafeArea`、金色标题着色器）
+  - `components/`：卡牌、卡位（`CardSlot`）等共用组件；`components/card/`：卡牌根节点 `card.tscn` 管拖放和悬停，卡面由 `CardFace`（`card_face.gd`，含未知的牌、觉醒牌的流金蒙版）画，`load_card.gd` 按 id 生成卡牌、给出卡面文字和觉醒后变了什么，`UnitPortrait` 是关卡详情里的圆形头像，快看 `CardPeek`，细看面板 `CardDetail`；`components/board/` 是布阵界面共用的布局、拖放（`BoardDrag`）和拖动层（`DragLayer`：跟手的小卡、大图、能放的区域和动作名）、阵营旗帜；`components/ui/` 是界面控件（`UiButton`、只有图标的 `HitButton`、`MenuItem`、盖在页面上的一层 `Modal`、`Dialog`、齿轮菜单 `GameMenu`、`FilterOption`、`TabButton`、"我方 / 对方"的切换 `SideToggle`、阵容码面板 `LineupCodePanel`、手机的安全区 `SafeArea`、金色标题着色器）
 - `scripts/`：`core/`（`CardDB`、`LevelDB`、`BattleSim`；阵容码的读写 `LineupCode`；设置 `GameSettings`、进度存档 `SaveData`）、`global_var.gd`（场景之间共享的静态变量：开战的阵容和来自哪个关卡、是不是手机）
 - `cli/`：GDScript 无头命令，如 `sim.gd`（批量模拟）、`build_theme.gd`（生成主题）
 - `assets/`：`cards/<id>.png`（没有卡图的卡，卡面上显示淡显的种族图标）、`backgrounds/`、`ui/`（主题 `theme.tres`、图标、卡牌边框和法阵、控件贴图、飘字的饰板 `ui/fx/`，都由脚本生成）、`fonts/`（子集化的字体和字体变体）

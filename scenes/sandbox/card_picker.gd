@@ -4,7 +4,8 @@ extends PanelContainer
 ## 点卡发出 tapped（科研模式打开细看面板，双击上场），PC 右键发出 detail_requested；按住往上拖、或者长按出了快看之后往任意方向拖，
 ## 发出 drag_started（科研模式在指针处生成一张卡接着拖）。PC 悬停、手机长按快看（attach_peek 接上页面的 CardPeek）。
 ## 右上角是"觉醒"勾选块（variant_toggle：亮着时角色都显示觉醒版，点、双击、拖出来的都是觉醒牌；装备页没有它）和
-## "我方 / 对方"切换（双击放到哪一方，side_changed）。发出的 id 是显示着的那张（觉醒版或原版）。
+## "我方 / 对方"的切换（SideToggle：一个按钮，底色是这一方的颜色，点一下换到另一方；双击放到哪一方，side_changed）。
+## 发出的 id 是显示着的那张（觉醒版或原版）。
 ## 顶栏：标签页在左、切换在右，中间是星级、种族的勾选块和搜索框。PC 上放不下时左右拖动，右边渐隐。
 ## 手机上每个勾选块（和切换）放在 110 宽的格子里，图形小一些、居中，点击范围正好是格子，相邻不重叠；搜索框占剩下的宽。
 ## 屏幕窄、搜索框不到 PHONE_SEARCH_MIN 时，勾选块收进一个"筛选"按钮（有筛选条件时金框），点开是筛选面板（FilterPanel）。
@@ -43,7 +44,8 @@ var _cells := {}  # id -> 格子
 var _tabs := {}
 var _stars := {}  # 星级 -> 勾选块；0 是"全部星级"
 var _races := {}
-var _sides := {}  # 1、2 -> 勾选块
+## "我方 / 对方"的切换
+var side_toggle: SideToggle
 ## 星级一行、种族一行的勾选块（手机上每块在一个格子里）；手机上收进"筛选"按钮时放在藏起来的 _filter_home 里，打开筛选面板时挪进面板
 var _star_row := HBoxContainer.new()
 var _race_row := HBoxContainer.new()
@@ -53,7 +55,6 @@ var filter_button: FilterOption
 ## 手机上勾选块排在顶栏里（不是收进"筛选"按钮）
 var inline_filters := true
 var _head := HBoxContainer.new()
-var _sides_row := HBoxContainer.new()
 var _row := HBoxContainer.new()
 var _scroll := ScrollContainer.new()
 var _fade: TextureRect
@@ -156,16 +157,10 @@ func _ready() -> void:
 	awakened_toggle.toggled.connect(set_awakened)
 	variant_toggle.add_child(_cell(awakened_toggle))
 	_head.add_child(variant_toggle)
-	_sides_row.add_theme_constant_override("separation", 0 if touch else HEAD_GAP)
-	_head.add_child(_sides_row)
-	var sides := ButtonGroup.new()
-	for value in [2, 1]:
-		var option := FilterOption.new({"text": tr("ui.board.ally" if value == 2 else "ui.board.enemy")}, chip_height, false)
-		option.button_group = sides
-		option.button_pressed = value == side
-		option.pressed.connect(set_side.bind(value))
-		_sides_row.add_child(_cell(option))
-		_sides[value] = option
+	side_toggle = SideToggle.new(chip_height)
+	side_toggle.side = side
+	side_toggle.side_changed.connect(set_side)
+	_head.add_child(_cell(side_toggle))
 	if touch:
 		_set_inline(true)
 
@@ -232,9 +227,9 @@ func _fit_hit(control: Control) -> void:
 		control.size_flags_vertical = SIZE_SHRINK_CENTER
 
 
-## 勾选块放进顶栏的样子：PC 上就是它自己；手机上放在一个 110 宽（内容宽的再宽一点）、110 高的格子里，
+## 勾选块（和"我方 / 对方"的切换）放进顶栏的样子：PC 上就是它自己；手机上放在一个 110 宽（内容宽的再宽一点）、110 高的格子里，
 ## 图形至少 PHONE_CHIP 宽、居中，点击范围正好是格子
-func _cell(option: FilterOption) -> Control:
+func _cell(option: Control) -> Control:
 	_fit_hit(option)
 	if not global_var.touch:
 		return option
@@ -258,7 +253,7 @@ func fit_head(width: float) -> void:
 	if not global_var.touch:
 		return
 	var needed := PHONE_SEARCH_MIN
-	for control in _tabs.values() + [_sides_row]:
+	for control in _tabs.values() + [side_toggle.get_parent()]:
 		needed += control.get_combined_minimum_size().x
 	for row in [_star_row, _race_row, variant_toggle]:
 		for cell in row.get_children():
@@ -372,7 +367,7 @@ func set_tab(type: String) -> void:
 ## 双击放到哪一方（右上角的切换）
 func set_side(value: int) -> void:
 	side = value
-	_sides[value].set_pressed_no_signal(true)
+	side_toggle.side = value
 	side_changed.emit(value)
 
 

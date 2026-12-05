@@ -1050,6 +1050,12 @@ func _check_sandbox(sandbox: Node) -> void:
 	var details := sandbox.find_children("*", "CardDetail", true, false)
 	if details.size() != 1 or details[0].card_id != "tiger" or not details[0].find_children("*", "UiButton", true, false).is_empty():
 		_failures.append("[smoke-sandbox] 点选卡区的卡应打开没有按钮的细看面板")
+	# 右上角的"我方 / 对方"是一个按钮：点一下换到另一方，再点换回来
+	picker.side_toggle.pressed.emit()
+	var flipped := [picker.side, picker.side_toggle.side]
+	picker.side_toggle.pressed.emit()
+	if flipped != [1, 1] or picker.side != 2 or picker.side_toggle.side != 2:
+		_failures.append("[smoke-sandbox] 点“我方 / 对方”应换到另一方、再点换回来，实际 %s → %s" % [flipped, picker.side])
 	# 双击选卡区的角色：放到右上角选的一方的第一个空卡位；切到对方就放到对方；装备、右键打开的面板双击没有作用
 	_second_tap(details[0])
 	expect.call("双击选卡区的角色", 2, 1, ["tiger", ""])
@@ -1822,7 +1828,7 @@ func _check_hand(setup: Node) -> void:
 
 
 ## 手机上的安全区和点击范围（按样稿的数模拟安全区，页面画在 2376 × 1080 的视口里）：科研模式、闯关布阵的齿轮、按钮、卡位、手牌、选卡区都在安全区里面；
-## 右列按钮、选卡区顶栏的点击范围不小于 110、相邻的不重叠，勾选块排在顶栏里（放不下时收进"筛选"按钮和面板，觉醒留在顶栏）；
+## 右列按钮、选卡区顶栏的点击范围不小于 110、相邻的不重叠，勾选块排在顶栏里（屏幕窄时收进"筛选"按钮和面板，觉醒、我方 / 对方留在顶栏）；
 ## 右列不压住齿轮和选卡区（安全区上下多留一些也是）
 func _check_safe_area() -> void:
 	var fail := func(text: String) -> void: _failures.append("[smoke-safe] " + text)
@@ -1872,28 +1878,24 @@ func _check_safe_area() -> void:
 		inside.call("选卡区", picker.get_global_rect(), room)
 		for slot in sandbox._slots[1] + sandbox._slots[2]:
 			inside.call("科研模式的卡位", Rect2(slot.global_position - slot.size / 2, slot.size), room)
-	# 选卡区的顶栏：标签页、星级和种族的勾选块、搜索框、觉醒、我方 / 对方排在一行（不左右拖动），点击范围都在顶栏里、不小于 110、
-	# 不重叠；搜索框不窄于 PHONE_SEARCH_MIN。左右没有安全区时一行放得下全部勾选块（没有"筛选"按钮）；
-	# 样稿的安全区（左右 132）加上觉醒以后放不下，星级、种族收进"筛选"按钮，觉醒留在顶栏
+	# 选卡区的顶栏：标签页、星级和种族的勾选块、搜索框、觉醒、我方 / 对方的切换排在一行放得下（不左右拖动，没有"筛选"按钮），
+	# 点击范围都在顶栏里、不小于 110、不重叠；搜索框不窄于 PHONE_SEARCH_MIN
+	SafeArea.simulated = SafeArea.MOCKUP
+	sandbox._layout()
+	await _frames(1)
 	var search_box: LineEdit = picker.find_children("*", "LineEdit", true, false)[0]
 	var tabs := picker.find_children("*", "TabButton", true, false)
-	for inline in [true, false]:
-		SafeArea.simulated = {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 50.0} if inline else SafeArea.MOCKUP
-		sandbox._layout()
-		await _frames(1)
-		var label := "选卡区的顶栏（%s）" % ("没有左右安全区" if inline else "样稿的安全区")
-		if picker.inline_filters != inline or picker.filter_button.is_visible_in_tree() == inline or search_box.size.x < CardPicker.PHONE_SEARCH_MIN - 0.5:
-			fail.call("%s：勾选块%s顶栏里，搜索框至少 %d 宽，实际 %s、%d" % [label, "应排在" if inline else "应收出", CardPicker.PHONE_SEARCH_MIN, picker.inline_filters, search_box.size.x])
-		var head: Array = tabs + (picker._stars.values() + picker._races.values() if inline else [picker.filter_button]) \
-			+ [search_box, picker.awakened_toggle] + picker._sides.values()
-		check_hits.call(label, head)
-		var cards_top: float = picker._scroll.get_global_rect().position.y
-		for control in head:
-			var r: Rect2 = hit.call(control)
-			inside.call(label + "的 " + control.get_class(), r, SafeArea.rect(view))
-			if r.position.y < picker.position.y or r.end.y > cards_top + 0.5 or r.end.x > picker.get_global_rect().end.x:
-				fail.call("%s的点击范围应在顶栏里，实际 %s" % [label, r])
-				break
+	if not picker.inline_filters or picker.filter_button.is_visible_in_tree() or search_box.size.x < CardPicker.PHONE_SEARCH_MIN - 0.5:
+		fail.call("手机宽度下勾选块应排在顶栏里，搜索框至少 %d 宽，实际 %d" % [CardPicker.PHONE_SEARCH_MIN, search_box.size.x])
+	var head: Array = tabs + picker._stars.values() + picker._races.values() + [search_box, picker.awakened_toggle, picker.side_toggle]
+	check_hits.call("选卡区的顶栏", head)
+	var cards_top: float = picker._scroll.get_global_rect().position.y
+	for control in head:
+		var r: Rect2 = hit.call(control)
+		inside.call("选卡区顶栏的 " + control.get_class(), r, safe)
+		if r.position.y < picker.position.y or r.end.y > cards_top + 0.5 or r.end.x > picker.get_global_rect().end.x:
+			fail.call("选卡区顶栏的点击范围应在顶栏里，实际 %s" % r)
+			break
 	# 屏幕窄（这里把安全区左右放宽到 330）：勾选块收进"筛选"按钮，点开是筛选面板（盖在页面上的一层）；
 	# 勾选块点击范围不小于 110、不重叠；点了立刻生效，筛选按钮变金框；关掉后勾选块放回去；屏幕宽回来又排回顶栏
 	SafeArea.simulated = {"left": 330.0, "top": 0.0, "right": 330.0, "bottom": 50.0}
@@ -1901,7 +1903,7 @@ func _check_safe_area() -> void:
 	await _frames(1)
 	if picker.inline_filters or not picker.filter_button.is_visible_in_tree():
 		fail.call("顶栏放不下时勾选块应收进“筛选”按钮")
-	check_hits.call("选卡区的顶栏（收起勾选块）", tabs + [picker.filter_button, search_box, picker.awakened_toggle] + picker._sides.values())
+	check_hits.call("选卡区的顶栏（收起勾选块）", tabs + [picker.filter_button, search_box, picker.awakened_toggle, picker.side_toggle])
 	var panel: Modal = picker.open_filters()
 	await _frames(2)
 	if Modal.top(self) != panel:
@@ -1920,12 +1922,11 @@ func _check_safe_area() -> void:
 	picker._toggle_race("beast")
 	if picker.filter_button.button_pressed:
 		fail.call("没有筛选条件时筛选按钮不应是金框")
-	SafeArea.simulated = {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 50.0}
+	SafeArea.simulated = SafeArea.MOCKUP
 	sandbox._layout()
 	await _frames(1)
 	if not picker.inline_filters or picker._star_row.get_parent() == picker._filter_home:
 		fail.call("屏幕宽回来，勾选块应排回顶栏")
-	SafeArea.simulated = SafeArea.MOCKUP
 	sandbox.free()
 
 	var setup: Control = load("res://scenes/level/level_setup.tscn").instantiate()

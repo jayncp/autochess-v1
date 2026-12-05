@@ -410,6 +410,11 @@ func _screens() -> void:
 	picker.set_awakened(true)
 	await _frames(5)
 	await _shot("sandbox_awakened")
+	# 右上角的"我方 / 对方"切到对方（红色）
+	picker.set_side(1)
+	await _frames(3)
+	await _shot("sandbox_side_enemy")
+	picker.set_side(2)
 	var awakened_detail: CardDetail = sandbox.get_node("board").open_detail(sandbox._slots[2][1].card_in_slot)
 	await create_timer(CardDetail.open_time() + 0.05).timeout
 	await _shot("sandbox_detail_awakened")
