@@ -33,7 +33,7 @@
 | 计划 | 内容 |
 |---|---|
 | [adventure-mode.md](plans/adventure-mode.md) | 冒险模式的规则（讨论稿）、存档点、分步、给后面留的余地、排除掉的方案；做的过程中直接改 |
-| [adventure-logic.md](plans/adventure-logic.md) | 冒险模式最小可玩版本的逻辑部分：回合表、对手库、卡包、待选的队列、生命、存档、天赋（待确认） |
+| [adventure-logic.md](plans/adventure-logic.md) | 冒险模式最小可玩版本的逻辑部分：回合表、对手库、卡包、待选的队列、效果牌、生命、存档、天赋（已确认，#63，开发中） |
 | [adventure-mvp-ui.md](plans/adventure-mvp-ui.md) | 冒险模式最小可玩版本的样稿和素材的设计任务（进行中） |
 | [shop-build-ui.md](plans/shop-build-ui.md) | 带商店的备战页面的交互规则（现行，页面的样子以 `art-direction.md` 5.11 为准） |
 | [interaction-unify.md](plans/interaction-unify.md) | 各模式统一的查看、点击和摆阵的规则（现行）和执行记录 |
