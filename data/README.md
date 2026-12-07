@@ -88,3 +88,7 @@
 | `refresh` | 手动刷新一次的价格 |
 | `sell` | 卖出一张普通牌得的金币（觉醒的 3 倍）；买的价格是星级，不单独存 |
 | `interest_step`、`interest_cap` | 利息：进入新回合时，按上一回合结束时手里的金币，每满 `interest_step` 给 1 个，最多 `interest_cap` 个（表里写成几档，导出时换成这两个数） |
+
+## opponents.json
+
+冒险模式的对手库，`just balance lobby opponents` 生成，不要手改。一个数组，每项一套阵容：`code`（阵容码，英文 id，觉醒牌是原卡 id 加 `*`）、`tier`（强度的档，1–20，是整局模拟里的回合数）、`system`（主体系：`corrode`、`shield`、`rage`、`rally`、`inspire`、`assist`、`lethal`、`big`、`mixed`）。游戏还没有读它（见 `docs/plans/adventure-logic.md`）。

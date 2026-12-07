@@ -1233,9 +1233,98 @@ def check(seeds: list[int], out: Path, change: Path, names: list[str], top: int,
     print(row("一张都不带的", ~is_picked))
 
 
+SYSTEM_IDS = {
+    "腐蚀": "corrode",
+    "盾": "shield",
+    "狂暴": "rage",
+    "集结": "rally",
+    "振奋支援": "inspire",
+    "协战": "assist",
+    "致命": "lethal",
+    "大": "big",
+    "混搭": "mixed",
+}
+"""对手库里主体系的 id（分法同报告，见 SYSTEMS）"""
+LIBRARY = Path(__file__).resolve().parents[3] / "data" / "opponents.json"
+
+
+def code(world: World, units: np.ndarray) -> str:
+    """阵容码，用英文 id 写（觉醒牌是原卡的 id 加 *）。"""
+    ids = world.cards.ids
+
+    def one(k: int) -> str:
+        return ids[k].removesuffix("_awakened") + "*" if ids[k].endswith("_awakened") else ids[k]
+
+    return " / ".join(one(int(c)) + (f"+{one(int(e))}" if e >= 0 else "") for c, e in units if c >= 0)
+
+
+def opponents(seeds: list[int], out: Path, games: int, settle: int, each: int, band: tuple[float, float]) -> None:
+    """导出冒险模式的对手库：按定下来的环境打 games 局，每个回合都记阵容；
+    每个回合里按"对这个回合全体的胜率"排，取 band 这一段（比中间略弱）的阵容，各体系轮着取，一共 each 套。
+    档就是模拟里的回合数。同一批角色只留出现最多的那一套。"""
+    world = World(1)
+    meta = merged(world, [restore(world, read(state_path(out, seed))) for seed in seeds])
+    players = meta.players
+    chosen, before = meta.rivals(meta.average())
+    weights = settled(meta, chosen, before, settle)
+    marks = tuple(range(1, 21))
+    engine = world.cards.engine
+    snaps = np.asarray(
+        engine.matches(
+            world.rules, [meta.pool[i].row for i in chosen], [float(w) for w in weights], games, players, marks, 1
+        )[3]
+    )
+    rng = np.random.default_rng(1)
+    library: list[dict] = []
+    print("| 档 | 活着的 | 不同的阵容 | 取了 | 胜率的范围 | 各体系 |\n|---|---|---|---|---|---|")
+    for m, mark in enumerate(marks):
+        cells = snaps[:, :, m]
+        alive = cells[:, :, MAX_UNITS * 2] > 0
+        field = cells[alive][:, : MAX_UNITS * 2]
+        field = field[(field[:, 0] >= 0)]
+        if len(field) < 50:
+            continue
+        unique, first, count = np.unique(field, axis=0, return_index=True, return_counts=True)
+        shaped = np.ascontiguousarray(unique.reshape(len(unique), MAX_UNITS, 2).astype(np.int32))
+        rivals = np.ascontiguousarray(
+            field[rng.choice(len(field), size=min(400, len(field)), replace=False)]
+            .reshape(-1, MAX_UNITS, 2)
+            .astype(np.int32)
+        )
+        score = np.asarray(engine.cross(shaped, rivals)).mean(axis=1)
+        low, high = np.quantile(np.repeat(score, count), band)
+        groups: dict[str, list[int]] = defaultdict(list)
+        seen: set[tuple[int, ...]] = set()
+        for i in np.argsort(-count, kind="stable"):
+            chars = tuple(sorted(int(c) for c in shaped[i, :, 0] if c >= 0))
+            if not low <= score[i] <= high or chars in seen:
+                continue
+            seen.add(chars)
+            lineup = tuple((int(c), int(e)) for c, e in shaped[i] if c >= 0)
+            groups[SYSTEM_IDS[world.system(lineup)]].append(int(i))
+        picked: list[tuple[str, int]] = []
+        depth = 0
+        while len(picked) < each and any(len(group) > depth for group in groups.values()):
+            for name in sorted(groups, key=lambda name: -len(groups[name])):
+                if len(groups[name]) > depth and len(picked) < each:
+                    picked.append((name, groups[name][depth]))
+            depth += 1
+        for name, i in picked:
+            library.append({"code": code(world, shaped[i]), "tier": mark, "system": name})
+        kinds = Counter(name for name, _ in picked)
+        print(
+            f"| {mark} | {len(field)} | {len(unique)} | {len(picked)} | {low:.0%}–{high:.0%} "
+            f"| {'、'.join(f'{name} {n}' for name, n in kinds.most_common())} |"
+        )
+    LIBRARY.write_text(
+        "[\n" + ",\n".join(json.dumps(item, ensure_ascii=False) for item in library) + "\n]\n", encoding="utf-8"
+    )
+    print(f"\n{len(library)} 套，写到 {LIBRARY}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="整局模拟：按名次演化打法，看各类玩法玩不玩得了")
-    parser.add_argument("command", choices=["run", "report", "check"])
+    parser.add_argument("command", choices=["run", "report", "check", "opponents"])
     parser.add_argument("--minutes", type=float, default=10, help="run：最多跑多久")
     parser.add_argument("--threads", type=int, default=max(1, (os.cpu_count() or 2) // 2), help="默认一半核心")
     parser.add_argument("--seed", type=int, nargs="+", default=[1], help="report、check 可以给几个，合在一起")
@@ -1254,6 +1343,9 @@ def main() -> None:
     parser.add_argument("--settle", type=int, default=6, help="report、check：先让全部打法按名次再调几步")
     parser.add_argument("--change", type=Path, help="check：改过的卡（整张卡的数组，同 balance/trial.json）")
     parser.add_argument("--cards", default="", help="check：看带哪些牌的打法（id，逗号分隔），默认是改过的卡")
+    parser.add_argument("--each", type=int, default=30, help="opponents：每一档留多少套")
+    parser.add_argument("--low", type=float, default=0.3, help="opponents：取这个回合胜率分布里从这里")
+    parser.add_argument("--high", type=float, default=0.55, help="opponents：到这里的阵容")
     parser.add_argument("--top", type=int, default=200, help="check：取占比最大的多少种打法")
     args = parser.parse_args()
     os.environ["RAYON_NUM_THREADS"] = str(args.threads)
@@ -1262,6 +1354,8 @@ def main() -> None:
         run(args.minutes, args.seed[0], args.fresh, args.out, batch, args.players, args.start)
     elif args.command == "report":
         report(args.seed, args.out, args.games, args.settle)
+    elif args.command == "opponents":
+        opponents(args.seed, args.out, min(args.games, 3000), args.settle, args.each, (args.low, args.high))
     elif args.change is None:
         parser.error("check 要用 --change 给出改过的卡")
     else:

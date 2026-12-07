@@ -67,6 +67,8 @@
 
 几个玩家各按一种打法，照经济表的规则打完整局（共用牌库、刷商店、买牌、升级、合成觉醒、财富给金币、连胜连败、天赋、拍卖、掉血出局），按名次演化出环境。做法、最后一轮的结果、读数时的注意事项见 [`docs/plans/route-sim.md`](../docs/plans/route-sim.md)，最后一轮的完整报告是 [`docs/design/lobby-report-2026-11-29.md`](../docs/design/lobby-report-2026-11-29.md)。
 
+另有 `opponents`：导出冒险模式的对手库 `data/opponents.json`（每个回合取胜率略低于中间的阵容，各体系轮着取；`--each` 每档几套，`--low`、`--high` 取哪一段），做法见 [`docs/plans/adventure-logic.md`](../docs/plans/adventure-logic.md) 3.3。
+
 三个命令（`just balance lobby <命令>`，代码在 `autochess_tools/balance/lobby.py`，一局怎么打在 `engine/py/src/lobby.rs`）：
 
 | 命令 | 内容 |
