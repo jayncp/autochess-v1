@@ -5,7 +5,7 @@
 
 ## 现状
 
-- **做到哪了**：卡牌（87 张角色、57 件装备，1★–5★，数据已定版）、战斗结算（GDScript 和 Rust 两版）、界面和战斗演出、设置和存档、阵容码、卡牌觉醒、卡图（144 张，基础版）都已完成。正在做冒险模式：对局状态的纯逻辑和带商店的备战页面做完了，接着是最小可玩版本的后一半（对手库、选对手、卡包、生命、存档点和"重来"），先出样稿和素材（设计任务 `docs/plans/adventure-mvp-ui.md`，规则 `docs/plans/adventure-mode.md`）。每个阶段做了什么、对应的计划和 issue 见 `PROCESS.md`，路线图见 `docs/roadmap.md`，计划的索引见 `docs/README.md`。仓库 `main`，远程 `jayncp/autochess-v1`（公开）。
+- **做到哪了**：卡牌（87 张角色、57 件装备，1★–5★，数据已定版）、战斗结算（GDScript 和 Rust 两版）、界面和战斗演出、设置和存档、阵容码、卡牌觉醒、卡图（144 张，基础版）都已完成。正在做冒险模式：对局状态的纯逻辑和带商店的备战页面做完了，接着是最小可玩版本的后一半（对手库、选对手、卡包、生命、存档点和"重来"）：样稿和素材已出（定下来的做法在 `docs/plans/adventure-mvp-ui.md`，规则 `docs/plans/adventure-mode.md`），逻辑部分的计划已确认（`docs/plans/adventure-logic.md`，issue #63）。每个阶段做了什么、对应的计划和 issue 见 `PROCESS.md`，路线图见 `docs/roadmap.md`，计划的索引见 `docs/README.md`。仓库 `main`，远程 `jayncp/autochess-v1`（公开）。
 - **可用**：科研模式（自由摆阵对战，可以用觉醒牌，阵容码导出、导入）、闯关（2 个解谜关，记录通关；数值校正后待重做，见 `docs/design/levels.md`）、图鉴（可以切到觉醒版）、战斗演出（速度、跳过）、设置。冒险（试玩）：带商店的备战页面，按正式的经济规则买卖、刷新、锁定、升级、摆阵、三张合成，开战打一个临时对手（机器人运营的另一个 `RunState`），打完进下一回合；没有对手库、卡包、生命、存档。线下对战未实现。
 - **战斗结算**：纯逻辑模块 `scripts/core/battle_sim.gd`（`BattleSim`），输出结果和事件日志；装备合并和各种显示顺序在 `CardDB`。战斗场景 `scenes/battle/battle_manager.gd` 只按事件日志回放动画。Rust 版在 `engine/`，只算结果、供批量模拟（命令行和 Python 绑定，`tools/` 默认用它），GDScript 版是规则的基准实现。
 - **对局状态**：`RunState` 管一局里备战那一半（金币、经验、等级、商店、手牌、队列、买卖升级、摆阵、三张合成、存和读），牌库 `CardPool` 和统一的抽取，对局设定 `RunConfig`；页面只调它的操作、问它的数。经济规则的数在经济表 `docs/design/economic-system.xlsx`，导出到 `data/economy.json`（说明 `docs/design/economy.md`）。

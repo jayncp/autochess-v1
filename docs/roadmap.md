@@ -37,7 +37,7 @@
 | 步 | 内容 | 状态 |
 |---|---|---|
 | 1 | 对局状态的纯逻辑、觉醒进游戏 | 已完成（[plans/run-state.md](plans/run-state.md)、[plans/awakening-in-game.md](plans/awakening-in-game.md)） |
-| 2 | 最小可玩版本：带商店的备战页面、20 回合的流程、对手库、两个对手选一个、卡包、生命、存档点和"重来" | 备战页面已完成（[plans/shop-build-dev.md](plans/shop-build-dev.md)，主菜单的"冒险（试玩）"）；其余先出样稿和素材（[plans/adventure-mvp-ui.md](plans/adventure-mvp-ui.md)），再写开发计划 |
+| 2 | 最小可玩版本：带商店的备战页面、20 回合的流程、对手库、两个对手选一个、卡包、生命、存档点和"重来" | 备战页面已完成（[plans/shop-build-dev.md](plans/shop-build-dev.md)，主菜单的"冒险（试玩）"）；其余的样稿和素材已出（[plans/adventure-mvp-ui.md](plans/adventure-mvp-ui.md)），逻辑部分的计划已确认（[plans/adventure-logic.md](plans/adventure-logic.md)，#63），界面的开发计划等样稿审过再写 |
 | 3 | 内容：特殊事件、对手信息的遮挡、第一批天赋 | |
 | 4 | 三档难度和挑战模式 | |
 | 5 | 局外货币、抽奖、解锁 | |
