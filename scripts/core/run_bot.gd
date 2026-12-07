@@ -1,20 +1,30 @@
 class_name RunBot
 extends RefCounted
-## 自动运营的机器人：按一套简单的打法替一个 RunState 花钱。纯逻辑，只调 RunState 的操作。
-## 冒险（试玩）的临时对手（docs/plans/shop-build-dev.md 3.3）和 just run-demo 都用它。
+## 自动运营的机器人：按一套简单的打法替一个 RunState 花钱。纯逻辑，只调 RunState（和 AdventureRun）的操作。
+## 冒险（试玩）的临时对手（docs/plans/shop-build-dev.md 3.3）、just run-demo、just adventure-stats 都用它。
 ## 打法（act，进入回合之后调用）：商店里的角色，已有一两张的（凑合成）或者场上还有空位的就买，能上场就直接放到第一个空卡位；
-## 场上有没带装备的角色就买装备直接装上；钱多就刷新（每回合最多 2 次）；偶数回合钱够就升级；
-## 手牌里的角色能上场的上场，多出来的单张卖掉（只留凑合成的）。
+## 场上满了时，星级比场上最弱的高就买下换掉它（觉醒的按星级加 2 算）；场上有没带装备的角色就买装备直接装上；
+## 钱多就刷新（每回合最多 2 次）；偶数回合钱够就升级；手牌里的角色能上场的上场，多出来的单张卖掉（只留凑合成的），
+## 手牌里的装备装到没带装备的角色身上。
+## 存钱（reserve 大于 0）：买来上场补空位的角色照买，别的花销（凑合成、装备、刷新、升级）花完都要留下 reserve。
+## 冒险模式（play，docs/plans/adventure-logic.md 3.10）：手里的卡包拿到就打开，选自己已有张数最多的那张（一样多选前面的）；
+## 再运营；选对手按 pick_mode：weak 一直选弱的，strong 打得过（开战前先算一遍）就选强的。不重来。
 
 ## 刷新时手里至少要有这么多金币
 const REFRESH_GOLD := 8
 const MAX_REFRESHES := 2
 ## 升级之后至少留这么多金币
 const KEEP_AFTER_LEVEL := 2
+const WEAK := "weak"
+const STRONG := "strong"
 
 var state: RunState
 ## 每做一个操作调用一次：on_step.call(说明, RunState.Outcome)（演示用来打印；可以不给）
 var on_step := Callable()
+## 存钱：除了补空位的角色，花完至少留这么多金币；0 是不存
+var reserve := 0
+## 选对手的打法：WEAK、STRONG
+var pick_mode := WEAK
 
 
 func _init(run_state: RunState, step := Callable()) -> void:
@@ -22,15 +32,49 @@ func _init(run_state: RunState, step := Callable()) -> void:
 	on_step = step
 
 
+## 冒险模式的一个回合（进入回合之后、开战之前）：开卡包、运营、选对手
+func play(run: AdventureRun) -> void:
+	state = run.player
+	open_items()
+	act()
+	var foe := pick_foe(run)
+	_do("选%s对手" % ("强的" if foe == 1 else "弱的"), run.pick_opponent(foe))
+
+
+## 手牌里的效果牌（卡包）都打开，摆出来的选自己已有张数最多的那张
+func open_items() -> void:
+	var i := 0
+	while i < state.hand.size():
+		var id: String = state.hand[i].card
+		if not ItemDB.has(id) or state.can_use(i) != "":
+			i += 1
+			continue
+		_do("打开 %s" % ItemDB.item_name(id), state.use(i))
+		while state.pending:
+			var cards: Array = state.pending[0].cards
+			var best := 0
+			for k in cards.size():
+				if state.owned(cards[k]) > state.owned(cards[best]):
+					best = k
+			_do("选 %s" % CardDB.card_name(cards[best]), state.choose(best))
+
+
+## 选哪个对手：WEAK 是 0；STRONG 是打得过强的就 1，否则 0
+func pick_foe(run: AdventureRun) -> int:
+	if pick_mode == STRONG and BattleSim.simulate(state.lineup(), run.foe_lineup(1)).winner == 1:
+		return 1
+	return 0
+
+
 ## 这一回合的运营（进入回合由调用的地方做）
 func act() -> void:
 	shop_pass()
 	var rolls := 0
-	while rolls < MAX_REFRESHES and state.gold >= REFRESH_GOLD and state.can_refresh() == "":
+	while rolls < MAX_REFRESHES and state.gold >= maxi(REFRESH_GOLD, reserve + state.refresh_cost()) and state.can_refresh() == "":
 		_do("刷新", state.refresh())
 		shop_pass()
 		rolls += 1
-	if state.turn % 2 == 0 and state.can_buy_level() == "" and state.gold - state.level_cost() >= KEEP_AFTER_LEVEL:
+	if state.turn % 2 == 0 and state.can_buy_level() == "" and state.gold - state.level_cost() >= maxi(KEEP_AFTER_LEVEL, reserve):
 		_do("升级", state.buy_level())
 	tidy()
 
@@ -41,15 +85,35 @@ func shop_pass() -> void:
 		var id: String = state.shop[slot]
 		if id == "" or state.can_buy(slot) != "":
 			continue
+		var spare := state.gold - state.buy_cost(id) >= reserve
 		if CardDB.card(id).type == "character":
 			var empty := state.first_empty_slot()
-			if state.owned(id) in [1, 2] or empty >= 0:
+			var weakest := weakest_unit()
+			if empty >= 0 or state.owned(id) in [1, 2] and spare:
 				var to := [RunState.LINEUP, empty] if empty >= 0 else [RunState.HAND, state.hand.size()]
 				_do("买 %s" % CardDB.card_name(id), state.drop([RunState.SHOP, slot], to))
+			elif spare and weakest >= 0 and CardDB.card(id).star > _power(state.lineup_slots[weakest].card):
+				_do("买 %s 换下 %s" % [CardDB.card_name(id), CardDB.card_name(state.lineup_slots[weakest].card)],
+					state.drop([RunState.SHOP, slot], [RunState.LINEUP, weakest]))
 		else:
 			var host := bare_unit()
-			if host >= 0:
+			if host >= 0 and spare:
 				_do("买 %s" % CardDB.card_name(id), state.drop([RunState.SHOP, slot], [RunState.LINEUP, host]))
+
+
+## 场上最弱的角色（_power 最小的，一样弱取前面的），场上没有角色是 -1
+func weakest_unit() -> int:
+	var found := -1
+	for i in state.slots():
+		var unit: Dictionary = state.lineup_slots[i]
+		if unit and (found < 0 or _power(unit.card) < _power(state.lineup_slots[found].card)):
+			found = i
+	return found
+
+
+## 一个角色有多强：星级，觉醒的加 2
+static func _power(id: String) -> int:
+	return CardDB.card(id).star + (2 if CardDB.is_awakened(id) else 0)
 
 
 ## 场上第一个没带装备的角色，没有是 -1
@@ -61,11 +125,15 @@ func bare_unit() -> int:
 	return -1
 
 
-## 手牌里的角色能上场的上场，多出来的单张卖掉（只留凑合成的）
+## 手牌里的角色能上场的上场，多出来的单张卖掉（只留凑合成的）；装备装到没带装备的角色身上
 func tidy() -> void:
 	for i in range(state.hand.size() - 1, -1, -1):
 		var item: Dictionary = state.hand[i]
-		if not CardDB.has(item.get("card", "")) or CardDB.card(item.card).type != "character":
+		if not CardDB.has(item.get("card", "")):
+			continue
+		if CardDB.card(item.card).type == "equipment":
+			if bare_unit() >= 0:
+				_do("装上 %s" % CardDB.card_name(item.card), state.drop([RunState.HAND, i], [RunState.LINEUP, bare_unit()]))
 			continue
 		if state.first_empty_slot() >= 0:
 			_do("上场 %s" % CardDB.card_name(item.card), state.drop([RunState.HAND, i], [RunState.LINEUP, state.first_empty_slot()]))

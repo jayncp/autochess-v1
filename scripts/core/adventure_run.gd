@@ -1,0 +1,324 @@
+class_name AdventureRun
+extends RefCounted
+## 冒险模式（单人）的一局（docs/plans/adventure-logic.md 3.4、3.7）：玩家的 RunState 加上一局的流程：
+## 进入回合时抽两个对手（一弱一强、体系不同，各带一个卡包），选定一个，开战，结算，下一回合；生命、出局、通关；
+## 存档点和"重来"。纯逻辑，不依赖场景。多人以后是另一个流程，共用 RunState。
+##
+## 操作和 RunState 一样：先检查（can_*），不能做什么都不改、返回带原因的 Outcome；能做就改状态，Outcome 带"发生了什么"。
+## 备战那一半（买卖、摆阵、开卡包……）直接调 player 的操作。
+##
+## 存档点只有两处：进入回合、选定对手（_save）。每个存档点把全部状态记进 snapshot，persist 为真时写进 RunSave。
+## "重来"读回 snapshot（就是选定对手那一刻）；退出重进读的是存档文件，和重来一样。开战不存档：战斗中途退出等于重来。
+##
+## 原因（Outcome.reason）：
+## - over：这一局已经结束
+## - picked：已经选定对手，不能改
+## - pending：待选的队列里有没选完的（不能选对手、不能开战；单人的规则）
+## - invalid：没有这个对手
+## - no_pick：还没选对手
+## - no_units：场上一个角色都没有
+## - fought：已经打完这一场，等结算
+## - not_fought：还没开战
+## - won：赢了不能重来
+##
+## 发生了什么（除了 RunState 的那些）：
+## - foes {foes}：这个回合的两个对手（foes 的格式见下）
+## - pick {foe}：选定第 foe 个对手
+## - battle {foe, result, fortune}：打完一场（结果、财富的金币；金币到结算时才给）
+## - retry：读回选定对手那一刻
+## - end {end}：这一局结束，out 出局、clear 通关、stop 止步（最后一回合没打赢，选了结束）
+
+const RESULTS := {1: "win", 2: "loss", 3: "draw"}
+
+## 正在进行的这一局，场景之间共用；没有为 null
+static var current: AdventureRun
+
+var config: RunConfig
+var player: RunState
+## 这个回合的两个对手：[弱的, 强的]，每个 {code: 阵容码（英文 id）, tier: 档, system: 体系, pack: 赢了给的卡包, strong: 是不是强的}
+var foes: Array = []
+## 选定了第几个对手，没选是 -1
+var picked := -1
+## 每个结算了的回合的结果：win、draw、loss（重来的那几次不记）
+var results: Array = []
+## 这一局出现过的对手的阵容码（不再抽到）
+var used: Array = []
+## 对手和卡包的抽取用自己的随机数，不占牌库和玩家的
+var rng := RandomNumberGenerator.new()
+## 这一局结束了没有：""、out、clear、stop
+var end := ""
+## 这是第几次打这个对手（开战时加一，选定对手时清零）。在存档文件里，不在状态里：重来不退回
+var attempt := 0
+## 打完还没结算的这一场：{foe, result, fortune, sim}，sim 是 BattleSim.simulate 的结果（界面拿去回放）；没有是 {}。不存
+var fight := {}
+## 存档点要不要写存档文件（RunSave）
+var persist := false
+## 最近一个存档点的全部状态（to_dict），"重来"读它
+var snapshot := {}
+
+
+func _init(run_config: RunConfig) -> void:
+	config = run_config
+	player = RunState.new(config)
+	player.max_life = int(config.adventure.life)
+	player.life = player.max_life
+	rng.seed = hash([config.rng_seed, "foes"])
+
+
+## 开一局并进入第 1 回合，放进 current；save 为真时每个存档点写存档文件
+static func start(seed_value := randi(), difficulty_name := "easy", save := true) -> AdventureRun:
+	var run := AdventureRun.new(RunConfig.for_adventure(seed_value, difficulty_name))
+	run.persist = save
+	run.begin()
+	current = run
+	return run
+
+
+## 进入第 1 回合
+func begin() -> RunState.Outcome:
+	return _start_round()
+
+
+# ---- 查询 ----
+
+## 一共几个回合
+func rounds() -> int:
+	return config.adventure.rounds.size()
+
+
+## 这个回合在回合表里的那一项：{tier, talent, event, packs}
+func round_info() -> Dictionary:
+	return config.adventure.rounds[player.turn - 1]
+
+
+## 是不是最后一个回合（必须打赢才算通关）
+func final_round() -> bool:
+	return player.turn >= rounds()
+
+
+## 第 i 个对手的阵容（BattleSim 的格式 [[角色, 装备], ...]）
+func foe_lineup(i: int) -> Array:
+	return lineup_of(foes[i].code)
+
+
+## 阵容码（英文 id）读成 BattleSim 的格式，空的卡位去掉
+static func lineup_of(code: String) -> Array:
+	return LineupCode.read(code).slots.filter(func(u): return not u.is_empty())
+
+
+func can_pick(i: int) -> String:
+	if end:
+		return "over"
+	if picked >= 0:
+		return "picked"
+	if player.pending:
+		return "pending"
+	return "" if i >= 0 and i < foes.size() else "invalid"
+
+
+func can_battle() -> String:
+	if end:
+		return "over"
+	if fight:
+		return "fought"
+	if picked < 0:
+		return "no_pick"
+	if player.pending:
+		return "pending"
+	return "" if player.lineup() else "no_units"
+
+
+## 平了、输了可以重来；赢了不行
+func can_retry() -> String:
+	if not fight:
+		return "not_fought"
+	return "won" if fight.result == "win" else ""
+
+
+func can_settle() -> String:
+	return "" if fight else "not_fought"
+
+
+## 一局结束时的小结：打到第几回合、每个回合的结果、赢了几场、生命、最后的阵容（BattleSim 的格式）、怎么结束的
+func summary() -> Dictionary:
+	return {
+		"turn": player.turn,
+		"rounds": rounds(),
+		"results": results.duplicate(),
+		"wins": results.count("win"),
+		"life": player.life,
+		"max_life": player.max_life,
+		"lineup": player.lineup(),
+		"end": end,
+	}
+
+
+# ---- 操作 ----
+
+## 选定第 i 个对手，不能改。存档
+func pick_opponent(i: int) -> RunState.Outcome:
+	var why := can_pick(i)
+	if why:
+		return RunState.Outcome.new(why)
+	picked = i
+	attempt = 0
+	_save()
+	return RunState.Outcome.new("", [{"type": "pick", "foe": i}])
+
+
+## 开战：用 BattleSim 算出结果和事件日志（fight.sim，界面拿去回放）。不存档，只把"第几次"写进存档文件
+func battle() -> RunState.Outcome:
+	var why := can_battle()
+	if why:
+		return RunState.Outcome.new(why)
+	var sim := BattleSim.simulate(player.lineup(), foe_lineup(picked))
+	var result: String = RESULTS[sim.winner]
+	fight = {"foe": picked, "result": result, "fortune": int(sim.wealth[0]), "sim": sim}
+	attempt += 1
+	_write()
+	return RunState.Outcome.new("", [{"type": "battle", "foe": picked, "result": result, "fortune": fight.fortune}])
+
+
+## 重来（平了、输了）：读回选定对手那一刻，之后的操作、随机数都退回去。player 换成读回来的新对象，界面要重新取
+func retry() -> RunState.Outcome:
+	var why := can_retry()
+	if why:
+		return RunState.Outcome.new(why)
+	_restore(snapshot)
+	fight = {}
+	return RunState.Outcome.new("", [{"type": "retry"}])
+
+
+## 结算（赢了，或者平了、输了选"继续"）：财富的金币入账，输了扣 1 点生命，赢了这个对手的卡包进手牌；
+## 生命到 0 出局，打赢最后一个回合通关，最后一个回合平了、输了是止步（不扣生命）：这一局结束，删掉存档文件。
+## 否则进入下一回合（存档）
+func settle() -> RunState.Outcome:
+	var why := can_settle()
+	if why:
+		return RunState.Outcome.new(why)
+	var result: String = fight.result
+	var last := final_round()
+	var events := player.after_battle(result, fight.fortune, 1 if result == "loss" and not last else 0).events
+	results.append(result)
+	fight = {}
+	if player.life <= 0:
+		end = "out"
+	elif last:
+		end = "clear" if result == "win" else "stop"
+	if end:
+		events.append({"type": "end", "end": end})
+		if persist:
+			RunSave.clear()
+		return RunState.Outcome.new("", events)
+	if result == "win":
+		events.append_array(player.gain(foes[picked].pack).events)
+	events.append_array(_start_round().events)
+	return RunState.Outcome.new("", events)
+
+
+# ---- 存和读 ----
+
+## 全部状态，可以直接写成 JSON（"第几次"不在里面，见 attempt）
+func to_dict() -> Dictionary:
+	return {
+		"seed": str(config.rng_seed),
+		"difficulty": config.difficulty,
+		"player": player.to_dict(),
+		"foes": foes.duplicate(true),
+		"picked": picked,
+		"results": results.duplicate(),
+		"used": used.duplicate(),
+		"rng": {"seed": str(rng.seed), "state": str(rng.state)},
+	}
+
+
+## 从 to_dict 的结果恢复（经过 JSON 的也行）；设定另给（RunSave 按种子和难度现读）。读回来的就是最近的存档点
+static func from_dict(data: Dictionary, run_config: RunConfig) -> AdventureRun:
+	var run := AdventureRun.new(run_config)
+	run._restore(data)
+	return run
+
+
+# ---- 内部 ----
+
+## 进入下一回合：玩家进入回合（发钱、利息、商店），抽两个对手和各自的卡包。存档
+func _start_round() -> RunState.Outcome:
+	var events := player.start_round().events
+	foes = _draw_foes()
+	picked = -1
+	attempt = 0
+	events.append({"type": "foes", "foes": foes.duplicate(true)})
+	_save()
+	return RunState.Outcome.new("", events)
+
+
+## 抽两个对手（3.4）：弱的在这个回合的档（回合表的 tier，经过改数的条目），强的再加 strong_gap 档、体系和弱的不同；
+## 那个档没有合适的就放宽到相邻的档。出现过的阵容不再抽到
+func _draw_foes() -> Array:
+	var info := round_info()
+	var tiers: Array = config.opponents.map(func(o): return o.tier)
+	var low: int = tiers.min()
+	var high: int = tiers.max()
+	var tier := clampi(player.stat("opponent_tier", info.tier), low, high)
+	var weak := _draw_foe(tier, "", low, high)
+	var strong := _draw_foe(mini(tier + int(config.adventure.strong_gap), high), weak.system, low, high)
+	weak.pack = _draw_pack(info.packs.weak)
+	strong.pack = _draw_pack(info.packs.strong)
+	weak.strong = false
+	strong.strong = true
+	used.append_array([weak.code, strong.code])
+	return [weak, strong]
+
+
+## 在第 tier 档抽一套没出现过、体系不是 avoid 的阵容，没有就往两边放宽（先高一档、再低一档，依次往外）。
+## 整个库都没有合适的时，先不管体系，再不管出现过没有
+func _draw_foe(tier: int, avoid: String, low: int, high: int) -> Dictionary:
+	for strict in [2, 1, 0]:
+		for d in high - low + 1:
+			for t in ([tier] if d == 0 else [tier + d, tier - d]):
+				var found: Array = config.opponents.filter(func(o): return _fits(o, t, avoid, strict))
+				if found:
+					return found[rng.randi_range(0, found.size() - 1)].duplicate()
+	return {}
+
+
+## 一套阵容合不合适：在第 tier 档；strict 是 2 时体系不是 avoid、没出现过，1 时只要没出现过，0 时都行
+func _fits(foe: Dictionary, tier: int, avoid: String, strict: int) -> bool:
+	if foe.tier != tier:
+		return false
+	if strict >= 2 and foe.system == avoid:
+		return false
+	return strict < 1 or not foe.code in used
+
+
+## 从回合表给的几种里抽一个卡包；写的是分组（种族包）时再在组里抽一个
+func _draw_pack(options: Array) -> String:
+	var pack: String = options[rng.randi_range(0, options.size() - 1)]
+	var groups: Dictionary = config.adventure.pack_groups
+	if groups.has(pack):
+		pack = groups[pack][rng.randi_range(0, groups[pack].size() - 1)]
+	return pack
+
+
+## 存档点：记下全部状态，要写文件就写
+func _save() -> void:
+	snapshot = to_dict()
+	_write()
+
+
+func _write() -> void:
+	if persist:
+		RunSave.write(snapshot, attempt)
+
+
+func _restore(data: Dictionary) -> void:
+	player = RunState.from_dict(data.player, config)
+	foes = data.foes.duplicate(true)
+	for foe in foes:
+		foe.tier = int(foe.tier)
+	picked = int(data.picked)
+	results = data.results.duplicate()
+	used = data.used.duplicate()
+	rng.seed = str(data.rng.seed).to_int()
+	rng.state = str(data.rng.state).to_int()
+	snapshot = data.duplicate(true)

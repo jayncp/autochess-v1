@@ -1,6 +1,6 @@
 class_name RunState
 extends RefCounted
-## 对局状态（docs/plans/run-state.md）：一局里"备战"那一半的状态和规则：金币、经验、等级、牌库、商店、手牌、队列。
+## 对局状态（docs/plans/run-state.md）：一局里"备战"那一半的状态和规则：金币、经验、等级、牌库、商店、手牌、队列、待选的队列、生命。
 ## 纯逻辑，不依赖场景；界面只读它、向它发操作，不直接改里面的数组。规则见 docs/design/economy.md。
 ##
 ## 操作（refresh、buy、buy_level、sell、drop……）先检查能不能做：不能做什么都不改，返回的 Outcome 带原因；
@@ -11,14 +11,22 @@ extends RefCounted
 ##
 ## 一张牌：手牌和队列里的一项是字典 {card, equip}（没带装备时 equip 是 ""；单独的装备牌是 {card: 装备 id, equip: ""}）。
 ## 搬动时整个字典搬（以后的永久加成是另一个键）。觉醒的牌存的就是 xxx_awakened 这个 id。
+## 效果牌（ItemDB，现在只有卡包；docs/plans/adventure-logic.md 3.6）也是手牌里的一项 {card: 效果牌 id, equip: ""}：
+## 只能待在手牌里挪顺序，不能上场、不能当装备、不参与合成、不能卖，整理手牌时排在最后；use 用掉它。
 ## 位置写成 [区域, 下标]，区域是 HAND、LINEUP、SHOP。放进手牌时下标是放好之后的位置，超出范围就放在末尾。
+##
+## 待选的队列 pending（3.5）：打开了的卡包摆出来的几张等玩家选，排在前面的先处理（choose）。
+## 摆出来的牌算已经从牌库拿出。队列不空时商店用不了（刷新、买、锁定），摆阵、卖、升级照常。
+## 生命（life、max_life）的上限和每次扣多少由流程（AdventureRun）给，打完一场之后的事在 after_battle 里。
 ##
 ## 原因（Outcome.reason）：
 ## - no_gold：金币不够（花完会低于金币的下限）
 ## - blocked：这个操作现在不能做（在 blocked 里）
 ## - max_level：已经满级
 ## - empty：这个位置没有牌
-## - unknown：认不出的牌（以后的道具牌，只能在手牌里挪顺序），或者不是卡牌的 id
+## - unknown：效果牌或认不出的牌（只能在手牌里挪顺序），或者不是卡牌的 id
+## - pending：待选的队列里有没选完的，商店用不了
+## - no_cards：卡包的条件在牌库里一张都抽不出（牌不消耗）
 ## - same：已经是这样了（放回原处）
 ## - locked_slot：卡位没解锁
 ## - no_slot：没有空卡位（双击上场时 first_empty_slot() 是 -1）
@@ -46,8 +54,14 @@ extends RefCounted
 ## - replace {at, old, card}：原地换了一张牌（位置和装备不变）
 ## - awaken {card, at, from}：三张合成了觉醒的 card，落在 at；from 是另外两张合成前的位置（空出来了）
 ## - sort：整理了手牌
+## - use {card, from, cards}：用掉手牌 from 的效果牌 card；卡包是打开，cards 是摆出来的几张（进了待选的队列）
+## - choose {kind, item, index, card}：选了队首那一项的第 index 个（卡包：item 是哪个卡包，card 是选中的牌，
+##   之后是它的 gain；其余放回牌库）
+## - result {result}：打完一场，win、draw、loss
+## - fortune {gold}：财富的金币
+## - life {change, life}：生命变了多少、变成几点
 
-const VERSION := 1
+const VERSION := 2
 const MAX_LEVEL := 7
 ## 队列固定 7 格，按等级解锁前几格
 const LINEUP_SIZE := 7
@@ -104,6 +118,11 @@ var free_refreshes := 0
 var hand: Array = []
 ## 队列：LINEUP_SIZE 格，每格是 {}（空）或一个角色（可以带装备），中间可以空着
 var lineup_slots: Array = []
+## 生命和上限（由流程给；不是冒险模式时都是 0）
+var life := 0
+var max_life := 0
+## 待选的队列：每项一件等玩家决定的事，现在只有卡包 {kind: "pack", item: 卡包 id, cards: 摆出来的几张}
+var pending: Array = []
 ## 玩家自己的随机数（以后的天赋池、随机金币）；牌库的在 pool 里
 var rng := RandomNumberGenerator.new()
 
@@ -298,6 +317,8 @@ func stock(id: String) -> int:
 
 
 func can_refresh() -> String:
+	if pending:
+		return "pending"
 	if "refresh" in blocked:
 		return "blocked"
 	return "" if can_afford(refresh_cost()) else "no_gold"
@@ -306,6 +327,8 @@ func can_refresh() -> String:
 func can_buy(slot: int) -> String:
 	if slot < 0 or slot >= shop.size() or shop[slot] == "":
 		return "empty"
+	if pending:
+		return "pending"
 	if "buy" in blocked:
 		return "blocked"
 	return "" if can_afford(buy_cost(shop[slot])) else "no_gold"
@@ -440,6 +463,8 @@ func refresh() -> Outcome:
 
 ## 锁定、解锁商店：锁定后下一回合不换
 func set_locked(on: bool) -> Outcome:
+	if pending:
+		return Outcome.new("pending")
 	if locked == on:
 		return Outcome.new("same")
 	locked = on
@@ -536,8 +561,12 @@ func sort_hand() -> Outcome:
 	return Outcome.new("", [{"type": "sort"}])
 
 
-## 拿到一张牌（3.8）：从牌库拿出（普通 1 张，觉醒 3 张，不够就欠着），放进手牌末尾，检查合成。一次给几张就调用几次
+## 拿到一张牌（3.8）：从牌库拿出（普通 1 张，觉醒 3 张，不够就欠着），放进手牌末尾，检查合成。一次给几张就调用几次。
+## 效果牌（卡包）也走这里：不在牌库里，直接放进手牌末尾
 func gain(id: String) -> Outcome:
+	if ItemDB.has(id):
+		hand.append({"card": id, "equip": ""})
+		return Outcome.new("", [{"type": "gain", "card": id, "to": [HAND, hand.size() - 1]}])
 	if not CardDB.has(id):
 		return Outcome.new("unknown")
 	pool.take(CardDB.base_id(id), _copies(id))
@@ -578,6 +607,63 @@ func replace(at: Array, id: String, to := CardPool.RETURN) -> Outcome:
 	return Outcome.new("", events)
 
 
+## 能不能用手牌第 i 张效果牌：卡包要在牌库里抽得出至少一张
+func can_use(i: int) -> String:
+	var item := item_at([HAND, i])
+	if item.is_empty():
+		return "empty"
+	if not ItemDB.has(item.card):
+		return "unknown"
+	var def := ItemDB.item(item.card)
+	return "" if pool.has_any(CardPool.card_filter(def.filter)) else "no_cards"
+
+
+## 用掉手牌第 i 张效果牌。卡包是打开：按条件从牌库抽几种不同的（按剩余张数和星级的倍数加权，不够有几张出几张），
+## 拿出牌库，摆进待选的队列末尾
+func use(i: int) -> Outcome:
+	var why := can_use(i)
+	if why:
+		return Outcome.new(why)
+	var id: String = hand[i].card
+	var def := ItemDB.item(id)
+	var stars: Array = def.star_weights
+	var cards := pool.draw_distinct(def.count, CardPool.card_filter(def.filter), func(c): return float(stars[CardDB.card(c).star - 1]))
+	for c in cards:
+		pool.take(c)
+	hand.remove_at(i)
+	pending.append({"kind": "pack", "item": id, "cards": cards})
+	return Outcome.new("", [{"type": "use", "card": id, "from": [HAND, i], "cards": cards.duplicate()}])
+
+
+## 选队首那一项的第 index 个。卡包：选中的那张走"拿到一张牌"的入口（检查合成），其余放回牌库
+func choose(index: int) -> Outcome:
+	if pending.is_empty():
+		return Outcome.new("empty")
+	var head: Dictionary = pending[0]
+	if index < 0 or index >= head.cards.size():
+		return Outcome.new("invalid")
+	pending.pop_front()
+	for c in head.cards:
+		pool.put(c)
+	var card: String = head.cards[index]
+	var events: Array = [{"type": "choose", "kind": head.kind, "item": head.item, "index": index, "card": card}]
+	events.append_array(gain(card).events)
+	return Outcome.new("", events)
+
+
+## 打完一场之后玩家身上发生的事（3.7）：result 是 win、draw、loss；财富的金币入账，扣 life_loss 点生命（不低于 0）。
+## 给多少、扣多少由流程定（冒险模式输了扣 1，以后多人按公式）；以后"赢了 / 输了"的天赋也从这里触发
+func after_battle(result: String, fortune: int, life_loss: int) -> Outcome:
+	var events: Array = [{"type": "result", "result": result}]
+	if fortune > 0:
+		gold += fortune
+		events.append({"type": "fortune", "gold": fortune})
+	if life_loss > 0:
+		life = maxi(life - life_loss, 0)
+		events.append({"type": "life", "change": -life_loss, "life": life})
+	return Outcome.new("", events)
+
+
 # ---- 存和读（3.5）----
 
 ## 全部状态（含牌库和玩家的随机数、按玩家存的数），可以直接写成 JSON。设定（RunConfig）不在里面，读的时候另给
@@ -599,6 +685,9 @@ func to_dict() -> Dictionary:
 		"free_refreshes": free_refreshes,
 		"hand": hand.duplicate(true),
 		"lineup": lineup_slots.duplicate(true),
+		"life": life,
+		"max_life": max_life,
+		"pending": pending.duplicate(true),
 		"rng": {"seed": str(rng.seed), "state": str(rng.state)},
 	}
 
@@ -621,6 +710,9 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 	state.free_refreshes = int(data.free_refreshes)
 	state.hand = data.hand.duplicate(true)
 	state.lineup_slots = data.lineup.duplicate(true)
+	state.life = int(data.life)
+	state.max_life = int(data.max_life)
+	state.pending = data.pending.duplicate(true)
 	state.rng.seed = str(data.rng.seed).to_int()
 	state.rng.state = str(data.rng.state).to_int()
 	return state
@@ -637,7 +729,7 @@ func _zone(zone: String) -> Array:
 	return shop
 
 
-## 一项是什么：character、equipment，认不出的是 ""
+## 一项是什么：character、equipment，效果牌和认不出的是 ""
 func _kind(item: Dictionary) -> String:
 	var id = item.get("card")
 	return CardDB.card(id).type if id is String and CardDB.has(id) else ""

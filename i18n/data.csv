@@ -228,3 +228,35 @@ times.copy_skills.1,一份
 times.copy_skills.2,两份
 level.boar_rush,猪突猛进
 level.tiger_gale,虎虎生风
+item.beast_low,动物包
+item.human_low,人族包
+item.elf_low,精灵包
+item.divine_low,神族包
+item.nature_low,自然包
+item.beast_high,高级动物包
+item.human_high,高级人族包
+item.elf_high,高级精灵包
+item.divine_high,高级神族包
+item.nature_high,高级自然包
+item.equip_low,装备包
+item.star_1,1★ 包
+item.star_2,2★ 包
+item.star_3,3★ 包
+item.star_4,4★ 包
+item.star_5,5★ 包
+item_desc.beast_low,动物 1–3★ 角色，3 选 1
+item_desc.human_low,人族 1–3★ 角色，3 选 1
+item_desc.elf_low,精灵 1–3★ 角色，3 选 1
+item_desc.divine_low,神族 1–3★ 角色，3 选 1
+item_desc.nature_low,自然 1–3★ 角色，3 选 1
+item_desc.beast_high,动物 3–5★ 角色，3 选 1
+item_desc.human_high,人族 3–5★ 角色，3 选 1
+item_desc.elf_high,精灵 3–5★ 角色，3 选 1
+item_desc.divine_high,神族 3–5★ 角色，3 选 1
+item_desc.nature_high,自然 3–5★ 角色，3 选 1
+item_desc.equip_low,1–3★ 装备，3 选 1
+item_desc.star_1,1★ 角色或装备，3 选 1
+item_desc.star_2,2★ 角色或装备，3 选 1
+item_desc.star_3,3★ 角色或装备，3 选 1
+item_desc.star_4,4★ 角色或装备，3 选 1
+item_desc.star_5,5★ 角色或装备，3 选 1
