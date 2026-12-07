@@ -186,12 +186,12 @@
 **定义**：`data/talents.json`，一条一项：
 
 ```json
-{"id": "t001", "quality": 1, "stages": [3, 7, 11], "effects": [{"when": "now", "do": "gold", "amount": 10}]}
+{"id": "t001", "quality": 1, "stages": [1, 2, 3], "solo": true, "multi": true, "effects": [{"when": "now", "do": "gold", "amount": 10}]}
 ```
 
-- `id` 用天赋表的编号。文字在翻译表 `talent.<id>`（只有效果的说明，没有名字）。
-- `quality`：1 银、2 金、3 彩。`stages`：能出现在哪几个回合。`solo`、`multi`：单人、多人里出不出现，分开标（以后会有只在单人、只在多人、两边都有的）。这一步的天赋池只取 `solo` 的；只在多人出的这一步不做效果。
-- 从天赋表里用户写了"可"的条目手写成数据（表在仓库外，不做自动导入）；用户改过数的按改后的。测试核对每条都有文字、用到的写法都认得。
+- `id` 是实装的编号（和草稿表的编号对照记在实装的表里）。文字在翻译表：说明 `talent_desc.<id>`，名字 `talent.<id>`（先空着，以后每条都起名字）。
+- `quality`：1 银、2 金、3 彩。`stages`：能出现在第几次选天赋（1、2、3，对应回合表里第 3、7、11 回合）。`solo`、`multi`：单人、多人里出不出现，分开标（以后会有只在单人、只在多人、两边都有的）。这一步的天赋池只取 `solo` 的；只在多人出的这一步不做效果。
+- 桌面的天赋表（`天赋设计-v3.xlsx`）是草稿，留在本地。实装的以 `data/talents.json` 为准，按草稿里"第一批"的条目手写进来；另出一张实装的表 `docs/design/talent-workbook.xlsx`（`just talents` 从数据生成：编号、名字、阶段、品质、单人多人、说明、草稿编号），以后调数值改数据、重新生成。测试核对每条都有文字、用到的写法都认得。
 
 **效果的写法**：不做通用的脚本，只有一小套"什么时候 + 做什么"，够第一批用：
 
@@ -231,7 +231,7 @@
 ## 4. 数据和文档
 
 - 新文件：`data/adventure.json`（回合表、卡包、强弱的差、补偿的比例）、`data/opponents.json`（工具生成，不要手改）、`data/talents.json`、`data/items.json`（效果牌）；字段写进 `data/README.md`。
-- 翻译：`item.<id>`、`item_desc.<id>`（效果牌的名字和说明）、`talent.<id>`（天赋的效果）。
+- 翻译：`item.<id>`、`item_desc.<id>`（效果牌的名字和说明）、`talent.<id>`、`talent_desc.<id>`（天赋的名字和说明）。
 - 同步：`AGENTS.md`、`PROCESS.md`、`adventure-mode.md`（做了哪些）、`save-data.md`、`tests/README.md`、`tools/README.md`。
 
 ## 5. 测试
