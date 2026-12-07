@@ -91,4 +91,45 @@
 
 ## opponents.json
 
-冒险模式的对手库，`just balance lobby opponents` 生成，不要手改。一个数组，每项一套阵容：`code`（阵容码，英文 id，觉醒牌是原卡 id 加 `*`）、`tier`（强度的档，1–20，是整局模拟里的回合数）、`system`（主体系：`corrode`、`shield`、`rage`、`rally`、`inspire`、`assist`、`lethal`、`big`、`mixed`）。游戏还没有读它（见 `docs/plans/adventure-logic.md`）。
+冒险模式的对手库，`just balance lobby opponents` 生成，不要手改。一个数组，每项一套阵容：`code`（阵容码，英文 id，觉醒牌是原卡 id 加 `*`）、`tier`（强度的档，1–20，是整局模拟里的回合数）、`system`（主体系：`corrode`、`shield`、`rage`、`rally`、`inspire`、`assist`、`lethal`、`big`、`mixed`）。冒险模式（`AdventureRun`）每回合从里面抽两个对手，抽法见 `docs/plans/adventure-logic.md` 3.4；按档、体系看中文的阵容：`just opponents [档 …]`。测试核对每条都认得。
+
+## adventure.json
+
+冒险模式的回合表（规则见 `docs/plans/adventure-logic.md` 3.2，数都是初值），`RunConfig.load_adventure` 读。
+
+```json
+{
+  "pack_groups": {"race_low": ["beast_low", "human_low", "elf_low", "divine_low", "nature_low"], "race_high": [...]},
+  "difficulties": {
+    "easy": {"life": 5, "strong_gap": 3, "talent_comp": 0.5, "rounds": [
+      {"tier": 1, "talent": false, "event": "", "packs": {"weak": ["star_2"], "strong": ["race_low", "equip_low"]}},
+      ...
+    ]}
+  }
+}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `pack_groups` | 卡包的分组：回合表里写组名，抽到它时再在组里随机抽一种（种族包是哪个种族随机） |
+| `difficulties` | 按难度各一份（现在只有 `easy`） |
+| `life` | 生命（也是上限） |
+| `strong_gap` | 强的对手比弱的高几档 |
+| `talent_comp` | 天赋的补偿：拿到的天赋星数比平均多一星，对手高几档（天赋做进来之后才用） |
+| `rounds` | 20 项，第几回合：`tier` 弱的对手的档（对手库的 `tier`）；`talent` 有没有天赋；`event` 特殊事件（留着，都是空的）；`packs` 弱的、强的对手赢了给的卡包，各写几种（效果牌的 id 或分组），进入回合时各抽一种 |
+
+## items.json
+
+效果牌（`ItemDB`）：手牌里角色、装备之外的第三种牌，拿来直接用，现在只有卡包（16 种）。不进 `cards.json`、不进牌库、不进阵容码；id 不能和卡牌重复（加载时检查）。名字和说明在翻译表 `item.<id>`、`item_desc.<id>`，图是 `assets/items/<id>.png`（界面那一步加）。一种一行：
+
+```json
+{"id": "beast_low", "kind": "pack", "filter": {"type": "character", "races": ["beast"], "star": [1, 3]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `id` | 种族包 `<种族>_low`（1–3★）、`<种族>_high`（3–5★），装备包 `equip_low`，星级包 `star_<星级>` |
+| `kind` | 种类，现在只有 `pack`（卡包：打开时按条件从牌库抽几种摆出来，选一张） |
+| `filter` | 卡包抽哪些牌：`type` 类型、`star` 星级（一个数或 `[最低, 最高]`）、`races` 种族（有一个就算），写法同 `CardPool.card_filter` |
+| `count` | 摆出几种（不够有几种出几种） |
+| `star_weights` | 各星级（1★–5★）的倍数，乘在剩余张数上；现在都是 1 |
