@@ -316,7 +316,7 @@ talent_desc.t034,立刻以及第 {2.turns} 回合开始时，各获得 {0.amount
 talent_desc.t035,每回合开始时获得 {0.value} 金币、{1.value} 经验、{2.value} 次免费刷新
 talent_desc.t036,你不再获得利息；每回合开始时额外获得 {1.value} 金币和 {2.value} 经验
 talent_desc.t037,你的利息翻倍
-talent_desc.t038,获得 {0.amount} 金币；利息上限从 3 提高到 6（每 10 金币 1 利息，存满 60）
+talent_desc.t038,获得 {0.amount} 金币；利息上限 +{1.value}（每 10 金币 1 利息）
 talent_desc.t039,回合开始时，手里每有 {0.amount.step} 金币获得 {0.amount.times} 次免费刷新（最多 {0.amount.max} 次）
 talent_desc.t040,你的金币可以花到 {0.value}
 talent_desc.t041,你的金币可以花到 {0.value}；回合开始时发完这回合的金币后如果仍小于 0，这个回合不能购买、刷新、升级
