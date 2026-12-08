@@ -1,9 +1,10 @@
 extends RefCounted
-## 冒险（试玩）备战页面的冒烟检查（docs/plans/shop-build-dev.md 第 4、6 节），由 run_tests.gd 的冒烟流程调用：
+## 冒险模式备战页面的商店那一半的冒烟检查（docs/plans/shop-build-dev.md 第 4、6 节），由 run_tests.gd 的冒烟流程调用：
 ## 从主菜单进入；页面上的数和 RunState 一致；点商店的牌买、买不起不买；每一种拖放（商店到手牌、空卡位、有人的卡位、角色身上；
 ## 手牌到卡位、手牌里换位置、卖出；场上互换、回手牌）亮哪些区域、写什么；细看面板的按钮（上场、卖出、拆开、回手牌）和双击上场；
-## 三张合成；刷新、锁定、升级、整理手牌；菜单（加 50 金币、返回主菜单先确认）；开战再回来进入下一回合。
-## 用正式数据，开局的牌库和商店由固定种子定；需要的牌直接摆进状态（从牌库拿，张数守恒）。
+## 三张合成；刷新、锁定、升级、整理手牌；菜单（调试版的加 50 金币、保存并退出）；开战再回来进入下一回合。
+## 一局的流程（选对手、卡包、重来、结算页、入口）在 adventure_page_tests.gd。
+## 用正式数据，开局的牌库和商店由固定种子定；需要的牌直接摆进状态（从牌库拿，张数守恒）。存档用测试专用的文件。
 
 var runner
 var failures: Array[String] = []
@@ -16,12 +17,17 @@ func _init(test_runner) -> void:
 	runner = test_runner
 
 
+const SAVE_PATH := "user://test_shop_run.json"
+
+
 func run(manager: Node) -> Array[String]:
+	RunSave.path = SAVE_PATH
+	RunSave.clear()
 	manager.get_node("MenuScene")._on_adventure_pressed()
 	await runner._frames(3)
 	page = manager.current_scene
-	if not page.has_method("apply") or TrialRun.current == null:
-		failures.append("[smoke-shop] 主菜单的“冒险（试玩）”应进入备战页面")
+	if not page.has_method("apply") or AdventureRun.current == null:
+		failures.append("[smoke-shop] 主菜单的“冒险”应进入备战页面")
 		return failures
 	board = page.board
 	state = page.state
@@ -37,10 +43,12 @@ func run(manager: Node) -> Array[String]:
 	await _check_keys()
 	await _check_menu(manager)
 	await _check_battle(manager)
-	page.back_to_menu.emit()
+	var menu: GameMenu = page.open_menu()
+	menu.find_child("SaveQuit", true, false).pressed.emit()
 	await runner._frames(2)
-	if TrialRun.current != null or manager.current_scene != null:
-		failures.append("[smoke-shop] 返回主菜单后应离开这一页、这一局丢掉")
+	if AdventureRun.current != null or manager.current_scene != null or not RunSave.exists():
+		failures.append("[smoke-shop] 保存并退出后应回主菜单、存档留着")
+	RunSave.clear()
 	return failures
 
 
@@ -296,57 +304,46 @@ func _check_buttons() -> void:
 		_fail("整理手牌应按序号排，实际 %s" % [_hand_ids()])
 
 
-## 菜单：继续、设置、加 50 金币、返回主菜单；返回主菜单先确认，取消就不走
-func _check_menu(manager: Node) -> void:
+## 菜单：继续、设置、加 50 金币（调试版才有；测试是调试版）、保存并退出（不确认，最后检查）
+func _check_menu(_manager: Node) -> void:
 	var menu: GameMenu = page.open_menu()
 	var items: Array = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
-	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.shop.add_gold", "ui.shop.quit"]:
-		_fail("菜单项应是继续、设置、加 50 金币、返回主菜单，实际 %s" % [items])
+	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.shop.add_gold", "ui.adventure.save_quit"]:
+		_fail("菜单项应是继续、设置、加 50 金币、保存并退出，实际 %s" % [items])
 	var gold := state.gold
 	menu.find_child("AddGold", true, false).pressed.emit()
 	await runner._frames(1)
 	if state.gold != gold + 50:
 		_fail("加 50 金币后应多 50")
-	menu = page.open_menu()
-	menu.find_child("Quit", true, false).pressed.emit()
-	await runner._frames(1)
-	var dialogs := page.find_children("*", "Dialog", true, false)
-	if dialogs.size() != 1:
-		_fail("返回主菜单应先确认")
-		return
-	dialogs[0]._close(false)
-	await runner._frames(1)
-	if manager.current_scene != page or TrialRun.current == null:
-		_fail("取消后应留在这一页")
 
 
-## 开战：对手运营到同一回合，双方的阵容交给战斗；打完回来进入下一回合（发了金币、商店锁着就不换）
+## 开战：双方的阵容交给战斗（对手是这一回合选定的那个）；打完回来进入下一回合（发了金币、商店锁着就不换）
 func _check_battle(manager: Node) -> void:
+	var run: AdventureRun = page.run
 	var turn := state.turn
 	var gold := state.gold
 	var shop := state.shop.duplicate()
+	var foe := run.foe_lineup(run.picked)
 	page._on_start_pressed()
-	if global_var.battle_card_list_2 != state.lineup().map(func(u): return u[0]) or global_var.battle_card_list_1.is_empty():
+	if global_var.battle_card_list_2 != state.lineup().map(func(u): return u[0]) or global_var.battle_card_list_1 != foe.map(func(u): return u[0]):
 		_fail("开战时双方的阵容应交给战斗，实际我方 %s、对方 %s" % [global_var.battle_card_list_2, global_var.battle_card_list_1])
 	await runner._play_battle_and_return(manager)
 	await runner._frames(2)
+	state = page.state
 	if state.turn != turn + 1 or state.gold <= gold:
 		_fail("打完回来应进入第 %d 回合、发金币，实际第 %d 回合、金币 %d → %d" % [turn + 1, state.turn, gold, state.gold])
 	if state.shop != shop or state.locked:
 		_fail("锁着的商店下一回合不换，然后解锁")
-	if page.round_label.text != str(state.turn):
-		_fail("回合数应跟着变")
 
 
-## 队列是空的也能开战（直接算输），回来是第 2 回合
-func _check_empty_battle(manager: Node) -> void:
+## 还没选对手时主按钮是"选对手"；选了之后是"开始战斗"，队列空着时灰着
+func _check_empty_battle(_manager: Node) -> void:
+	if page.start_button.text != "ui.adventure.pick" or page.view_button.disabled == false:
+		_fail("还没选对手时主按钮应是“选对手”、查看对手灰着")
 	page._on_start_pressed()
-	if not global_var.battle_card_list_2.is_empty():
-		_fail("队列空着开战，我方应没有角色")
-	var winner: int = await runner._play_battle_and_return(manager)
-	await runner._frames(2)
-	if winner != 1 or state.turn != 2:
-		_fail("队列空着开战应算输、回来是第 2 回合，实际胜负 %d、第 %d 回合" % [winner, state.turn])
+	await runner._frames(1)
+	if page.run.picked < 0 or page.start_button.text != "ui.battle.start" or not page.start_button.disabled:
+		_fail("选了对手、队列空着时主按钮应是灰着的“开始战斗”")
 
 
 ## 商店收起成细栏：商店牌的节点去掉，细栏里六张简写（买走的只留虚线框），点简写就买；经济区排成一行，刷新照常；展开回来

@@ -30,7 +30,7 @@ func _has_point(point: Vector2) -> bool:
 func show_offer(state: RunState, i: int) -> void:
 	id = state.shop[i]
 	price = state.buy_cost(id) if id else 0
-	poor = state.can_buy(i) == "no_gold"
+	poor = state.can_buy(i) in ["no_gold", "blocked"]
 	disabled = id == ""
 	queue_redraw()
 

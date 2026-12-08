@@ -229,7 +229,7 @@ func _sync_shop() -> void:
 func _label_offer(card, i: int) -> void:
 	var id: String = state.shop[i]
 	var near: bool = CardDB.card(id).type == "character" and state.owned(id) == 2
-	card.get_meta("offer").set_info(state.buy_cost(id), state.owned(id), state.shop_stock[i], state.total_copies(id), state.can_buy(i) == "no_gold", near)
+	card.get_meta("offer").set_info(state.buy_cost(id), state.owned(id), state.shop_stock[i], state.total_copies(id), state.can_buy(i) in ["no_gold", "blocked"], near)
 
 
 ## 一项的卡牌节点要的 [角色 id, 装备 id]：装备牌是 ["", 装备 id]
@@ -389,7 +389,7 @@ func drop_zones(card) -> Array:
 		elif kind == "character":
 			label = "ui.drop.replace" if filled else "ui.drop.deploy"
 		zones.append({"rect": slot_rect(slots[k]), "label": label, "target": slots[k], "style": "slot", "empty": not filled})
-	if from[0] != RunState.SHOP:
+	if from[0] != RunState.SHOP and state.can_sell(from) == "":
 		zones.append({"rect": sell_rect, "paint": sell_paint, "label": "ui.shop.sell", "target": "sell", "style": "sell",
 			"price": state.sell_price(state.item_at(from).card)})
 	var hand_label := "ui.drop.into_hand" if from[0] == RunState.SHOP else "ui.drop.hand"

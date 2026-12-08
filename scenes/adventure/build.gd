@@ -1,10 +1,13 @@
 extends Control
-## 冒险（试玩）的备战页面（计划 docs/plans/shop-build-dev.md，交互规则 docs/plans/shop-build-ui.md，样稿 design-workspace/mockups/shop/）：
-## 三条横带：上排商店（4 张角色、2 件装备）和右边的经济区，中间我方队列（7 格，按等级解锁），下排手牌和右边的战斗区（回合数、
-## 查看对手和冒险事件（占位，灰着）、整理手牌、开始战斗）。齿轮在右上角（统一交互的约定），经济区让开它。
-## RunState 是唯一的事实：页面不另存金币、商店、手牌、队列，每个操作调它的方法，按 Outcome 给反馈、按事件重新摆卡（apply）；
-## 数和"能不能"都问它的查询。卡牌和拖放在 BuildBoard（cards），手牌的排法沿用闯关布阵的 player_hand。
-## 这一局（TrialRun.current）在场景之间共用：开战时战斗盖在这一页上面，回来后双方进入下一回合。
+## 冒险模式的备战页面（计划 docs/plans/shop-build-dev.md、adventure-ui-dev.md，交互规则 docs/plans/shop-build-ui.md、adventure-mvp-ui.md，
+## 样稿 design-workspace/mockups/shop/、mockups/adventure/）：
+## 三条横带：上排商店（4 张角色、2 件装备）和右边的经济区，中间我方队列（7 格，按等级解锁），下排左下角的牌子（RunPlaque：回合、生命、
+## 天赋的座）、手牌和右边的战斗区（这一回合的对手 FoeRow；查看对手、冒险事件（占位，灰着）、整理手牌；选对手 / 开始战斗）。
+## 齿轮在右上角（统一交互的约定），经济区让开它。
+## 状态是唯一的事实：备战那一半问 RunState，一局的流程问 AdventureRun；页面不另存金币、商店、手牌、队列、对手，每个操作调它们的方法，
+## 按 Outcome 给反馈、按事件重新摆卡（apply）；数和"能不能"都问它们的查询。存不存档是 AdventureRun 的事。
+## 卡牌和拖放在 BuildBoard（cards），手牌的排法沿用闯关布阵的 player_hand。
+## 这一局（AdventureRun.current）在场景之间共用：开战时战斗盖在这一页上面，打完回来。
 ## 布局按画布大小算，都在安全区里面（背景、卖出那一条的底色铺到边）；手机上按钮的点击范围不小于 110。
 
 signal back_to_menu
@@ -39,8 +42,9 @@ const ICON_BUTTON := {false: 66.0, true: 96.0}
 const START_HEIGHT := {false: 84.0, true: 104.0}
 const ADD_GOLD := 50
 const TOAST_TIME := 1.2
+const SAVE_ICON := preload("res://assets/ui/icons/save.png")
 
-var run: TrialRun
+var run: AdventureRun
 var state: RunState:
 	get:
 		return run.player
@@ -50,10 +54,13 @@ var state: RunState:
 var econ := EconPanel.new()
 var shop_frame := Control.new()
 var battle := VBoxContainer.new()
-## 回合数：数字单独放大（"第 6 回合"）
-var round_label := Label.new()
+## 这一回合的对手（战斗区上面一行）、查看对手
+var foe_row := FoeRow.new()
+var view_button: HitButton
 var sort_button: HitButton
 var start_button := UiButton.new()
+## 左下角的牌子：回合、生命、天赋的座
+var plaque := RunPlaque.new()
 var front_mark := HBoxContainer.new()
 var peek := CardPeek.new()
 ## 商店收起成细栏（这一页里记着，不存档）
@@ -73,7 +80,7 @@ var _bar_separator_x := 0.0
 
 
 func _ready() -> void:
-	run = TrialRun.current if TrialRun.current else TrialRun.start()
+	run = AdventureRun.current
 	shop_frame.mouse_filter = MOUSE_FILTER_IGNORE
 	shop_frame.draw.connect(_draw_shop_frame)
 	add_child(shop_frame)
@@ -87,6 +94,7 @@ func _ready() -> void:
 	econ.level_pressed.connect(open_odds)
 	_build_front_mark()
 	_build_battle()
+	add_child(plaque)
 	for i in RunState.LINEUP_SIZE:
 		var slot: CardSlot = preload("res://scenes/components/card_slot.tscn").instantiate()
 		$slots.add_child(slot)
@@ -107,22 +115,18 @@ func _ready() -> void:
 	refresh()
 
 
-## 齿轮菜单：继续、设置、加 50 金币（试玩用）、返回主菜单（确认一次，这一局丢掉）
+## 齿轮菜单：继续、设置、（调试版）加 50 金币、保存并退出（不再确认：存档已经是选定对手或回合开始那一刻的，不另存）
 func open_menu() -> GameMenu:
-	var menu := GameMenu.open(self, false, false, [["ui.shop.add_gold", null, add_gold]], "ui.shop.quit")
-	menu.back_pressed.connect(_confirm_quit)
+	var extra := [["ui.shop.add_gold", null, add_gold]] if OS.is_debug_build() else []
+	var menu := GameMenu.open(self, false, false, extra, "ui.adventure.save_quit", SAVE_ICON)
+	menu.back_pressed.connect(func(): back_to_menu.emit())
 	return menu
 
 
-## 试玩用的调试入口：直接加金币（有了正式的冒险模式就去掉）
+## 调试版的入口：直接加金币（和别的备战操作一样，到下一个存档点才存进去，重来会退回）
 func add_gold() -> void:
 	state.gold += ADD_GOLD
 	refresh()
-
-
-func _confirm_quit() -> void:
-	if await Dialog.confirm(self, tr("ui.shop.quit_title"), tr("ui.shop.quit_text"), "ui.shop.quit").closed:
-		back_to_menu.emit()
 
 
 # ---------- 操作的结果 ----------
@@ -140,8 +144,11 @@ func apply(out: RunState.Outcome, source: CanvasItem = null) -> bool:
 	return true
 
 
-## 按状态重画整页
+## 按状态重画整页。待选的东西（打开的卡包、天赋）来了而商店收着时自动展开；没选完时收起商店灰着
 func refresh(events: Array = []) -> void:
+	if collapsed and state.pending:
+		_set_fold(false)
+	fold_button.disabled = not state.pending.is_empty()
 	var open := state.slots()
 	for i in slots.size():
 		slots[i].locked = i >= open
@@ -154,7 +161,15 @@ func refresh(events: Array = []) -> void:
 		minis[i].visible = collapsed and i < state.shop.size()
 		if minis[i].visible:
 			minis[i].show_offer(state, i)
-	round_label.text = str(state.turn)
+	plaque.show_run(run)
+	var foe_key := [state.turn, run.picked, run.foes.map(func(f): return f.code)]
+	if foe_row.get_meta("key", []) != foe_key:
+		foe_row.set_meta("key", foe_key)
+		foe_row.show_run(run)
+	var picked := run.picked >= 0
+	start_button.text = "ui.battle.start" if picked else "ui.adventure.pick"
+	start_button.disabled = run.can_battle() != "" if picked else run.can_pick(0) != ""
+	view_button.disabled = not picked
 
 
 # ---------- 快捷键（PC，docs/plans/shop-build-ui.md 4.6）----------
@@ -214,10 +229,14 @@ func open_odds() -> OddsTable:
 
 ## 商店收起成细栏 / 展开：队列和手牌跟着变大 / 变小
 func set_collapsed(on: bool) -> void:
+	_set_fold(on)
+	refresh()
+
+
+func _set_fold(on: bool) -> void:
 	collapsed = on
 	fold_button.icon = load("res://assets/ui/icons/%s.png" % ("fold_down" if on else "fold_up"))
 	_layout()
-	refresh()
 
 
 ## 拖动时战斗区收起来（手牌区一直到卖出那一条）
@@ -227,8 +246,16 @@ func set_dragging(on: bool) -> void:
 
 # ---------- 开战 ----------
 
+## 主按钮：还没选对手是"选对手"（打开选对手的一层），选了是"开始战斗"
 func _on_start_pressed() -> void:
-	var enemy := run.opponent_lineup()
+	if run.picked < 0:
+		open_pick()
+		return
+	var out := run.battle()
+	if not out.ok():
+		CardDetail.shake(start_button)
+		return
+	var enemy := run.foe_lineup(run.picked)
 	var mine := state.lineup()
 	global_var.battle_card_list_1 = enemy.map(func(u): return u[0])
 	global_var.battle_equip_list_1 = enemy.map(func(u): return u[1])
@@ -236,17 +263,22 @@ func _on_start_pressed() -> void:
 	global_var.battle_equip_list_2 = mine.map(func(u): return u[1])
 	global_var.battle_level = ""
 	_in_battle = true
-	start_battle.emit()
+	start_battle.emit({"sim": run.fight.sim})
 
 
-## 打完回来：双方进入下一回合（输赢只在战斗里显示，没有后果）
+## 选对手（下一步换成整屏的一层）：先选弱的那个
+func open_pick() -> void:
+	apply(run.pick_opponent(0))
+
+
+## 打完回来：结算（下一步换成战斗页面里的按钮）
 func _on_visibility_changed() -> void:
 	if not visible:
 		return
 	_layout()
 	if _in_battle:
 		_in_battle = false
-		apply(run.next_round())
+		apply(run.settle())
 
 
 # ---------- 布局 ----------
@@ -328,9 +360,12 @@ func _layout() -> void:
 	var hand_right := x1 - right_w - 30
 	hand.layout(hand_y, hand_left, hand_right, hand_scale)
 
-	# 战斗区
+	# 战斗区：对手那一行、图标按钮、主按钮在手牌那一排的高度里排开（间距按高度定）；手机上主按钮的点击范围不伸出安全区
+	var battle_h: float = hand_h - (HitButton.HIT - START_HEIGHT[touch]) / 2 if touch else hand_h
+	var content: float = FoeRow.PACK[touch] + ICON_BUTTON[touch] + START_HEIGHT[touch]
+	battle.add_theme_constant_override("separation", int(clampf((battle_h - content) / 2, 8, 22)))
 	battle.position = Vector2(x1 - right_w - 6, hand_y)
-	battle.size = Vector2(right_w - 10, hand_h)
+	battle.size = Vector2(right_w - 10, battle_h)
 
 	# 拖动：大图在商店那一排；手牌区一直到卖出那一条前面的空带；卖出在右下角（底色铺到屏幕边）
 	board.preview = Rect2(0, safe.top + MARGIN / 2, size.x, queue_y - safe.top - MARGIN)
@@ -339,6 +374,12 @@ func _layout() -> void:
 	board.sell_rect = Rect2(x1 - corner, hand_y - 12, corner, size.y - safe.bottom - hand_y + 12)
 	board.sell_paint = Rect2(x1 - corner, hand_y - 12, size.x - x1 + corner, size.y - hand_y + 12)
 	board.gain_origin = size / 2
+
+	# 左下角的牌子：贴着手牌这一排的底
+	var plaque_w := corner - (16.0 if touch else 20.0)
+	var plaque_h := RunPlaque.height_for()
+	plaque.size = Vector2(plaque_w, plaque_h)
+	plaque.position = Vector2(x0 + (corner - plaque_w) / 2 + (4.0 if touch else 4.0), hand_y + hand_h - plaque_h)
 	if is_node_ready():
 		board.sync([], 0)
 
@@ -462,32 +503,15 @@ func _build_front_mark() -> void:
 	add_child(front_mark)
 
 
-## 战斗区：回合数；查看对手、冒险事件（占位，灰着）、整理手牌；开始战斗。手机上图标按钮之间留够空，点击范围各 110 不重叠
+## 战斗区：这一回合的对手；查看对手、冒险事件（占位，灰着）、整理手牌；选对手 / 开始战斗。
+## 手机上图标按钮之间留够空，点击范围各 110 不重叠
 func _build_battle() -> void:
 	var touch: bool = global_var.touch
 	battle.mouse_filter = MOUSE_FILTER_IGNORE
 	battle.alignment = BoxContainer.ALIGNMENT_CENTER
 	battle.add_theme_constant_override("separation", 22)
-	var round_row := HBoxContainer.new()
-	round_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	round_row.add_theme_constant_override("separation", 8)
-	round_row.mouse_filter = MOUSE_FILTER_IGNORE
-	var parts := tr("ui.shop.round").split("%d")
-	for i in parts.size():
-		if i > 0:
-			round_label.add_theme_font_override("font", preload("res://assets/fonts/sans_bold.tres"))
-			round_label.add_theme_font_size_override("font_size", 38)
-			round_label.add_theme_constant_override("outline_size", 6)
-			round_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-			round_row.add_child(round_label)
-		if parts[i].strip_edges():
-			var label := Label.new()
-			label.text = parts[i].strip_edges()
-			label.theme_type_variation = &"GroupLabel"
-			label.add_theme_font_size_override("font_size", 28)
-			label.add_theme_color_override("font_color", Color("ffe7a8"))
-			round_row.add_child(label)
-	battle.add_child(round_row)
+	foe_row.room = RIGHT_W[touch] - 10
+	battle.add_child(foe_row)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 24 if touch else 18)
@@ -495,13 +519,15 @@ func _build_battle() -> void:
 	for icon in ["eye", "compass", "sort"]:
 		var button := HitButton.make(load("res://assets/ui/icons/%s.png" % icon), ICON_BUTTON[touch])
 		button.name = icon.capitalize()
-		button.disabled = icon != "sort"
+		button.disabled = icon == "compass"
 		row.add_child(button)
 		if icon == "sort":
 			sort_button = button
 			button.pressed.connect(func(): apply(state.sort_hand()))
+		elif icon == "eye":
+			view_button = button
 	battle.add_child(row)
-	start_button.text = "ui.battle.start"
+	start_button.text = "ui.adventure.pick"
 	start_button.theme_type_variation = &"PrimaryButton"
 	start_button.custom_minimum_size = Vector2(320 if touch else 290, START_HEIGHT[touch])
 	start_button.add_theme_font_size_override("font_size", 34 if touch else 32)

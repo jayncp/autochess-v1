@@ -29,7 +29,10 @@ extends RefCounted
 ## - retry：读回选定对手那一刻
 ## - end {end}：这一局结束，out 出局、clear 通关、stop 止步（最后一回合没打赢，选了结束）
 
-const RESULTS := {1: "win", 2: "loss", 3: "draw"}
+## BattleSim 的胜者 -> 玩家的结果：对手是第 1 方（战斗页面的上面一排）、玩家是第 2 方，和闯关、科研模式一样，界面直接回放这一份
+const RESULTS := {2: "win", 1: "loss", 3: "draw"}
+## 最后几个回合是收尾（docs/plans/adventure-mode.md 第 2 节：第 16–20 回合）：界面上牌子和回合进度那一段变暗红
+const FINALE_ROUNDS := 5
 
 ## 正在进行的这一局，场景之间共用；没有为 null
 static var current: AdventureRun
@@ -100,6 +103,35 @@ func round_info() -> Dictionary:
 ## 是不是最后一个回合（必须打赢才算通关）
 func final_round() -> bool:
 	return player.turn >= rounds()
+
+
+## 第 r 个回合有什么（界面的回合标记）：final（最后一个回合的对手）、talent（选天赋）、event（事件）、""（普通的回合）
+func round_mark(r: int) -> String:
+	if r == rounds():
+		return "final"
+	var info: Dictionary = config.adventure.rounds[r - 1]
+	if info.talent:
+		return "talent"
+	return "event" if info.get("event", "") != "" else ""
+
+
+## 第 r 个回合是不是收尾（最后 FINALE_ROUNDS 个回合）
+func is_finale(r: int) -> bool:
+	return r > rounds() - FINALE_ROUNDS
+
+
+## 有天赋的回合（回合表里 talent 为真的，从 1 数）
+func talent_rounds() -> Array:
+	var found := []
+	for r in rounds():
+		if config.adventure.rounds[r].talent:
+			found.append(r + 1)
+	return found
+
+
+## 生命的上限一开始是几（这个难度的生命）；现在的上限比它少的是被扣掉的（界面的裂开的灰心）
+func life_cap() -> int:
+	return int(config.adventure.life)
 
 
 ## 这个回合是第几次天赋（回合表里到这个回合为止有几个天赋的回合）；这个回合没有天赋也照数
@@ -198,14 +230,14 @@ func pick_opponent(i: int) -> RunState.Outcome:
 	return RunState.Outcome.new("", [{"type": "pick", "foe": i}])
 
 
-## 开战：用 BattleSim 算出结果和事件日志（fight.sim，界面拿去回放）。不存档，只把"第几次"写进存档文件
+## 开战：用 BattleSim 算出结果和事件日志（fight.sim，界面拿去回放；对手是第 1 方）。不存档，只把"第几次"写进存档文件
 func battle() -> RunState.Outcome:
 	var why := can_battle()
 	if why:
 		return RunState.Outcome.new(why)
-	var sim := BattleSim.simulate(player.lineup(), foe_lineup(picked))
+	var sim := BattleSim.simulate(foe_lineup(picked), player.lineup())
 	var result: String = RESULTS[sim.winner]
-	fight = {"foe": picked, "result": result, "fortune": int(sim.wealth[0]), "sim": sim}
+	fight = {"foe": picked, "result": result, "fortune": int(sim.wealth[1]), "sim": sim}
 	attempt += 1
 	_write()
 	return RunState.Outcome.new("", [{"type": "battle", "foe": picked, "result": result, "fortune": fight.fortune}])

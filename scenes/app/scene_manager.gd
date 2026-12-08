@@ -1,5 +1,5 @@
 extends Node
-## 场景切换：主菜单 → 科研模式 / 闯关（关卡选择 → 布阵）/ 冒险（试玩：带商店的备战页面）/ 图鉴 / 设置。启动时读设置和进度存档。
+## 场景切换：主菜单 → 科研模式 / 闯关（关卡选择 → 布阵）/ 冒险（备战页面）/ 图鉴 / 设置。启动时读设置和进度存档。
 ## Esc 和手机的返回手势也在这里（back）。
 ## 开战时战斗场景盖在当前场景上面，当前场景隐藏并停用（停用后它的卡牌不参与物理拾取），战斗结束后回到它。
 
@@ -97,13 +97,21 @@ func _on_select_level(level_id: String) -> void:
 	_switch(setup)
 
 
-## 冒险（试玩）：开一局新的，进备战页面
+## 冒险：有存着的一局就接着打，没有就开一局新的，进备战页面
 func _on_to_adventure() -> void:
-	TrialRun.start()
+	if RunSave.check() == "":
+		AdventureRun.current = RunSave.load_run()
+	else:
+		AdventureRun.start()
+	_open_adventure()
+
+
+## 备战页面（这一局在 AdventureRun.current）；保存并退出回主菜单
+func _open_adventure() -> void:
 	var page := ADVENTURE.instantiate()
 	page.start_battle.connect(_on_start_battle)
 	page.back_to_menu.connect(func():
-		TrialRun.current = null
+		AdventureRun.current = null
 		load_menu_scene())
 	_switch(page)
 
@@ -120,8 +128,10 @@ func _on_to_settings() -> void:
 	_switch(settings)
 
 
-func _on_start_battle() -> void:
+## 开战：options 是开战的一方给战斗页面的选项（见 battle.gd 的 options），闯关、科研模式不给
+func _on_start_battle(options := {}) -> void:
 	var battle := BATTLE.instantiate()
+	battle.options = options
 	battle.get_node("battle_manager").back_to_last_scene.connect(_on_back_to_last_scene)
 	current_scene.visible = false
 	current_scene.process_mode = Node.PROCESS_MODE_DISABLED

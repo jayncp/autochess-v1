@@ -120,7 +120,12 @@ func _init() -> void:
 func show_state(run_state: RunState) -> void:
 	state = run_state
 	upgrade.style = {"": "gold", "no_gold": "off", "blocked": "off", "max_level": "max"}[state.can_buy_level()]
-	lock_button.style = "lock_on" if state.locked else "plate"
+	# 待选的东西占着商店时刷新、锁定灰着；天赋禁止的操作也灰着
+	var no_refresh := state.can_refresh() in ["pending", "blocked"]
+	refresh_button.style = "off" if no_refresh else "blue"
+	refresh_button.disabled = no_refresh
+	lock_button.style = "off" if state.pending else ("lock_on" if state.locked else "plate")
+	lock_button.disabled = not state.pending.is_empty()
 	queue_redraw()
 	for button in [level_block, upgrade, refresh_button, lock_button]:
 		button.queue_redraw()
@@ -201,7 +206,7 @@ func _draw() -> void:
 	var center_y := top + line / 2
 	var r := 26.0
 	Coin.draw(self, Vector2(PAD.x + r, center_y), r)
-	var amount := str(state.gold)
+	var amount := gold_text(state.gold)
 	var baseline := center_y + (SANS.get_ascent(56) - SANS.get_descent(56)) / 2
 	draw_string_outline(SANS, Vector2(PAD.x + 2 * r + 14, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 56, 6, Color.BLACK)
 	draw_string(SANS, Vector2(PAD.x + 2 * r + 14, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 56, Color.WHITE)
@@ -218,11 +223,16 @@ func _draw_bar() -> void:
 	var center_y := size.y / 2
 	var r := 21.0
 	Coin.draw(self, Vector2(left + r, center_y), r)
-	var amount := str(state.gold)
+	var amount := gold_text(state.gold)
 	var baseline := center_y + (SANS.get_ascent(46) - SANS.get_descent(46)) / 2
 	draw_string_outline(SANS, Vector2(left + 2 * r + 10, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, 5, Color.BLACK)
 	draw_string(SANS, Vector2(left + 2 * r + 10, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, Color.WHITE)
 	_draw_interest(Vector2(_separators[1] - BAR_GAP[global_var.touch], center_y), 14.0, 16)
+
+
+## 金币数：负数（透支的天赋）写"−"
+static func gold_text(gold: int) -> String:
+	return "−%d" % -gold if gold < 0 else str(gold)
 
 
 ## 利息：一排金币（上限几档就几枚），到了的亮，下一枚按进度从下往上涂；下面小字"利息 +N"（right_center 是右边缘的中点）
@@ -338,6 +348,8 @@ func _paint_lock(button: Control) -> void:
 		return
 	var icon := 38.0
 	var color := Color("e6f3ff") if state.locked else Color("ffe7a8")
+	if button.disabled:
+		color = Color(color, 0.3)
 	button.draw_texture_rect(ICONS.lock if state.locked else ICONS.unlock, Rect2((button.size - Vector2.ONE * icon) / 2, Vector2.ONE * icon), false, color)
 
 

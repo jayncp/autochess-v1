@@ -12,6 +12,9 @@ const RIGHT_MARGIN := 30.0
 const MAX_GAP := 420.0
 const TIMING_COLORS := {"pre_battle": Color("33d0e2"), "on_enter": Color("66cc4c"), "on_engage": Color("f0503f")}
 
+## 开战的一方给的选项（SceneManager 在加进场景树之前设好）：sim 是算好的结算（BattleSim.simulate 的结果，对手是第 1 方），
+## 不给就按 global_var 的阵容现算
+var options := {}
 var card_scale := 0.6
 ## 紧凑模式（GameSettings.compact，布局时读）
 var compact := false

@@ -1965,9 +1965,9 @@ func _check_safe_area() -> void:
 	inside.call("手牌那一排", setup.get_node("player_hand").row_rect().grow_individual(0, -12, 0, -12), safe)
 	setup.free()
 
-	# 冒险（试玩）的备战页面：齿轮、经济区的按钮、战斗区的按钮点击范围不小于 110、不重叠，都在安全区里面；
-	# 商店的牌、卡位、手牌那一排、卖出的判定范围也在里面（卖出的底色铺到屏幕边）
-	TrialRun.start(3)
+	# 冒险模式的备战页面：齿轮、经济区的按钮、战斗区的按钮点击范围不小于 110、不重叠，都在安全区里面；
+	# 商店的牌、卡位、手牌那一排、卖出的判定范围、左下角的牌子也在里面（卖出的底色铺到屏幕边）
+	AdventureRun.start(3, "easy", false)
 	var build: Control = load("res://scenes/adventure/build.tscn").instantiate()
 	view.add_child(build)
 	await _frames(2)
@@ -1985,6 +1985,9 @@ func _check_safe_area() -> void:
 		inside.call("备战页面的卡位", Rect2(slot.global_position - slot.size / 2, slot.size), safe)
 	inside.call("备战页面的手牌那一排", build.hand.row_rect().grow_individual(0, -12, 0, -12), safe)
 	inside.call("卖出的判定范围", build.board.sell_rect, safe)
+	inside.call("左下角的牌子", hit.call(build.plaque), safe)
+	if hit.call(build.plaque).intersects(build.hand.row_rect().grow_individual(0, -12, 0, -12)):
+		fail.call("左下角的牌子不应压住手牌那一排")
 	if not build.board.sell_paint.encloses(build.board.sell_rect) or build.board.sell_paint.end.x < view.size.x - 0.5:
 		fail.call("卖出的底色应铺到屏幕边")
 	# 收起成细栏：细栏里的简写和经济区的按钮、齿轮、收起按钮，点击范围不小于 110、不重叠，都在安全区里面；队列让开齿轮那一竖条
@@ -2008,7 +2011,7 @@ func _check_safe_area() -> void:
 	if hit.call(build.fold_button).intersects(Rect2(last_slot.global_position - last_slot.size / 2, last_slot.size).grow(-1)):
 		fail.call("收起后队列应让开收起按钮")
 	build.set_collapsed(false)
-	TrialRun.current = null
+	AdventureRun.current = null
 	view.free()
 	global_var.touch = touch
 	SafeArea.simulated = {}

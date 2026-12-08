@@ -624,9 +624,9 @@ func _shot(name: String) -> void:
 
 ## 冒险（试玩）的备战页面，摆成样稿 mockups/shop/default_*.png 的样子（第 6 回合、3 级、21 金币，商店、队列、手牌同样的牌）；
 ## 名字和样稿的截图对应：default、states（买不起、已有 2、买走、钱不够升级、锁定）、detail_shop / hand / equip、drag_buy / hand / sell、
-## hand_equip、hand_mid（8 张）、hand_many（12 张）、awake_queue、menu、menu_quit；手机另有 safe（安全区外画成斜纹）
+## hand_equip、hand_mid（8 张）、hand_many（12 张）、awake_queue、menu；手机另有 safe（安全区外画成斜纹）
 func _shop_shots(manager: Node) -> void:
-	var run := TrialRun.start(6)
+	var run := AdventureRun.start(6, "easy", false)
 	var state := run.player
 	var stock := func(ids: Array) -> void:
 		for id in state.shop:
@@ -768,16 +768,12 @@ func _shop_shots(manager: Node) -> void:
 		page._input(tab)
 	page.set_collapsed(false)
 	await _frames(3)
-	# 菜单、返回主菜单的确认
+	# 菜单
 	var menu: GameMenu = page.open_menu()
 	await _frames(3)
 	await _shot("shop_menu")
-	menu.find_child("Quit", true, false).pressed.emit()
-	await _frames(3)
-	await _shot("shop_menu_quit")
-	for dialog in page.find_children("*", "Dialog", true, false):
-		dialog._close(false)
+	menu.free()
 	await _frames(2)
-	TrialRun.current = null
+	AdventureRun.current = null
 	manager.load_menu_scene()
 	await _frames(3)

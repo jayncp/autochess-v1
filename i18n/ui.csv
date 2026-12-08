@@ -16,7 +16,7 @@ ui.item.use,使用
 ui.menu.title,牛马自走棋
 ui.menu.sandbox,科研模式
 ui.menu.levels,闯关模式
-ui.menu.adventure,冒险（试玩）
+ui.menu.adventure,冒险
 ui.menu.lan,线下对战
 ui.menu.book,图鉴模式
 ui.menu.settings,设置
@@ -148,22 +148,29 @@ ui.shop.interest,利息
 ui.shop.level,级
 ui.shop.max_level,满级
 ui.shop.free,免费
-ui.shop.round,第 %d 回合
 ui.shop.unlock_at,%d 级解锁
 ui.shop.sell,卖出
 ui.shop.sell_action,卖出 +%d
 ui.shop.equip_back,装备回手牌
 ui.shop.no_slot,没有空位
 ui.shop.add_gold,加 50 金币
-ui.shop.quit,返回主菜单
-ui.shop.quit_title,返回主菜单？
-ui.shop.quit_text,这一局的进度会丢弃。
 ui.shop.odds_title,商店概率
 ui.shop.odds_hint,每个格子出各星级的概率
 ui.shop.odds_level,等级
 ui.shop.odds_xp,升级经验
 ui.shop.odds_current,当前
 ui.shop.odds_next,下一级
+ui.adventure.round,回合
+ui.adventure.mark_talent,天赋
+ui.adventure.mark_event,事件
+ui.adventure.mark_final,最终对手
+ui.adventure.mark_finale,收尾
+ui.adventure.tier_normal,普通
+ui.adventure.tier_strong,强敌
+ui.adventure.win_gives,赢了给
+ui.adventure.or,或
+ui.adventure.pick,选对手
+ui.adventure.save_quit,保存并退出
 ui.keys.title,按住显示快捷键，松开就收起
 ui.keys.hover,悬停在牌上
 ui.keys.buttons,按钮

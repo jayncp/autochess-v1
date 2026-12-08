@@ -116,14 +116,17 @@ func relayout() -> void:
 			card.position = _ui.slot_position(side, n)
 
 
+## 双方的阵容和结算：开战的一方算好了（选项里的 sim，冒险模式）就用它，否则按 global_var 的阵容现算
 func load_player_deck():
-	var lineups := {1: [], 2: []}
-	for side in [1, 2]:
-		var cards: Array = global_var.battle_card_list_1 if side == 1 else global_var.battle_card_list_2
-		var equips: Array = global_var.battle_equip_list_1 if side == 1 else global_var.battle_equip_list_2
-		for n in cards.size():
-			lineups[side].append([cards[n], equips[n]])
-	_result = BattleSim.simulate(lineups[1], lineups[2])
+	_result = _ui.options.get("sim", {})
+	if _result.is_empty():
+		var lineups := {1: [], 2: []}
+		for side in [1, 2]:
+			var cards: Array = global_var.battle_card_list_1 if side == 1 else global_var.battle_card_list_2
+			var equips: Array = global_var.battle_equip_list_1 if side == 1 else global_var.battle_equip_list_2
+			for n in cards.size():
+				lineups[side].append([cards[n], equips[n]])
+		_result = BattleSim.simulate(lineups[1], lineups[2])
 	for side in [1, 2]:
 		var units: Array = _result.events[0]["p%d" % side]
 		for n in units.size():

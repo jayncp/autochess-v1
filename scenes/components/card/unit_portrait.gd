@@ -4,6 +4,7 @@ extends Control
 ## 右上角标位置号，下面写角色名。底色、圈的颜色和卡面一致（种族色背景，圈随星级）。
 ## 头像（head）、装备圈（ring）可以各自接上快看和点击；它们的 mouse_filter 是 PASS，放在滚动区域里拖动照样能滚。
 ## 未知的角色、装备（id 是 CardFace.UNKNOWN）：灰蓝底、灰圈，里面一个问号，名字写"未知"。
+## 只要圆头像（冒险模式对手那一行、选对手的我方、结算页、入口）用 small：没有位置号和名字，装备的小圆压在左下角。
 
 const SIZE := 120.0  ## 头像直径
 const EQUIP_SIZE := 62.0
@@ -24,10 +25,10 @@ func _init(card_id_: String, equip_id_: String, number: int) -> void:
 	equip_id = equip_id_
 	mouse_filter = MOUSE_FILTER_IGNORE
 	custom_minimum_size = Vector2(WIDTH, SIZE + 44)
-	head = _circle(card_id, true, Vector2((WIDTH - SIZE) / 2, 0), SIZE, 3)
+	head = circle(card_id, true, Vector2((WIDTH - SIZE) / 2, 0), SIZE, 3)
 	add_child(head)
 	if equip_id:
-		ring = _circle(equip_id, false, Vector2(-14, 70), EQUIP_SIZE, 2.5)
+		ring = circle(equip_id, false, Vector2(-14, 70), EQUIP_SIZE, 2.5)
 		add_child(ring)
 	var badge := Control.new()
 	badge.mouse_filter = MOUSE_FILTER_IGNORE
@@ -47,8 +48,23 @@ func _init(card_id_: String, equip_id_: String, number: int) -> void:
 	add_child(label)
 
 
+## 只有圆头像：直径 size，装备的小圆（一半大）压在左下角；不接收输入
+static func small(card_id_: String, equip_id_: String, size: float) -> Control:
+	var box := Control.new()
+	box.mouse_filter = MOUSE_FILTER_IGNORE
+	box.custom_minimum_size = Vector2.ONE * size
+	var line := maxf(1.5, size / 40)
+	box.add_child(circle(card_id_, true, Vector2.ZERO, size, line))
+	if equip_id_:
+		var e := size * 0.5
+		box.add_child(circle(equip_id_, false, Vector2(-size * 0.1, size - e + size * 0.08), e, line * 0.8))
+	for child in box.get_children():
+		child.mouse_filter = MOUSE_FILTER_IGNORE
+	return box
+
+
 ## 一个圆：外圈（星级色加黑边），里面是卡面同款背景和卡图（裁成圆形）；还没有卡图时淡显种族图标或虚线六边形；未知的牌是问号
-func _circle(id: String, is_character: bool, at: Vector2, size: float, ring: float) -> Control:
+static func circle(id: String, is_character: bool, at: Vector2, size: float, ring: float) -> Control:
 	var unknown := id == CardFace.UNKNOWN
 	var main := {"star": 1} if unknown else CardDB.card(id)
 	var character := main if is_character and not unknown else {}
@@ -75,7 +91,7 @@ func _circle(id: String, is_character: bool, at: Vector2, size: float, ring: flo
 		var mark := Control.new()
 		mark.mouse_filter = MOUSE_FILTER_IGNORE
 		mark.size = holder.size
-		mark.draw.connect(_draw_unknown.bind(mark, size))
+		mark.draw.connect(func(): _draw_unknown(mark, size))
 		background.add_child(mark)
 	elif texture:
 		var image := TextureRect.new()
@@ -97,7 +113,7 @@ func _circle(id: String, is_character: bool, at: Vector2, size: float, ring: flo
 
 
 ## 未知的牌：圆里一个问号（带黑边）
-func _draw_unknown(canvas: Control, size: float) -> void:
+static func _draw_unknown(canvas: Control, size: float) -> void:
 	var font := CardFace.SERIF
 	var font_size := roundi(size * 0.62)
 	var width := font.get_string_size("?", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x

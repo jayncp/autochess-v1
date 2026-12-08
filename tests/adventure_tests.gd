@@ -27,6 +27,7 @@ func run() -> Array[String]:
 	_test_pending()
 	_test_draw_foes()
 	_test_flow_checks()
+	_test_round_marks()
 	_test_settle()
 	_test_retry()
 	_test_save_points()
@@ -108,6 +109,22 @@ func _test_formal_data() -> void:
 		if item.kind == "pack":
 			_check(pool.draw_distinct(item.count, CardPool.card_filter(item.filter)).size() == item.count, "卡包 %s 在满牌库里抽不出 %d 种" % [id, item.count])
 	_same(ItemDB.all().values().filter(func(i): return i.kind == "pack").size(), 16, "卡包的种数")
+
+
+## 界面用的回合标记：最后一个回合是 final，天赋的回合、事件的回合；收尾是最后 FINALE_ROUNDS 个回合；有天赋的回合；生命的上限。
+## 正式数据：第 3、7、11 回合是天赋，第 20 回合是最终对手，第 16–20 回合是收尾
+func _test_round_marks() -> void:
+	_groups += 1
+	var rules := _rules(8)
+	rules.rounds[1].talent = true
+	rules.rounds[2].event = "x"
+	var run := _run(1, rules)
+	_same(range(1, 9).map(func(r): return run.round_mark(r)), ["", "talent", "event", "", "", "", "", "final"], "回合标记")
+	_same(range(1, 9).filter(func(r): return run.is_finale(r)), [4, 5, 6, 7, 8], "收尾的回合")
+	_same([run.talent_rounds(), run.life_cap()], [[2], 2], "有天赋的回合、生命的上限")
+	var formal := AdventureRun.new(RunConfig.for_adventure(1))
+	_same(range(1, 21).filter(func(r): return formal.round_mark(r) != ""), [3, 7, 11, 20], "正式回合表里有标记的回合")
+	_same(range(1, 21).filter(func(r): return formal.is_finale(r)), [16, 17, 18, 19, 20], "正式回合表的收尾")
 
 
 ## 效果牌：进手牌、不能上场、不能当装备、不能卖、不参与合成、不算张数、整理手牌排在最后、能留到后面的回合；
@@ -283,7 +300,7 @@ func _test_flow_checks() -> void:
 	state.choose(0)
 	var out := run.battle()
 	_same(_types(out.events), ["battle"], "开战记一条")
-	_same([out.events[0].result, run.fight.result, run.fight.sim.winner], ["loss", "loss", 2], "老虎打不过二郎神")
+	_same([out.events[0].result, run.fight.result, run.fight.sim.winner], ["loss", "loss", 1], "老虎打不过二郎神（对手是第 1 方）")
 	_check(run.fight.sim.events.size() > 0, "战斗的事件日志给界面回放")
 	_same([run.can_battle(), run.can_retry(), run.can_settle()], ["fought", "", ""], "打完了等结算")
 
