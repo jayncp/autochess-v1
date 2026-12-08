@@ -53,6 +53,8 @@ func back(gesture := false) -> void:
 
 
 func load_menu_scene() -> void:
+	if has_node("main"):
+		get_node("main").queue_free()
 	if current_scene:
 		current_scene.queue_free()
 		current_scene = null
@@ -111,6 +113,9 @@ func _open_adventure() -> void:
 	var page := ADVENTURE.instantiate()
 	page.start_battle.connect(_on_start_battle)
 	page.back_to_menu.connect(func():
+		AdventureRun.current = null
+		load_menu_scene())
+	page.run_over.connect(func():
 		AdventureRun.current = null
 		load_menu_scene())
 	_switch(page)

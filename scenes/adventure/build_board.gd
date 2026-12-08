@@ -50,8 +50,8 @@ var gain_origin := Vector2(960, 540)
 # ---------- 按状态摆卡 ----------
 
 ## 按 RunState 摆好商店、队列、手牌的卡牌节点：已有的节点移过去，新的生成（从商店买来的从那一格飞过去），没了的去掉。
-## events 是刚做完的操作发生了什么：找买来的牌从哪一格来；一次得到几张牌（不是买的）时从屏幕中间依次飞进手牌，
-## 间隔 GAIN_STAGGER；有合成（awaken）时，合掉的两张不马上去掉，交给 MergeFx 飞到落点再去掉（触发合成的那张到位后才开始）
+## events 是刚做完的操作发生了什么：找买来的牌从哪一格来；得到的牌（不是买的：赢到的卡包、天赋给的、卡包里选的）从 gain_origin
+## （画面中间，卡包里选的是那张牌的位置）依次飞进手牌，间隔 GAIN_STAGGER；有合成（awaken）时，合掉的两张不马上去掉，交给 MergeFx 飞到落点再去掉（触发合成的那张到位后才开始）
 func sync(events: Array = [], speed := SETTLE_TIME) -> void:
 	var bought := {}  # 得到的牌落在哪 -> 从商店第几格来
 	var bought_slots := []
@@ -76,7 +76,7 @@ func sync(events: Array = [], speed := SETTLE_TIME) -> void:
 		var pair := _pair_for(state.hand[i], bought.get(str([RunState.HAND, i]), -1))
 		new_pairs.append(pair)
 		hand_cards.append(pair[1])
-		if gains > 1 and not _has_node(state.hand[i]) and gain_order.has(str([RunState.HAND, i])):
+		if gains > 0 and not _has_node(state.hand[i]) and gain_order.has(str([RunState.HAND, i])):
 			staggered[pair[1]] = gain_order[str([RunState.HAND, i])]
 	for k in RunState.LINEUP_SIZE:
 		var slot: CardSlot = slots[k]
@@ -118,6 +118,19 @@ func sync(events: Array = [], speed := SETTLE_TIME) -> void:
 	_sync_shop()
 
 
+## 状态整个换了（重来读回选定对手那一刻，手牌、队列都是新的对象）：去掉所有卡牌节点，下次 sync 按新的状态重新生成
+func reset() -> void:
+	for pair in _pairs:
+		if is_instance_valid(pair[1]):
+			pair[1].queue_free()
+	_pairs = []
+	for card in shop_cards:
+		if card and is_instance_valid(card):
+			card.queue_free()
+	shop_cards = []
+	hovered = null
+
+
 ## 一次得到几张牌：第 k 张从屏幕中间亮出来，等 k × GAIN_STAGGER 秒再飞进手牌
 func _fly_in(card, k: int) -> void:
 	card.stop_moving()
@@ -155,7 +168,7 @@ func _merge(e: Dictionary, leaving: Array, bought_slots: Array, gain_order: Dict
 			card.set_look(hand_node.shown_scale, false)
 			add_child(card)
 			flyers.append(card)
-			if gains > 1:
+			if gains > 0:
 				delay = maxf(delay, gain_order[str(from)] * GAIN_STAGGER + GAIN_FLY)
 	MergeFx.play(self, card_at(e.at), flyers, e.card, delay)
 

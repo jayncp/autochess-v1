@@ -1,6 +1,7 @@
 extends Control
 ## 战斗界面：上面一排是对方，下面一排是我方，卡牌占满宽度；中间一带左边是交战位标记，
-## 中间是状态（开战前"开始战斗"，战斗中阶段名和计数，结束后胜负和"返回"），右边是速度和跳过。
+## 中间是状态（开战前"开始战斗"，战斗中阶段名和计数，结束后胜负和按钮），右边是速度和跳过（战斗结束就收起来）。
+## 结束时的按钮由开战的一方给（options.ending，冒险模式的重来、继续、结束这一局），不给就是"返回"；这一页不认冒险的规则。
 ## 右上角齿轮菜单（紧凑模式、返回开战前的页面；菜单打开时回放照常推进）。紧凑模式下两排是紧凑卡。
 ## 布局按画布大小算；播放逻辑在 battle_manager，这里只管位置和状态的显示。
 
@@ -11,9 +12,18 @@ const RIGHT_MARGIN := 30.0
 ## 两排卡之间的空隙最多这么大：更高的屏幕上两排向中间靠拢，整体上下居中
 const MAX_GAP := 420.0
 const TIMING_COLORS := {"pre_battle": Color("33d0e2"), "on_enter": Color("66cc4c"), "on_engage": Color("f0503f")}
+## 胜负的字（我方是 2）：渐变的上、中、下三色；胜利金色，失败红色，平局银灰
+const RESULT_COLORS := {2: [Color.WHITE, Color(1, 0.914, 0.69), Color(0.851, 0.659, 0.29)],
+	1: [Color("fff0ec"), Color("ffb4a4"), Color("d9483a")], 3: [Color.WHITE, Color("dfe4ee"), Color("8e96a8")]}
+const HEART := preload("res://assets/ui/adventure/life_full.png")
 
-## 开战的一方给的选项（SceneManager 在加进场景树之前设好）：sim 是算好的结算（BattleSim.simulate 的结果，对手是第 1 方），
-## 不给就按 global_var 的阵容现算
+## 开战的一方给的选项（SceneManager 在加进场景树之前设好）：
+## - sim：算好的结算（BattleSim.simulate 的结果，对手是第 1 方），不给就按 global_var 的阵容现算；
+## - ending：Callable(winner) -> 结束时放什么 {mark: 结果上面的图标（assets/ui/adventure/ 的名字）, reward: 原因后面的卡包,
+##   reward_lost: 卡包灰掉、划掉（平局）, buttons: [{text, icon, style（primary 金色、plain、danger 红色）, note: 按钮里的一句说明,
+##   life: 按钮上的生命变化（−1 画"♥ −1"）, confirm: {title, ok, emblem}（点了先确认一次）, on_press}]}。
+##   点了按钮先执行 on_press，再回到开战前的页面。不给就是"返回"；
+## - menu_back：齿轮菜单里"返回"那一项换成什么（见 open_menu）
 var options := {}
 var card_scale := 0.6
 ## 紧凑模式（GameSettings.compact，布局时读）
@@ -26,6 +36,11 @@ var _rows := {1: 0.0, 2: 0.0}  # 两排卡的中心 y
 var _enemy_tag := SideTag.new(tr("ui.board.enemy"), true)
 var _ally_tag := SideTag.new(tr("ui.board.ally"), false)
 var _peek := CardPeek.new()
+## 结束时：结果上面的图标、原因后面的卡包（和原因排在一行）、开战的一方给的按钮
+var _mark := TextureRect.new()
+var _sub_row := HBoxContainer.new()
+var _reward := TextureRect.new()
+var _buttons := HBoxContainer.new()
 
 @onready var _manager = $battle_manager
 
@@ -37,15 +52,19 @@ func _ready() -> void:
 	move_child(_ally_tag, $cards.get_index())
 	add_child(_peek)
 	$cards.peek = _peek
+	_build_ending()
 	GameMenu.add_gear(self, open_menu)
 	resized.connect(_layout)
 	_layout()
 	show_ready()
 
 
+## 齿轮菜单：继续、紧凑模式、设置、返回开战前的页面（开战的一方可以换成别的：options.menu_back 是 [翻译 key, 图标, 点了做什么]，
+## 冒险模式是"保存并退出"）
 func open_menu() -> GameMenu:
-	var menu := GameMenu.open(self, true)
-	menu.back_pressed.connect(func(): _manager.back_to_last_scene.emit())
+	var back: Array = options.get("menu_back", [])
+	var menu := GameMenu.open(self, true, false, [], back[0] if back else "ui.common.back", back[1] if back else GameMenu.BACK)
+	menu.back_pressed.connect(back[2] if back else func(): _manager.back_to_last_scene.emit())
 	menu.compact_changed.connect(_layout)
 	return menu
 
@@ -110,22 +129,173 @@ func show_note(sub: String) -> void:
 	_show_only([%Phase, %Sub] if sub else [%Phase])
 
 
-## 结束：胜利、失败或平局（我方是下面一排），原因，"返回"
+## 结束：胜利、失败或平局（我方是下面一排；金、红、银灰），原因，按钮（开战的一方给的，不给是"返回"）；速度和跳过收起来
 func show_result(winner: int, sub: String) -> void:
 	%Result.text = tr({1: "ui.battle.lose", 2: "ui.battle.win", 3: "ui.battle.draw"}[winner])
+	var colors: Array = RESULT_COLORS[winner]
+	for i in 3:
+		%Result.material.set_shader_parameter(["top_color", "mid_color", "bottom_color"][i], colors[i])
 	%Sub.text = sub
-	_show_only([%Result, %ResultRule, %Sub, %BackButton])
+	$Controls.visible = false
+	var ending: Dictionary = options.ending.call(winner) if options.get("ending") is Callable else {}
+	var shown: Array = [%Result, %ResultRule, %Sub]
+	if ending.get("mark", ""):
+		_mark.texture = load("res://assets/ui/adventure/%s.png" % ending.mark)
+		shown.append(_mark)
+	_reward.visible = ending.get("reward", "") != ""
+	if _reward.visible:
+		_reward.texture = CardFace.item_art(ending.reward)
+		_reward.set_meta("lost", ending.get("reward_lost", false))
+		_reward.modulate = Color(0.55, 0.55, 0.6, 0.8) if ending.get("reward_lost", false) else Color.WHITE
+		_reward.queue_redraw()
+		_reward.get_child(0).queue_redraw()
+	if ending.has("buttons"):
+		_fill_buttons(ending.buttons)
+		shown.append(_buttons)
+	else:
+		shown.append(%BackButton)
+	_show_only(shown)
 	_set_controls(false, false)
+	_layout()
 
 
 func _show_only(nodes: Array) -> void:
 	for child in %StatusBox.get_children():
-		child.visible = child in nodes
+		child.visible = child in nodes or (child == _sub_row and %Sub in nodes)
 
 
 func _set_controls(speed: bool, skip: bool) -> void:
 	%SpeedButton.disabled = not speed
 	%SkipButton.disabled = not skip
+
+
+# ---------- 结束时的按钮 ----------
+
+## 状态区里加上结果上面的图标、原因后面的卡包、按钮的一行
+func _build_ending() -> void:
+	var box: VBoxContainer = %StatusBox
+	_mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_mark.custom_minimum_size = Vector2(72, 72)
+	_mark.size_flags_horizontal = SIZE_SHRINK_CENTER
+	_mark.mouse_filter = MOUSE_FILTER_IGNORE
+	box.add_child(_mark)
+	box.move_child(_mark, %Result.get_index())
+	_sub_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_sub_row.add_theme_constant_override("separation", 20)
+	_sub_row.mouse_filter = MOUSE_FILTER_IGNORE
+	box.add_child(_sub_row)
+	box.move_child(_sub_row, %Sub.get_index())
+	%Sub.reparent(_sub_row)
+	_reward.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_reward.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_reward.custom_minimum_size = Vector2(48, 48)
+	_reward.mouse_filter = MOUSE_FILTER_IGNORE
+	_reward.visible = false
+	_reward.draw.connect(_draw_reward)
+	# 卡包后面的光（赢到的）：先画在卡包下面的一层
+	_reward.show_behind_parent = false
+	var glow := Control.new()
+	glow.mouse_filter = MOUSE_FILTER_IGNORE
+	glow.show_behind_parent = true
+	glow.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	glow.draw.connect(func():
+		if not _reward.get_meta("lost", false):
+			var r := glow.size
+			for i in 4:
+				glow.draw_circle(r / 2, r.x * (0.7 - i * 0.12), Color(1, 0.84, 0.47, 0.1 + i * 0.05)))
+	_reward.add_child(glow)
+	_sub_row.add_child(_reward)
+	_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	_buttons.add_theme_constant_override("separation", 48)
+	_buttons.mouse_filter = MOUSE_FILTER_IGNORE
+	_buttons.visible = false
+	box.add_child(_buttons)
+
+
+## 赢到的卡包后面一圈光；没拿到（平局）的划一道红线
+func _draw_reward() -> void:
+	var r := _reward.size
+	if _reward.get_meta("lost", false):
+		_reward.draw_line(Vector2(r.x * 0.1, r.y * 0.85), Vector2(r.x * 0.9, r.y * 0.15), Color.BLACK, 6)
+		_reward.draw_line(Vector2(r.x * 0.1, r.y * 0.85), Vector2(r.x * 0.9, r.y * 0.15), Color("ff6a55"), 3)
+
+
+func _fill_buttons(specs: Array) -> void:
+	for child in _buttons.get_children():
+		child.queue_free()
+	var touch: bool = global_var.touch
+	for spec in specs:
+		var button := UiButton.new()
+		button.name = String(spec.get("name", spec.text.get_slice(".", 2).capitalize().replace(" ", "")))
+		button.theme_type_variation = {"primary": &"PrimaryButton", "danger": &"DangerButton"}.get(spec.get("style", "plain"), &"")
+		button.custom_minimum_size = Vector2(360 if spec.get("note", "") else 300, HitButton.PHONE_PRIMARY if touch else 86.0)
+		button.touch_hit = true
+		button.focus_mode = FOCUS_NONE
+		var content := VBoxContainer.new()
+		content.mouse_filter = MOUSE_FILTER_IGNORE
+		content.alignment = BoxContainer.ALIGNMENT_CENTER
+		content.add_theme_constant_override("separation", 0)
+		content.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		var line := HBoxContainer.new()
+		line.mouse_filter = MOUSE_FILTER_IGNORE
+		line.alignment = BoxContainer.ALIGNMENT_CENTER
+		line.add_theme_constant_override("separation", 10)
+		if spec.get("icon"):
+			line.add_child(_icon(spec.icon, 30, button))
+		var label := Label.new()
+		label.text = spec.text
+		label.add_theme_font_override("font", preload("res://assets/fonts/serif_heavy.tres"))
+		label.add_theme_font_size_override("font_size", 34)
+		label.add_theme_color_override("font_color", button.get_theme_color("font_color"))
+		label.mouse_filter = MOUSE_FILTER_IGNORE
+		line.add_child(label)
+		if spec.get("life", 0) != 0:
+			line.add_child(_icon(HEART, 34, null))
+			var change := Label.new()
+			change.text = "−%d" % -spec.life if spec.life < 0 else "+%d" % spec.life
+			change.add_theme_font_override("font", preload("res://assets/fonts/sans_bold.tres"))
+			change.add_theme_font_size_override("font_size", 30)
+			change.add_theme_color_override("font_color", Color("ff6a6a"))
+			change.mouse_filter = MOUSE_FILTER_IGNORE
+			line.add_child(change)
+		content.add_child(line)
+		if spec.get("note", ""):
+			var note := Label.new()
+			note.text = spec.note
+			note.add_theme_font_override("font", preload("res://assets/fonts/sans_medium.tres"))
+			note.add_theme_font_size_override("font_size", 18)
+			note.add_theme_color_override("font_color", Color(1, 0.94, 0.84, 0.75))
+			note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			note.mouse_filter = MOUSE_FILTER_IGNORE
+			content.add_child(note)
+		button.add_child(content)
+		button.pressed.connect(_press_ending.bind(spec))
+		_buttons.add_child(button)
+
+
+## 一个按钮被点了：要确认的先确认一次（不放叉），再执行，回到开战前的页面
+func _press_ending(spec: Dictionary) -> void:
+	var confirm: Dictionary = spec.get("confirm", {})
+	if confirm:
+		var dialog := Dialog.confirm(self, tr(confirm.title), "", confirm.ok, true, confirm.get("emblem"))
+		if not await dialog.closed:
+			return
+	spec.on_press.call()
+	_manager.back_to_last_scene.emit()
+
+
+func _icon(texture: Texture2D, size_: float, tint_from: Button) -> TextureRect:
+	var icon := TextureRect.new()
+	icon.texture = texture
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size = Vector2.ONE * size_
+	icon.size_flags_vertical = SIZE_SHRINK_CENTER
+	icon.mouse_filter = MOUSE_FILTER_IGNORE
+	if tint_from:
+		icon.modulate = tint_from.get_theme_color("font_color")
+	return icon
 
 
 func set_speed_text(speed: float) -> void:

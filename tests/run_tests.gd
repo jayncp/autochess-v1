@@ -2111,6 +2111,30 @@ func _play_battle_and_return(manager: Node) -> int:
 	return winner
 
 
+## 冒险模式的战斗：开始、跳过，打完点结束时的一个按钮（名字是翻译 key 的最后一段：Continue、Retry、End；
+## End 的确认框点确定）；返回胜负，找不到这个按钮是 -1
+func _finish_battle(manager: Node, button: String) -> int:
+	await _frames(2)
+	var battle_manager: Node = manager.get_node("main/battle_manager")
+	battle_manager._on_start_battle_pressed_battle()
+	await _frames(2)
+	battle_manager._on_skip_button_pressed()
+	while battle_manager.winner == 0:
+		await process_frame
+	var winner: int = battle_manager.winner
+	var ui: Node = manager.get_node("main")
+	var found: Node = ui._buttons.find_child(button, false, false)
+	if found == null:
+		return -1
+	found.pressed.emit()
+	await _frames(1)
+	if is_instance_valid(ui):
+		for dialog in ui.find_children("*", "Dialog", true, false):
+			dialog._close(true)
+	await _frames(3)
+	return winner
+
+
 func _frames(n: int) -> void:
 	for i in n:
 		await process_frame

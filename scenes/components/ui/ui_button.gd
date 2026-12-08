@@ -1,9 +1,10 @@
 @tool
 class_name UiButton
 extends Button
-## 按钮：底板来自主题（Button / PrimaryButton），两端各画一枚金色菱形。
+## 按钮：底板来自主题（Button / PrimaryButton / DangerButton），两端各画一枚菱形（金色，红色的按钮是浅红）。
 
 const GOLD := Color("ffd98a")
+const RED := Color("ff9a86")
 const SIZE := 10.0
 
 @export var diamonds := true:
@@ -21,7 +22,8 @@ func _has_point(point: Vector2) -> bool:
 func _draw() -> void:
 	if not diamonds:
 		return
-	var color := Color(GOLD, 0.35) if disabled else GOLD
+	var base := RED if theme_type_variation == &"DangerButton" else GOLD
+	var color := Color(base, 0.35) if disabled else base
 	var y := size.y / 2
 	for x in [0.0, size.x]:
 		_diamond(Vector2(x, y), SIZE + 2, Color.BLACK)

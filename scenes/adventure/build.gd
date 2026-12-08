@@ -11,7 +11,10 @@ extends Control
 ## 布局按画布大小算，都在安全区里面（背景、卖出那一条的底色铺到边）；手机上按钮的点击范围不小于 110。
 
 signal back_to_menu
-signal start_battle
+## 开战：options 交给战斗页面（battle.gd 的 options：算好的结算、结束时的按钮、菜单里的保存并退出）
+signal start_battle(options: Dictionary)
+## 这一局结束了（出局、止步、通关）：去结算页
+signal run_over
 
 const MARGIN := 14.0
 const GAP_ROW := 32.0
@@ -43,6 +46,10 @@ const START_HEIGHT := {false: 84.0, true: 104.0}
 const ADD_GOLD := 50
 const TOAST_TIME := 1.2
 const SAVE_ICON := preload("res://assets/ui/icons/save.png")
+const PLAY_ICON := preload("res://assets/ui/icons/play.png")
+const RETRY_ICON := preload("res://assets/ui/icons/refresh.png")
+const CROWN := preload("res://assets/ui/adventure/crown.png")
+const BROKEN_HEART := preload("res://assets/ui/adventure/life_sealed.png")
 
 var run: AdventureRun
 var state: RunState:
@@ -73,6 +80,8 @@ var keys := KeyHints.new()
 var slots: Array[CardSlot] = []
 ## 开战了还没回来
 var _in_battle := false
+## 战斗页面里点了结束的按钮之后（结算、重来）发生了什么：回到这一页时按它重新摆
+var _after_battle: RunState.Outcome
 ## 商店每一格的中心（布局给出）、商店那一块的范围、分隔线的 x
 var _shop_rect := Rect2()
 var _separator_x := 0.0
@@ -263,7 +272,45 @@ func _on_start_pressed() -> void:
 	global_var.battle_equip_list_2 = mine.map(func(u): return u[1])
 	global_var.battle_level = ""
 	_in_battle = true
-	start_battle.emit({"sim": run.fight.sim})
+	_after_battle = null
+	start_battle.emit({"sim": run.fight.sim, "ending": battle_ending, "menu_back": ["ui.adventure.save_quit", SAVE_ICON, func(): back_to_menu.emit()]})
+
+
+## 战斗结束时战斗页面放什么（battle.gd 的 options.ending，docs/plans/adventure-mvp-ui.md 4.5）：
+## - 赢："继续"，原因后面是赢到的卡包；
+## - 输：金色的"重来"（下面一句回到哪一刻）和"继续 ♥−1"；平：同样，卡包灰掉、划掉，"继续"不扣生命；
+## - 只剩 1 点生命时输了："继续"换成红色的"结束这一局"，确认一次；
+## - 最后一个回合输了、平了：结果上面一个王冠，"重来"和"结束这一局"，确认一次。
+## 点了之后结算（settle）或重来（retry），回到这一页再按发生了什么重新摆
+func battle_ending(_winner: int) -> Dictionary:
+	var result: String = run.fight.result
+	var pack: String = run.foes[run.fight.foe].pack
+	if result == "win":
+		return {"reward": pack, "buttons": [{"text": "ui.adventure.continue", "icon": PLAY_ICON, "style": "primary", "on_press": _settle}]}
+	var buttons := [{"text": "ui.adventure.retry", "icon": RETRY_ICON, "style": "primary", "note": tr("ui.adventure.retry_note"),
+		"on_press": _retry}]
+	var ending := {"buttons": buttons}
+	if result == "draw":
+		ending.reward = pack
+		ending.reward_lost = true
+	if run.final_round():
+		ending.mark = "round_final"
+		buttons.append({"text": "ui.adventure.end", "icon": CROWN, "style": "danger", "on_press": _settle,
+			"confirm": {"title": "ui.adventure.end_title", "ok": "ui.adventure.end", "emblem": CROWN}})
+	elif result == "loss" and state.life <= 1:
+		buttons.append({"text": "ui.adventure.end", "icon": BROKEN_HEART, "style": "danger", "on_press": _settle,
+			"confirm": {"title": "ui.adventure.end_title", "ok": "ui.adventure.end", "emblem": BROKEN_HEART}})
+	else:
+		buttons.append({"text": "ui.adventure.continue", "style": "plain", "life": -1 if result == "loss" else 0, "on_press": _settle})
+	return ending
+
+
+func _settle() -> void:
+	_after_battle = run.settle()
+
+
+func _retry() -> void:
+	_after_battle = run.retry()
 
 
 ## 选对手：盖在这一页上的整屏的一层；点"选这个"就是选定，回到这一页
@@ -280,14 +327,28 @@ func open_view() -> PickLayer:
 	return PickLayer.open(self, run, peek, true) if run.picked >= 0 else null
 
 
-## 打完回来：结算（下一步换成战斗页面里的按钮）
+## 打完回来（战斗页面里点了继续、重来、结束这一局）：这一局结束了去结算页；重来是整个状态换了，卡牌节点重新生成；
+## 结算了按发生了什么重新摆（赢到的卡包从画面中间飞进手牌）
 func _on_visibility_changed() -> void:
 	if not visible:
 		return
 	_layout()
-	if _in_battle:
-		_in_battle = false
-		apply(run.settle())
+	if not _in_battle:
+		return
+	_in_battle = false
+	var out := _after_battle
+	_after_battle = null
+	if run.end:
+		run_over.emit()
+		return
+	if out == null:
+		refresh()
+	elif out.events and out.events[0].type == "retry":
+		board.reset()
+		board.sync([], 0)
+		refresh()
+	else:
+		apply(out)
 
 
 # ---------- 布局 ----------

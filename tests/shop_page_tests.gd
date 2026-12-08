@@ -327,7 +327,8 @@ func _check_battle(manager: Node) -> void:
 	page._on_start_pressed()
 	if global_var.battle_card_list_2 != state.lineup().map(func(u): return u[0]) or global_var.battle_card_list_1 != foe.map(func(u): return u[0]):
 		_fail("开战时双方的阵容应交给战斗，实际我方 %s、对方 %s" % [global_var.battle_card_list_2, global_var.battle_card_list_1])
-	await runner._play_battle_and_return(manager)
+	if await runner._finish_battle(manager, "Continue") < 0:
+		_fail("打完应有“继续”")
 	await runner._frames(2)
 	state = page.state
 	if state.turn != turn + 1 or state.gold <= gold:
