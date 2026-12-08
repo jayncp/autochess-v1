@@ -450,7 +450,7 @@ func _test_save_file() -> void:
 	_same(_json(RunSave.load_run().to_dict()), at_pick, "开战不存档：读到的是选定对手那一刻")
 	_same(RunSave.load_run().attempt, 1, "第几次写在文件里")
 	var info := RunSave.summary()
-	_same([info.turn, info.life, info.max_life, info.lineup, info.results, info.attempt], [1, 5, 5, [["erlang", ""]], [], 1], "概要")
+	_same([info.turn, info.life, info.max_life, info.life_cap, info.lineup, info.results, info.attempt], [1, 5, 5, 5, [["erlang", ""]], [], 1], "概要")
 	# 正式文件坏了读备份（上一次写的：选定对手时，第 0 次）
 	var good: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(RunSave.path))
 	FileAccess.open(RunSave.path, FileAccess.WRITE).store_string("{\"version\": 1, \"run\": ")

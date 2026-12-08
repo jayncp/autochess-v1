@@ -99,12 +99,22 @@ func _on_select_level(level_id: String) -> void:
 	_switch(setup)
 
 
-## 冒险：有存着的一局就接着打，没有就开一局新的，进备战页面
+## 冒险：没有存着的一局就直接开始；有就弹入口的对话框（继续、新的一局；不能继续时只有新的一局）
 func _on_to_adventure() -> void:
-	if RunSave.check() == "":
+	if RunSave.check() == "none":
+		_new_run()
+		return
+	var entry := AdventureEntry.open(get_node("MenuScene"))
+	entry.continued.connect(func():
 		AdventureRun.current = RunSave.load_run()
-	else:
-		AdventureRun.start()
+		_open_adventure())
+	entry.started.connect(_new_run)
+
+
+## 新的一局（这一版直接开始，以后先选难度）：存着的那一局删掉
+func _new_run() -> void:
+	RunSave.clear()
+	AdventureRun.start()
 	_open_adventure()
 
 
@@ -126,9 +136,7 @@ func _open_adventure() -> void:
 func _show_summary(run: AdventureRun) -> void:
 	var page := RunSummary.create(run)
 	page.to_menu.connect(load_menu_scene)
-	page.again.connect(func():
-		AdventureRun.start()
-		_open_adventure())
+	page.again.connect(_new_run)
 	_switch(page)
 
 

@@ -192,6 +192,13 @@ ui.adventure.lineup,阵容
 ui.adventure.lineup_code,阵容码
 ui.adventure.main_menu,主菜单
 ui.adventure.again,再来一局
+ui.adventure.new_run,新的一局
+ui.adventure.abandon_title,放弃这一局？
+ui.adventure.abandon,放弃并开始
+ui.adventure.cannot_broken,存着的一局读不了，只能开始新的一局。
+ui.adventure.cannot_newer,存着的一局来自更新版本的游戏，这个版本继续不了。
+ui.adventure.cannot_old,存着的一局来自旧版本的游戏，继续不了。
+ui.adventure.cannot_rules,战斗规则改过了，存着的一局继续不了。
 ui.keys.title,按住显示快捷键，松开就收起
 ui.keys.hover,悬停在牌上
 ui.keys.buttons,按钮

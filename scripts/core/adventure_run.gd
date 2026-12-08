@@ -201,8 +201,8 @@ func can_settle() -> String:
 	return "" if fight else "not_fought"
 
 
-## 一局结束时的小结：打到第几回合、每个回合的结果、赢了几场、生命、拿到的天赋（id，含别的天赋给的）、
-## 最后的阵容（BattleSim 的格式）、怎么结束的
+## 一局的小结（结算页、入口的对话框）：打到第几回合、每个回合的结果、赢了几场、生命（和一开始的上限）、
+## 拿到的天赋（id，含别的天赋给的）、最后的阵容（BattleSim 的格式）、怎么结束的
 func summary() -> Dictionary:
 	return {
 		"turn": player.turn,
@@ -211,6 +211,7 @@ func summary() -> Dictionary:
 		"wins": results.count("win"),
 		"life": player.life,
 		"max_life": player.max_life,
+		"life_cap": life_cap(),
 		"talents": player.talents.map(func(entry): return entry.id),
 		"lineup": player.lineup(),
 		"end": end,

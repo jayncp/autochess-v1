@@ -177,8 +177,8 @@ func _draw_track(turn: int, top: float) -> void:
 ## 生命：两排（3 + 2），满的、空的、被扣掉的；只剩 1 点时那颗心一跳一跳、发红光
 func _draw_lives(top: float) -> void:
 	var h: float = HEART[global_var.touch]
-	var hearts := hearts_of(run)
-	var rows := [hearts.slice(0, 3), hearts.slice(3)]
+	var kinds := hearts_of(run)
+	var rows := [kinds.slice(0, 3), kinds.slice(3)]
 	var beat := 0.0
 	if run.player.life == 1:
 		var t := _time / BEAT
@@ -232,10 +232,15 @@ static func draw_seat(canvas: CanvasItem, center: Vector2, s: float, round_: int
 
 ## 一颗颗心（生命的上限一开始有几颗就几颗）：满的 life_full、空的 life_empty、上限被扣掉的 life_sealed（排在最后）
 static func hearts_of(run_: AdventureRun) -> Array:
-	var hearts := []
-	for i in run_.life_cap():
-		hearts.append("life_full" if i < run_.player.life else ("life_empty" if i < run_.player.max_life else "life_sealed"))
-	return hearts
+	return hearts(run_.player.life, run_.player.max_life, run_.life_cap())
+
+
+## 同上，按生命、现在的上限、一开始的上限（AdventureRun.summary 的 life、max_life、life_cap）
+static func hearts(life: int, max_life: int, cap: int) -> Array:
+	var list := []
+	for i in cap:
+		list.append("life_full" if i < life else ("life_empty" if i < max_life else "life_sealed"))
+	return list
 
 
 static func icon_of(name: String) -> Texture2D:
