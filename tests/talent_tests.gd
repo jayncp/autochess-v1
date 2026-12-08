@@ -365,7 +365,9 @@ func _test_actions() -> void:
 	out = state.start_round()
 	_same(_values(out.events, "free_refreshes", "count"), [4], "38 + 2 利息 + 7 = 47，最多 4 次")
 	# 透支：可以花到 -10；回合开始时（发完钱）还小于 0 这个回合不能买、刷新、升级
-	state = _tstate({"debt": _t([{"when": "always", "do": "gold_floor", "value": -10}])})
+	state = _tstate({"debt": _t([{"when": "always", "do": "gold_floor", "value": -10},
+		{"when": "always", "do": "block", "ops": ["buy", "refresh", "level_up"], "debt": true}]),
+		"gift": _t([{"when": "now", "do": "gold", "amount": 20}])})
 	_take(state, "debt")
 	state.gold = 0
 	_same([state.can_refresh(), state.gold_floor], ["", -10], "金币 0 也能刷新")
@@ -375,6 +377,11 @@ func _test_actions() -> void:
 	state.start_round()
 	_same([state.gold, state.blocked], [-6, ["buy", "refresh", "level_up"]], "发完钱还是 -6：这个回合不能买、刷新、升级")
 	_same([state.can_buy(0), state.can_buy_level(), state.interest()], ["blocked", "blocked", 0], "透支时")
+	var loaded := RunState.from_dict(_json(state.to_dict()), state.config)
+	_same([loaded.debt, loaded.gold_floor, loaded.blocked], [true, -10, ["buy", "refresh", "level_up"]], "读档之后现算：还是负债的回合")
+	_take(state, "gift")
+	_same([state.gold, state.blocked], [14, ["buy", "refresh", "level_up"]], "回合中途金币回正：这个回合还是不能（按回合开始时算）")
+	state.gold = -6
 	state.start_round()
 	_same([state.gold, state.blocked], [-2, ["buy", "refresh", "level_up"]], "还是负的")
 	state.start_round()
@@ -534,7 +541,8 @@ func _test_items_and_stats() -> void:
 
 
 ## 存和读：带着天赋（计数、记住的牌、存入的金币）、摆着的天赋、天赋池、改过的品质顺序经过 JSON 往返不变；
-## 读回来做同样的一串操作，结果逐项相同
+## 读回来做同样的一串操作，结果逐项相同。一直生效的（改数的条目、金币的下限、不能做的操作）不存档，读的时候按设定现算：
+## 和存之前一样，限时的照样到期；调了天赋的数值，进行中的一局读回来用新的
 func _test_talent_save() -> void:
 	_groups += 1
 	var talents := {
@@ -543,13 +551,15 @@ func _test_talent_save() -> void:
 		"bank": _t([{"when": "now", "do": "deposit"}, {"when": "round_start", "do": "gold", "amount": {"of": "stored", "times": 2}, "after": 2, "limit": 1}]),
 		"down": _t([{"when": "now", "do": "next_quality", "amount": 1}]),
 		"luck": _t([{"when": "refresh", "do": "gold", "amount": {"dice": 2, "sides": 6, "times": 1}, "chance": 0.5}]),
+		"cap": _t([{"when": "always", "do": "modifier", "stat": "interest_cap", "op": "add", "value": 2},
+			{"when": "always", "do": "gold_floor", "value": -5}, {"when": "always", "do": "block", "ops": ["sell"], "rounds": 2}]),
 	}
 	for q in [1, 2, 3]:
 		for i in 7:
 			talents["q%d_%d" % [q, i]] = _t([{"when": "now", "do": "free_refreshes", "amount": 1}], q)
 	var state := _tstate(talents, [1, 1, 3], 21)
 	state.gold = 20
-	for id in ["bank", "every", "kept", "down", "luck"]:
+	for id in ["bank", "every", "kept", "down", "luck", "cap"]:
 		_take(state, id)
 	state.gold = 30
 	state.refresh()
@@ -557,6 +567,11 @@ func _test_talent_save() -> void:
 	state.discard(1)
 	var copy := RunState.from_dict(_json(state.to_dict()), state.config)
 	_same(_json(copy.to_dict()), _json(state.to_dict()), "往返不变")
+	_same(["modifiers", "gold_floor", "blocked"].filter(func(k): return state.to_dict().has(k)), [], "算出来的不存档")
+	var passive := func(s: RunState) -> Array:
+		return [s.modifiers, s.gold_floor, s.blocked, s.interest_cap()]
+	_same(passive.call(copy), passive.call(state), "一直生效的读回来现算")
+	_same(passive.call(copy), [[{"stat": "interest_cap", "op": "add", "value": 2, "talent": "cap"}], -5, ["sell"], 4], "现算出来的（利息上限 2 + 2）")
 	var steps := func(s: RunState) -> Array:
 		var log := []
 		s.choose(2)
@@ -567,11 +582,12 @@ func _test_talent_save() -> void:
 		return log
 	_same(steps.call(copy), steps.call(state), "读回来接着做，发生的事一样")
 	_same(_json(copy.to_dict()), _json(state.to_dict()), "之后的状态一样")
-	var old: Dictionary = _json(state.to_dict())
-	for key in ["talents", "talent_pool", "talent_order"]:
-		old.erase(key)
-	var plain := RunState.from_dict(old, state.config)
-	_same([plain.talents, plain.talent_order], [[], state.config.talent_order], "没有天赋那几项的按没有天赋读")
+	_same([copy.blocked, passive.call(copy)], [[], passive.call(state)], "限时的到期了，两边一样")
+	var tuned := RunConfig.new(state.config.rng_seed, state.config.economy, state.config.cards)
+	tuned.talents = talents.duplicate(true)
+	tuned.talents.cap.effects[0].value = 4
+	tuned.talent_order = state.config.talent_order
+	_same(RunState.from_dict(_json(state.to_dict()), tuned).interest_cap(), 6, "调了数值，读回来用新的（2 + 4）")
 
 
 ## 正式的每条天赋：正式数据开一局，在它能出的第一次天赋的回合拿到，机器人再打 6 个回合：不出错、张数守恒、

@@ -439,7 +439,8 @@ func _test_save_file() -> void:
 	FileAccess.open(RunSave.path, FileAccess.WRITE).store_string("{\"version\": 1, \"run\": ")
 	_same([RunSave.check(), RunSave.load_run().picked, RunSave.load_run().attempt], ["", 0, 0], "正式文件坏了读备份")
 	var cases := [["newer", func(d): d.version = 9], ["newer", func(d): d.run.player.version = 99],
-		["rules", func(d): d.battle_version = 0], ["broken", func(d): d.erase("run")]]
+		["old", func(d): d.run.player.version = RunState.VERSION - 1], ["rules", func(d): d.battle_version = 0],
+		["broken", func(d): d.erase("run")]]
 	for c in cases:
 		var data := good.duplicate(true)
 		c[1].call(data)

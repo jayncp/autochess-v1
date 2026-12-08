@@ -754,14 +754,12 @@ func _json(data: Variant) -> Variant:
 	return JSON.parse_string(JSON.stringify(data))
 
 
-## 存和读：全部状态（含随机数、按玩家存的数、改数的条目、认不出的手牌）往返不变；读回来再做同样的一串操作（含刷新），结果逐项相同
+## 存和读：全部状态（含随机数、按玩家存的数、认不出的手牌）往返不变；读回来再做同样的一串操作（含刷新），结果逐项相同。
+## 天赋一直生效的不存档、读的时候现算，在 talent_tests.gd 里查
 func _test_save() -> void:
 	_groups += 1
 	var state := _state(31)
 	state.gold = 40
-	state.modifiers = [{"stat": "refresh_cost", "op": "add", "value": 1}]
-	state.blocked = ["sell"]
-	state.gold_floor = -5
 	state.economy.interest_step = 5
 	state.free_refreshes = 2
 	state.set_locked(true)

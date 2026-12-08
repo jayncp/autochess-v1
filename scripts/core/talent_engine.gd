@@ -1,7 +1,7 @@
 class_name TalentEngine
 ## 天赋的引擎（docs/plans/adventure-logic.md 3.9）：效果什么时候触发、做什么。写法的校验（TalentDB 读数据时用）和执行
 ## 登记在同一张表里。RunState 只存天赋的状态（选了的、天赋池、品质的顺序），从几个入口调这里：
-## 每个操作做完（react）、拿到一条天赋（take）、进入回合（round_blocks）、摆天赋时能出哪些（offerable）。
+## 每个操作做完（react）、拿到一条天赋（take）、重算一直生效的（rebuild）、摆天赋时能出哪些（offerable）。
 ##
 ## 一条效果是 {when, do, 参数}（写法见 data/README.md）：
 ## - 加一种"什么时候"：在 WHENS 加一项，写明它听哪种事、怎么判断；
@@ -11,7 +11,7 @@ class_name TalentEngine
 ## 什么时候：每种一项。
 ## - event：听"发生了什么"里的哪种事（RunState 文件开头的列表）；hit(state, entry, j, e, ev)：这件事算不算，没写就是种类对上就算；
 ## - take(state, e)：拿到时立刻做不做；quiet：触发时不记 trigger；
-## - passive：一直生效的，只能配 passive 的 do，拿到时加进状态；needs：必须写的参数
+## - passive：一直生效的，只能配 passive 的 do，在 rebuild 里现算；needs：必须写的参数
 static var WHENS := {
 	"now": {"take": _take_now, "quiet": true},
 	"always": {"passive": true},
@@ -24,7 +24,7 @@ static var WHENS := {
 }
 
 ## 做什么：每种一项。check(e)：参数的问题（没有是 []，没写就是不要参数）；
-## 一直生效的（passive）是 apply(state, entry, e)：把自己加进状态；别的是 run(state, entry, e, ev)：做一次，返回发生了什么
+## 一直生效的（passive）是 apply(state, entry, e)：重算时把自己算进状态；别的是 run(state, entry, e, ev)：做一次，返回发生了什么
 static var DOS := {
 	"modifier": {"passive": true, "check": _check_modifier, "apply": _apply_modifier},
 	"gold_floor": {"passive": true, "check": _check_gold_floor, "apply": _apply_gold_floor},
@@ -85,7 +85,7 @@ static func listened() -> Array:
 	return _events
 
 
-## 拿到一条天赋（第 stage 次天赋时；from 是给它的那条天赋）：记进 talents，一直生效的加上，拿到时该做的做掉
+## 拿到一条天赋（第 stage 次天赋时；from 是给它的那条天赋）：记进 talents，重算一直生效的，拿到时该做的做掉
 ## （拿到时的、等级已经到了的"升到几级时"）
 static func take(state: RunState, id: String, stage: int, from: String) -> Array:
 	var effects: Array = state.config.talents[id].effects
@@ -96,9 +96,7 @@ static func take(state: RunState, id: String, stage: int, from: String) -> Array
 	state.talents.append(entry)
 	var k := state.talents.size() - 1
 	var events: Array = [{"type": "talent", "talent": id, "from": from}]
-	for e in effects:
-		if WHENS[e.when].get("passive", false):
-			DOS[e.do].apply.call(state, entry, e)
+	rebuild(state)
 	events.append_array(state._xp_levels())  # 升级要的经验可能变少了
 	for j in effects.size():
 		var e: Dictionary = effects[j]
@@ -108,12 +106,16 @@ static func take(state: RunState, id: String, stage: int, from: String) -> Array
 	return events
 
 
-## 进入回合时重算天赋禁止的操作（限时的到期）
-static func round_blocks(state: RunState) -> void:
+## 重算一直生效的效果：改数的条目、金币的下限、这个回合不能做的操作，都从选了的天赋和每条的状态现算，不存档。
+## 选了天赋、读档、进入回合（限时的到期）时调
+static func rebuild(state: RunState) -> void:
+	state.modifiers = []
+	state.gold_floor = 0
+	state.blocked = []
 	for entry in state.talents:
 		for e in state.config.talents[entry.id].effects:
-			if e.do == "block":
-				_apply_block(state, entry, e)
+			if WHENS[e.when].get("passive", false):
+				DOS[e.do].apply.call(state, entry, e)
 
 
 ## 第 stage 次天赋能不能摆出这一条：品质对、这一次能出、条件满足
@@ -234,15 +236,16 @@ static func _apply_gold_floor(state: RunState, _entry: Dictionary, e: Dictionary
 	state.gold_floor = mini(state.gold_floor, e.value)
 
 
-## 不能做的操作 ops：写了 rounds 的从选的那个回合起 rounds 个回合（没写是一直）
+## 不能做的操作 ops：写了 rounds 的从选的那个回合起 rounds 个回合（没写是一直）；
+## 写了 debt 的只在负债的回合（RunState.debt：回合开始时发完钱、天赋做完，金币还小于 0）
 static func _check_block(e: Dictionary) -> Array:
 	if not e.get("ops") is Array or e.ops.is_empty() or e.ops.any(func(o): return not o in BLOCKS):
 		return ["block 的 ops 只能写 %s" % ", ".join(BLOCKS)]
-	return []
+	return [] if e.get("debt", false) is bool else ["block 的 debt 要是真假"]
 
 
 static func _apply_block(state: RunState, entry: Dictionary, e: Dictionary) -> void:
-	if e.has("rounds") and state.turn >= entry.turn + e.rounds:
+	if e.has("rounds") and state.turn >= entry.turn + e.rounds or e.get("debt", false) and not state.debt:
 		return
 	for op in e.ops:
 		if not op in state.blocked:

@@ -25,7 +25,8 @@ extends RefCounted
 ## 天赋（3.9，定义和写法的校验在 TalentDB，效果在 TalentEngine）：每个玩家一个天赋池；流程在天赋的回合调 offer_talents
 ## 摆出 6 张。这里只存天赋的状态（talents、talent_pool、talent_order），效果都在 TalentEngine：每个操作做完之后，
 ## 天赋看这个操作"发生了什么"（_finish → TalentEngine.react），该触发的做掉，做出来的事也接着看。
-## 一直生效的（改数、金币的下限、不能做的操作）选的时候加上。
+## 一直生效的（改数的条目、金币的下限、不能做的操作）不存档，由 TalentEngine.rebuild 从选了的天赋现算：
+## 选了天赋、读档、进入回合时重算。
 ##
 ## 原因（Outcome.reason）：
 ## - no_gold：金币不够（花完会低于金币的下限）
@@ -82,7 +83,7 @@ extends RefCounted
 ## - fortune {gold}：财富的金币
 ## - life {change, life}：生命变了多少、变成几点
 
-const VERSION := 2
+const VERSION := 3
 const MAX_LEVEL := 7
 ## 队列固定 7 格，按等级解锁前几格
 const LINEUP_SIZE := 7
@@ -111,8 +112,6 @@ const OVER_LEVEL_5STAR := 0.1
 ## 天赋一次摆几个位置、一共几张（每个位置明的一张、盖着的一张）
 const TALENT_SLOTS := 3
 const TALENT_OFFER := 6
-## 透支（金币的下限小于 0）：进入回合时金币还小于 0，这个回合不能做的
-const DEBT_BLOCKS := ["buy", "refresh", "level_up"]
 
 
 ## 一个操作的结果：reason 不为空就是没做（原因见文件开头），events 是发生了什么
@@ -136,13 +135,16 @@ var xp := 0
 var level := 1
 ## 按玩家存的数：开局时从设定里复制的经济规则（data/economy.json 的字段），规则只读这一份，以后天赋改它
 var economy := {}
+## 下面三项由天赋现算（TalentEngine.rebuild），不存档：
 ## 金币的下限：花完不能低于它（平时 0，透支的天赋让它小于 0）
 var gold_floor := 0
-## 改数的条目（3.7）：每条 {stat, op, value}，stat 见上面，op 是 add（加减）、mul（乘除）、set（变为固定值）；
-## 天赋加的带 talent（哪条天赋）
+## 改数的条目（3.7）：每条 {stat, op, value, talent}，stat 见上面，op 是 add（加减）、mul（乘除）、set（变为固定值），
+## talent 是哪条天赋给的
 var modifiers: Array = []
-## 这个回合不能做的操作：refresh、buy、level_up、sell（平时是空的）。进入回合时按天赋和透支重算
+## 这个回合不能做的操作：refresh、buy、level_up、sell（平时是空的）
 var blocked: Array = []
+## 负债：这个回合开始时（发完钱、回合开始时的天赋做完）金币小于 0。透支的天赋按它禁止操作
+var debt := false
 var pool: CardPool
 ## 商店：角色格在前、装备格在后，每格是卡牌 id 或 ""（买走了、刷不出）
 var shop: Array = []
@@ -482,7 +484,7 @@ func lineup() -> Array:
 ## 进入下一个回合。第 1 回合（开局）：商店刷一批。
 ## 第 2 回合起：先按上一回合结束时的金币给利息，再发每回合的金币和经验（够了自动升级）、免费刷新的次数；
 ## 商店没锁就免费换一批，锁了就不换，然后解锁。之后是天赋的"每回合开始时"。
-## 最后定这个回合不能做的操作：天赋禁止的，和透支（这时金币还小于 0：不能买、刷新、升级）
+## 最后记下这时是不是负债，重算天赋一直生效的（限时的到期、负债时禁止的）
 func start_round() -> Outcome:
 	var events := []
 	turn += 1
@@ -508,8 +510,8 @@ func start_round() -> Outcome:
 		_refill()
 		events.append({"type": "refresh", "source": "auto", "cost": 0, "shop": shop.duplicate()})
 	TalentEngine.react(self, events)
-	blocked = DEBT_BLOCKS.duplicate() if gold < 0 else []
-	TalentEngine.round_blocks(self)
+	debt = gold < 0
+	TalentEngine.rebuild(self)
 	return Outcome.new("", events)
 
 
@@ -818,7 +820,8 @@ func after_battle(result: String, fortune: int, life_loss: int) -> Outcome:
 
 # ---- 存和读（3.5）----
 
-## 全部状态（含牌库和玩家的随机数、按玩家存的数），可以直接写成 JSON。设定（RunConfig）不在里面，读的时候另给
+## 全部状态（含牌库和玩家的随机数、按玩家存的数），可以直接写成 JSON。设定（RunConfig）不在里面，读的时候另给；
+## 天赋一直生效的（改数的条目、金币的下限、不能做的操作）不在里面，读的时候按设定里的天赋现算
 func to_dict() -> Dictionary:
 	return {
 		"version": VERSION,
@@ -827,9 +830,7 @@ func to_dict() -> Dictionary:
 		"xp": xp,
 		"level": level,
 		"economy": economy.duplicate(true),
-		"gold_floor": gold_floor,
-		"modifiers": modifiers.duplicate(true),
-		"blocked": blocked.duplicate(),
+		"debt": debt,
 		"pool": pool.to_dict(),
 		"shop": shop.duplicate(),
 		"shop_stock": shop_stock.duplicate(),
@@ -847,7 +848,7 @@ func to_dict() -> Dictionary:
 	}
 
 
-## 从 to_dict 的结果恢复（经过 JSON 的也行）；读回来接着操作，结果和没存过的一样。没有天赋那几项的（旧的）按没有天赋读
+## 从 to_dict 的结果恢复（经过 JSON 的也行）；读回来接着操作，结果和没存过的一样。版本要是 VERSION（旧的由 RunSave 挡掉）
 static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 	var state := RunState.new(run_config)
 	state.turn = int(data.turn)
@@ -855,9 +856,7 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 	state.xp = int(data.xp)
 	state.level = int(data.level)
 	state.economy = data.economy.duplicate(true)
-	state.gold_floor = int(data.gold_floor)
-	state.modifiers = data.modifiers.duplicate(true)
-	state.blocked = data.blocked.duplicate()
+	state.debt = data.debt
 	state.pool = CardPool.from_dict(data.pool)
 	state.shop = data.shop.duplicate()
 	state.shop_stock = data.shop_stock.map(func(n): return int(n))
@@ -872,18 +871,18 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 		for key in ["stage", "quality", "gain"]:
 			if entry.has(key):
 				entry[key] = int(entry[key])
-	for raw in data.get("talents", []):
+	for raw in data.talents:
 		var entry: Dictionary = raw.duplicate(true)
 		for key in ["turn", "stage", "stored"]:
 			entry[key] = int(entry[key])
 		for key in ["counts", "fired"]:
 			entry[key] = entry[key].map(func(n): return int(n))
 		state.talents.append(entry)
-	if data.has("talent_pool"):
-		state.talent_pool = CardPool.from_dict(data.talent_pool)
-	state.talent_order = data.get("talent_order", run_config.talent_order).map(func(q): return int(q))
+	state.talent_pool = CardPool.from_dict(data.talent_pool)
+	state.talent_order = data.talent_order.map(func(q): return int(q))
 	state.rng.seed = str(data.rng.seed).to_int()
 	state.rng.state = str(data.rng.state).to_int()
+	TalentEngine.rebuild(state)
 	return state
 
 

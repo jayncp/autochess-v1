@@ -158,7 +158,9 @@
 
 **什么时候**（`when`）：`now` 拿到时；`always` 一直生效（只能配 `modifier`、`gold_floor`、`block`）；`round_start` 之后每回合开始时（不含选的那个回合）；`reach_level` 等级到了 `level`（已经到了就立刻，只一次）；`level_up` 升级时（买的、经验够了自动升的、快速升级都算）；`refresh` 刷新商店时（花钱的和免费的，不算进入回合的和天赋刷的）；`buy` 买牌时；`awaken` 合成觉醒时。
 
-**计数和计时**（都可以不写）：`after` 选了之后第几个回合起（`round_start`，默认 1）；`turns` 只在这几个回合（`round_start`）；`every` 每发生几次触发一次；`limit` 一共触发几次；`chance` 触发的概率。一直生效的 `block` 用 `rounds`：从选的那个回合起几个回合。
+**计数和计时**（都可以不写）：`after` 选了之后第几个回合起（`round_start`，默认 1）；`turns` 只在这几个回合（`round_start`）；`every` 每发生几次触发一次；`limit` 一共触发几次；`chance` 触发的概率。一直生效的 `block` 用 `rounds`、`debt`（见下表）。
+
+**一直生效的**（`modifier`、`gold_floor`、`block`）不写进存档：选了天赋、读档、进入回合时，从选了的天赋现算（`TalentEngine.rebuild`），所以调了数值，进行中的一局读档之后就是新的。
 
 **做什么**（`do`）：
 
@@ -166,8 +168,8 @@
 |---|---|
 | `gold`、`xp`、`free_refreshes` | `amount` 数量 |
 | `modifier` | `stat`（`RunState.STATS` 里的）、`op`（`add`、`mul`、`set`）、`value`：改数的条目 |
-| `gold_floor` | `value`：金币的下限（透支，几个取低的）；进入回合时金币还小于 0，这个回合不能买、刷新、升级 |
-| `block` | `ops`（`buy`、`refresh`、`level_up`、`sell`）、`rounds`：不能做的操作 |
+| `gold_floor` | `value`：金币的下限（透支，几个取低的） |
+| `block` | `ops`（`buy`、`refresh`、`level_up`、`sell`）：不能做的操作；`rounds` 只在从选的那个回合起几个回合；`debt` 为 `true` 时只在负债的回合（回合开始时发完钱、天赋做完，金币还小于 0） |
 | `card` | 给牌：`card` 指定的 id（卡牌或效果牌；`kept` 是这条天赋记住的那张，`event` 是买的那张），或者 `filter` 按条件随机（写法同卡包；`star` 可以写成数量）；`count` 几张；`same` 几张同一种；`each` 这一局卡池里符合的每种 1 张；`awakened` 觉醒的；`odds` 按高几级的商店概率先定星级；`keep` 记住给的第一张 |
 | `pick` | 从几张里选 1 张：`filter`、`count` 摆几张、`gain` 选中的拿几张、`awakened` |
 | `shop` | `star`：刷一次商店，都是这个星级 |
