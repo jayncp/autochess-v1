@@ -318,8 +318,8 @@ talent_desc.t036,你不再获得利息；每回合开始时额外获得 {1.value
 talent_desc.t037,你的利息翻倍
 talent_desc.t038,获得 {0.amount} 金币；利息上限从 3 提高到 6（每 10 金币 1 利息，存满 60）
 talent_desc.t039,回合开始时，手里每有 {0.amount.step} 金币获得 {0.amount.times} 次免费刷新（最多 {0.amount.max} 次）
-talent_desc.t040,你的金币可以花到 {0.value}；回合开始时如果金币小于 0，这个回合不能购买、刷新、升级
-talent_desc.t041,你的金币可以花到 {0.value}；回合开始时如果金币小于 0，这个回合不能购买、刷新、升级
+talent_desc.t040,你的金币可以花到 {0.value}
+talent_desc.t041,你的金币可以花到 {0.value}；回合开始时发完这回合的金币后如果仍小于 0，这个回合不能购买、刷新、升级
 talent_desc.t042,存入：立刻失去手里全部金币，{1.after} 个回合后取回 {1.amount.times} 倍（最多取回 {1.amount.max}）
 talent_desc.t043,立刻获得和你手里金币一样多的金币（最多 {0.amount.max}）
 talent_desc.t044,你每次升级的花费减少 {0.value:abs}
