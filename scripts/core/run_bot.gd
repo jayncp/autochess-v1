@@ -7,8 +7,9 @@ extends RefCounted
 ## 钱多就刷新（每回合最多 2 次）；偶数回合钱够就升级；手牌里的角色能上场的上场，多出来的单张卖掉（只留凑合成的），
 ## 手牌里的装备装到没带装备的角色身上。
 ## 存钱（reserve 大于 0）：买来上场补空位的角色照买，别的花销（凑合成、装备、刷新、升级）花完都要留下 reserve。
-## 冒险模式（play，docs/plans/adventure-logic.md 3.10）：手里的卡包拿到就打开，选自己已有张数最多的那张（一样多选前面的）；
-## 再运营；选对手按 pick_mode：weak 一直选弱的，strong 打得过（开战前先算一遍）就选强的。不重来。
+## 冒险模式（play，docs/plans/adventure-logic.md 3.10）：天赋选第一张、不删；手里的卡包、快速升级拿到就用（清仓不用），
+## 摆出来的牌选自己已有张数最多的那张（一样多选前面的）；再运营；选对手按 pick_mode：weak 一直选弱的，
+## strong 打得过（开战前先算一遍）就选强的。不重来。
 
 ## 刷新时手里至少要有这么多金币
 const REFRESH_GOLD := 8
@@ -32,31 +33,42 @@ func _init(run_state: RunState, step := Callable()) -> void:
 	on_step = step
 
 
-## 冒险模式的一个回合（进入回合之后、开战之前）：开卡包、运营、选对手
+## 冒险模式的一个回合（进入回合之后、开战之前）：选天赋、开卡包、运营、选对手
 func play(run: AdventureRun) -> void:
 	state = run.player
+	resolve()
 	open_items()
 	act()
+	resolve()
 	var foe := pick_foe(run)
 	_do("选%s对手" % ("强的" if foe == 1 else "弱的"), run.pick_opponent(foe))
 
 
-## 手牌里的效果牌（卡包）都打开，摆出来的选自己已有张数最多的那张
+## 手牌里的卡包、快速升级都用掉（清仓不用），摆出来的接着选
 func open_items() -> void:
 	var i := 0
 	while i < state.hand.size():
 		var id: String = state.hand[i].card
-		if not ItemDB.has(id) or state.can_use(i) != "":
+		if not ItemDB.has(id) or ItemDB.item(id).kind == "clearance" or state.can_use(i) != "":
 			i += 1
 			continue
-		_do("打开 %s" % ItemDB.item_name(id), state.use(i))
-		while state.pending:
-			var cards: Array = state.pending[0].cards
-			var best := 0
-			for k in cards.size():
-				if state.owned(cards[k]) > state.owned(cards[best]):
-					best = k
-			_do("选 %s" % CardDB.card_name(cards[best]), state.choose(best))
+		_do("用 %s" % ItemDB.item_name(id), state.use(i))
+		resolve()
+
+
+## 待选的队列选完：天赋选第一个位置的，摆出来的牌选自己已有张数最多的那张
+func resolve() -> void:
+	while state.pending:
+		var head: Dictionary = state.pending[0]
+		if head.kind == "talent":
+			_do("选天赋 %s" % TalentDB.desc(head.slots[0][0]), state.choose(0))
+			continue
+		var cards: Array = head.cards
+		var best := 0
+		for k in cards.size():
+			if state.owned(cards[k]) > state.owned(cards[best]):
+				best = k
+		_do("选 %s" % CardDB.card_name(cards[best]), state.choose(best))
 
 
 ## 选哪个对手：WEAK 是 0；STRONG 是打得过强的就 1，否则 0

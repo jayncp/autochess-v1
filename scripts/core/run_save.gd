@@ -2,7 +2,8 @@ class_name RunSave
 ## 冒险模式一局的存档：user://run.json（docs/plans/adventure-logic.md 3.8，字段见 docs/design/save-data.md）。
 ## 和进度存档 save.json 分开，只有一份：每个存档点（AdventureRun._save）覆盖它，"重来"和退出重进都读它，一局结束时删掉。
 ## 写法沿用 SaveData：先写 .tmp，原文件改名为 .bak，再改名为正式文件；正式文件读不了时读 .bak。
-## 读的时候核对版本：格式版本比游戏新，或者战斗规则的版本（BattleSim.VERSION）不一样，这一局不能继续，由界面提示后 clear()。
+## 读的时候核对版本：格式版本比游戏新，对局状态的版本（RunState.VERSION）和游戏的不一样（旧的不升级，直接作废），
+## 或者战斗规则的版本（BattleSim.VERSION）不一样，这一局不能继续，由界面提示后 clear()。
 
 const VERSION := 1
 
@@ -29,7 +30,8 @@ static func exists() -> bool:
 	return FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak")
 
 
-## 存着的一局能不能继续：""（能）、none（没有）、broken（读不了）、newer（来自更新版本的游戏）、rules（战斗规则变了）
+## 存着的一局能不能继续：""（能）、none（没有）、broken（读不了）、newer（来自更新版本的游戏）、
+## old（来自旧版本的游戏，对局状态的格式改过）、rules（战斗规则变了）
 static func check() -> String:
 	return _load()[0]
 
@@ -72,8 +74,11 @@ static func _load() -> Array:
 		data = _read(path + ".bak")
 	if data == null:
 		return ["broken", {}]
-	if data.version > VERSION or int(data.run.player.get("version", 0)) > RunState.VERSION:
+	var player_version := int(data.run.player.get("version", 0))
+	if data.version > VERSION or player_version > RunState.VERSION:
 		return ["newer", {}]
+	if player_version < RunState.VERSION:
+		return ["old", {}]
 	if int(data.battle_version) != BattleSim.VERSION:
 		return ["rules", {}]
 	return ["", data]

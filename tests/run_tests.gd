@@ -7,6 +7,7 @@ extends SceneTree
 const Harness := preload("res://tests/battle_harness.gd")
 const RunStateTests := preload("res://tests/run_state_tests.gd")
 const AdventureTests := preload("res://tests/adventure_tests.gd")
+const TalentTests := preload("res://tests/talent_tests.gd")
 const ShopPageTests := preload("res://tests/shop_page_tests.gd")
 ## 回放开头的停顿（battle_manager.PACE.start），不属于任何时点
 const PACE_START := 0.4
@@ -44,6 +45,7 @@ func _initialize() -> void:
 	_run_lineup_codes()
 	_failures.append_array(RunStateTests.new().run())
 	_failures.append_array(AdventureTests.new().run())
+	_failures.append_array(TalentTests.new().run())
 	# 测试卡（tests/cases/cards.json）只在规则用例、单元测试、回放检查里用，之后移除，不影响数据检查和冒烟流程
 	Harness.add_test_cards()
 	_run_battle_cases()
@@ -96,6 +98,10 @@ func _check_data() -> void:
 		keys.append("level." + level_id)
 	for item_id in ItemDB.all():
 		keys.append_array(["item." + item_id, "item_desc." + item_id])
+	for talent_id in TalentDB.all():
+		keys.append("talent_desc." + talent_id)
+	for category in TalentDB.CATEGORIES:
+		keys.append("talent_category." + category)
 	var locale := TranslationServer.get_locale()
 	TranslationServer.set_locale("en")
 	for key in keys:
@@ -105,7 +111,8 @@ func _check_data() -> void:
 	_check_card_names()
 	_check_awakened()
 	_check_font_coverage()
-	print("数据检查：%d 张卡（另有 %d 张觉醒牌），%d 种效果牌，%d 个关卡" % [CardDB.all().size(), CardDB.all_awakened().size(), ItemDB.all().size(), LevelDB.all().size()])
+	print("数据检查：%d 张卡（另有 %d 张觉醒牌），%d 种效果牌，%d 条天赋，%d 个关卡" % [CardDB.all().size(), CardDB.all_awakened().size(),
+		ItemDB.all().size(), TalentDB.all().size(), LevelDB.all().size()])
 	if not no_art.is_empty():
 		print("  还没有卡图的卡：%s" % ", ".join(no_art))
 
