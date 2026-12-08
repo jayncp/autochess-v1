@@ -171,6 +171,10 @@ ui.adventure.win_gives,赢了给
 ui.adventure.or,或
 ui.adventure.pick,选对手
 ui.adventure.save_quit,保存并退出
+ui.adventure.foes,对手
+ui.adventure.round_n,第 %d 回合
+ui.adventure.pick_this,选这个
+ui.adventure.picked,已选定
 ui.keys.title,按住显示快捷键，松开就收起
 ui.keys.hover,悬停在牌上
 ui.keys.buttons,按钮

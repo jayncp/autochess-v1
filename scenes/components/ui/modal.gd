@@ -9,6 +9,8 @@ const GROUP := &"modal"
 const Z := 1500
 
 var pause_below := false
+## 这一层上面的卡能出快看（整屏的一层，比如冒险模式的选对手）：快看只在最上面一层允许时出现
+var allow_peek := false
 
 
 func _init() -> void:
@@ -25,13 +27,20 @@ static func top(tree: SceneTree) -> Modal:
 	return open[-1] if open else null
 
 
+## 有挡住快看的一层：最上面那一层不允许快看（allow_peek）
+static func blocks_peek(tree: SceneTree) -> bool:
+	var layer := top(tree)
+	return layer != null and not layer.allow_peek
+
+
 ## 关掉这一层（叉、点框外、Esc）；子类可以改成带结果的关闭
 func close() -> void:
 	queue_free()
 
 
 func _enter_tree() -> void:
-	get_tree().call_group(CardPeek.GROUP, "cancel")
+	if not allow_peek:
+		get_tree().call_group(CardPeek.GROUP, "cancel")
 	if pause_below:
 		process_mode = PROCESS_MODE_ALWAYS
 		get_tree().paused = true

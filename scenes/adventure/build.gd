@@ -266,9 +266,18 @@ func _on_start_pressed() -> void:
 	start_battle.emit({"sim": run.fight.sim})
 
 
-## 选对手（下一步换成整屏的一层）：先选弱的那个
-func open_pick() -> void:
-	apply(run.pick_opponent(0))
+## 选对手：盖在这一页上的整屏的一层；点"选这个"就是选定，回到这一页
+func open_pick() -> PickLayer:
+	var layer := PickLayer.open(self, run, peek)
+	layer.chose.connect(func(i: int):
+		layer.close()
+		apply(run.pick_opponent(i), start_button))
+	return layer
+
+
+## 查看对手（选定之后）：同一层只有选定的那一排
+func open_view() -> PickLayer:
+	return PickLayer.open(self, run, peek, true) if run.picked >= 0 else null
 
 
 ## 打完回来：结算（下一步换成战斗页面里的按钮）
@@ -526,6 +535,7 @@ func _build_battle() -> void:
 			button.pressed.connect(func(): apply(state.sort_hand()))
 		elif icon == "eye":
 			view_button = button
+			button.pressed.connect(open_view)
 	battle.add_child(row)
 	start_button.text = "ui.adventure.pick"
 	start_button.theme_type_variation = &"PrimaryButton"

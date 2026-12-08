@@ -342,7 +342,13 @@ func _check_empty_battle(_manager: Node) -> void:
 		_fail("还没选对手时主按钮应是“选对手”、查看对手灰着")
 	page._on_start_pressed()
 	await runner._frames(1)
-	if page.run.picked < 0 or page.start_button.text != "ui.battle.start" or not page.start_button.disabled:
+	var layers := page.find_children("*", "PickLayer", true, false)
+	if layers.size() != 1:
+		_fail("点“选对手”应打开选对手的一层")
+		return
+	layers[0].find_child("Pick0", true, false).pressed.emit()
+	await runner._frames(1)
+	if page.run.picked != 0 or page.start_button.text != "ui.battle.start" or not page.start_button.disabled:
 		_fail("选了对手、队列空着时主按钮应是灰着的“开始战斗”")
 
 
