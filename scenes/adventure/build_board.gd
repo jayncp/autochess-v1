@@ -1,6 +1,6 @@
 class_name BuildBoard
 extends BoardDrag
-## 冒险（试玩）备战页面的卡牌和拖放（docs/plans/shop-build-ui.md 第 4 节）。拖动的公共部分见 BoardDrag。
+## 冒险模式备战页面的卡牌和拖放（docs/plans/shop-build-ui.md 第 4 节、adventure-mvp-ui.md 4.1、4.3）。拖动的公共部分见 BoardDrag。
 ## 状态只在 RunState：这里按它摆卡（sync），每个拖放、点击翻译成 RunState 的一个操作，结果交给页面（page.apply）。
 ## 手牌、队列里的卡牌节点和 RunState 里的那一项（字典）一一对应（搬动时整个字典搬，所以节点跟着它走、有移动的动画）。
 ## - 商店的牌：点一下就买（进手牌）；买不起的点了不买、拖不动，抖一下；拖到手牌区进手牌，拖到卡位上场 / 替换 / 装备；
@@ -379,10 +379,12 @@ func tap_card(card) -> void:
 		page.apply(state.buy(card.get_meta("shop")), card)
 		return
 	if ItemDB.has(card.card_id):
-		return_card(card)
-		if card != _lowered:
-			lift_item(card)
+		# 抬着的那张再点一下是收回（按下时已经收回了的也算）
+		var was_lifted: bool = card == lifted or card == _lowered
 		_lowered = null
+		return_card(card)
+		if not was_lifted:
+			lift_item(card)
 		return
 	super.tap_card(card)
 

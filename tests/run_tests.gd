@@ -9,6 +9,7 @@ const RunStateTests := preload("res://tests/run_state_tests.gd")
 const AdventureTests := preload("res://tests/adventure_tests.gd")
 const TalentTests := preload("res://tests/talent_tests.gd")
 const ShopPageTests := preload("res://tests/shop_page_tests.gd")
+const AdventurePageTests := preload("res://tests/adventure_page_tests.gd")
 ## 回放开头的停顿（battle_manager.PACE.start），不属于任何时点
 const PACE_START := 0.4
 const TIMEOUT_SEC := 300.0
@@ -969,8 +970,10 @@ func _run_smoke() -> void:
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
 
-	# 冒险（试玩）的备战页面
+	# 冒险模式：备战页面的商店那一半、一局的流程
 	_failures.append_array(await ShopPageTests.new(self).run(manager))
+	await _frames(2)
+	_failures.append_array(await AdventurePageTests.new(self).run_all(manager))
 	await _frames(2)
 
 	await _check_safe_area()
@@ -2011,10 +2014,95 @@ func _check_safe_area() -> void:
 	if hit.call(build.fold_button).intersects(Rect2(last_slot.global_position - last_slot.size / 2, last_slot.size).grow(-1)):
 		fail.call("收起后队列应让开收起按钮")
 	build.set_collapsed(false)
+	await _check_adventure_safe(build, view, safe, fail, hit, inside, check_hits)
 	AdventureRun.current = null
 	view.free()
 	global_var.touch = touch
 	SafeArea.simulated = {}
+
+
+## 冒险模式新加的（手机）：选对手的一层、选天赋的叉、效果牌的"打开"、战斗结束的按钮、结算页、入口的对话框：
+## 点击范围不小于 110、不重叠，都在安全区里面；天赋的叉不压住旁边的牌
+func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail: Callable, hit: Callable, inside: Callable, check_hits: Callable) -> void:
+	var run: AdventureRun = build.run
+	var state := run.player
+	var pick: PickLayer = build.open_pick()
+	await _frames(2)
+	var pick_buttons: Array = ["Back", "Pick0", "Pick1"].map(func(n): return pick.find_child(n, true, false))
+	check_hits.call("选对手的按钮", pick_buttons)
+	for control in pick_buttons:
+		inside.call("选对手的 " + control.name, hit.call(control), safe)
+	pick.free()
+	# 选天赋：叉不压住旁边的牌和别的叉
+	state.offer_talents(1)
+	build.refresh()
+	await _frames(2)
+	var slots: Array = build.pending_panel.slots
+	var closes: Array = slots.filter(func(s): return s.has("close")).map(func(s): return s.close)
+	if closes.size() != RunState.TALENT_SLOTS:
+		fail.call("选天赋时每个位置应有叉")
+	check_hits.call("选天赋的叉", closes)
+	for i in slots.size():
+		inside.call("天赋的牌", slots[i].card.get_global_rect(), safe)
+		if not slots[i].has("close"):
+			continue
+		inside.call("天赋的叉", hit.call(slots[i].close), safe)
+		for j in slots.size():
+			if j != i and hit.call(slots[i].close).intersects(slots[j].card.get_global_rect()):
+				fail.call("第 %d 个天赋的叉压住了第 %d 张牌" % [i + 1, j + 1])
+	state.pending.clear()
+	# 效果牌的"打开"
+	state.gain("beast_low")
+	build.refresh()
+	var card = build.board.hand_node.player_hand.filter(func(c): return c.card_id == "beast_low")[0]
+	build.board.tap_card(card)
+	check_hits.call("效果牌的打开", [build.board.verb])
+	inside.call("效果牌的打开", hit.call(build.board.verb), safe)
+	build.board.lower_item()
+	# 战斗结束的按钮（输了：重来、继续）
+	state.gain("soldier")
+	state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, 0])
+	run.foes[1].code = "erlang / erlang / erlang"
+	run.pick_opponent(1)
+	run.battle()
+	var battle: Control = load("res://scenes/battle/battle.tscn").instantiate()
+	battle.options = {"sim": run.fight.sim, "ending": build.battle_ending}
+	view.add_child(battle)
+	await _frames(2)
+	battle.show_result(run.fight.sim.winner, "")
+	await _frames(2)
+	var ending: Array = battle._buttons.get_children()
+	if ending.size() != 2:
+		fail.call("输了应有重来、继续两个按钮，实际 %d 个" % ending.size())
+	check_hits.call("战斗结束的按钮", ending + [battle.get_node("Gear")])
+	for control in ending:
+		inside.call("战斗结束的 " + control.name, hit.call(control), safe)
+	battle.free()
+	# 结算页、入口的对话框
+	run.settle()
+	run.end = "out"
+	var summary := RunSummary.create(run)
+	view.add_child(summary)
+	await _frames(2)
+	var summary_buttons: Array = ["MainMenu", "Again", "LineupCode", "Gear"].map(func(n): return summary.find_child(n, true, false))
+	check_hits.call("结算页的按钮", summary_buttons)
+	for control in summary_buttons:
+		inside.call("结算页的 " + control.name, hit.call(control), safe)
+	summary.free()
+	var path := RunSave.path
+	RunSave.path = "user://test_safe_run.json"
+	run.end = ""
+	run.persist = true
+	run._save()
+	var entry := AdventureEntry.open(view)
+	await _frames(2)
+	var entry_buttons: Array = ["NewRun", "Continue", "Close"].map(func(n): return entry.find_child(n, true, false))
+	check_hits.call("入口的按钮", entry_buttons)
+	for control in entry_buttons:
+		inside.call("入口的 " + control.name, hit.call(control), safe)
+	entry.free()
+	RunSave.clear()
+	RunSave.path = path
 
 
 ## 紧凑模式：设置里的值和页面的布局（队列是不是紧凑卡）

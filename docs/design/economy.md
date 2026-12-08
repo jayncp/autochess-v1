@@ -1,7 +1,7 @@
 # 经济系统
 
 冒险、对战模式里的等级、商店和金币。规则的数字都在 [economic-system.xlsx](economic-system.xlsx)，以表格为准；这里写规则怎么读、怎么估算它的节奏、现在的结论。
-游戏里的规则写成了纯逻辑（`RunState`，[../plans/run-state.md](../plans/run-state.md)），读的数由 `just economy export` 从表格导出到 `data/economy.json`；玩家操作的是冒险（试玩）的备战页面（[art-direction.md](art-direction.md) 5.11）。
+游戏里的规则写成了纯逻辑（`RunState`，[../plans/run-state.md](../plans/run-state.md)），读的数由 `just economy export` 从表格导出到 `data/economy.json`；玩家操作的是冒险模式的备战页面（[art-direction.md](art-direction.md) 5.11）。
 
 ## 1. 规则
 

@@ -3,7 +3,7 @@ extends SceneTree
 ## 用法：just shots <输出目录> [宽度] [高度] [安全区]，默认 1920 × 1080，手机用 2376（宽度超过 2100 时按手机画）；更高的屏幕比如 1920 × 1200（16:10）、1920 × 1440（4:3）。
 ## 按手机画时按样稿的数模拟安全区（左右 132、底部 50，SafeArea.simulated），第四个参数给 nosafe 不模拟；*_safe 几页把安全区外画成斜纹
 ## 截图：主菜单、主题控件、对话框；卡牌一览（cards_*，缩放 1，和样稿 cards.html 的几页对应）；用到卡牌的各界面（含科研模式的阵容码面板）；
-## 冒险试玩的备战页面（shop_*，和样稿 mockups/shop/ 的同名图对应）；设置
+## 冒险模式备战页面的商店那一半（shop_*，和样稿 mockups/shop/ 的同名图对应）；冒险模式的一局（adv_*，和样稿 mockups/adventure/ 的同名图对应）；设置
 ## 设置和存档用截图专用的文件，不读写玩家的存档
 
 var out: String
@@ -19,6 +19,7 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	GameSettings.path = "user://capture_settings.cfg"
 	SaveData.path = "user://capture_save.json"
+	RunSave.path = "user://capture_run.json"
 	# 手机宽度（2376）按手机的样子画：细看面板、菜单项更大，按钮的点击范围扩到 110
 	global_var.touch = width > 2100
 	if global_var.touch and not (args.size() > 3 and args[3] == "nosafe"):
@@ -45,6 +46,7 @@ func _initialize() -> void:
 
 	await _card_pages()
 	await _screens()
+	RunSave.clear()
 	for file in ["capture_settings.cfg", "capture_save.json", "capture_save.json.bak"]:
 		DirAccess.remove_absolute("user://" + file)
 	quit()
@@ -478,6 +480,7 @@ func _screens() -> void:
 	await _frames(3)
 
 	await _shop_shots(manager)
+	await _adventure_shots(manager)
 
 	# 设置：第 1 关已通关
 	SaveData.mark_cleared(LevelDB.all().keys()[0])
@@ -622,7 +625,7 @@ func _shot(name: String) -> void:
 	print("截图 ", name)
 
 
-## 冒险（试玩）的备战页面，摆成样稿 mockups/shop/default_*.png 的样子（第 6 回合、3 级、21 金币，商店、队列、手牌同样的牌）；
+## 冒险模式的备战页面（商店那一半），摆成样稿 mockups/shop/default_*.png 的样子（第 6 回合、3 级、21 金币，商店、队列、手牌同样的牌）；
 ## 名字和样稿的截图对应：default、states（买不起、已有 2、买走、钱不够升级、锁定）、detail_shop / hand / equip、drag_buy / hand / sell、
 ## hand_equip、hand_mid（8 张）、hand_many（12 张）、awake_queue、menu；手机另有 safe（安全区外画成斜纹）
 func _shop_shots(manager: Node) -> void:
@@ -774,6 +777,271 @@ func _shop_shots(manager: Node) -> void:
 	await _shot("shop_menu")
 	menu.free()
 	await _frames(2)
+	AdventureRun.current = null
+	manager.load_menu_scene()
+	await _frames(3)
+
+
+
+# ---------- 冒险模式（adv_*，样稿 mockups/adventure/ 的同名图） ----------
+
+## 样稿的两个对手（第 6 回合）：普通的赢了给动物包，强敌赢了给 3★ 包
+const ADV_FOES := [
+	{"code": "tiger+wooden_sword / soldier+lionheart / pixie / sludge+halo / butterfly", "tier": 4, "system": "rage", "pack": "beast_low", "strong": false},
+	{"code": "minotaur+iron_sword / shield_guard+holy_shield / half_elf / fairy+halo / dryad / tiger_man", "tier": 7, "system": "mixed", "pack": "star_3", "strong": true},
+]
+
+
+## 摆成样稿的那一局（第 6 回合、生命 4/5、3 级 14 经验、21 金币，前五回合赢赢赢输赢；样稿的队列、手牌、两个对手），打开备战页面。
+## items 是手牌末尾加的效果牌；lineup 给了就换掉队列
+func _adventure_run(manager: Node, items: Array = [], lineup: Array = []) -> AdventureRun:
+	RunSave.clear()
+	var run := AdventureRun.start(6, "easy", false)
+	var state := run.player
+	run.results = ["win", "win", "win", "loss", "win"]
+	state.turn = 6
+	state.life = 4
+	state.level = 3
+	state.xp = 14
+	state.gold = 21
+	state.pending.clear()
+	for id in ["tiger", "holy_water", "porcupine", "wooden_sword", "shield_guard"] + items:
+		state.gain(id)
+	for unit in lineup if lineup else [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]]:
+		var k := state.first_empty_slot()
+		state.gain(unit[0])
+		state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, k])
+		if unit[1]:
+			state.gain(unit[1])
+			state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, k])
+	# 商店同样稿
+	for id in state.shop:
+		if id != "":
+			state.pool.put(id)
+	state.shop = ["soldier", "half_elf", "tiger", "holy_lion", "lionheart", "spiked_gauntlet"]
+	for id in state.shop:
+		state.pool.take(id)
+	state.shop_stock = state.shop.map(func(id): return state.stock(id))
+	run.foes = ADV_FOES.duplicate(true)
+	manager._open_adventure()
+	await _frames(8)
+	return run
+
+
+## 冒险模式的一局：备战页面（没选对手、选了强敌、手牌里的卡包、点一下、拖到场上、概况、收起、菜单），选对手（两个、7 个都带装备、查看），
+## 打开卡包（三帧、摆好、只开出两张、细看），选天赋（6 张、删了露出、删空、只剩 1 张），战斗之后（战斗中、赢、输、只剩 1 点生命、
+## 确认、平、最后一个回合、确认），结算页（出局、止步、通关），入口（主菜单、继续还是新的一局、放弃的确认）；手机另有安全区
+func _adventure_shots(manager: Node) -> void:
+	var run := await _adventure_run(manager)
+	var page: Control = manager.current_scene
+	var board: BuildBoard = page.board
+	await _shot("adv_build_default")
+	if global_var.touch:
+		await _safe_shot(page, "adv_safe_build")
+	page.open_status()
+	await _frames(4)
+	await _shot("adv_build_status")
+	if global_var.touch:
+		await _safe_shot(page, "adv_safe_status")
+	Modal.top(self).free()
+	page.set_collapsed(true)
+	await _frames(4)
+	await _shot("adv_build_collapsed")
+	page.set_collapsed(false)
+	var menu: GameMenu = page.open_menu()
+	await _frames(3)
+	await _shot("adv_build_menu")
+	menu.free()
+	# 选对手
+	var layer: PickLayer = page.open_pick()
+	await _frames(4)
+	await _shot("adv_pick_default")
+	if global_var.touch:
+		await _safe_shot(page, "adv_safe_pick")
+	layer.free()
+	run.foes[1].code = "minotaur+iron_sword / shield_guard+holy_shield / half_elf+butterfly_wings / fairy+halo / dryad+venom_sac / tiger_man+war_horn / naga+thorns"
+	layer = page.open_pick()
+	await _frames(4)
+	await _shot("adv_pick_long")
+	layer.free()
+	run.foes = ADV_FOES.duplicate(true)
+	run.pick_opponent(1)
+	page.refresh()
+	await _frames(4)
+	await _shot("adv_build_chosen")
+	layer = page.open_view()
+	await _frames(4)
+	await _shot("adv_pick_view")
+	layer.free()
+	# 手牌里的卡包：留着、点一下、拖到场上
+	run = await _adventure_run(manager, ["beast_low"])
+	page = manager.current_scene
+	board = page.board
+	run.pick_opponent(1)
+	page.refresh()
+	await _frames(4)
+	await _shot("adv_build_pack")
+	var pack = board.hand_node.player_hand.filter(func(c): return c.card_id == "beast_low")[0]
+	board.tap_card(pack)
+	await _frames(6)
+	await _shot("adv_build_pack_tap")
+	if global_var.touch:
+		await _safe_shot(page, "adv_safe_pack_tap")
+	board.lower_item()
+	board.start_drag(pack)
+	board.drag_to(board.slots[4].global_position)
+	await _frames(4)
+	await _shot("adv_build_pack_drag")
+	board.cancel_drag()
+	await _frames(3)
+	# 打开卡包：三帧，摆好；手里有两张老虎（卡包里的老虎"已有 2 + 觉醒"）
+	run.player.gain("tiger")
+	page.refresh()
+	run.player.pool.take("tiger")
+	pack = board.hand_node.player_hand.filter(func(c): return c.card_id == "beast_low")[0]
+	page.use_item(pack)
+	var cards: Array = run.player.pending[0].cards
+	for c in cards:
+		run.player.pool.put(c)
+	run.player.pending[0].cards = ["tiger", "porcupine", "alpha_wolf"]
+	for c in run.player.pending[0].cards:
+		run.player.pool.take(c)
+	page.refresh()
+	var fx: PackFx = page.find_children("*", "PackFx", true, false)[0]
+	# 约 0.1 秒（落下）、0.42 秒（一晃、圆章发光）、0.68 秒（一闪、牌飞出去）
+	for frame in [[0.1, 1], [0.32, 2], [0.26, 3]]:
+		await create_timer(frame[0]).timeout
+		await _shot("adv_pack_open_%d" % frame[1])
+	if is_instance_valid(fx):
+		fx.finish()
+	await _frames(4)
+	await _shot("adv_pack_three")
+	if global_var.touch:
+		await _safe_shot(page, "adv_safe_pack")
+	var detail := board.open_detail(board.pending_cards[0])
+	detail.set_form(true)
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("adv_pack_detail")
+	detail.free()
+	run.player.pending[0].cards = ["tiger", "porcupine"]
+	run.player.pool.put("alpha_wolf")
+	page.refresh()
+	await _frames(4)
+	await _shot("adv_pack_two")
+	# 选天赋（3a 是素的牌）：6 张、删了第 1 张露出下面那张、再删就空了、一共只剩 1 张
+	run.player.pending.clear()
+	run.player.talent_order = [2, 2, 2]
+	run.player.offer_talents(2)
+	page.refresh()
+	await _frames(4)
+	await _shot("adv_talent_six")
+	if global_var.touch:
+		await _safe_shot(page, "adv_safe_talent")
+	run.player.discard(0)
+	page.refresh()
+	await _frames(3)
+	await _shot("adv_talent_revealed")
+	run.player.discard(0)
+	page.refresh()
+	await _frames(3)
+	await _shot("adv_talent_empty")
+	for i in [1, 1, 2]:
+		if run.player.can_discard(i) == "":
+			run.player.discard(i)
+	page.refresh()
+	await _frames(3)
+	await _shot("adv_talent_last")
+	# 战斗之后
+	await _adventure_battle(manager, "fight", [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]], 1)
+	await _adventure_battle(manager, "win", [["erlang", ""], ["erlang", ""]], 0)
+	await _adventure_battle(manager, "loss", [["soldier", ""], ["pixie", ""]], 1)
+	await _adventure_battle(manager, "last", [["soldier", ""]], 1)
+	await _adventure_battle(manager, "draw", [["soldier", ""]], 0, "soldier")
+	await _adventure_battle(manager, "final", [["soldier", ""]], 1)
+	# 结算页
+	for end in ["out", "stop", "clear"]:
+		run = await _adventure_run(manager)
+		run.end = end
+		run.results = ["win", "win", "win", "loss", "win", "win", "loss", "win", "draw", "win", "loss", "win", "loss", "loss"]
+		run.player.turn = 14
+		run.player.life = 0
+		if end != "out":
+			run.results = range(20).map(func(i): return "loss" if i in [3, 10] else ("draw" if i == 8 else "win"))
+			run.results[19] = "win" if end == "clear" else "loss"
+			run.player.turn = 20
+			run.player.life = 3
+		manager._show_summary(run)
+		await _frames(6)
+		await _shot("adv_result_" + end)
+		if global_var.touch and end == "out":
+			await _safe_shot(manager.current_scene, "adv_safe_result_out")
+	# 入口：主菜单、继续还是新的一局、放弃的确认
+	AdventureRun.current = null
+	manager.load_menu_scene()
+	await _frames(4)
+	await _shot("adv_entry_menu")
+	run = AdventureRun.new(RunConfig.for_adventure(6, "easy"))
+	run.persist = true
+	run.begin()
+	run.player.life = 4
+	for unit in [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]]:
+		var k := run.player.first_empty_slot()
+		run.player.gain(unit[0])
+		run.player.drop([RunState.HAND, run.player.hand.size() - 1], [RunState.LINEUP, k])
+		if unit[1]:
+			run.player.gain(unit[1])
+			run.player.drop([RunState.HAND, run.player.hand.size() - 1], [RunState.LINEUP, k])
+	run._save()
+	manager.get_node("MenuScene")._on_adventure_pressed()
+	await _frames(5)
+	await _shot("adv_entry_continue")
+	if global_var.touch:
+		await _safe_shot(manager.get_node("MenuScene"), "adv_safe_entry")
+	manager.find_child("NewRun", true, false).pressed.emit()
+	await _frames(5)
+	await _shot("adv_entry_confirm")
+	for dialog in manager.find_children("*", "Modal", true, false):
+		dialog.free()
+	RunSave.clear()
+	AdventureRun.current = null
+	manager.load_menu_scene()
+	await _frames(3)
+
+
+## 战斗之后的一张：kind 是 fight（战斗中）、win、loss、last（只剩 1 点生命）、draw、final（最后一个回合）；
+## last、final 另截点了"结束这一局"的确认。我方是 lineup，对手是样稿的第 foe 个（draw 换成 foe_code）
+func _adventure_battle(manager: Node, kind: String, lineup: Array, foe: int, foe_code := "") -> void:
+	var run := await _adventure_run(manager, [], lineup)
+	var page: Control = manager.current_scene
+	if kind == "last":
+		run.player.life = 1
+	if kind == "final":
+		run.player.turn = run.rounds()
+		run.results = range(19).map(func(i): return "win")
+	if foe_code:
+		run.foes[foe].code = foe_code
+	run.pick_opponent(foe)
+	page.refresh()
+	page._on_start_pressed()
+	await _frames(4)
+	var battle_manager: Node = manager.get_node("main/battle_manager")
+	battle_manager._on_start_battle_pressed_battle()
+	if kind == "fight":
+		await create_timer(2.5).timeout
+		await _shot("adv_result_fight")
+		if global_var.touch:
+			await _safe_shot(manager.get_node("main"), "adv_safe_result_fight")
+	else:
+		await _frames(2)
+		battle_manager._on_skip_button_pressed()
+		await _frames(6)
+		await _shot("adv_result_" + kind)
+		if global_var.touch and kind in ["loss", "final"]:
+			await _safe_shot(manager.get_node("main"), "adv_safe_result" + ("_final" if kind == "final" else ""))
+		if kind in ["last", "final"]:
+			manager.get_node("main")._buttons.find_child("End", false, false).pressed.emit()
+			await _frames(5)
+			await _shot("adv_result_%s_confirm" % kind)
 	AdventureRun.current = null
 	manager.load_menu_scene()
 	await _frames(3)

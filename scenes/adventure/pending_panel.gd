@@ -47,6 +47,7 @@ func show_state(state_: RunState) -> void:
 	visible = not state.pending.is_empty()
 	for slot in slots:
 		for node in slot.values():
+			remove_child(node)
 			node.queue_free()
 	slots = []
 	if visible and state.pending[0].kind == "talent":
