@@ -73,8 +73,8 @@ func _test_talent_data() -> void:
 			whens[e.when] = true
 			dos[e.do] = true
 	_same(bad, [], "写法不认得、没有说明或草稿编号重复的天赋")
-	_same(TalentDB.WHENS.filter(func(w): return not whens.has(w)), [], "没有天赋用到的时机")
-	_same((TalentDB.PASSIVE + TalentDB.ACTIONS).filter(func(d): return not dos.has(d)), [], "没有天赋用到的效果")
+	_same(TalentEngine.WHENS.keys().filter(func(w): return not whens.has(w)), [], "没有天赋用到的时机")
+	_same(TalentEngine.DOS.keys().filter(func(d): return not dos.has(d)), [], "没有天赋用到的效果")
 	var rules := RunConfig.load_adventure("easy")
 	var orders: Array = rules.talent_orders.duplicate()
 	orders.sort()
@@ -104,7 +104,7 @@ func _test_talent_data() -> void:
 		{"when": "always", "do": "block", "ops": ["fly"]},
 	]
 	for e in wrong:
-		_check(not TalentDB.effect_problems(e).is_empty(), "写错的认得出来：%s" % e)
+		_check(not TalentEngine.problems(e).is_empty(), "写错的认得出来：%s" % e)
 
 
 ## 品质的顺序：开局时按种子从六种里抽一种（同一个种子一样，几十个种子六种都出现），玩家复制一份
@@ -435,7 +435,8 @@ func _test_actions() -> void:
 	var shift := {"up": _t([{"when": "now", "do": "next_quality", "amount": 1}], 1, [1, 2], {"next_quality": [1, 2]}),
 		"down": _t([{"when": "now", "do": "next_quality", "amount": -1}], 1, [1, 2], {"next_quality": [2, 3]})}
 	state = _tstate(shift, [1, 3, 2])
-	_same([state._offerable("up", 1, 1), state._offerable("down", 1, 1), state._offerable("up", 3, 1)], [false, true, false], "出现的条件看下一次的品质")
+	_same([TalentEngine.offerable(state, "up", 1, 1), TalentEngine.offerable(state, "down", 1, 1), TalentEngine.offerable(state, "up", 3, 1)],
+		[false, true, false], "出现的条件看下一次的品质")
 	out = _take(state, "down")
 	_same([state.talent_order, _values(out.events, "talent_quality", "quality")], [[1, 2, 2], [2]], "下一个天赋品质降一档")
 	_same(state.config.talent_order, [1, 3, 2], "设定里的顺序不变")

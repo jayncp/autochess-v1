@@ -179,4 +179,4 @@
 
 **数量**（`amount`、`card` 的 `star`）：整数；`[最小, 最大]` 均匀随机；`{"dice": 3, "sides": 6, "times": 3}` 掷骰子，点数之和乘 `times`；`{"of": …, "step", "times", "add", "max"}` 按 `of` 算（`gold` 手里的金币、`level` 升到的等级、`star` 这件事那张牌的星级、`stored` 存入的金币）：`floor(of / step) × times + add`，不超过 `max`。
 
-写法由 `TalentDB` 加载时校验，测试核对每条都认得、每种时机和效果都有天赋用到。
+每种"什么时候"、"做什么"在 `TalentEngine`（`scripts/core/talent_engine.gd`）的登记表里各是一项（听哪种事、怎么判断；参数的校验、执行），加一种只动那一处。写法由 `TalentDB` 加载时按登记表校验，测试核对每条都认得、每种时机和效果都有天赋用到。
