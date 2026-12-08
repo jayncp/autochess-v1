@@ -265,7 +265,7 @@ item_desc.star_4,4★ 角色或装备，3 选 1
 item_desc.star_5,5★ 角色或装备，3 选 1
 item_desc.level_up,使用后立即升 1 级
 item_desc.level_up_low,5 级及以下可用，使用后立即升 1 级
-item_desc.clearance,把己方场上所有角色和装备按原价卖出
+item_desc.clearance,把场上所有角色和装备按原价卖出
 talent_category.resource,直接给资源
 talent_category.income,每回合的收入
 talent_category.interest,利息和存钱
@@ -289,8 +289,8 @@ talent_desc.t007,获得 {0.amount} 次免费刷新
 talent_desc.t008,获得 {0.amount} 次免费刷新
 talent_desc.t009,获得 {0.amount} 金币、{1.amount} 经验、{2.amount} 次免费刷新
 talent_desc.t010,获得 {0.amount} 金币、{1.amount} 经验、{2.amount} 次免费刷新
-talent_desc.t011,立刻获得 {0.amount} 金币，之后 {1.limit} 个回合每回合开始时获得 {1.amount} 金币
-talent_desc.t012,立刻获得 {0.amount} 金币，之后 {1.limit} 个回合每回合开始时获得 {1.amount} 金币
+talent_desc.t011,获得 {0.amount} 金币；之后 {1.limit} 个回合，每回合开始时获得 {1.amount} 金币
+talent_desc.t012,获得 {0.amount} 金币；之后 {1.limit} 个回合，每回合开始时获得 {1.amount} 金币
 talent_desc.t013,{0.after} 个回合后获得 {0.amount} 金币
 talent_desc.t014,{0.after} 个回合后获得 {0.amount} 金币
 talent_desc.t015,{0.after} 个回合后获得 {0.amount} 金币
@@ -304,27 +304,27 @@ talent_desc.t022,每回合开始时额外获得 {0.value} 金币
 talent_desc.t023,每回合开始时额外获得 {0.value} 金币
 talent_desc.t024,每回合开始时额外获得 {0.value} 金币
 talent_desc.t025,每回合开始时额外获得 {0.value} 金币
-talent_desc.t026,立刻获得 {0.amount} 金币，每回合开始时额外获得 {1.value} 金币
+talent_desc.t026,获得 {0.amount} 金币；每回合开始时额外获得 {1.value} 金币
 talent_desc.t027,每回合开始时额外获得 {0.value} 经验
 talent_desc.t028,每回合开始时额外获得 {0.value} 经验
-talent_desc.t029,立刻获得 {0.amount} 经验，每回合开始时额外获得 {1.value} 经验
+talent_desc.t029,获得 {0.amount} 经验；每回合开始时额外获得 {1.value} 经验
 talent_desc.t030,每回合开始时额外获得 {0.value} 经验
 talent_desc.t031,每回合开始时获得 {0.value} 次免费刷新
-talent_desc.t032,立刻获得 {0.amount} 次免费刷新，每回合开始时再获得 {1.value} 次
-talent_desc.t033,立刻获得 {0.amount} 次免费刷新，每回合开始时再获得 {1.value} 次
-talent_desc.t034,立刻以及第 {2.turns} 回合开始时，各获得 {0.amount} 经验和 {1.amount} 次免费刷新
+talent_desc.t032,获得 {0.amount} 次免费刷新；每回合开始时再获得 {1.value} 次
+talent_desc.t033,获得 {0.amount} 次免费刷新；每回合开始时再获得 {1.value} 次
+talent_desc.t034,获得 {0.amount} 经验、{1.amount} 次免费刷新；第 {2.turns} 回合开始时各再获得一次
 talent_desc.t035,每回合开始时获得 {0.value} 金币、{1.value} 经验、{2.value} 次免费刷新
-talent_desc.t036,你不再获得利息；每回合开始时额外获得 {1.value} 金币和 {2.value} 经验
-talent_desc.t037,你的利息翻倍
+talent_desc.t036,不再获得利息；每回合开始时额外获得 {1.value} 金币、{2.value} 经验
+talent_desc.t037,利息翻倍
 talent_desc.t038,获得 {0.amount} 金币；利息上限 +{1.value}（每 10 金币 1 利息）
-talent_desc.t039,回合开始时，手里每有 {0.amount.step} 金币获得 {0.amount.times} 次免费刷新（最多 {0.amount.max} 次）
-talent_desc.t040,你的金币可以花到 {0.value}
-talent_desc.t041,你的金币可以花到 {0.value}；回合开始时发完这回合的金币后如果仍小于 0，这个回合不能购买、刷新、升级
-talent_desc.t042,存入：立刻失去手里全部金币，{1.after} 个回合后取回 {1.amount.times} 倍（最多取回 {1.amount.max}）
-talent_desc.t043,立刻获得和你手里金币一样多的金币（最多 {0.amount.max}）
-talent_desc.t044,你每次升级的花费减少 {0.value:abs}
-talent_desc.t045,你每次升级的花费减少 {0.value:abs}
-talent_desc.t046,你升到 7 级的花费减半；升到 {1.level} 级时获得 {1.count} 张随机 {1.filter.star}★ 角色
+talent_desc.t039,每回合开始时，手里每有 {0.amount.step} 金币获得 {0.amount.times} 次免费刷新（最多 {0.amount.max} 次）
+talent_desc.t040,金币可以花到 {0.value}
+talent_desc.t041,金币可以花到 {0.value}；回合开始时发完这回合的金币后如果仍小于 0，这个回合不能购买、刷新、升级
+talent_desc.t042,失去手里全部金币，{1.after} 个回合后取回 {1.amount.times} 倍（最多 {1.amount.max}）
+talent_desc.t043,获得和手里金币一样多的金币（最多 {0.amount.max}）
+talent_desc.t044,每次升级的花费减少 {0.value:abs}
+talent_desc.t045,每次升级的花费减少 {0.value:abs}
+talent_desc.t046,升到 7 级的花费减半；升到 {1.level} 级时获得 {1.count} 张随机 {1.filter.star}★ 角色
 talent_desc.t047,每次升级时，获得“升到的等级 + {0.amount.add}”次免费刷新
 talent_desc.t048,每次升级时，获得 {0.count} 张星级等于“升到的等级 − {0.star.add:abs}”的随机角色（最高 {0.star.max}★）
 talent_desc.t049,每次升级时获得 {0.amount} 金币
@@ -335,27 +335,27 @@ talent_desc.t053,接下来 {0.rounds} 个回合不能刷新商店（每回合的
 talent_desc.t054,刷新商店时有 {0.chance} 的概率获得 {0.amount} 次免费刷新
 talent_desc.t055,每刷新商店 {0.every} 次，获得 {0.amount} 次免费刷新
 talent_desc.t056,每刷新商店 {0.every} 次，获得 {0.amount} 经验
-talent_desc.t057,你的商店按高 {0.value} 级的概率出牌（7 级时 5★ 的概率再加 10%）
+talent_desc.t057,商店按高 {0.value} 级的概率出牌（7 级时 5★ 的概率再加 10%）
 talent_desc.t058,刷新一次商店，其中的角色和装备都是 {0.star}★
-talent_desc.t059,按你当前等级的商店概率，获得 {0.count} 张随机角色和 {1.count} 张随机装备，以及 {2.amount} 金币
-talent_desc.t060,按比你当前等级高 {0.odds} 级的商店概率（最高 7 级），获得 {0.count} 张随机角色和 {1.count} 张随机装备
+talent_desc.t059,按当前等级的商店概率，获得 {0.count} 张随机角色、{1.count} 张随机装备、{2.amount} 金币
+talent_desc.t060,按比当前等级高 {0.odds} 级的商店概率（最高 7 级），获得 {0.count} 张随机角色、{1.count} 张随机装备
 talent_desc.t061,获得 {0.amount} 金币；下一次购买的角色或装备额外获得 {1.count} 张
 talent_desc.t062,接下来 {0.limit} 次购买的角色或装备各额外获得 {0.count} 张
 talent_desc.t063,接下来 {0.limit} 次购买的角色或装备各额外获得 {0.count} 张
-talent_desc.t064,每回合开始时，随机获得商店里的 1 张牌
-talent_desc.t065,获得 {0.amount} 金币；你卖出角色和装备时按原价（道具除外）
-talent_desc.t066,获得 {0.count} 张清仓（使用后，把己方场上所有角色和装备按原价卖出）和 {1.amount} 金币
-talent_desc.t067,把你所有的角色和装备按原价卖出，再获得 {1.amount} 金币和 {2.amount} 次免费刷新
+talent_desc.t064,每回合开始时，获得商店里随机 1 张角色或装备
+talent_desc.t065,获得 {0.amount} 金币；卖出角色和装备时按原价（效果牌除外）
+talent_desc.t066,获得 {1.amount} 金币、{0.count} 张清仓（使用后，把场上所有角色和装备按原价卖出）
+talent_desc.t067,把所有的角色和装备按原价卖出，再获得 {1.amount} 金币、{2.amount} 次免费刷新
 talent_desc.t068,上阵人数 +{0.value}（最多 7 人，也就是 7 级的人数）
-talent_desc.t069,获得 {0.count} 张随机 {0.filter.star}★ 角色和 {1.amount} 金币
-talent_desc.t070,随机获得 {0.count} 张 {0.filter.star}★ 角色、{1.count} 张 {1.filter.star}★ 角色、{2.count} 张 {2.filter.star}★ 角色
-talent_desc.t071,获得这一局牌库里每种 {0.filter.star}★ 角色各 1 张，以及 {1.amount} 金币
+talent_desc.t069,获得 {0.count} 张随机 {0.filter.star}★ 角色、{1.amount} 金币
+talent_desc.t070,获得 {0.count} 张随机 {0.filter.star}★ 角色、{1.count} 张随机 {1.filter.star}★ 角色、{2.count} 张随机 {2.filter.star}★ 角色
+talent_desc.t071,获得这一局牌库里每种 {0.filter.star}★ 角色各 1 张、{1.amount} 金币
 talent_desc.t072,获得这一局牌库里每种 {0.filter.star}★ 角色各 1 张
-talent_desc.t073,获得 {0.count} 张随机 {0.filter.star}★ 角色和 {1.count} 张随机 {1.filter.star}★ 装备
-talent_desc.t074,获得 {0.count} 张相同的随机 {0.filter.star}★ 角色，再获得 {1.count} 张随机 {1.filter.star}★ 角色
-talent_desc.t075,获得 {0.count} 张随机 {0.filter.star}★ 角色和 {1.amount} 金币
+talent_desc.t073,获得 {0.count} 张随机 {0.filter.star}★ 角色、{1.count} 张随机 {1.filter.star}★ 装备
+talent_desc.t074,获得 {0.count} 张相同的随机 {0.filter.star}★ 角色、{1.count} 张随机 {1.filter.star}★ 角色
+talent_desc.t075,获得 {0.count} 张随机 {0.filter.star}★ 角色、{1.amount} 金币
 talent_desc.t076,获得 {0.count} 张随机 {0.filter.star}★ 角色
-talent_desc.t077,获得 {0.count} 张随机 {0.filter.star}★ 角色和 {1.amount} 金币
+talent_desc.t077,获得 {0.count} 张随机 {0.filter.star}★ 角色、{1.amount} 金币
 talent_desc.t078,获得 {0.count} 张随机 {0.filter.star}★ 角色
 talent_desc.t079,获得 {0.count} 张随机 {0.filter.star}★ 角色
 talent_desc.t080,获得 {0.count} 张随机 {0.filter.star}★ 角色；{1.after} 个回合后再获得 {1.count} 张
@@ -364,56 +364,56 @@ talent_desc.t082,第 {0.turns} 回合开始时，各获得 {0.count} 张随机 {
 talent_desc.t083,{0.after} 个回合后获得 {0.count} 张随机 {0.filter.star}★ 角色
 talent_desc.t084,获得 {0.amount} 金币；从 {1.count} 张随机 {1.filter.star}★ 角色里选 1 张
 talent_desc.t085,从 {0.count} 张随机 {0.filter.star}★ 角色里选 1 张，获得 {0.gain} 张
-talent_desc.t086,立刻获得 {0.count} 张随机 {0.filter.star}★ 角色，第 {2.turns} 回合开始时获得 {2.count} 张随机 {2.filter.star}★ 角色，第 {4.turns} 回合开始时获得 {4.count} 张随机 {4.filter.star}★ 角色；每次再获得 {1.amount} 金币
+talent_desc.t086,获得 {0.count} 张随机 {0.filter.star}★ 角色；第 {2.turns} 回合开始时获得 {2.count} 张随机 {2.filter.star}★ 角色；第 {4.turns} 回合开始时获得 {4.count} 张随机 {4.filter.star}★ 角色；每次再获得 {1.amount} 金币
 talent_desc.t087,获得 {0.count} 张随机 {0.filter.star}★ 角色；{1.after} 个回合后再获得 {1.count} 张随机 {1.filter.star}★ 角色
 talent_desc.t088,获得 {0.count} 张随机 {0.filter.star}★ 角色；之后每次升级时再获得 {1.count} 张相同的
 talent_desc.t089,获得 {0.count} 张随机 {0.filter.star}★ 角色；之后每次升级时再获得 {1.count} 张相同的
 talent_desc.t090,获得 {0.count} 张随机 {0.filter.star}★ 角色；之后每回合开始时再获得 {1.count} 张相同的
 talent_desc.t091,获得 {0.count} 张相同的随机 {0.filter.star}★ 角色；之后每回合开始时再获得 {1.count} 张相同的
-talent_desc.t092,获得 {0.count} 张豪猪和 {1.amount} 金币
-talent_desc.t093,获得 {0.count} 张随机 {0.filter.star}★ 装备和 {1.amount} 金币
-talent_desc.t094,获得 {0.count} 张随机 {0.filter.star}★ 装备和 {1.count} 张随机 {1.filter.star}★ 装备
+talent_desc.t092,获得 {0.count} 张豪猪、{1.amount} 金币
+talent_desc.t093,获得 {0.count} 张随机 {0.filter.star}★ 装备、{1.amount} 金币
+talent_desc.t094,获得 {0.count} 张随机 {0.filter.star}★ 装备、{1.count} 张随机 {1.filter.star}★ 装备
 talent_desc.t095,获得 {0.count} 张随机 {0.filter.star}★ 装备
-talent_desc.t096,获得 {0.count} 张随机 {0.filter.star}★ 装备和 {1.amount} 金币
+talent_desc.t096,获得 {0.count} 张随机 {0.filter.star}★ 装备、{1.amount} 金币
 talent_desc.t097,从 {0.count} 张随机 {0.filter.star}★ 装备里选 1 张
-talent_desc.t098,立刻获得 {0.amount} 金币；{1.after} 个回合后获得 {1.count} 张随机 {1.filter.star}★ 装备
+talent_desc.t098,获得 {0.amount} 金币；{1.after} 个回合后获得 {1.count} 张随机 {1.filter.star}★ 装备
 talent_desc.t099,获得 {0.count} 张随机 {0.filter.star}★ 装备
-talent_desc.t100,获得 {0.count} 张随机 {0.filter.star}★ 装备和 {1.amount} 金币
-talent_desc.t101,立刻获得 {0.count} 张随机 {0.filter.star}★ 装备；{1.after} 个回合后再获得 {1.count} 张随机 {1.filter.star}★ 装备
+talent_desc.t100,获得 {0.count} 张随机 {0.filter.star}★ 装备、{1.amount} 金币
+talent_desc.t101,获得 {0.count} 张随机 {0.filter.star}★ 装备；{1.after} 个回合后再获得 {1.count} 张随机 {1.filter.star}★ 装备
 talent_desc.t102,{0.after} 个回合后获得 {0.count} 张随机 {0.filter.star}★ 装备
-talent_desc.t103,获得 {0.count} 张随机 {0.filter.star}★ 装备和 {1.amount} 金币
+talent_desc.t103,获得 {0.count} 张随机 {0.filter.star}★ 装备、{1.amount} 金币
 talent_desc.t104,获得 {0.count} 张随机 {0.filter.star}★ 装备
 talent_desc.t105,从 {0.count} 张随机 {0.filter.star}★ 装备里选 1 张
 talent_desc.t106,获得 {0.count} 张随机 {0.filter.star}★ 装备
 talent_desc.t107,获得 {0.count} 张随机 {0.filter.star}★ 装备
-talent_desc.t108,获得 {0.count} 张鹦鹉手偶和 {1.amount} 金币
+talent_desc.t108,获得 {0.count} 张鹦鹉手偶、{1.amount} 金币
 talent_desc.t109,获得木剑、铁剑、银剑各 {0.count} 张
-talent_desc.t110,获得 {0.count} 张金剑和 {1.amount} 金币
+talent_desc.t110,获得 {0.count} 张金剑、{1.amount} 金币
 talent_desc.t111,获得 {0.count} 张圣剑
-talent_desc.t112,获得 {0.count} 张圣剑和 {1.amount} 金币
-talent_desc.t113,获得 {0.count} 张精灵头纱和 {1.amount} 金币
-talent_desc.t114,获得 {0.count} 张千机之匣和 {1.amount} 金币
-talent_desc.t115,获得 {0.count} 张金色蛇首和 {1.amount} 金币
-talent_desc.t116,获得 {0.count} 张苦无和 {1.amount} 金币
-talent_desc.t117,获得 {0.count} 张军团圣盾和 {1.amount} 金币
-talent_desc.t118,获得 {0.count} 张闪光球、{1.count} 张鲁特琴和 {2.amount} 金币
+talent_desc.t112,获得 {0.count} 张圣剑、{1.amount} 金币
+talent_desc.t113,获得 {0.count} 张精灵头纱、{1.amount} 金币
+talent_desc.t114,获得 {0.count} 张千机之匣、{1.amount} 金币
+talent_desc.t115,获得 {0.count} 张金色蛇首、{1.amount} 金币
+talent_desc.t116,获得 {0.count} 张苦无、{1.amount} 金币
+talent_desc.t117,获得 {0.count} 张军团圣盾、{1.amount} 金币
+talent_desc.t118,获得 {0.count} 张闪光球、{1.count} 张鲁特琴、{2.amount} 金币
 talent_desc.t119,获得 {0.count} 张聚宝盆
 talent_desc.t120,获得 {0.count} 张项链
-talent_desc.t121,获得戒指、项链、四叶草、聚宝盆各 {0.count} 张，以及金色精灵、金钱豹各 {4.count} 张
-talent_desc.t122,获得 {0.count} 张相同的随机 {0.filter.star}★ 角色和 {1.amount} 金币
+talent_desc.t121,获得戒指、项链、四叶草、聚宝盆各 {0.count} 张，金色精灵、金钱豹各 {4.count} 张
+talent_desc.t122,获得 {0.count} 张相同的随机 {0.filter.star}★ 角色、{1.amount} 金币
 talent_desc.t123,从 {0.count} 张随机 {0.filter.star}★ 角色里选 1 张，获得 {0.gain} 张
 talent_desc.t124,获得 {0.count} 张相同的随机 {0.filter.star}★ 角色
-talent_desc.t125,获得 {0.count} 张随机的觉醒 {0.filter.star}★ 角色和 {1.amount} 金币
-talent_desc.t126,从 {0.count} 张随机的觉醒 {0.filter.star}★ 角色里选 1 张
-talent_desc.t127,获得 {0.count} 张随机的觉醒 {0.filter.star}★ 角色和 {1.amount} 金币
-talent_desc.t128,立刻获得 {0.amount} 金币；{1.after} 个回合后获得 {1.count} 张随机的觉醒 {1.filter.star}★ 角色
-talent_desc.t129,{0.after} 个回合后获得 {0.count} 张随机的觉醒 {0.filter.star}★ 角色
-talent_desc.t130,{0.after} 个回合后获得 {0.count} 张随机的觉醒 {0.filter.star}★ 角色
-talent_desc.t131,接下来 {0.limit} 次合成觉醒时，各再获得 {0.count} 张随机的同星级觉醒角色
-talent_desc.t132,随机获得另一个当前阶段的金色天赋的效果，并获得 {1.amount} 金币
-talent_desc.t133,随机获得另一个当前阶段的彩色天赋的效果，并获得 {1.amount} 金币
-talent_desc.t134,获得 {0.amount} 金币；你的下一个天赋品质降一档
-talent_desc.t135,你的下一个天赋品质升一档
+talent_desc.t125,获得 {0.count} 张随机 {0.filter.star}★ 觉醒角色、{1.amount} 金币
+talent_desc.t126,从 {0.count} 张随机 {0.filter.star}★ 觉醒角色里选 1 张
+talent_desc.t127,获得 {0.count} 张随机 {0.filter.star}★ 觉醒角色、{1.amount} 金币
+talent_desc.t128,获得 {0.amount} 金币；{1.after} 个回合后获得 {1.count} 张随机 {1.filter.star}★ 觉醒角色
+talent_desc.t129,{0.after} 个回合后获得 {0.count} 张随机 {0.filter.star}★ 觉醒角色
+talent_desc.t130,{0.after} 个回合后获得 {0.count} 张随机 {0.filter.star}★ 觉醒角色
+talent_desc.t131,接下来 {0.limit} 次合成觉醒时，各再获得 {0.count} 张随机同星级觉醒角色
+talent_desc.t132,获得另一个随机金色天赋的效果、{1.amount} 金币
+talent_desc.t133,获得另一个随机彩色天赋的效果、{1.amount} 金币
+talent_desc.t134,获得 {0.amount} 金币；下一个天赋品质降一档
+talent_desc.t135,下一个天赋品质升一档
 talent_desc.t136,接下来 {0.rounds} 个回合不能购买、刷新、升级，之后获得 {1.amount} 金币
 talent_desc.t137,每回合开始时额外获得 {0.value} 经验
-talent_desc.t138,每回合开始时，随机获得商店里的 1 张牌
+talent_desc.t138,每回合开始时，获得商店里随机 1 张角色或装备
