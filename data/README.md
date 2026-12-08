@@ -100,6 +100,7 @@
 ```json
 {
   "pack_groups": {"race_low": ["beast_low", "human_low", "elf_low", "divine_low", "nature_low"], "race_high": [...]},
+  "talent_orders": [[3, 3, 1], [3, 1, 3], [1, 3, 3], [3, 2, 2], [2, 3, 2], [2, 2, 3]],
   "difficulties": {
     "easy": {"life": 5, "strong_gap": 3, "talent_comp": 0.5, "rounds": [
       {"tier": 1, "talent": false, "event": "", "packs": {"weak": ["star_2"], "strong": ["race_low", "equip_low"]}},
@@ -112,15 +113,16 @@
 | 字段 | 含义 |
 |---|---|
 | `pack_groups` | 卡包的分组：回合表里写组名，抽到它时再在组里随机抽一种（种族包是哪个种族随机） |
+| `talent_orders` | 一局三次天赋的品质（1 银、2 金、3 彩）有哪几种顺序：开局时随机一种，玩家看不到；平均每次的星数（7/3）是补偿的基准 |
 | `difficulties` | 按难度各一份（现在只有 `easy`） |
 | `life` | 生命（也是上限） |
 | `strong_gap` | 强的对手比弱的高几档 |
-| `talent_comp` | 天赋的补偿：拿到的天赋星数比平均多一星，对手高几档（天赋做进来之后才用） |
+| `talent_comp` | 天赋的补偿：拿到的天赋星数比平均多一星，对手高几档（加在这个回合的档上再取整；这个回合选的天赋从下一个回合起算） |
 | `rounds` | 20 项，第几回合：`tier` 弱的对手的档（对手库的 `tier`）；`talent` 有没有天赋；`event` 特殊事件（留着，都是空的）；`packs` 弱的、强的对手赢了给的卡包，各写几种（效果牌的 id 或分组），进入回合时各抽一种 |
 
 ## items.json
 
-效果牌（`ItemDB`）：手牌里角色、装备之外的第三种牌，拿来直接用，现在只有卡包（16 种）。不进 `cards.json`、不进牌库、不进阵容码；id 不能和卡牌重复（加载时检查）。名字和说明在翻译表 `item.<id>`、`item_desc.<id>`，图是 `assets/items/<id>.png`（界面那一步加）。一种一行：
+效果牌（`ItemDB`）：手牌里角色、装备之外的第三种牌，拿来直接用：卡包（16 种）和天赋给的快速升级、清仓。不进 `cards.json`、不进牌库、不进阵容码；id 不能和卡牌重复（加载时检查）。名字和说明在翻译表 `item.<id>`、`item_desc.<id>`，图是 `assets/items/<id>.png`（界面那一步加）。一种一行：
 
 ```json
 {"id": "beast_low", "kind": "pack", "filter": {"type": "character", "races": ["beast"], "star": [1, 3]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]}
@@ -129,7 +131,52 @@
 | 字段 | 含义 |
 |---|---|
 | `id` | 种族包 `<种族>_low`（1–3★）、`<种族>_high`（3–5★），装备包 `equip_low`，星级包 `star_<星级>` |
-| `kind` | 种类，现在只有 `pack`（卡包：打开时按条件从牌库抽几种摆出来，选一张） |
+| `kind` | 种类：`pack` 卡包（打开时按条件从牌库抽几种摆出来，选一张）；`level` 快速升级（立即升 1 级，经验留着）；`clearance` 清仓（场上的角色和装备都按原价卖出，场上没有角色时不能用） |
+| `max_level` | 快速升级：这一级及以下才能用（`level_up` 是 7，`level_up_low` 是 5） |
 | `filter` | 卡包抽哪些牌：`type` 类型、`star` 星级（一个数或 `[最低, 最高]`）、`races` 种族（有一个就算），写法同 `CardPool.card_filter` |
 | `count` | 摆出几种（不够有几种出几种） |
 | `star_weights` | 各星级（1★–5★）的倍数，乘在剩余张数上；现在都是 1 |
+
+## talents.json
+
+天赋（`TalentDB`，规则见 `docs/plans/adventure-logic.md` 3.9）：一条一行，现在是天赋表 v3 里"第一批"的 138 条。说明在翻译表 `talent_desc.<id>`，名字 `talent.<id>`（还没起），类别的名字 `talent_category.<类别>`。改了要跑 `just talents` 重写实装表 `docs/design/talent-workbook.xlsx`（测试会核对）。
+
+```json
+{"id": "t011", "draft": 11, "category": "resource", "quality": 1, "stages": [1, 2], "solo": true, "multi": true, "effects": [{"when": "now", "do": "gold", "amount": 3}, {"when": "round_start", "do": "gold", "amount": 2, "limit": 5}]}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `id` | 实装的编号 `t001`…，按草稿表的顺序 |
+| `draft` | 草稿表（天赋表 v3）的编号 |
+| `category` | 类别（界面的图标）：`resource` 直接给资源、`income` 每回合的收入、`interest` 利息和存钱、`life` 胜负和生命、`level` 升级、`shop` 商店和买卖、`character` 给角色牌、`equipment` 给装备牌、`awaken` 觉醒和复制、`item` 道具牌、`power` 战斗力加成、`race` 种族和阵容条件、`gamble` 变化和赌博 |
+| `quality` | 品质：1 银、2 金、3 彩 |
+| `stages` | 能出现在第几次天赋（1、2、3，对应第 3、7、11 回合） |
+| `solo`、`multi` | 单人、多人里出不出现；冒险模式的天赋池只取 `solo` 的 |
+| `requires` | 出现的条件（可以不写）：`next_quality` 下一次天赋的品质要在这几个里（"下一个天赋品质升 / 降一档"用） |
+| `effects` | 效果，一条是 `{when, do, 参数}`，见下面 |
+
+**什么时候**（`when`）：`now` 拿到时；`always` 一直生效（只能配 `modifier`、`gold_floor`、`block`）；`round_start` 之后每回合开始时（不含选的那个回合）；`reach_level` 等级到了 `level`（已经到了就立刻，只一次）；`level_up` 升级时（买的、经验够了自动升的、快速升级都算）；`refresh` 刷新商店时（花钱的和免费的，不算进入回合的和天赋刷的）；`buy` 买牌时；`awaken` 合成觉醒时。
+
+**计数和计时**（都可以不写）：`after` 选了之后第几个回合起（`round_start`，默认 1）；`turns` 只在这几个回合（`round_start`）；`every` 每发生几次触发一次；`limit` 一共触发几次；`chance` 触发的概率。一直生效的 `block` 用 `rounds`：从选的那个回合起几个回合。
+
+**做什么**（`do`）：
+
+| `do` | 参数 |
+|---|---|
+| `gold`、`xp`、`free_refreshes` | `amount` 数量 |
+| `modifier` | `stat`（`RunState.STATS` 里的）、`op`（`add`、`mul`、`set`）、`value`：改数的条目 |
+| `gold_floor` | `value`：金币的下限（透支，几个取低的）；进入回合时金币还小于 0，这个回合不能买、刷新、升级 |
+| `block` | `ops`（`buy`、`refresh`、`level_up`、`sell`）、`rounds`：不能做的操作 |
+| `card` | 给牌：`card` 指定的 id（卡牌或效果牌；`kept` 是这条天赋记住的那张，`event` 是买的那张），或者 `filter` 按条件随机（写法同卡包；`star` 可以写成数量）；`count` 几张；`same` 几张同一种；`each` 这一局卡池里符合的每种 1 张；`awakened` 觉醒的；`odds` 按高几级的商店概率先定星级；`keep` 记住给的第一张 |
+| `pick` | 从几张里选 1 张：`filter`、`count` 摆几张、`gain` 选中的拿几张、`awakened` |
+| `shop` | `star`：刷一次商店，都是这个星级 |
+| `shop_card` | 从商店随机拿走一张（不花钱，不算买） |
+| `sell_all` | 场上、手牌的角色和装备都按原价卖出 |
+| `deposit` | 存入：手里的金币都拿走，记在这条天赋上（取回用 `amount: {"of": "stored", …}`） |
+| `random_talent` | `quality`：随机得到另一条这一次能出、这个品质的天赋的效果（记作它给的，补偿不算） |
+| `next_quality` | `amount`：下一次天赋的品质升（+1）或降（−1）一档 |
+
+**数量**（`amount`、`card` 的 `star`）：整数；`[最小, 最大]` 均匀随机；`{"dice": 3, "sides": 6, "times": 3}` 掷骰子，点数之和乘 `times`；`{"of": …, "step", "times", "add", "max"}` 按 `of` 算（`gold` 手里的金币、`level` 升到的等级、`star` 这件事那张牌的星级、`stored` 存入的金币）：`floor(of / step) × times + add`，不超过 `max`。
+
+写法由 `TalentDB` 加载时校验，测试核对每条都认得、每种时机和效果都有天赋用到。

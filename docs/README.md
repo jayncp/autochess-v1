@@ -18,6 +18,7 @@
 | [design/gold-report-2026-11-26.html](design/gold-report-2026-11-26.html) | 按金币约束搜索的结果：各回合档每张卡普通、觉醒的出场率和带卡得分（一页趋势图） | 快照，带时效 |
 | [design/lobby-report-2026-11-29.md](design/lobby-report-2026-11-29.md) | 整局模拟定版那一轮的报告：节奏、各回合的等级和金币、每张牌的出场率和名次、各类玩法、环境里的几套阵容（做法和怎么读见 [plans/route-sim.md](plans/route-sim.md)） | 快照，带时效 |
 | [design/card-workbook.xlsx](design/card-workbook.xlsx) | 卡牌设计表：全部角色和装备（`just workbook` 从正式数据生成，备注和新设计手写）、各角色觉醒后的数值（"觉醒"页，`just awaken` 生成）、定版那一轮整局模拟的出场率、词条 | 设计草稿，正式数据以 `data/cards.json` 为准 |
+| [design/talent-workbook.xlsx](design/talent-workbook.xlsx) | 天赋的实装表：已实装的每条天赋（编号、类别、阶段、品质、说明、草稿编号、效果的写法），`just talents` 从 `data/talents.json` 生成 | 生成的，正式数据以 `data/talents.json` 为准 |
 | [design/balance-notes.md](design/balance-notes.md) | 调数值的经验：怎么读数据、时机、体系和辅助卡、强卡和克制、调整的方法 | 活文档 |
 | [design/balance-report-*](design/) | 模拟实验报告；`2026-11-22` 是数值校正收尾版的全阶段结果（`.html` 是趋势图） | 快照，带时效 |
 | [takeover/](takeover/README.md) | 接手调查：Godot 现状、旧 Python 脚本、桌游资料、素材库 | 快照，不再更新 |
@@ -33,7 +34,7 @@
 | 计划 | 内容 |
 |---|---|
 | [adventure-mode.md](plans/adventure-mode.md) | 冒险模式的规则（讨论稿）、存档点、分步、给后面留的余地、排除掉的方案；做的过程中直接改 |
-| [adventure-logic.md](plans/adventure-logic.md) | 冒险模式最小可玩版本的逻辑部分：回合表、对手库、卡包、待选的队列、效果牌、生命、存档、天赋（已确认，#63，开发中） |
+| [adventure-logic.md](plans/adventure-logic.md) | 冒险模式最小可玩版本的逻辑部分：回合表、对手库、卡包、待选的队列、效果牌、生命、存档、天赋（已确认，#63，开发中；执行记录在第 9 节） |
 | [adventure-mvp-ui.md](plans/adventure-mvp-ui.md) | 冒险模式最小可玩版本的样稿和素材：定下来的交互、按钮位置、各页面的做法（样稿在仓库外） |
 | [adventure-ui-dev.md](plans/adventure-ui-dev.md) | 冒险模式最小可玩版本界面的开发计划：组件、备战和战斗页面的改动、素材、两个 PR（已确认，#64） |
 | [shop-build-ui.md](plans/shop-build-ui.md) | 带商店的备战页面的交互规则（现行，页面的样子以 `art-direction.md` 5.11 为准） |
