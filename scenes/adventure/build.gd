@@ -68,6 +68,8 @@ var sort_button: HitButton
 var start_button := UiButton.new()
 ## 左下角的牌子：回合、生命、天赋的座
 var plaque := RunPlaque.new()
+## 待选的东西（打开的卡包、天赋）占着商店的位置
+var pending_panel := PendingPanel.new()
 var front_mark := HBoxContainer.new()
 var peek := CardPeek.new()
 ## 商店收起成细栏（这一页里记着，不存档）
@@ -96,6 +98,10 @@ func _ready() -> void:
 	move_child(shop_frame, $Shade.get_index() + 1)
 	add_child(econ)
 	move_child(econ, shop_frame.get_index() + 1)
+	add_child(pending_panel)
+	move_child(pending_panel, econ.get_index())
+	pending_panel.chose.connect(func(i: int): apply(state.choose(i)))
+	pending_panel.discarded.connect(func(i: int): apply(state.discard(i)))
 	econ.buy_level_pressed.connect(func(): apply(state.buy_level(), econ.upgrade))
 	econ.refresh_pressed.connect(func(): apply(state.refresh(), econ.refresh_button))
 	econ.lock_pressed.connect(func(): apply(state.set_locked(not state.locked), econ.lock_button))
@@ -158,6 +164,7 @@ func refresh(events: Array = []) -> void:
 	if collapsed and state.pending:
 		_set_fold(false)
 	fold_button.disabled = not state.pending.is_empty()
+	_show_pending()
 	var open := state.slots()
 	for i in slots.size():
 		slots[i].locked = i >= open
@@ -246,6 +253,55 @@ func _set_fold(on: bool) -> void:
 	collapsed = on
 	fold_button.icon = load("res://assets/ui/icons/%s.png" % ("fold_down" if on else "fold_up"))
 	_layout()
+
+
+## 待选的东西占着商店的位置：商店的牌藏起来，换成待选的那一块；卡包的牌按张数在这一块里居中
+func _show_pending() -> void:
+	var waiting := not state.pending.is_empty()
+	board.show_shop = not collapsed and not waiting
+	shop_frame.visible = not collapsed and not waiting
+	var key := var_to_str(state.pending.slice(0, 1))
+	if pending_panel.get_meta("key", "") != key:
+		pending_panel.set_meta("key", key)
+		pending_panel.show_state(state)
+	var head: Dictionary = state.pending[0] if waiting else {}
+	var count: int = head.cards.size() if head.get("kind", "") in ["pack", "pick"] else 0
+	var card_w := CardFace.WIDTH * board.shop_scale
+	var y := _shop_rect.position.y + SHOP_PAD.top + (_shop_rect.size.y - SHOP_PAD.top - SHOP_PAD.bottom - ShopOffer.height(board.shop_scale)) / 2 \
+		+ BoardLayout.card_height(board.shop_scale, false) / 2
+	board.pending_centers = pending_panel.card_xs(count, card_w).map(func(x): return Vector2(x, y))
+
+
+## 用手牌里的一张效果牌（"打开 / 使用"、细看面板的按钮）：卡包打开，播打开的动画（逻辑先生效，摆出来的牌动画播完才露出来）；
+## 别的直接按发生了什么重新摆
+func use_item(card) -> void:
+	var at := board.place_of(card)
+	if at.is_empty() or at[0] != RunState.HAND:
+		return
+	var id: String = card.card_id
+	var from := Rect2(card.global_position - card.face.get_size() / 2, card.face.get_size())
+	var out := state.use(at[1])
+	if not out.ok():
+		CardDetail.shake(card)
+		return
+	if ItemDB.item(id).kind != "pack":
+		apply(out)
+		return
+	var head_is_pack: bool = state.pending.size() == 1
+	board.pending_hidden = head_is_pack
+	apply(out)
+	var cards: Array = state.pending[0].cards if head_is_pack else []
+	var targets: Array = board.pending_centers if head_is_pack else []
+	PackFx.play(self, id, from, cards, targets, board.shop_scale, func(): board.pending_hidden = false)
+
+
+## 选待选的牌里的第 i 张（卡包、天赋给的）：进手牌（从这张牌的位置飞过去），凑够三张接着播合成
+func choose_pending(i: int) -> void:
+	if i >= board.pending_cards.size():
+		return
+	board.gain_origin = board.pending_cards[i].position
+	apply(state.choose(i))
+	board.gain_origin = size / 2
 
 
 ## 拖动时战斗区收起来（手牌区一直到卖出那一条）
@@ -368,9 +424,9 @@ func _layout() -> void:
 	var gear_top: float = HitButton.top_inset() + safe.top
 	fold_button.position = Vector2(x1 - GameMenu.GEAR_INSET.x - GameMenu.GEAR_SIZE, gear_top + GameMenu.GEAR_SIZE + FOLD_GAP[touch])
 	fold_button.size = Vector2.ONE * GameMenu.GEAR_SIZE
-	shop_frame.visible = not collapsed
+	shop_frame.visible = not collapsed and state.pending.is_empty()
 	shop_bar.visible = collapsed
-	board.show_shop = not collapsed
+	board.show_shop = not collapsed and state.pending.is_empty()
 	econ.bar = collapsed
 	if collapsed:
 		_layout_bar(x0, x1, safe)
@@ -407,6 +463,8 @@ func _layout() -> void:
 	board.shop_scale = card_scale
 	shop_frame.position = _shop_rect.position
 	shop_frame.size = _shop_rect.size
+	pending_panel.position = _shop_rect.position
+	pending_panel.size = _shop_rect.size
 
 	# 队列和手牌（收起时队列让开齿轮那一竖条）
 	var queue_top := (shop_bar.get_rect().end.y if collapsed else _shop_rect.end.y) + GAP_ROW

@@ -5,13 +5,17 @@ extends Node2D
 ## - 卡下面一行"已有 N ▮B/C"：N 是自己场上加手牌有几张（觉醒的算 3 张；角色已有 2 张时数字变黄，0 是淡的），
 ##   B 是这一批刷出来时牌库里这种牌的张数，C 是这种牌的总张数；
 ## - 买不起：卡变暗，金币变灰、数字变红，下面一行淡一点。
-## 数都由页面问 RunState 给（set_info），这里只画。原点在卡的中心，和卡牌节点一样。
+## 冒险模式待选的牌（打开的卡包、天赋给的几张里选 1 张）只有下面一行"已有 N"（set_owned）：角色已有 2 张时数字变黄、
+## 后面接"✦觉醒"，这一行金色的底（选它直接合成）。
+## 数都由页面问 RunState 给（set_info、set_owned），这里只画。原点在卡的中心，和卡牌节点一样。
 
 const INFO_H := 34.0
 const INFO_GAP := 6.0
 const SANS := preload("res://assets/fonts/sans_medium.tres")
 const BOLD := preload("res://assets/fonts/sans_bold.tres")
 const DECK := preload("res://assets/ui/icons/deck.png")
+const SPARK := preload("res://assets/ui/icons/spark.png")
+const SERIF := preload("res://assets/fonts/serif_heavy.tres")
 const DIM := Color(0.42, 0.42, 0.46)
 const TWO := Color("ffd257")
 
@@ -37,6 +41,15 @@ func set_info(price_: int, owned_: int, stock_: int, total_: int, poor_: bool, n
 	queue_redraw()
 
 
+## 待选的牌：只写"已有 N"，没有价格和牌库
+func set_owned(owned_: int, near_awaken_: bool) -> void:
+	price = -1
+	owned = owned_
+	near_awaken = near_awaken_
+	poor = false
+	queue_redraw()
+
+
 ## 卡加上下面那一行一共多高（缩放 card_scale 时）
 static func height(card_scale: float) -> float:
 	return BoardLayout.card_height(card_scale, false) + INFO_GAP + INFO_H
@@ -46,9 +59,12 @@ func _draw() -> void:
 	var face: CardFace = get_parent().face
 	var size := face.get_size()
 	var s := face.display_scale
+	var pill := Rect2(-size.x / 2, size.y / 2 + INFO_GAP, size.x, INFO_H)
+	if price < 0:
+		_draw_owned(pill)
+		return
 	var r := size.x * 0.11
 	Coin.draw_price(self, -size / 2 + Vector2.ONE * (6 * s + r), r, price, poor)
-	var pill := Rect2(-size.x / 2, size.y / 2 + INFO_GAP, size.x, INFO_H)
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.02, 0.027, 0.07, 0.72)
 	box.set_corner_radius_all(roundi(INFO_H / 2))
@@ -77,3 +93,36 @@ func _draw() -> void:
 	draw_texture_rect(DECK, Rect2(x, y - icon / 2, icon, icon), false, Color(1, 1, 1, 0.45 * fade))
 	x += icon + 4
 	draw_string(SANS, Vector2(x, baseline.call(SANS, 19)), pool, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(1, 1, 1, 0.6 * fade))
+
+
+## 待选的牌下面那一行："已有 N"；已有 2 张的数字变黄、后面接"✦觉醒"，金色的底
+func _draw_owned(pill: Rect2) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.235, 0.165, 0.024, 0.85) if near_awaken else Color(0.02, 0.027, 0.07, 0.72)
+	box.set_corner_radius_all(roundi(INFO_H / 2))
+	box.border_color = TWO if near_awaken else Color(1, 0.851, 0.541, 0.28)
+	box.set_border_width_all(2 if near_awaken else 1)
+	if near_awaken:
+		box.shadow_color = Color(1, 0.78, 0.31, 0.45)
+		box.shadow_size = 10
+	draw_style_box(box, pill)
+	var label := tr("ui.shop.owned") + " "
+	var number := str(owned)
+	var awaken := tr("ui.detail.awakening") if near_awaken else ""
+	var label_w := SANS.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+	var number_w := BOLD.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+	var icon := 18.0
+	var awaken_w := SERIF.get_string_size(awaken, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + icon + 3 if near_awaken else 0.0
+	var gap := 12.0 if near_awaken else 0.0
+	var x := pill.get_center().x - (label_w + number_w + gap + awaken_w) / 2
+	var y := pill.get_center().y
+	var baseline := func(font: Font, font_size: int) -> float:
+		return y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2
+	draw_string(SANS, Vector2(x, baseline.call(SANS, 19)), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(1, 1, 1, 0.65))
+	x += label_w
+	var number_color := Color(1, 1, 1, 0.45) if owned == 0 else (TWO if near_awaken else Color.WHITE)
+	draw_string(BOLD, Vector2(x, baseline.call(BOLD, 22)), number, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, number_color)
+	if near_awaken:
+		x += number_w + gap
+		draw_texture_rect(SPARK, Rect2(x, y - icon / 2, icon, icon), false, TWO)
+		draw_string(SERIF, Vector2(x + icon + 3, baseline.call(SERIF, 20)), awaken, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, TWO)

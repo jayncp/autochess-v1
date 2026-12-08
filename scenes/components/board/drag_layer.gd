@@ -9,7 +9,8 @@ extends Control
 ## - 跟手的小卡：手机在手指上方 FINGER_GAP（手指从下面伸过来，挡不住上面），PC 在光标处；不出安全区。
 ## 区域是字典：rect（画布坐标）、label（动作名的翻译 key）、target（松手时交给 BoardDrag.drop_card 的东西）、
 ## empty（空卡位：动作名写在位置号下面，不压住数字）、
-## style（slot 卡位、hand 手牌那一排、remove 移除、sell 屏幕右下角的卖出；空字符串是不画的区域，比如原来的卡位：松在那里是放回原处）。
+## style（slot 卡位、hand 手牌那一排、remove 移除、sell 屏幕右下角的卖出、refuse 放不了（平时不画，指针在上面时变红、写"放不了"，
+## 冒险模式的效果牌拖到卡位上）；空字符串是不画的区域，比如原来的卡位：松在那里是放回原处）。
 ## 卖出（商店页面，样稿 mockups/shop/drag_sell_*.png）是右下角的一条红色窄条：rect 是判定范围（安全区里面），
 ## paint 是底色的范围（手机上铺到屏幕边），price 是卖出得几金币，写在"卖出"下面。以后的"使用"是左下角的另一种 style。
 ## 从商店拖的牌：follow_price 不为 0 时跟手的小卡左上角带着价格金币（压住星级）。
@@ -177,7 +178,7 @@ func _place_big(left: bool) -> void:
 func _update_dim() -> void:
 	var holes := PackedVector4Array()
 	for zone in zones:
-		if zone["style"] != "" and holes.size() < MAX_HOLES:
+		if not zone["style"] in ["", "refuse"] and holes.size() < MAX_HOLES:
 			var rect: Rect2 = zone.get("paint", zone.rect)
 			holes.append(Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
 	_dim.material.set_shader_parameter("size", size)
@@ -187,12 +188,12 @@ func _update_dim() -> void:
 
 func _draw_zones() -> void:
 	for zone in zones:
-		if zone["style"] == "":
+		if zone["style"] == "" or (zone["style"] == "refuse" and zone != hot):
 			continue
 		if zone["style"] == "sell":
 			_draw_sell(zone, zone == hot)
 			continue
-		var style: Dictionary = STYLES[zone["style"]]
+		var style: Dictionary = STYLES["remove" if zone["style"] == "refuse" else zone["style"]]
 		var on: bool = zone == hot
 		var rect: Rect2 = zone.rect
 		# 外发光只在框外（draw_center 为假时 StyleBoxFlat 不在框里面画阴影），再画底色
@@ -229,7 +230,7 @@ func _draw_zones() -> void:
 			width = FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var pill := Vector2(width + pad.x * 2, font_size * 1.25 + pad.y * 2)
 		var center := Vector2(rect.end.x - 26 - pill.x / 2, rect.get_center().y)
-		if zone["style"] == "slot":
+		if zone["style"] in ["slot", "refuse"]:
 			# 卡位中间偏下（盖住技能那几行，不挡卡图和卡名）；空卡位写在位置号下面，不压住数字
 			var y := rect.position.y + rect.size.y * 0.62
 			if zone.get("empty", false):
