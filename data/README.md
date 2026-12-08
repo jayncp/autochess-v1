@@ -139,7 +139,7 @@
 
 ## talents.json
 
-天赋（`TalentDB`，规则见 `docs/plans/adventure-logic.md` 3.9）：一条一行，现在是天赋表 v3 里"第一批"的 138 条。说明在翻译表 `talent_desc.<id>`，名字 `talent.<id>`（还没起），类别的名字 `talent_category.<类别>`。改了要跑 `just talents` 重写实装表 `docs/design/talent-workbook.xlsx`（测试会核对）。
+天赋（`TalentDB`，规则见 `docs/plans/adventure-logic.md` 3.9）：一条一行，现在是天赋表 v3 里"第一批"的 138 条。说明在翻译表 `talent_desc.<id>`（里面的数写成占位符，见下面），名字 `talent.<id>`（还没起），类别的名字 `talent_category.<类别>`。改了要跑 `just talents` 重写实装表 `docs/design/talent-workbook.xlsx`（测试会核对）。
 
 ```json
 {"id": "t011", "draft": 11, "category": "resource", "quality": 1, "stages": [1, 2], "solo": true, "multi": true, "effects": [{"when": "now", "do": "gold", "amount": 3}, {"when": "round_start", "do": "gold", "amount": 2, "limit": 5}]}
@@ -180,5 +180,16 @@
 | `next_quality` | `amount`：下一次天赋的品质升（+1）或降（−1）一档 |
 
 **数量**（`amount`、`card` 的 `star`）：整数；`[最小, 最大]` 均匀随机；`{"dice": 3, "sides": 6, "times": 3}` 掷骰子，点数之和乘 `times`；`{"of": …, "step", "times", "add", "max"}` 按 `of` 算（`gold` 手里的金币、`level` 升到的等级、`star` 这件事那张牌的星级、`stored` 存入的金币）：`floor(of / step) × times + add`，不超过 `max`。
+
+**说明里的数**：翻译表里写占位符，显示时按这条天赋的效果填（`TalentDB.desc`；实装表也用它，调一个数只改 `talents.json`）。
+
+- 写法 `{第几条效果.参数}`，效果从 0 数，可以接着写子参数：`{0.amount}`、`{1.filter.star}`、`{0.amount.max}`。没写的参数按默认值填（`count`、`gain`、`after`、`step`、`times` 是 1，`add` 是 0），所以"获得 1 张"也写成 `{0.count}`。
+- 整数照写，负数用"−"（`−10`）；后面加 `:abs` 写绝对值（"花费减少 `{0.value:abs}`"）。
+- 小数是比例，写成百分数（`0.45` → `45%`）。
+- 数量的范围 `[4, 18]` 写成 `4–18`；别的列表（`turns`）用顿号隔开（`7、11、15`）。
+- 骰子、`{"of": …}` 整个填不了，写到子参数：`{0.amount.dice}`、`{0.amount.times}`、`{0.amount.step}`、`{0.amount.max}`、`{0.amount.add:abs}`。
+- 解释规则用的、数据里没有的数照样手写（"选 1 张"、"最高 7 级"）。测试核对每个占位符都填得上、填完不剩占位符。
+
+例：`t011` 的说明写成 `立刻获得 {0.amount} 金币，之后 {1.limit} 个回合每回合开始时获得 {1.amount} 金币`。
 
 每种"什么时候"、"做什么"在 `TalentEngine`（`scripts/core/talent_engine.gd`）的登记表里各是一项（听哪种事、怎么判断；参数的校验、执行），加一种只动那一处。写法由 `TalentDB` 加载时按登记表校验，测试核对每条都认得、每种时机和效果都有天赋用到。

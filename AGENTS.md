@@ -11,7 +11,7 @@
 - **对局状态**：`RunState` 管一局里备战那一半（金币、经验、等级、商店、手牌、队列、买卖升级、摆阵、三张合成、效果牌（卡包、快速升级、清仓，`ItemDB`）和待选的队列、生命、打完一场之后的事、天赋的状态（天赋池、摆 6 张、删和选）、存和读），牌库 `CardPool` 和统一的抽取，对局设定 `RunConfig`；页面只调它的操作、问它的数。天赋的定义在 `TalentDB`，效果（每种"什么时候"、"做什么"的登记表：写法的校验、触发、执行）在 `TalentEngine`。冒险模式的一局 `AdventureRun`（每回合抽两个对手、天赋的回合摆出天赋、对手按天赋补偿、选定、开战、结算、出局和通关、存档点和"重来"）和它的存档 `RunSave`（`run.json`）只属于单人。经济规则的数在经济表 `docs/design/economic-system.xlsx`，导出到 `data/economy.json`（说明 `docs/design/economy.md`）。
 - **觉醒**：三张相同的角色合成一张觉醒牌，规则 `docs/design/awakening.md`；觉醒牌在 `data/awakened.json`（`just awaken` 生成），两种结算、科研模式、图鉴、阵容码、细看面板、快看都认得。
 - **平衡**：数值按对局阶段搜索均衡阵容来校正，整局模拟只用来找明显的毛病；留下的（5★ 装备集中、一批没人用的牌、存钱走不通）给真人试玩和天赋系统。方法和经验见 `docs/design/card-design.md`、`docs/design/balance-notes.md`，工具见 `tools/README.md`。
-- **卡牌设计表**：`docs/design/card-workbook.xlsx`（角色、装备、出场率三页由 `just workbook` 生成，觉醒页由 `just awaken` 生成，说明、词条手写）。天赋的实装表 `docs/design/talent-workbook.xlsx`（`just talents` 从 `data/talents.json` 生成）；天赋的草稿和审核意见在用户桌面的天赋设计表里（仓库外，只读）。
+- **卡牌设计表**：`docs/design/card-workbook.xlsx`（角色、装备、出场率三页由 `just workbook` 生成，觉醒页由 `just awaken` 生成，说明、词条手写）。天赋的实装表 `docs/design/talent-workbook.xlsx`（`just talents` 从 `data/talents.json` 生成；说明里的数是占位符，表里和游戏里都由 `TalentDB.desc` 按数据填）；天赋的草稿和审核意见在用户桌面的天赋设计表里（仓库外，只读）。
 - **界面和美术**：规范 `docs/design/art-direction.md`。样稿、卡图的原图和脚本在仓库外的 `../design-workspace/`（先读它的 `README.md`）。
 - 已知 bug 都已修复；规则的待实现项见 `docs/design/battle-rules.md`。
 
@@ -38,7 +38,7 @@
   - `menu/`、`sandbox/`（科研模式）、`level/`（关卡选择和布阵）、`adventure/`（冒险（试玩）的备战页面：页面 `build`、卡牌和拖放 `BuildBoard`、经济区 `EconPanel`、商店牌的标注 `ShopOffer`、收起后的简写 `ShopMini`、合成的动画 `MergeFx`、概率表 `OddsTable`、按住 Tab 的快捷键 `KeyHints`）、`battle/`（战斗界面；`battle/fx/` 是战斗特效：飘字 `FloatBadge` 和飘字层 `BadgeLayer`，特效 `FxEffect` 和特效层 `FxLayer`，阵亡烧散的着色器）、`book/`（图鉴）、`settings/`（设置）
   - `components/`：卡牌、卡位（`CardSlot`）等共用组件；`components/card/`：卡牌根节点 `card.tscn` 管拖放和悬停，卡面由 `CardFace`（`card_face.gd`，含未知的牌、觉醒牌的流金蒙版）画，`load_card.gd` 按 id 生成卡牌、给出卡面文字和觉醒后变了什么，`UnitPortrait` 是关卡详情里的圆形头像，快看 `CardPeek`，细看面板 `CardDetail`；`components/board/` 是布阵界面共用的布局、拖放（`BoardDrag`）和拖动层（`DragLayer`：跟手的小卡、大图、能放的区域和动作名）、阵营旗帜；`components/ui/` 是界面控件（`UiButton`、只有图标的 `HitButton`、`MenuItem`、盖在页面上的一层 `Modal`、`Dialog`、齿轮菜单 `GameMenu`、`FilterOption`、`TabButton`、"我方 / 对方"的切换 `SideToggle`、阵容码面板 `LineupCodePanel`、手机的安全区 `SafeArea`、金币 `Coin`、金色标题着色器）
 - `scripts/`：`core/`（`CardDB`、`LevelDB`、`BattleSim`；阵容码的读写 `LineupCode`；设置 `GameSettings`、进度存档 `SaveData`；对局状态 `RunState`、对局设定 `RunConfig`、牌库和抽取 `CardPool`、效果牌 `ItemDB`、天赋 `TalentDB` 和天赋的引擎 `TalentEngine`、自动运营的机器人 `RunBot`、冒险（试玩）的一局 `TrialRun`、冒险模式的一局 `AdventureRun` 和它的存档 `RunSave`）、`global_var.gd`（场景之间共享的静态变量：开战的阵容和来自哪个关卡、是不是手机）
-- `cli/`：GDScript 无头命令，如 `sim.gd`（批量模拟）、`build_theme.gd`（生成主题）、`run_demo.gd`（冒险模式一局的演示）、`adventure_stats.gd`（冒险模式的统计）、`opponents.gd`（列出对手库）
+- `cli/`：GDScript 无头命令，如 `sim.gd`（批量模拟）、`build_theme.gd`（生成主题）、`run_demo.gd`（冒险模式一局的演示）、`adventure_stats.gd`（冒险模式的统计）、`opponents.gd`（列出对手库）、`talent_descs.gd`（填好数的天赋说明，`just talents` 用）
 - `assets/`：`cards/<id>.png`（卡图，透明底 512×512，由仓库外的 `../design-workspace/cards/` 生成，不要手改；以后新加的卡没有卡图时，卡面上显示淡显的种族图标）、`backgrounds/`、`ui/`（主题 `theme.tres`、图标、卡牌边框和法阵、控件贴图、飘字的饰板 `ui/fx/`，都由脚本生成）、`fonts/`（子集化的字体和字体变体）
 - `tests/`：测试（入口 `run_tests.gd`，对局状态的在 `run_state_tests.gd`，冒险模式的流程在 `adventure_tests.gd`，天赋在 `talent_tests.gd`，冒险（试玩）备战页面的冒烟检查在 `shop_page_tests.gd`）。规则用例和测试卡在 `tests/cases/`（规则用例只用测试卡，Rust 版共用；阵容码的用例用正式卡），说明见 `tests/README.md`
 - `engine/`：Rust 版结算（Cargo 工作区，带 `.gdignore`），和 GDScript 版逐函数对应、逐场一致，说明见 `engine/README.md`

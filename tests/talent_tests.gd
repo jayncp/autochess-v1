@@ -10,6 +10,7 @@ const ORDERS := [[1, 3, 3], [2, 2, 3], [2, 3, 2], [3, 1, 3], [3, 2, 2], [3, 3, 1
 
 func run() -> Array[String]:
 	_test_talent_data()
+	_test_desc()
 	_test_talent_orders()
 	_test_offer()
 	_test_offer_flow()
@@ -105,6 +106,39 @@ func _test_talent_data() -> void:
 	]
 	for e in wrong:
 		_check(not TalentEngine.problems(e).is_empty(), "写错的认得出来：%s" % e)
+
+
+## 说明里的数从数据里取：正式的每条，占位符都填得上、填完不剩占位符；几种数的写法（整数、负数和绝对值、范围、骰子、
+## 比例、按什么算的、回合的列表、没写的取默认值）；填不上的原样留着，认得出来
+func _test_desc() -> void:
+	_groups += 1
+	var bad := []
+	for id in TalentDB.all():
+		var filled: Array = TalentDB.fill(String(TranslationServer.translate("talent_desc." + id)), TalentDB.talent(id))
+		if filled[1] or "{" in filled[0] or "}" in filled[0]:
+			bad.append(id)
+	_same(bad, [], "说明里填不上、没填的占位符")
+	var talent := _t([
+		{"when": "now", "do": "gold", "amount": [4, 18]},
+		{"when": "now", "do": "gold", "amount": {"dice": 3, "sides": 6, "times": 3}},
+		{"when": "refresh", "do": "free_refreshes", "amount": 1, "chance": 0.45},
+		{"when": "round_start", "do": "free_refreshes", "amount": {"of": "gold", "step": 10, "max": 4}, "turns": [7, 11, 15]},
+		{"when": "always", "do": "gold_floor", "value": -10},
+		{"when": "now", "do": "card", "filter": {"type": "character", "star": 5}},
+	])
+	var cases := {
+		"随机获得 {0.amount} 金币": "随机获得 4–18 金币",
+		"掷 {1.amount.dice} 个骰子，点数之和 × {1.amount.times}": "掷 3 个骰子，点数之和 × 3",
+		"有 {2.chance} 的概率获得 {2.amount} 次": "有 45% 的概率获得 1 次",
+		"每有 {3.amount.step} 金币获得 {3.amount.times} 次（最多 {3.amount.max} 次），第 {3.turns} 回合":
+			"每有 10 金币获得 1 次（最多 4 次），第 7、11、15 回合",
+		"花到 {4.value}，少 {4.value:abs}": "花到 −10，少 10",
+		"获得 {5.count} 张随机 {5.filter.star}★ 角色": "获得 1 张随机 5★ 角色",
+	}
+	for text in cases:
+		_same(TalentDB.fill(text, talent), [cases[text], []], "填：" + text)
+	for text in ["{1.amount}", "{9.amount}", "{0.nothing}", "{0.amount:bold}", "{5.filter}", "{5.filter.star.max}"]:
+		_same(TalentDB.fill("给 %s 个" % text, talent), ["给 %s 个" % text, [text]], "填不上的原样留着：" + text)
 
 
 ## 品质的顺序：开局时按种子从六种里抽一种（同一个种子一样，几十个种子六种都出现），玩家复制一份

@@ -1,6 +1,7 @@
 class_name TalentDB
 ## 天赋的定义（docs/plans/adventure-logic.md 3.9）：读取 data/talents.json（字段和效果的写法见 data/README.md），
 ## 加载时校验，出错报错。文字在翻译表：说明 talent_desc.<id>，名字 talent.<id>（还没起），类别 talent_category.<id>。
+## 说明里的数写成占位符，显示时按这条天赋的效果填（desc、fill；just talents 生成的实装表也用 desc）。
 ## 天赋池、取 6 张、删除、选在 RunState 里，效果的写法、触发和执行在 TalentEngine；这里只管定义、写法认不认得。
 
 const PATH := "res://data/talents.json"
@@ -9,6 +10,8 @@ const CATEGORIES := ["resource", "income", "interest", "life", "level", "shop", 
 	"power", "race", "gamble"]
 
 static var _talents := {}
+## 说明里的占位符：{第几条效果.参数[.子参数][:写法]}
+static var _placeholder := RegEx.create_from_string("\\{(\\d+)\\.([a-z_]+(?:\\.[a-z_]+)*)(?::([a-z]+))?\\}")
 
 
 ## 全部天赋：id -> 数据，顺序与文件一致
@@ -36,9 +39,57 @@ static func solo() -> Dictionary:
 	return found
 
 
-## 说明（当前语言）
+## 说明（当前语言），占位符按这条天赋的效果填好；不认得的 id 原样给翻译
 static func desc(id: String) -> String:
-	return String(TranslationServer.translate("talent_desc." + id))
+	var text := String(TranslationServer.translate("talent_desc." + id))
+	return fill(text, talent(id))[0] if has(id) else text
+
+
+## 把说明里的占位符换成这条天赋的数：[填好的文字, 填不上的占位符]，填不上的原样留着。
+## {i.参数} 是第 i 条效果（从 0 数）的参数，可以接着写子参数（{0.filter.star}、{0.amount.max}）；
+## 没写的参数按 TalentEngine.DEFAULTS 填（count、times……是 1）。数的写法：整数照写，负数用"−"；
+## 小数是比例，写成百分数（0.45 → 45%）；数量的范围 [4, 18] 写成 4–18；别的列表（turns）用顿号隔开；
+## 后面加 :abs 写绝对值（"减少 {0.value:abs}"）。骰子、{of, …} 整个填不了，要写到子参数（{0.amount.dice}、{0.amount.step}）
+static func fill(text: String, talent: Dictionary) -> Array:
+	var out := ""
+	var bad := []
+	var at := 0
+	for m in _placeholder.search_all(text):
+		var path := m.get_string(2).split(".")
+		var shown = _show(_lookup(talent, int(m.get_string(1)), path), path[-1], m.get_string(3))
+		out += text.substr(at, m.get_start() - at) + (shown if shown != null else m.get_string())
+		if shown == null:
+			bad.append(m.get_string())
+		at = m.get_end()
+	return [out + text.substr(at), bad]
+
+
+## 第 index 条效果按 path 一层层取（没写的取默认值），取不到是 null
+static func _lookup(talent: Dictionary, index: int, path: PackedStringArray) -> Variant:
+	var effects: Array = talent.get("effects", [])
+	if index >= effects.size():
+		return null
+	var value: Variant = effects[index]
+	for key in path:
+		if not value is Dictionary:
+			return null
+		value = value.get(key, TalentEngine.DEFAULTS.get(key))
+	return value
+
+
+## 一个数写成文字（key 是最后一层参数的名字，format 是写法）；写不了是 null
+static func _show(value: Variant, key: String, format: String) -> Variant:
+	if format == "abs" and (value is int or value is float):
+		value = absi(value) if value is int else absf(value)
+	elif format != "":
+		return null
+	if value is int:
+		return "−%d" % -value if value < 0 else str(value)
+	if value is float:
+		return "%d%%" % floori(value * 100 + 0.5)
+	if value is Array and not value.is_empty() and value.all(func(v): return v is int):
+		return ("–" if key in TalentEngine.AMOUNTS else "、").join(value.map(func(v): return _show(v, "", "")))
+	return null
 
 
 static func _load() -> void:

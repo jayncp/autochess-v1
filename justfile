@@ -104,7 +104,7 @@ awaken *args:
 workbook *args:
     cd tools && uv run --group balance python -m autochess_tools.workbook {{args}}
 
-# 天赋的实装表（docs/design/talent-workbook.xlsx）：按 data/talents.json 和翻译表整本重写，改了天赋要重跑（测试会核对）
+# 天赋的实装表（docs/design/talent-workbook.xlsx）：按 data/talents.json 和翻译表整本重写，说明里的数由游戏里的 TalentDB.desc 填（要有 Godot），改了天赋要重跑（测试会核对）
 talents:
     cd tools && uv run --group balance python -m autochess_tools.talents
 

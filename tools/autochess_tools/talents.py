@@ -2,6 +2,7 @@
 
 data/talents.json 为准，这张表只用来看和审：一条天赋一行（编号、名字、类别、阶段、品质、单人、多人、说明、
 草稿编号、效果的写法），"说明"页解释各列和效果的写法。整本重写，不要手改；草稿和审核意见在桌面的天赋设计表里。
+说明里的数是占位符，由游戏里的 TalentDB.desc 填（跑 cli/talent_descs.gd，要有 Godot），和游戏里显示的是同一个函数。
 改了天赋的数据或文字之后重跑；测试会核对表和现算的一样。
 
 用法（在 tools/ 下，需要依赖组 balance 里的 openpyxl）：
@@ -9,12 +10,16 @@ data/talents.json 为准，这张表只用来看和审：一条天赋一行（�
 """
 
 import json
+import subprocess
+import tempfile
+from functools import cache
 from pathlib import Path
 
 import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
 
 from autochess_tools import data
+from autochess_tools.sim import godot_path
 
 TALENTS = data.REPO / "data" / "talents.json"
 WORKBOOK = data.REPO / "docs" / "design" / "talent-workbook.xlsx"
@@ -47,7 +52,10 @@ GUIDE_ROWS = [
     ("阶段（回合）", "能出现在第几回合的天赋：第 3、7、11 回合（第 1、2、3 次）。"),
     ("品质", "银、金、彩。一局三次的品质顺序开局时定下：彩彩银、彩金金各三种顺序，六种里随机一种。"),
     ("单人、多人", "这条在哪种模式里出现。现在只做单人（冒险模式）。"),
-    ("说明", "卡面上的文字（翻译表 talent_desc.<编号>）。"),
+    (
+        "说明",
+        "卡面上的文字（翻译表 talent_desc.<编号>，里面的数是占位符，按这条天赋的效果填好，写法见 data/README.md）。",
+    ),
     ("效果（写法）", "游戏实际怎么做，写法见 data/README.md 的 talents.json 一节。when 是什么时候，do 是做什么。"),
     (
         "when",
@@ -76,6 +84,24 @@ def talents() -> list[dict]:
         return json.load(f)
 
 
+@cache
+def descs() -> dict[str, str]:
+    """每条天赋填好数的说明：id -> 说明。由 cli/talent_descs.gd 用游戏里的 TalentDB.desc 填。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "descs.json"
+        script = "res://cli/talent_descs.gd"
+        command = [godot_path(), "--headless", "--path", str(data.REPO), "--script", script, "--", str(out)]
+        done = subprocess.run(command, capture_output=True, text=True, check=False)
+        # 脚本出错时 Godot 照样以 0 退出，只在标准错误里打印 ERROR 行
+        if (
+            done.returncode != 0
+            or not out.exists()
+            or any(line.startswith(("ERROR:", "SCRIPT ERROR:")) for line in done.stderr.splitlines())
+        ):
+            raise RuntimeError(f"cli/talent_descs.gd 运行失败：\n{done.stderr}")
+        return json.loads(out.read_text(encoding="utf-8"))
+
+
 def talent_row(talent: dict) -> Row:
     """一条天赋在表里的一行。"""
     texts = data.texts()
@@ -89,7 +115,7 @@ def talent_row(talent: dict) -> Row:
         "品质": QUALITY[talent["quality"]],
         "单人": "√" if talent["solo"] else "",
         "多人": "√" if talent["multi"] else "",
-        "说明": texts[f"talent_desc.{tid}"],
+        "说明": descs()[tid],
         "草稿编号": talent["draft"],
         "效果（写法）": json.dumps(effects, ensure_ascii=False),
     }
