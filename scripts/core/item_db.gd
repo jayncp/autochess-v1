@@ -1,11 +1,14 @@
 class_name ItemDB
-## 效果牌（docs/plans/adventure-logic.md 3.6）：手牌里角色、装备之外的第三种牌，拿来直接用，现在只有卡包。
+## 效果牌（docs/plans/adventure-logic.md 3.6）：手牌里角色、装备之外的第三种牌，拿来直接用。种类（kind）：
+## - pack：卡包，打开时按条件从牌库抽几种摆出来，选一张；
+## - level：快速升级，立即升 1 级（max_level：这一级及以下才能用）；
+## - clearance：清仓，把场上的角色和装备都按原价卖出。
 ## 读取 data/items.json（字段见 data/README.md），加载时校验，出错报错。不进牌库、不进阵容码；
 ## 名字和说明在翻译表 item.<id>、item_desc.<id>，图在 assets/items/<id>.png。
-## 怎么用（打开卡包）在 RunState.use 里。
+## 怎么用在 RunState.use 里。
 
 const PATH := "res://data/items.json"
-const KINDS := ["pack"]
+const KINDS := ["pack", "level", "clearance"]
 ## 卡包的条件能写的键（CardPool.card_filter 的写法）
 const FILTER_KEYS := ["type", "star", "races"]
 
@@ -36,8 +39,9 @@ static func item_name(id: String) -> String:
 static func _load() -> void:
 	for raw in JSON.parse_string(FileAccess.get_file_as_string(PATH)):
 		var item: Dictionary = raw.duplicate(true)
-		if item.has("count"):
-			item.count = int(item.count)
+		for key in ["count", "max_level"]:
+			if item.has(key):
+				item[key] = int(item[key])
 		var filter: Dictionary = item.get("filter", {})
 		if filter.get("star") is float:
 			filter.star = int(filter.star)
@@ -58,6 +62,12 @@ static func problems(item: Dictionary) -> Array:
 		bad.append("没有 id")
 	if not item.get("kind") in KINDS:
 		bad.append("种类 %s" % item.get("kind"))
+		return bad
+	if item.kind == "level":
+		if not item.get("max_level") is int or item.max_level < 1 or item.max_level > RunState.MAX_LEVEL:
+			bad.append("max_level 要是 1 到 %d" % RunState.MAX_LEVEL)
+		return bad
+	if item.kind != "pack":
 		return bad
 	if not item.get("count") is int or item.count < 1:
 		bad.append("count 要是正整数")

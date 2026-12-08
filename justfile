@@ -104,6 +104,10 @@ awaken *args:
 workbook *args:
     cd tools && uv run --group balance python -m autochess_tools.workbook {{args}}
 
+# 天赋的实装表（docs/design/talent-workbook.xlsx）：按 data/talents.json 和翻译表整本重写，改了天赋要重跑（测试会核对）
+talents:
+    cd tools && uv run --group balance python -m autochess_tools.talents
+
 # 经济系统（tools/autochess_tools/economy/<模块>.py）：export 把游戏要用的数写成 data/economy.json，price 给均衡阵容算价格和成型回合，report 做成一页图表。
 # 规则在 docs/design/economic-system.xlsx，用法见 tools/README.md
 economy module *args:

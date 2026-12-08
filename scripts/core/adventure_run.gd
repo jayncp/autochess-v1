@@ -1,8 +1,9 @@
 class_name AdventureRun
 extends RefCounted
-## 冒险模式（单人）的一局（docs/plans/adventure-logic.md 3.4、3.7）：玩家的 RunState 加上一局的流程：
-## 进入回合时抽两个对手（一弱一强、体系不同，各带一个卡包），选定一个，开战，结算，下一回合；生命、出局、通关；
-## 存档点和"重来"。纯逻辑，不依赖场景。多人以后是另一个流程，共用 RunState。
+## 冒险模式（单人）的一局（docs/plans/adventure-logic.md 3.4、3.7、3.9）：玩家的 RunState 加上一局的流程：
+## 进入回合时抽两个对手（一弱一强、体系不同，各带一个卡包），天赋的回合摆出天赋；选定一个对手，开战，结算，下一回合；
+## 生命、出局、通关；存档点和"重来"。纯逻辑，不依赖场景。多人以后是另一个流程，共用 RunState。
+## 开局时抽这一局三次天赋的品质（设定里的 talent_order）；对手的档按拿到的天赋补偿（talent_shift）。
 ##
 ## 操作和 RunState 一样：先检查（can_*），不能做什么都不改、返回带原因的 Outcome；能做就改状态，Outcome 带"发生了什么"。
 ## 备战那一半（买卖、摆阵、开卡包……）直接调 player 的操作。
@@ -59,6 +60,11 @@ var snapshot := {}
 
 func _init(run_config: RunConfig) -> void:
 	config = run_config
+	if config.talent_order.is_empty() and config.adventure.get("talent_orders"):
+		var orders: Array = config.adventure.talent_orders
+		var pick := RandomNumberGenerator.new()
+		pick.seed = hash([config.rng_seed, "talent_order"])
+		config.talent_order = orders[pick.randi_range(0, orders.size() - 1)].duplicate()
 	player = RunState.new(config)
 	player.max_life = int(config.adventure.life)
 	player.life = player.max_life
@@ -94,6 +100,30 @@ func round_info() -> Dictionary:
 ## 是不是最后一个回合（必须打赢才算通关）
 func final_round() -> bool:
 	return player.turn >= rounds()
+
+
+## 这个回合是第几次天赋（回合表里到这个回合为止有几个天赋的回合）；这个回合没有天赋也照数
+func talent_stage() -> int:
+	var count := 0
+	for i in player.turn:
+		if config.adventure.rounds[i].talent:
+			count += 1
+	return count
+
+
+## 天赋的补偿（3.4）：拿到的天赋星数减去平均应有的（每次是几种品质顺序的平均），乘以补偿的比例，折成档数（可以有小数）。
+## 抽对手时加在这个回合的档上；三次都拿完、品质没被改过时是 0
+func talent_shift() -> float:
+	var orders: Array = config.adventure.get("talent_orders", [])
+	if orders.is_empty():
+		return 0.0
+	var total := 0.0
+	var count := 0
+	for order in orders:
+		for q in order:
+			total += q
+			count += 1
+	return (player.talent_stars() - player.talent_picks() * total / count) * float(config.adventure.talent_comp)
 
 
 ## 第 i 个对手的阵容（BattleSim 的格式 [[角色, 装备], ...]）
@@ -139,7 +169,8 @@ func can_settle() -> String:
 	return "" if fight else "not_fought"
 
 
-## 一局结束时的小结：打到第几回合、每个回合的结果、赢了几场、生命、最后的阵容（BattleSim 的格式）、怎么结束的
+## 一局结束时的小结：打到第几回合、每个回合的结果、赢了几场、生命、拿到的天赋（id，含别的天赋给的）、
+## 最后的阵容（BattleSim 的格式）、怎么结束的
 func summary() -> Dictionary:
 	return {
 		"turn": player.turn,
@@ -148,6 +179,7 @@ func summary() -> Dictionary:
 		"wins": results.count("win"),
 		"life": player.life,
 		"max_life": player.max_life,
+		"talents": player.talents.map(func(entry): return entry.id),
 		"lineup": player.lineup(),
 		"end": end,
 	}
@@ -241,9 +273,11 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> AdventureRun:
 
 # ---- 内部 ----
 
-## 进入下一回合：玩家进入回合（发钱、利息、商店），抽两个对手和各自的卡包。存档
+## 进入下一回合：玩家进入回合（发钱、利息、商店），天赋的回合摆出天赋，抽两个对手和各自的卡包。存档
 func _start_round() -> RunState.Outcome:
 	var events := player.start_round().events
+	if round_info().talent:
+		events.append_array(player.offer_talents(talent_stage()).events)
 	foes = _draw_foes()
 	picked = -1
 	attempt = 0
@@ -252,14 +286,15 @@ func _start_round() -> RunState.Outcome:
 	return RunState.Outcome.new("", events)
 
 
-## 抽两个对手（3.4）：弱的在这个回合的档（回合表的 tier，经过改数的条目），强的再加 strong_gap 档、体系和弱的不同；
-## 那个档没有合适的就放宽到相邻的档。出现过的阵容不再抽到
+## 抽两个对手（3.4）：弱的在这个回合的档（回合表的 tier 加上天赋的补偿，再经过改数的条目，取整一次），
+## 强的再加 strong_gap 档、体系和弱的不同；那个档没有合适的就放宽到相邻的档。出现过的阵容不再抽到。
+## 这个回合的天赋在抽完对手之后才选，所以它的补偿从下一个回合起算
 func _draw_foes() -> Array:
 	var info := round_info()
 	var tiers: Array = config.opponents.map(func(o): return o.tier)
 	var low: int = tiers.min()
 	var high: int = tiers.max()
-	var tier := clampi(player.stat("opponent_tier", info.tier), low, high)
+	var tier := clampi(player.stat("opponent_tier", info.tier + talent_shift()), low, high)
 	var weak := _draw_foe(tier, "", low, high)
 	var strong := _draw_foe(mini(tier + int(config.adventure.strong_gap), high), weak.system, low, high)
 	weak.pack = _draw_pack(info.packs.weak)

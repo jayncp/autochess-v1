@@ -1,7 +1,7 @@
 extends SceneTree
 ## 冒险模式的统计（just adventure-stats）：机器人（RunBot）按四种打法各打几百局（种子 1、2、3……），
 ## 打印每个回合的胜率、平均生命、平均金币，出局的回合的分布、通关和止步的比例、选强对手的比例。
-## 四种打法：选对手（一直选弱的 / 打得过就选强的）× 花钱（照常花 / 存钱，留 30 金币吃满利息）。
+## 四种打法：选对手（一直选弱的 / 打得过就选强的）× 花钱（照常花 / 存钱，留 30 金币吃满利息）。天赋都选第一张、不删。
 ## 机器人打得笨，这张表只看曲线的形状（哪里陡、哪里平），和"存钱打弱的"是不是稳赚，不当作真人的胜率。
 ## 规则见 docs/plans/adventure-logic.md 3.10。用法：just adventure-stats [局数，默认 200]
 
@@ -18,12 +18,13 @@ func _initialize() -> void:
 	var games := int(args[0]) if args.size() > 0 else 200
 	var rules := RunConfig.load_adventure("easy")
 	var opponents := RunConfig.load_opponents()
+	var talents := TalentDB.solo()
 	var rounds: int = rules.rounds.size()
 	print("冒险模式的统计：简单难度，%d 条命，%d 个回合；每种打法 %d 局（种子 1–%d）" % [rules.life, rounds, games, games])
 	var started := Time.get_ticks_msec()
 	var stats := []
 	for plan in PLANS:
-		stats.append(_play(plan, games, rules, opponents))
+		stats.append(_play(plan, games, rules, opponents, talents))
 	print("（用时 %.1f 秒）\n" % ((Time.get_ticks_msec() - started) / 1000.0))
 	_print_rounds(stats, rules)
 	_print_ends(stats, rounds, games)
@@ -31,7 +32,7 @@ func _initialize() -> void:
 
 
 ## 一种打法打 games 局，按回合记：打到这个回合的局数、胜平负、回合开始时的生命和金币、选了强的；怎么结束的
-func _play(plan: Array, games: int, rules: Dictionary, opponents: Array) -> Dictionary:
+func _play(plan: Array, games: int, rules: Dictionary, opponents: Array, talents: Dictionary) -> Dictionary:
 	var rounds: int = rules.rounds.size()
 	var s := {"name": plan[0], "reached": [], "win": [], "draw": [], "life": [], "gold": [], "strong": [],
 		"out": [], "clear": 0, "stop": 0, "wins": 0}
@@ -43,6 +44,7 @@ func _play(plan: Array, games: int, rules: Dictionary, opponents: Array) -> Dict
 		config.difficulty = "easy"
 		config.adventure = rules
 		config.opponents = opponents
+		config.talents = talents
 		var run := AdventureRun.new(config)
 		var bot := RunBot.new(run.player)
 		bot.pick_mode = plan[1]

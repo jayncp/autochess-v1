@@ -3,6 +3,7 @@
     "race_low": ["beast_low", "human_low", "elf_low", "divine_low", "nature_low"],
     "race_high": ["beast_high", "human_high", "elf_high", "divine_high", "nature_high"]
   },
+  "talent_orders": [[3, 3, 1], [3, 1, 3], [1, 3, 3], [3, 2, 2], [2, 3, 2], [2, 2, 3]],
   "difficulties": {
     "easy": {
       "life": 5,

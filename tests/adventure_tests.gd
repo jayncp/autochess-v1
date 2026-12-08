@@ -104,8 +104,10 @@ func _test_formal_data() -> void:
 	for id in ItemDB.all():
 		var item := ItemDB.item(id)
 		_check(not CardDB.has(id), "效果牌 %s 和卡牌的 id 重复" % id)
-		_check(pool.draw_distinct(item.count, CardPool.card_filter(item.filter)).size() == item.count, "卡包 %s 在满牌库里抽不出 %d 种" % [id, item.count])
-	_same(ItemDB.all().size(), 16, "卡包的种数")
+		_same(ItemDB.problems(item), [], "效果牌 %s 的问题" % id)
+		if item.kind == "pack":
+			_check(pool.draw_distinct(item.count, CardPool.card_filter(item.filter)).size() == item.count, "卡包 %s 在满牌库里抽不出 %d 种" % [id, item.count])
+	_same(ItemDB.all().values().filter(func(i): return i.kind == "pack").size(), 16, "卡包的种数")
 
 
 ## 效果牌：进手牌、不能上场、不能当装备、不能卖、不参与合成、不算张数、整理手牌排在最后、能留到后面的回合；

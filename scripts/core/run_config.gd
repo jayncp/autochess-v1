@@ -1,8 +1,8 @@
 class_name RunConfig
 extends RefCounted
 ## 对局设定（docs/plans/run-state.md 3.2）：一局开始时定下来、中途不变的东西。纯逻辑。
-## 有经济规则、卡池、种子；冒险模式（AdventureRun）另有难度、回合表、对手库（docs/plans/adventure-logic.md 3.1）。
-## 以后的挑战条件、天赋池、规则版本都加在这里。多人时所有玩家相同的东西放这里，每个玩家不同的放 RunState。
+## 有经济规则、卡池、种子；冒险模式（AdventureRun）另有难度、回合表、对手库、天赋的定义和这一局三次天赋的品质
+## （docs/plans/adventure-logic.md 3.1）。以后的挑战条件、规则版本都加在这里。多人时所有玩家相同的东西放这里，每个玩家不同的放 RunState。
 ## 规则不直接读这里的经济规则：开局时 RunState 复制一份（按玩家存的数），以后天赋改的是那一份。
 
 const ECONOMY_PATH := "res://data/economy.json"
@@ -17,10 +17,14 @@ var cards: Array
 var rng_seed: int
 ## 冒险模式的难度（data/adventure.json 的 difficulties 里的键）；不是冒险模式时为空
 var difficulty := ""
-## 这个难度的规则：{life, strong_gap, talent_comp, rounds, pack_groups}（字段见 data/README.md）；测试可以换成小的
+## 这个难度的规则：{life, strong_gap, talent_comp, rounds, pack_groups, talent_orders}（字段见 data/README.md）；测试可以换成小的
 var adventure := {}
 ## 对手库（data/opponents.json）：[{code, tier, system}]；测试可以换成小的
 var opponents: Array = []
+## 天赋的定义：id -> 数据（TalentDB 的格式），每个玩家的天赋池就是这些；不是冒险模式时是空的。测试可以换成几条测试用的
+var talents := {}
+## 这一局三次天赋的品质（1 银、2 金、3 彩），开局时由流程从 talent_orders 里抽一种（AdventureRun）；玩家看不到
+var talent_order: Array = []
 
 
 func _init(seed_value := 0, economy_rules := {}, card_ids := []) -> void:
@@ -29,12 +33,13 @@ func _init(seed_value := 0, economy_rules := {}, card_ids := []) -> void:
 	cards = card_ids if card_ids else CardDB.all().keys()
 
 
-## 冒险模式一局的设定：正式的经济规则、全部原卡，读这个难度的回合表和对手库
+## 冒险模式一局的设定：正式的经济规则、全部原卡，读这个难度的回合表、对手库，单人的天赋
 static func for_adventure(seed_value: int, difficulty_name := "easy") -> RunConfig:
 	var config := RunConfig.new(seed_value)
 	config.difficulty = difficulty_name
 	config.adventure = load_adventure(difficulty_name)
 	config.opponents = load_opponents()
+	config.talents = TalentDB.solo()
 	return config
 
 
@@ -42,11 +47,12 @@ static func load_economy() -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(ECONOMY_PATH))
 
 
-## 一个难度的规则，卡包的分组（pack_groups）并进来
+## 一个难度的规则，卡包的分组（pack_groups）、天赋品质的几种顺序（talent_orders）并进来
 static func load_adventure(difficulty_name: String) -> Dictionary:
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ADVENTURE_PATH))
 	var rules: Dictionary = data.difficulties[difficulty_name]
 	rules.pack_groups = data.pack_groups
+	rules["talent_orders"] = data.talent_orders.map(func(order): return order.map(func(q): return int(q)))
 	rules.life = int(rules.life)
 	rules.strong_gap = int(rules.strong_gap)
 	for r in rules.rounds:

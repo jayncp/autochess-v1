@@ -1,10 +1,13 @@
 extends SceneTree
 ## 冒险模式一局的演示（just run-demo）：固定的种子、正式的数据，机器人（RunBot）从第 1 回合打到通关或出局。
-## 每一步打印操作、发生了什么和之后的金币、等级、生命：进入回合（发钱、利息、商店、两个对手和卡包）、开卡包和选哪张、
-## 买卖摆阵、选哪个对手、战斗结果、结算（财富、生命、卡包进手牌）；回合开始和开战前打印商店、手牌、队列。
+## 每一步打印操作、发生了什么和之后的金币、等级、生命：进入回合（发钱、利息、商店、两个对手和卡包、天赋的回合摆出的 6 张）、
+## 选天赋、天赋触发了什么、开卡包和选哪张、买卖摆阵、选哪个对手、战斗结果、结算（财富、生命、卡包进手牌）；
+## 回合开始和开战前打印商店、手牌、队列。
 ## 规则见 docs/plans/adventure-logic.md 第 3 节。
 ## 中途（第 rounds/2 回合开始时）存一次档（经过 JSON）读回来，接着用同样的打法打，最后核对和不存读的那一局逐项相同。
 ## 用法：just run-demo [种子] [回合数（默认打完）] [strong（打得过就选强的；默认一直选弱的）]
+
+const QUALITY := {1: "银", 2: "金", 3: "彩"}
 
 var run: AdventureRun
 var bot: RunBot
@@ -20,7 +23,8 @@ func _initialize() -> void:
 	bot.pick_mode = RunBot.STRONG if "strong" in args else RunBot.WEAK
 	print("冒险模式的演示：种子 %d，简单难度，%d 条命，最多 %d 个回合；选对手：%s" % [seed_value, run.player.max_life, rounds,
 		"打得过就选强的" if bot.pick_mode == RunBot.STRONG else "一直选弱的"])
-	print("（对手库 %d 套，正式的经济规则，全部 %d 种原卡）" % [run.config.opponents.size(), run.config.cards.size()])
+	print("（对手库 %d 套，正式的经济规则，全部 %d 种原卡，天赋 %d 条；这一局三次天赋的品质：%s）" % [run.config.opponents.size(),
+		run.config.cards.size(), run.config.talents.size(), "、".join(run.config.talent_order.map(func(q): return QUALITY[q]))])
 	print("\n========== 第 1 回合 ==========")
 	_do("开局，进入第 1 回合", run.begin())
 	var copy: AdventureRun
@@ -42,6 +46,7 @@ func _initialize() -> void:
 		"clear": "通关", "stop": "止步第 %d 回合" % info.turn}[info.end]
 	print("%s；赢了 %d 场，生命 %d/%d" % [ending, info.wins, info.life, info.max_life])
 	print("每个回合：%s" % " ".join(info.results.map(func(r): return {"win": "胜", "draw": "平", "loss": "负"}[r])))
+	print("拿到的天赋：%s" % ("；".join(info.talents.map(func(id): return TalentDB.desc(id))) if info.talents else "（没有）"))
 	print("最后的阵容：%s" % LineupCode.write(info.lineup))
 	if copy:
 		var same: bool = _json(copy.to_dict()) == _json(run.to_dict()) and copy.end == run.end and copy.results == run.results
@@ -97,9 +102,13 @@ func _event(e: Dictionary) -> String:
 		"xp":
 			return "经验 +%d" % e.amount
 		"level_up":
-			return "升到 %d 级（%s）" % [e.level, "经验够了" if e.source == "xp" else "花 %d 金币" % e.cost]
+			var why: String = {"xp": "经验够了", "buy": "花 %d 金币" % e.cost, "item": "快速升级"}[e.source]
+			return "升到 %d 级（%s）" % [e.level, why]
+		"free_refreshes":
+			return "免费刷新 +%d（现在 %d 次）" % [e.count, run.player.free_refreshes]
 		"refresh":
-			var how: String = {"auto": "进入回合，不收钱", "manual": "花 %d 金币" % e.cost, "free": "用了一次免费刷新"}[e.source]
+			var how: String = {"auto": "进入回合，不收钱", "manual": "花 %d 金币" % e.cost, "free": "用了一次免费刷新",
+				"talent": "天赋刷的"}[e.source]
 			return "商店换一批（%s）" % how
 		"lock":
 			return "锁定商店" if e.locked else "解锁商店"
@@ -120,9 +129,34 @@ func _event(e: Dictionary) -> String:
 		"awaken":
 			return "三张合成 %s，落在%s" % [_name(e.card), _place(e.at)]
 		"use":
-			return "打开%s的 %s，摆出：%s" % [_place(e.from), _name(e.card), "、".join(e.cards.map(_star_name))]
+			if e.has("cards"):
+				return "打开%s的 %s，摆出：%s" % [_place(e.from), _name(e.card), "、".join(e.cards.map(_star_name))]
+			return "用了%s的 %s" % [_place(e.from), _name(e.card)]
 		"choose":
+			if e.kind == "talent":
+				return "选了第 %d 个位置的天赋，其余放回天赋池" % (e.index + 1)
 			return "选了第 %d 张 %s，其余放回牌库" % [e.index + 1, _name(e.card)]
+		"offer":
+			if e.kind == "pick":
+				return "天赋摆出：%s，选 1 张" % "、".join(e.cards.map(_star_name))
+			var lines := ["第 %d 次天赋（%s色），摆出 6 张：" % [e.stage, QUALITY[e.quality]]]
+			for i in e.slots.size():
+				var slot: Array = e.slots[i]
+				lines.append("    位置 %d：%s%s" % [i + 1, TalentDB.desc(slot[0]) if slot else "（空）",
+					"（下面盖着：%s）" % TalentDB.desc(slot[1]) if slot.size() > 1 else ""])
+			return "\n".join(lines)
+		"discard":
+			return "删掉第 %d 个位置的天赋" % (e.index + 1)
+		"talent":
+			return "拿到天赋：%s%s" % [TalentDB.desc(e.talent), "（%s给的）" % TalentDB.desc(e.from) if e.from else ""]
+		"trigger":
+			return "天赋触发：%s" % TalentDB.desc(e.talent)
+		"gold":
+			return "金币 %+d" % e.gold
+		"take":
+			return "从商店第 %d 格拿走 %s（不花钱）" % [e.slot + 1, _name(e.card)]
+		"talent_quality":
+			return "第 %d 次天赋的品质变成%s色" % [e.stage, QUALITY[e.quality]]
 		"foes":
 			return "抽了两个对手和各自的卡包"
 		"pick":
@@ -143,7 +177,7 @@ func _event(e: Dictionary) -> String:
 
 func _print_foes() -> void:
 	var tier := run.player.stat("opponent_tier", run.round_info().tier)
-	print("  这个回合的对手（回合表的档 %d）：" % tier)
+	print("  这个回合的对手（回合表的档 %d，天赋的补偿 %+.2f 档）：" % [tier, run.talent_shift()])
 	for i in run.foes.size():
 		var foe: Dictionary = run.foes[i]
 		print("    %s · 第 %d 档 · %s · 赢了给 %s：%s" % ["强" if foe.strong else "弱", foe.tier, foe.system, _name(foe.pack),

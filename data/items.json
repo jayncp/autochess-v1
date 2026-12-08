@@ -14,5 +14,8 @@
 {"id": "star_2", "kind": "pack", "filter": {"star": 2}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
 {"id": "star_3", "kind": "pack", "filter": {"star": 3}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
 {"id": "star_4", "kind": "pack", "filter": {"star": 4}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
-{"id": "star_5", "kind": "pack", "filter": {"star": 5}, "count": 3, "star_weights": [1, 1, 1, 1, 1]}
+{"id": "star_5", "kind": "pack", "filter": {"star": 5}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
+{"id": "level_up", "kind": "level", "max_level": 7},
+{"id": "level_up_low", "kind": "level", "max_level": 5},
+{"id": "clearance", "kind": "clearance"}
 ]
