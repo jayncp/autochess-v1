@@ -83,7 +83,8 @@ func _draw_over() -> void:
 		var rect: Rect2 = entry[0].get_global_rect()
 		if entry[0].is_visible_in_tree():
 			_keycap(Vector2(rect.end.x - 6, rect.position.y + 4), entry[1], KEY_COLOR, true)
-	if card and is_instance_valid(card):
+	# 效果牌没有快捷键（不能卖、没有觉醒后）
+	if card and is_instance_valid(card) and place and not ItemDB.has(card.card_id):
 		_card_hints()
 
 

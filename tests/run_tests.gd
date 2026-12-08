@@ -98,6 +98,9 @@ func _check_data() -> void:
 		keys.append("level." + level_id)
 	for item_id in ItemDB.all():
 		keys.append_array(["item." + item_id, "item_desc." + item_id])
+		# 效果牌的卡图：卡包在 assets/items/（仓库外画的），别的在 assets/ui/items/（just art 生成）
+		if CardFace.item_art(item_id) == null:
+			_failures.append("[data] 效果牌 %s 没有卡图" % item_id)
 	for talent_id in TalentDB.all():
 		keys.append("talent_desc." + talent_id)
 	for category in TalentDB.CATEGORIES:

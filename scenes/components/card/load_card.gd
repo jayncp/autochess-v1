@@ -4,16 +4,16 @@ class_name load_card
 const CARD_SCENE := preload("res://scenes/components/card/card.tscn")
 
 
-## 生成卡牌实例（位置在初始位置，屏幕外右下角）：只有角色、只有装备，或角色带装备
+## 生成卡牌实例（位置在初始位置，屏幕外右下角）：只有角色、只有装备，或角色带装备；card_id 是效果牌的 id 时是效果牌（ItemDB）
 static func generate(card_id: String, equip_id: String = ""):
 	var new_card = CARD_SCENE.instantiate()
 	show_cards(new_card, card_id, equip_id)
 	return new_card
 
 
-## 给定 id 生成单张卡牌，按类型决定是角色卡还是装备卡
+## 给定 id 生成单张卡牌，按类型决定是角色卡还是装备卡（效果牌和角色一样放在 card_id）
 static func generate_single_card(id: String):
-	if CardDB.card(id).type == "character":
+	if ItemDB.has(id) or CardDB.card(id).type == "character":
 		return generate(id)
 	return generate("", id)
 

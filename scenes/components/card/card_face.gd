@@ -10,6 +10,9 @@ extends Node2D
 ## 觉醒牌（CardDB.is_awakened）另有卡名金色加 *；是不是觉醒只看是哪张卡，不另存标志。
 ## 未知的牌（id 写 UNKNOWN）：未知的角色、装备是灰蓝底、没有星级、卡图处一个大问号、名字写"未知"、战斗力是"?"；
 ## 角色已知、装备未知时照常画角色，装备框里是问号（冒险模式查看对手时的信息遮挡）。
+## 效果牌（ItemDB，冒险模式手牌里的卡包、快速升级、清仓；样稿 mockups/adventure/item_cards_*.png）：show_cards 的角色 id 写效果牌的 id。
+## 青紫的法术框（item_back、item_front，just art 生成）、左上角的星光记号、卡图（卡包是牌匣，assets/items/；别的是发光的圆里一个图形，
+## assets/ui/items/）、横幅上的名字、羊皮纸里的动词（打开 / 使用）和一句说明；没有星级、战斗力、技能格，只有完整卡的样子。
 
 const WIDTH := 300.0
 const RADIUS := 16.0
@@ -85,10 +88,17 @@ const CHIP := preload("res://assets/ui/card/chip.png")
 const DIAMOND := preload("res://assets/ui/theme/diamond.png")
 ## 描边版图标（*_outline.png）四周各留了 4 格给描边：48 格的图标画成 56 格
 const OUTLINE_ICON_SCALE := 56.0 / 48.0
+## 效果牌：卡图（缩放 1 的坐标）、名字的中心、动词的中心、说明的范围，和 tools/autochess_tools/art/adventure.py 的卡面对齐
+const ITEM := {"art": Rect2(36, 25, 228, 228), "name": Vector2(150, 280), "verb": Vector2(150, 337), "text": Rect2(31, 351, 238, 44)}
+const ITEM_NAME := Color("f2fbff")
+const ITEM_VERB := Color("5a24a8")
+const ITEM_TEXT := Color("3a2608")
 
 ## 卡图底部压暗（卡图融进下面的面板）、发动时机的光晕
 static var _fade: GradientTexture2D
 static var _glow: GradientTexture2D
+## 效果牌的动词：字距拉开（"打 开"）
+static var _spaced: FontVariation
 ## 画过的纹理：绘制命令只记纹理的 RID，要一直持有引用，否则 _draw 结束后纹理被释放，画出来是白块
 static var _textures := {}
 
@@ -142,6 +152,8 @@ var firing_special := false:
 
 var _character := {}
 var _equipment := {}
+## 效果牌（ItemDB 的数据）；不是效果牌时是空的
+var _item := {}
 ## 未知的角色、未知的装备（_character、_equipment 这时是空的）
 var _unknown_character := false
 var _unknown_equipment := false
@@ -177,12 +189,28 @@ static func _static_init() -> void:
 	_glow.fill = GradientTexture2D.FILL_RADIAL
 	_glow.fill_from = Vector2(0.5, 0.5)
 	_glow.fill_to = Vector2(1, 0.5)
+	_spaced = FontVariation.new()
+	_spaced.base_font = SERIF
+	_spaced.spacing_glyph = 6
 
 
 ## 卡图的纹理（觉醒牌用原卡的）；还没有卡图时返回 null（卡面上画淡显的种族图标或虚线六边形）
 static func art(id: String) -> Texture2D:
 	var path := "res://assets/cards/%s.png" % CardDB.base_id(id)
 	return cached_texture(path) if ResourceLoader.exists(path) else null
+
+
+## 效果牌的卡图：卡包的在 assets/items/（仓库外画的），别的在 assets/ui/items/（just art 生成）；都没有时是 null
+static func item_art(id: String) -> Texture2D:
+	for path in ["res://assets/items/%s.png" % id, "res://assets/ui/items/%s.png" % id]:
+		if ResourceLoader.exists(path):
+			return cached_texture(path)
+	return null
+
+
+## 效果牌的动词：卡包是"打开"，别的是"使用"
+static func item_verb(id: String) -> String:
+	return "ui.item.open" if ItemDB.item(id).kind == "pack" else "ui.item.use"
 
 
 ## 带缓存地加载纹理：在 _draw 里画的纹理都要用它取（见 _textures）
@@ -211,11 +239,12 @@ func _init() -> void:
 	add_child(_gild)
 
 
-## 显示角色（可带装备）或单独的装备，回到构筑阶段的样子；id 是 UNKNOWN 时是未知的牌
+## 显示角色（可带装备）或单独的装备，回到构筑阶段的样子；id 是 UNKNOWN 时是未知的牌；card_id 是效果牌的 id 时是效果牌
 func show_cards(card_id: String, equip_id: String) -> void:
+	_item = ItemDB.item(card_id) if ItemDB.has(card_id) else {}
 	_unknown_character = card_id == UNKNOWN
 	_unknown_equipment = equip_id == UNKNOWN
-	_character = CardDB.card(card_id) if card_id and not _unknown_character else {}
+	_character = CardDB.card(card_id) if card_id and not _unknown_character and _item.is_empty() else {}
 	_equipment = CardDB.card(equip_id) if equip_id and not _unknown_equipment else {}
 	live = {}
 	_refresh()
@@ -224,6 +253,11 @@ func show_cards(card_id: String, equip_id: String) -> void:
 ## 整张卡是未知的：未知的角色，或单独一件未知的装备
 func is_unknown() -> bool:
 	return _unknown_character or (_unknown_equipment and _character.is_empty())
+
+
+## 是效果牌
+func is_item() -> bool:
+	return not _item.is_empty()
 
 
 ## 角色是觉醒牌
@@ -291,7 +325,8 @@ func set_firing(timing: String) -> void:
 
 ## 卡名在缩放 1 时的宽度（太长的会缩小到 NAME_WIDTH）：手牌叠压时要露出居中的卡名
 static func name_width(id: String) -> float:
-	return minf(NAME_WIDTH, SERIF.get_string_size(CardDB.card_name(id), HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x)
+	var text := ItemDB.item_name(id) if ItemDB.has(id) else CardDB.card_name(id)
+	return minf(NAME_WIDTH, SERIF.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x)
 
 
 ## 显示尺寸（像素）
@@ -299,8 +334,9 @@ func get_size() -> Vector2:
 	return Vector2(WIDTH, _layout().height) * display_scale
 
 
+## 效果牌没有紧凑的样子
 func _layout() -> Dictionary:
-	return LAYOUTS[compact]
+	return LAYOUTS[compact and _item.is_empty()]
 
 
 func _refresh() -> void:
@@ -322,7 +358,7 @@ func _refresh() -> void:
 
 ## 背景：角色按种族色（多种族按扇区融合），装备按星级色；外圈压暗、圆角在着色器里
 func _update_background() -> void:
-	_background.visible = not _blank()
+	_background.visible = not _blank() and _item.is_empty()
 	if is_unknown():
 		apply_unknown_background(_background.material, _background.size, RADIUS * display_scale)
 	elif _background.visible:
@@ -331,7 +367,7 @@ func _update_background() -> void:
 
 ## 什么都没有（还没 show_cards）
 func _blank() -> bool:
-	return _character.is_empty() and _equipment.is_empty() and not _unknown_character and not _unknown_equipment
+	return _character.is_empty() and _equipment.is_empty() and _item.is_empty() and not _unknown_character and not _unknown_equipment
 
 
 ## 未知的牌的背景：灰蓝色的径向渐变（头像也用）
@@ -385,6 +421,9 @@ static func _radial(base: Color, center_white: float, mid_white: float) -> Array
 func _draw() -> void:
 	if is_unknown():
 		_draw_unknown()
+		return
+	if _item:
+		_draw_item()
 		return
 	var main := _character if _character else _equipment
 	if main.is_empty():
@@ -467,6 +506,13 @@ func _draw_shelter(rect: Rect2) -> void:
 
 ## 子节点 _art 画的一层：法阵、卡图、底部的压暗（未知的牌整张在 _draw_unknown 里画）
 func _draw_art_layer() -> void:
+	if _item:
+		_art.draw_set_transform(_offset, 0, Vector2.ONE * display_scale)
+		_art.draw_texture_rect(cached_texture("res://assets/ui/card/item_back.png"), Rect2(-32, -32, WIDTH + 64, _layout().height + 64), false)
+		var texture := item_art(_item.id)
+		if texture:
+			_draw_contained(_art, texture, ITEM.art)
+		return
 	var main := _character if _character else _equipment
 	if is_unknown() or main.is_empty():
 		return
@@ -573,6 +619,15 @@ func _draw_unknown() -> void:
 	mid = rect.get_center()
 	_panel(rect, 1, [Vector2(mid.x, rect.position.y), Vector2(mid.x, rect.end.y)])
 	_text("?", SANS_BOLD, mid, 46 if character else 36, Color(1, 1, 1, 0.75), 4)
+
+
+## 效果牌：外框、横幅、羊皮纸和记号（item_front）压在卡图上，再写名字、动词和说明
+func _draw_item() -> void:
+	_unit_space()
+	draw_texture_rect(cached_texture("res://assets/ui/card/item_front.png"), Rect2(-32, -32, WIDTH + 64, _layout().height + 64), false)
+	_text(ItemDB.item_name(_item.id), SERIF, ITEM.name, 32, ITEM_NAME, 3, 260, true, Color(0.59, 0.9, 1, 0.35))
+	_text(tr(item_verb(_item.id)), _spaced, ITEM.verb, 21, ITEM_VERB)
+	_draw_special([[tr("item_desc." + _item.id), SANS_BOLD, ITEM_TEXT]], ITEM.text, 20)
 
 
 # ---------- 面板 ----------

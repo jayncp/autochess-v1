@@ -11,6 +11,8 @@ ui.card.special_separator,；
 ui.card.timed_special,%s：%s
 ui.card.skill_value,%s值
 ui.card.unknown,未知
+ui.item.open,打开
+ui.item.use,使用
 ui.menu.title,牛马自走棋
 ui.menu.sandbox,科研模式
 ui.menu.levels,闯关模式
@@ -36,6 +38,7 @@ ui.drop.hand,放回手牌
 ui.drop.remove,移除
 ui.drop.current,当前卡牌
 ui.drop.into_hand,放进手牌
+ui.drop.cannot,放不了
 ui.level_select.title,闯关模式
 ui.level_select.tutorial,教学关
 ui.level_select.puzzle,解谜关
@@ -119,6 +122,8 @@ ui.detail.awakening,觉醒
 ui.detail.change,%s %s → %s
 ui.detail.arrow,%s → %s
 ui.detail.strength,战斗力
+ui.detail.meta_pack,卡包
+ui.detail.meta_item,效果牌
 ui.settings.title,设置
 ui.settings.battle,战斗
 ui.settings.speed,默认速度

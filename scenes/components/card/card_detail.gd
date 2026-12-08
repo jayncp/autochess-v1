@@ -11,6 +11,7 @@ extends Modal
 ## 有觉醒版的角色（不是战斗中的）：大卡上方 above_card 是"原版 / 觉醒后"的切换，点大卡也能切；只是预览，不改变这张牌，打开时是这张牌本来的形态。
 ## 切到觉醒后，卡名下面 change 列出"觉醒：变了什么"（load_card.awakening_changes）。装备、未知的牌、战斗中的实时大卡没有切换。
 ## 卡名下面 status（"已有 N ▮牌库 B/C"）：打开它的页面给 status（按卡牌 id 返回 {owned, stock, total}）时才有（商店页面）。
+## 效果牌（card_id 是 ItemDB 的 id）：大卡是效果牌，右边名字、"卡包 / 效果牌"和一句说明，按钮照样由页面给。
 ## 双击：打开它的页面可以给一个默认动作（default，比如手牌的角色上场）。点一下照常立刻打开面板；DOUBLE_TAP 秒内、
 ## 同一位置（不超过点一下的距离）的第二下落在面板上，面板关掉并执行默认动作。PC 的鼠标双击和手机的两次点按走同一条路。没给就没有双击。
 ## 能双击的面板淡入得慢一点：先停 SOFT_DELAY 秒，再由弱到强（开头几乎看不见），点得快的双击几乎看不到面板。
@@ -258,6 +259,9 @@ func _render() -> void:
 			child.queue_free()
 	_gloss = VBoxContainer.new()
 	_gloss_scroll = ScrollContainer.new()
+	if ItemDB.has(card_id):
+		_render_item()
+		return
 	var shown_card := shown_character() if single == "" else (single if CardDB.card(single).type == "character" else "")
 	var shown_equip := equip_id if single == "" else (single if CardDB.card(single).type == "equipment" else "")
 	var known_equip := "" if shown_equip == CardFace.UNKNOWN else shown_equip
@@ -285,6 +289,44 @@ func _render() -> void:
 	if single == "" and not actions.is_empty():
 		_right.add_child(_actions())
 	_fit.call_deferred()
+
+
+## 效果牌：名字、"卡包 / 效果牌"，一句说明，按钮
+func _render_item() -> void:
+	_big.show_cards(card_id, "")
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 20)
+	var name_label := Label.new()
+	name_label.theme_type_variation = &"TitleLabel"
+	name_label.text = ItemDB.item_name(card_id)
+	name_label.size_flags_vertical = SIZE_SHRINK_END
+	var gold := ShaderMaterial.new()
+	gold.shader = Dialog.GOLD_TEXT_SHADER
+	gold.set_shader_parameter("height", 64.0)
+	name_label.material = gold
+	head.add_child(name_label)
+	var kind := "ui.detail.meta_pack" if ItemDB.item(card_id).kind == "pack" else "ui.detail.meta_item"
+	var meta_label := _label(tr(kind), SANS_MEDIUM, 22, Color(1, 0.94, 0.84, 0.65))
+	meta_label.size_flags_vertical = SIZE_SHRINK_END
+	var lift := StyleBoxEmpty.new()
+	lift.content_margin_bottom = 10
+	meta_label.add_theme_stylebox_override("normal", lift)
+	head.add_child(meta_label)
+	var spacer := Control.new()
+	spacer.custom_minimum_size.x = 60
+	spacer.size_flags_horizontal = SIZE_EXPAND_FILL
+	head.add_child(spacer)
+	_right.add_child(head)
+	var text := _label(tr("item_desc." + card_id), SANS, 30, Color(1, 1, 1, 0.92))
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size.x = _right_width()
+	_right.add_child(Dialog.gap(12))
+	_right.add_child(text)
+	var bottom := Control.new()
+	bottom.size_flags_vertical = SIZE_EXPAND_FILL
+	_right.add_child(bottom)
+	if not actions.is_empty():
+		_right.add_child(_actions())
 
 
 ## 这一张用到的时机和词条：战斗中按实时状态，带装备的按合起来的，单张按卡面
