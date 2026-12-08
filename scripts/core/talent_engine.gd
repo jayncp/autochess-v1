@@ -12,6 +12,7 @@ class_name TalentEngine
 ## - event：听"发生了什么"里的哪种事（RunState 文件开头的列表）；hit(state, entry, j, e, ev)：这件事算不算，没写就是种类对上就算；
 ## - take(state, e)：拿到时立刻做不做；quiet：触发时不记 trigger；
 ## - passive：一直生效的，只能配 passive 的 do，在 rebuild 里现算；needs：必须写的参数
+## （两张表里放的是函数，只能写成 static var，当常量用，不要改）
 static var WHENS := {
 	"now": {"take": _take_now, "quiet": true},
 	"always": {"passive": true},

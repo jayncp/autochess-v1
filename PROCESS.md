@@ -37,7 +37,7 @@
 
 - [ ] 冒险模式的最小可玩版本（规则 `docs/plans/adventure-mode.md` 第 2–5 节）：备战页面已经有了；后一半（对手库、选对手、卡包、生命、存档点和"重来"）先出样稿和素材（选对手、卡包、天赋的选择、生命和回合进度、输赢之后、入口；设计任务 `docs/plans/adventure-mvp-ui.md`），用户审过再写界面的开发计划。逻辑部分（流程、对手、卡包、存档、天赋）拆出来先做，计划 `docs/plans/adventure-logic.md` 已确认，issue #63，分两个 PR（先流程，再天赋）；对手库的初版已导出（`data/opponents.json`，600 套）；第一批天赋按用户桌面的草稿表 `天赋设计-v3.xlsx` 里标"第一批"的条目做。样稿按新定的规则和交互偏好改过一轮（卡包是手牌里的效果牌、点一下就选、少确认、按钮位置重排），定下来的做法写回了 `docs/plans/adventure-mvp-ui.md`，用户审过了；界面的开发计划 `docs/plans/adventure-ui-dev.md` 已确认，issue #64（分两个 PR，各跟在 #63 的两个 PR 后面）。逻辑补了一条：待选的东西没选完不能选对手。
   - [x] #63 PR 1（流程，PR #65）：回合表 `data/adventure.json`、效果牌 `data/items.json`（16 种卡包）、对手库的读取；`RunState` 的生命、效果牌（打开）、待选的队列（没选完商店用不了）、打完一场之后的事；`AdventureRun`（两个对手、选定、开战、结算、出局和通关、第 20 回合必须打赢、每个回合的结果）；`RunSave`（`run.json`、两个存档点、重来、版本核对、概要）；`just run-demo` 改成打一局冒险、`just adventure-stats`、`just opponents`。执行记录在计划末尾。
-  - [ ] #63 PR 2（天赋，分支 `adventure-talents`，待审）：天赋的定义 `data/talents.json`（天赋表 v3 的"第一批" 138 条，带类别）和 `TalentDB`；`RunState` 的天赋池、摆 6 张（明 3 暗 3）、删除和选、效果的一套写法（什么时候 + 做什么，计数和计时）和统一的触发入口；新的改数（按原价卖出、商店按高几级的概率、某一级的经验）、透支、天赋给的效果牌（快速升级、清仓）；`AdventureRun` 开局抽品质的顺序、天赋的回合摆出天赋、对手的补偿；实装表 `docs/design/talent-workbook.xlsx`（`just talents`）。执行记录在计划末尾。
+  - [ ] #63 PR 2（天赋，分支 `adventure-talents`，待审）：天赋的定义 `data/talents.json`（天赋表 v3 的"第一批" 138 条，带类别）和 `TalentDB`（说明里的数是占位符，按数据填）；`RunState` 的天赋池、摆 6 张（明 3 暗 3）、删除和选；效果的引擎 `TalentEngine`（什么时候 + 做什么各一张登记表，计数和计时，统一的触发入口，一直生效的现算、不存档）；新的改数（按原价卖出、商店按高几级的概率、某一级的经验）、透支、天赋给的效果牌（快速升级、清仓）；`AdventureRun` 开局抽品质的顺序、天赋的回合摆出天赋、对手的补偿；实装表 `docs/design/talent-workbook.xlsx`（`just talents`）。执行记录在计划末尾。
 
 ## 待办
 
