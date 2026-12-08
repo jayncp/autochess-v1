@@ -116,8 +116,19 @@ func _open_adventure() -> void:
 		AdventureRun.current = null
 		load_menu_scene())
 	page.run_over.connect(func():
+		var run := AdventureRun.current
 		AdventureRun.current = null
-		load_menu_scene())
+		_show_summary(run))
+	_switch(page)
+
+
+## 一局结束的结算页（出局、止步、通关）：主菜单，或者再来一局（这一版直接开始，以后进选难度）
+func _show_summary(run: AdventureRun) -> void:
+	var page := RunSummary.create(run)
+	page.to_menu.connect(load_menu_scene)
+	page.again.connect(func():
+		AdventureRun.start()
+		_open_adventure())
 	_switch(page)
 
 

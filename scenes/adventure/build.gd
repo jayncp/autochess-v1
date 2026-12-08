@@ -110,6 +110,8 @@ func _ready() -> void:
 	_build_front_mark()
 	_build_battle()
 	add_child(plaque)
+	plaque.name = "Plaque"
+	plaque.pressed.connect(open_status)
 	for i in RunState.LINEUP_SIZE:
 		var slot: CardSlot = preload("res://scenes/components/card_slot.tscn").instantiate()
 		$slots.add_child(slot)
@@ -136,6 +138,16 @@ func open_menu() -> GameMenu:
 	var menu := GameMenu.open(self, false, false, extra, "ui.adventure.save_quit", SAVE_ICON)
 	menu.back_pressed.connect(func(): back_to_menu.emit())
 	return menu
+
+
+## 这一局的概况：挂在左下角的牌子上面（牌子亮着，关掉时恢复）
+func open_status() -> RunStatus:
+	var status := RunStatus.open(self, run, plaque.get_global_rect())
+	plaque.open = true
+	status.tree_exited.connect(func():
+		if is_instance_valid(plaque):
+			plaque.open = false)
+	return status
 
 
 ## 调试版的入口：直接加金币（和别的备战操作一样，到下一个存档点才存进去，重来会退回）
