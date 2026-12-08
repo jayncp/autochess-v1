@@ -5,10 +5,10 @@
 
 ## 现状
 
-- **做到哪了**：卡牌（87 张角色、57 件装备，1★–5★，数据已定版）、战斗结算（GDScript 和 Rust 两版）、界面和战斗演出、设置和存档、阵容码、卡牌觉醒、卡图（144 张，基础版）都已完成。正在做冒险模式：对局状态的纯逻辑和带商店的备战页面做完了，接着是最小可玩版本的后一半（对手库、选对手、卡包、生命、存档点和"重来"）：样稿和素材已出（定下来的做法在 `docs/plans/adventure-mvp-ui.md`，规则 `docs/plans/adventure-mode.md`），逻辑部分的计划已确认（`docs/plans/adventure-logic.md`，issue #63）。每个阶段做了什么、对应的计划和 issue 见 `PROCESS.md`，路线图见 `docs/roadmap.md`，计划的索引见 `docs/README.md`。仓库 `main`，远程 `jayncp/autochess-v1`（公开）。
+- **做到哪了**：卡牌（87 张角色、57 件装备，1★–5★，数据已定版）、战斗结算（GDScript 和 Rust 两版）、界面和战斗演出、设置和存档、阵容码、卡牌觉醒、卡图（144 张，基础版）都已完成。正在做冒险模式：对局状态的纯逻辑和带商店的备战页面做完了，接着是最小可玩版本的后一半（对手库、选对手、卡包、生命、存档点和"重来"）：样稿和素材已出（定下来的做法在 `docs/plans/adventure-mvp-ui.md`，规则 `docs/plans/adventure-mode.md`）；逻辑部分（`docs/plans/adventure-logic.md`，issue #63）的流程做完了（一局的流程 `AdventureRun`、存档 `RunSave`，没有界面），接着是天赋，之后是界面（`docs/plans/adventure-ui-dev.md`，issue #64）。每个阶段做了什么、对应的计划和 issue 见 `PROCESS.md`，路线图见 `docs/roadmap.md`，计划的索引见 `docs/README.md`。仓库 `main`，远程 `jayncp/autochess-v1`（公开）。
 - **可用**：科研模式（自由摆阵对战，可以用觉醒牌，阵容码导出、导入）、闯关（2 个解谜关，记录通关；数值校正后待重做，见 `docs/design/levels.md`）、图鉴（可以切到觉醒版）、战斗演出（速度、跳过）、设置。冒险（试玩）：带商店的备战页面，按正式的经济规则买卖、刷新、锁定、升级、摆阵、三张合成，开战打一个临时对手（机器人运营的另一个 `RunState`），打完进下一回合；没有对手库、卡包、生命、存档。线下对战未实现。
 - **战斗结算**：纯逻辑模块 `scripts/core/battle_sim.gd`（`BattleSim`），输出结果和事件日志；装备合并和各种显示顺序在 `CardDB`。战斗场景 `scenes/battle/battle_manager.gd` 只按事件日志回放动画。Rust 版在 `engine/`，只算结果、供批量模拟（命令行和 Python 绑定，`tools/` 默认用它），GDScript 版是规则的基准实现。
-- **对局状态**：`RunState` 管一局里备战那一半（金币、经验、等级、商店、手牌、队列、买卖升级、摆阵、三张合成、存和读），牌库 `CardPool` 和统一的抽取，对局设定 `RunConfig`；页面只调它的操作、问它的数。经济规则的数在经济表 `docs/design/economic-system.xlsx`，导出到 `data/economy.json`（说明 `docs/design/economy.md`）。
+- **对局状态**：`RunState` 管一局里备战那一半（金币、经验、等级、商店、手牌、队列、买卖升级、摆阵、三张合成、效果牌（卡包，`ItemDB`）和待选的队列、生命、打完一场之后的事、存和读），牌库 `CardPool` 和统一的抽取，对局设定 `RunConfig`；页面只调它的操作、问它的数。冒险模式的一局 `AdventureRun`（每回合抽两个对手、选定、开战、结算、出局和通关、存档点和"重来"）和它的存档 `RunSave`（`run.json`）只属于单人。经济规则的数在经济表 `docs/design/economic-system.xlsx`，导出到 `data/economy.json`（说明 `docs/design/economy.md`）。
 - **觉醒**：三张相同的角色合成一张觉醒牌，规则 `docs/design/awakening.md`；觉醒牌在 `data/awakened.json`（`just awaken` 生成），两种结算、科研模式、图鉴、阵容码、细看面板、快看都认得。
 - **平衡**：数值按对局阶段搜索均衡阵容来校正，整局模拟只用来找明显的毛病；留下的（5★ 装备集中、一批没人用的牌、存钱走不通）给真人试玩和天赋系统。方法和经验见 `docs/design/card-design.md`、`docs/design/balance-notes.md`，工具见 `tools/README.md`。
 - **卡牌设计表**：`docs/design/card-workbook.xlsx`（角色、装备、出场率三页由 `just workbook` 生成，觉醒页由 `just awaken` 生成，说明、词条手写）。
@@ -31,22 +31,22 @@
 
 ## 目录
 
-- `data/`：`cards.json`（一卡一行）、觉醒牌 `awakened.json`（`just awaken` 按各卡的方案 `awaken-templates.json` 生成，不要手改）、经济规则 `economy.json`（`just economy export` 从经济表导出，不要手改）、`levels.json`，字段见 `data/README.md`
+- `data/`：`cards.json`（一卡一行）、觉醒牌 `awakened.json`（`just awaken` 按各卡的方案 `awaken-templates.json` 生成，不要手改）、经济规则 `economy.json`（`just economy export` 从经济表导出，不要手改）、`levels.json`、冒险模式的回合表 `adventure.json`、对手库 `opponents.json`（`just balance lobby opponents` 生成，不要手改）、效果牌 `items.json`，字段见 `data/README.md`
 - `i18n/`：翻译表 `data.csv`（`card.<id>`、`race.<id>`、`timing.<id>`、`timing_desc.<id>`（时机说明）、`keyword.<id>`、`keyword_desc.<id>`（词条说明）、`effect.<id>`（描述型特殊技能的整句）、`level.<id>`）、`ui.csv`（`ui.<场景>.<名称>`）
 - `scenes/`：场景和脚本放在一起
   - `app/`：启动场景
   - `menu/`、`sandbox/`（科研模式）、`level/`（关卡选择和布阵）、`adventure/`（冒险（试玩）的备战页面：页面 `build`、卡牌和拖放 `BuildBoard`、经济区 `EconPanel`、商店牌的标注 `ShopOffer`、收起后的简写 `ShopMini`、合成的动画 `MergeFx`、概率表 `OddsTable`、按住 Tab 的快捷键 `KeyHints`）、`battle/`（战斗界面；`battle/fx/` 是战斗特效：飘字 `FloatBadge` 和飘字层 `BadgeLayer`，特效 `FxEffect` 和特效层 `FxLayer`，阵亡烧散的着色器）、`book/`（图鉴）、`settings/`（设置）
   - `components/`：卡牌、卡位（`CardSlot`）等共用组件；`components/card/`：卡牌根节点 `card.tscn` 管拖放和悬停，卡面由 `CardFace`（`card_face.gd`，含未知的牌、觉醒牌的流金蒙版）画，`load_card.gd` 按 id 生成卡牌、给出卡面文字和觉醒后变了什么，`UnitPortrait` 是关卡详情里的圆形头像，快看 `CardPeek`，细看面板 `CardDetail`；`components/board/` 是布阵界面共用的布局、拖放（`BoardDrag`）和拖动层（`DragLayer`：跟手的小卡、大图、能放的区域和动作名）、阵营旗帜；`components/ui/` 是界面控件（`UiButton`、只有图标的 `HitButton`、`MenuItem`、盖在页面上的一层 `Modal`、`Dialog`、齿轮菜单 `GameMenu`、`FilterOption`、`TabButton`、"我方 / 对方"的切换 `SideToggle`、阵容码面板 `LineupCodePanel`、手机的安全区 `SafeArea`、金币 `Coin`、金色标题着色器）
-- `scripts/`：`core/`（`CardDB`、`LevelDB`、`BattleSim`；阵容码的读写 `LineupCode`；设置 `GameSettings`、进度存档 `SaveData`；对局状态 `RunState`、对局设定 `RunConfig`、牌库和抽取 `CardPool`、自动运营的机器人 `RunBot`、冒险（试玩）的一局 `TrialRun`）、`global_var.gd`（场景之间共享的静态变量：开战的阵容和来自哪个关卡、是不是手机）
-- `cli/`：GDScript 无头命令，如 `sim.gd`（批量模拟）、`build_theme.gd`（生成主题）、`run_demo.gd`（对局状态的演示）
+- `scripts/`：`core/`（`CardDB`、`LevelDB`、`BattleSim`；阵容码的读写 `LineupCode`；设置 `GameSettings`、进度存档 `SaveData`；对局状态 `RunState`、对局设定 `RunConfig`、牌库和抽取 `CardPool`、效果牌 `ItemDB`、自动运营的机器人 `RunBot`、冒险（试玩）的一局 `TrialRun`、冒险模式的一局 `AdventureRun` 和它的存档 `RunSave`）、`global_var.gd`（场景之间共享的静态变量：开战的阵容和来自哪个关卡、是不是手机）
+- `cli/`：GDScript 无头命令，如 `sim.gd`（批量模拟）、`build_theme.gd`（生成主题）、`run_demo.gd`（冒险模式一局的演示）、`adventure_stats.gd`（冒险模式的统计）、`opponents.gd`（列出对手库）
 - `assets/`：`cards/<id>.png`（卡图，透明底 512×512，由仓库外的 `../design-workspace/cards/` 生成，不要手改；以后新加的卡没有卡图时，卡面上显示淡显的种族图标）、`backgrounds/`、`ui/`（主题 `theme.tres`、图标、卡牌边框和法阵、控件贴图、飘字的饰板 `ui/fx/`，都由脚本生成）、`fonts/`（子集化的字体和字体变体）
-- `tests/`：测试（入口 `run_tests.gd`，对局状态的在 `run_state_tests.gd`，冒险（试玩）备战页面的冒烟检查在 `shop_page_tests.gd`）。规则用例和测试卡在 `tests/cases/`（规则用例只用测试卡，Rust 版共用；阵容码的用例用正式卡），说明见 `tests/README.md`
+- `tests/`：测试（入口 `run_tests.gd`，对局状态的在 `run_state_tests.gd`，冒险模式的流程在 `adventure_tests.gd`，冒险（试玩）备战页面的冒烟检查在 `shop_page_tests.gd`）。规则用例和测试卡在 `tests/cases/`（规则用例只用测试卡，Rust 版共用；阵容码的用例用正式卡），说明见 `tests/README.md`
 - `engine/`：Rust 版结算（Cargo 工作区，带 `.gdignore`），和 GDScript 版逐函数对应、逐场一致，说明见 `engine/README.md`
 - `tools/`：Python 分析和平衡实验、美术素材生成（uv 管理，带 `.gdignore`；批量模拟通过 Rust 版的 Python 绑定，第一次运行时自动编译），说明见 `tools/README.md`；数值试验（分阶段的阵容搜索）在 `tools/autochess_tools/balance/`，数据在 `tools/balance/`；经济系统的估算在 `tools/autochess_tools/economy/`；卡牌觉醒的生成在 `tools/autochess_tools/awaken.py`（觉醒牌只在这里生成）
 
 ## 命令
 
-- 运行：`just run`，在电脑上按手机的样子运行：`just run-phone [窗口大小]`（手机比例的窗口、按手机操作、模拟安全区）；对局状态的演示：`just run-demo [种子] [回合数]`（按一套简单的打法自动走几个回合，打印每一步发生了什么和之后的金币、等级、商店、手牌、队列）；测试：`just test`（Godot 的测试约 2 秒，最后跑 Rust 版的测试；说明和维护方法见 `tests/README.md`）
+- 运行：`just run`，在电脑上按手机的样子运行：`just run-phone [窗口大小]`（手机比例的窗口、按手机操作、模拟安全区）；冒险模式的演示：`just run-demo [种子] [回合数] [strong]`（机器人从第 1 回合打到通关或出局，打印每一步：对手、开卡包、买卖摆阵、战斗、结算；中途存读一次并核对）；冒险模式的统计：`just adventure-stats [局数]`（机器人按四种打法各打几百局，每个回合的胜率、生命，出局的回合、通关的比例；只看曲线的形状）；对手库：`just opponents [档 …]`（按档、体系列出来，卡名是中文）；测试：`just test`（Godot 的测试约 2 秒，最后跑 Rust 版的测试；说明和维护方法见 `tests/README.md`）
 - Rust 版：`just rs-test`（测试，含共用用例）、`just rs-check`（`cargo fmt --check` 和 `cargo clippy`，含 Python 绑定，警告当错误）
 - 批量模拟：`just sim <输入.jsonl> <输出.jsonl> [--cards <额外卡牌.json>] [--trace] [--threads N]`（Rust 版，单线程约 57 万场/秒，默认用全部核心）；`just sim-godot`（Godot 版 `cli/sim.gd`，格式相同，单进程约 4300 场/秒，`--log` 带事件日志）
 - 对拍和测速：`just diff-sim [场数] [--cards 额外卡牌.json]`（同一批随机对局分别用 Godot 和 Rust 跑，逐场比较，默认 100 万场）、`just bench`；`just rs-build` 构建 Rust 版的命令行并更新 Python 绑定（上面几条会自动先做）

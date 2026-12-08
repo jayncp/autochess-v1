@@ -1,13 +1,12 @@
 extends SceneTree
-## 对局状态的演示（just run-demo）：固定的种子、正式的经济规则和全部卡牌，按一套简单的打法自动走几个回合
-## （进入回合、买、上场、装备、刷新、升级、卖），再演示三个入口（指定给一张牌、给一张觉醒的、原地换）。
-## 每一步打印操作、发生了什么（RunState 的事件）和操作之后的金币、等级、商店、手牌、队列，能对着规则读一遍：
-## 规则见 docs/plans/run-state.md 第 3 节、docs/design/economy.md。
-## 用法：just run-demo [种子] [回合数]
-##
-## 打法是 RunBot（冒险试玩的临时对手也用它），另外第 3 回合结束时锁定商店。最后卖一张场上带装备的普通角色、一张觉醒的。
+## 冒险模式一局的演示（just run-demo）：固定的种子、正式的数据，机器人（RunBot）从第 1 回合打到通关或出局。
+## 每一步打印操作、发生了什么和之后的金币、等级、生命：进入回合（发钱、利息、商店、两个对手和卡包）、开卡包和选哪张、
+## 买卖摆阵、选哪个对手、战斗结果、结算（财富、生命、卡包进手牌）；回合开始和开战前打印商店、手牌、队列。
+## 规则见 docs/plans/adventure-logic.md 第 3 节。
+## 中途（第 rounds/2 回合开始时）存一次档（经过 JSON）读回来，接着用同样的打法打，最后核对和不存读的那一局逐项相同。
+## 用法：just run-demo [种子] [回合数（默认打完）] [strong（打得过就选强的；默认一直选弱的）]
 
-var state: RunState
+var run: AdventureRun
 var bot: RunBot
 var _step := 0
 
@@ -15,58 +14,63 @@ var _step := 0
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var seed_value := int(args[0]) if args.size() > 0 else 1
-	var rounds := int(args[1]) if args.size() > 1 else 6
-	state = RunState.new(RunConfig.new(seed_value))
-	bot = RunBot.new(state, _do)
-	print("对局状态的演示：种子 %d，%d 个回合（正式的经济规则 data/economy.json，全部 %d 种原卡）" % [seed_value, rounds, state.config.cards.size()])
-	for i in rounds:
-		_play_round()
-	_entries()
+	run = AdventureRun.new(RunConfig.for_adventure(seed_value))
+	var rounds := int(args[1]) if args.size() > 1 else run.rounds()
+	bot = RunBot.new(run.player, _do)
+	bot.pick_mode = RunBot.STRONG if "strong" in args else RunBot.WEAK
+	print("冒险模式的演示：种子 %d，简单难度，%d 条命，最多 %d 个回合；选对手：%s" % [seed_value, run.player.max_life, rounds,
+		"打得过就选强的" if bot.pick_mode == RunBot.STRONG else "一直选弱的"])
+	print("（对手库 %d 套，正式的经济规则，全部 %d 种原卡）" % [run.config.opponents.size(), run.config.cards.size()])
+	print("\n========== 第 1 回合 ==========")
+	_do("开局，进入第 1 回合", run.begin())
+	var copy: AdventureRun
+	var copy_bot: RunBot
+	var save_at := maxi(2, rounds / 2)
+	while run.end == "" and run.player.turn <= rounds:
+		if copy == null and run.player.turn == save_at:
+			var data = JSON.parse_string(JSON.stringify(run.to_dict()))
+			copy = AdventureRun.from_dict(data, RunConfig.for_adventure(seed_value))
+			copy_bot = RunBot.new(copy.player)
+			copy_bot.pick_mode = bot.pick_mode
+			print("\n  【存档】第 %d 回合开始时存一次（经过 JSON）读回来，之后用同样的打法再打一遍，最后核对" % save_at)
+		_play_round(run, bot, true)
+		if copy:
+			_play_round(copy, copy_bot, false)
+	print("\n========== 结束 ==========")
+	var info := run.summary()
+	var ending: String = {"": "停在第 %d 回合（没打完）" % info.turn, "out": "出局（第 %d 回合）" % info.turn,
+		"clear": "通关", "stop": "止步第 %d 回合" % info.turn}[info.end]
+	print("%s；赢了 %d 场，生命 %d/%d" % [ending, info.wins, info.life, info.max_life])
+	print("每个回合：%s" % " ".join(info.results.map(func(r): return {"win": "胜", "draw": "平", "loss": "负"}[r])))
+	print("最后的阵容：%s" % LineupCode.write(info.lineup))
+	if copy:
+		var same: bool = _json(copy.to_dict()) == _json(run.to_dict()) and copy.end == run.end and copy.results == run.results
+		print("中途存读：%s" % ("接着打的结果和不存读的逐项相同" if same else "不一样！"))
 	quit()
 
 
-# ---- 打法（RunBot）----
-
-func _play_round() -> void:
-	print("\n========== 第 %d 回合 ==========" % (state.turn + 1))
-	_do("进入回合", state.start_round())
-	bot.act()
-	if state.turn == 3:
-		_do("锁定商店（下一回合不换）", state.set_locked(true))
-
-
-## 三个入口（3.8）：指定给一张牌（凑合成）、按抽一张来抽再拿 3 张（觉醒的）、原地换；最后卖掉一张觉醒的
-func _entries() -> void:
-	print("\n========== 三个入口 ==========")
-	var pair := ""
-	for item in state.hand + state.lineup_slots:
-		if item and CardDB.card(item.card).type == "character" and not CardDB.is_awakened(item.card) and state.owned(item.card) == 2:
-			pair = item.card
-			break
-	if pair == "":
-		pair = state.lineup_slots[0].card if state.lineup_slots[0] else "tiger"
-		_do("指定给一张 %s" % _name(pair), state.gain(pair))
-	_do("指定给一张 %s（凑够三张）" % _name(pair), state.gain(pair))
-	var drawn := state.pool.draw(CardPool.card_filter({"type": "character", "star": 3}))
-	print("  从牌库抽一种 3★ 角色：%s（牌库剩 %d 张）" % [_name(drawn), state.pool.left(drawn)])
-	_do("给一张觉醒的 %s（拿 3 张）" % _name(CardDB.awakened_id(drawn)), state.gain(CardDB.awakened_id(drawn)))
-	print("  %s 牌库剩 %d 张" % [_name(drawn), state.pool.left(drawn)])
-	var into := state.pool.draw(CardPool.card_filter({"type": "character", "star": 4}))
-	_do("原地换：卡位第 1 格换成 %s" % _name(into), state.replace([RunState.LINEUP, 0], into))
-	for i in state.slots():
-		var unit: Dictionary = state.lineup_slots[i]
-		if unit and unit.equip and not CardDB.is_awakened(unit.card):
-			_do("卖场上的 %s（装备回手牌）" % _item(unit), state.sell([RunState.LINEUP, i]))
-			break
-	for i in state.hand.size():
-		if CardDB.is_awakened(state.hand[i].card):
-			_do("卖 %s（觉醒的 3 倍）" % _name(state.hand[i].card), state.sell([RunState.HAND, i]))
-			break
+## 一个回合：开卡包、运营、选对手（RunBot.play），开战，结算（进入下一回合）
+func _play_round(r: AdventureRun, b: RunBot, loud: bool) -> void:
+	if loud:
+		_print_foes()
+	b.play(r)
+	if loud:
+		_print_board()
+	var fought := r.battle()
+	if loud:
+		_do("开战", fought)
+	if not fought.ok():
+		return
+	var turn := r.player.turn
+	var settled := r.settle()
+	if loud:
+		_do("结算", settled)
+		if r.end == "":
+			print("\n========== 第 %d 回合 ==========" % (turn + 1))
 
 
 # ---- 打印 ----
 
-## 做一个操作：打印操作、发生了什么、操作之后的状态
 func _do(label: String, out: RunState.Outcome) -> void:
 	_step += 1
 	print("\n%d. %s" % [_step, label])
@@ -74,8 +78,12 @@ func _do(label: String, out: RunState.Outcome) -> void:
 		print("  没做成：%s" % out.reason)
 		return
 	for e in out.events:
-		print("  · " + _event(e))
-	_print_state()
+		var text := _event(e)
+		if text:
+			print("  · " + text)
+	var s := run.player
+	var level := "%d 级（经验 %d/%d）" % [s.level, s.xp, s.xp_needed()] if s.level < RunState.MAX_LEVEL else "%d 级（满级）" % s.level
+	print("  金币 %d · %s · 利息 %d · 生命 %d/%d" % [s.gold, level, s.interest(), s.life, s.max_life])
 
 
 func _event(e: Dictionary) -> String:
@@ -90,8 +98,6 @@ func _event(e: Dictionary) -> String:
 			return "经验 +%d" % e.amount
 		"level_up":
 			return "升到 %d 级（%s）" % [e.level, "经验够了" if e.source == "xp" else "花 %d 金币" % e.cost]
-		"free_refreshes":
-			return "免费刷新 +%d 次" % e.count
 		"refresh":
 			var how: String = {"auto": "进入回合，不收钱", "manual": "花 %d 金币" % e.cost, "free": "用了一次免费刷新"}[e.source]
 			return "商店换一批（%s）" % how
@@ -104,19 +110,54 @@ func _event(e: Dictionary) -> String:
 		"gain":
 			return "得到 %s，放在%s" % [_name(e.card), _place(e.to)]
 		"lose":
-			return "失去%s的 %s（%s）" % [_place(e.from), _name(e.card), "回牌库" if e.to == CardPool.RETURN else "这一局移除"]
+			return "失去%s的 %s" % [_place(e.from), _name(e.card)]
 		"unequip":
 			return "装备 %s 从%s回到%s" % [_name(e.card), _place(e.from), _place(e.to)]
 		"move":
 			return "%s：%s → %s" % [_name(e.card), _place(e.from), _place(e.to)]
 		"equip":
 			return "装备 %s 装到%s的角色身上" % [_name(e.card), _place(e.at)]
-		"replace":
-			return "%s的 %s 换成 %s" % [_place(e.at), _name(e.old), _name(e.card)]
 		"awaken":
-			var others: Array = e.from.map(func(at): return _place(at))
-			return "三张合成 %s，落在%s；%s空出来" % [_name(e.card), _place(e.at), "、".join(others)]
+			return "三张合成 %s，落在%s" % [_name(e.card), _place(e.at)]
+		"use":
+			return "打开%s的 %s，摆出：%s" % [_place(e.from), _name(e.card), "、".join(e.cards.map(_star_name))]
+		"choose":
+			return "选了第 %d 张 %s，其余放回牌库" % [e.index + 1, _name(e.card)]
+		"foes":
+			return "抽了两个对手和各自的卡包"
+		"pick":
+			return "选定%s的对手" % ("强" if run.foes[e.foe].strong else "弱")
+		"battle":
+			var text: String = {"win": "赢了", "draw": "平局", "loss": "输了"}[e.result]
+			return text + ("，财富 %d 金币（结算时给）" % e.fortune if e.fortune else "")
+		"result":
+			return ""
+		"fortune":
+			return "财富的金币 +%d" % e.gold
+		"life":
+			return "生命 %d → %d" % [e.life - e.change, e.life]
+		"end":
+			return {"out": "生命到 0，出局", "clear": "打赢最后一个回合，通关", "stop": "最后一个回合没打赢，结束这一局"}[e.end]
 	return str(e)
+
+
+func _print_foes() -> void:
+	var tier := run.player.stat("opponent_tier", run.round_info().tier)
+	print("  这个回合的对手（回合表的档 %d）：" % tier)
+	for i in run.foes.size():
+		var foe: Dictionary = run.foes[i]
+		print("    %s · 第 %d 档 · %s · 赢了给 %s：%s" % ["强" if foe.strong else "弱", foe.tier, foe.system, _name(foe.pack),
+			LineupCode.write(AdventureRun.lineup_of(foe.code))])
+
+
+func _print_board() -> void:
+	var s := run.player
+	var shop := []
+	for id in s.shop:
+		shop.append(_star_name(id) if id != "" else "（空）")
+	print("  商店：%s" % " | ".join(shop))
+	print("  手牌：%s" % ("、".join(s.hand.map(_item)) if s.hand else "（空）"))
+	print("  阵容：%s" % (LineupCode.write(s.lineup()) if s.lineup() else "（空）"))
 
 
 func _place(at: Array) -> String:
@@ -129,31 +170,19 @@ func _place(at: Array) -> String:
 
 
 func _name(id: String) -> String:
+	if ItemDB.has(id):
+		return ItemDB.item_name(id)
 	return CardDB.card_name(id) if CardDB.has(id) else id
 
 
+func _star_name(id: String) -> String:
+	return "%s %d★" % [_name(id), CardDB.card(id).star]
+
+
 func _item(item: Dictionary) -> String:
-	if not CardDB.has(item.get("card", "")):
-		return str(item)
 	var text := _name(item.card)
-	return text + "+" + _name(item.equip) if item.equip else text
+	return text + "+" + _name(item.equip) if item.get("equip", "") else text
 
 
-func _print_state() -> void:
-	var level := "%d 级（经验 %d/%d）" % [state.level, state.xp, state.xp_needed()] if state.level < RunState.MAX_LEVEL else "%d 级（满级）" % state.level
-	var interest := "利息 %d（再存 %d 到下一档）" % [state.interest(), state.interest_gap()] if state.interest_gap() else "利息 %d（到上限）" % state.interest()
-	print("  金币 %d · %s · %s · 刷新 %d、升级 %d" % [state.gold, level, interest, state.refresh_cost(), state.level_cost()])
-	var shop := []
-	for i in state.shop.size():
-		var id: String = state.shop[i]
-		if id == "":
-			shop.append("（空）")
-		else:
-			shop.append("%s %d★ 已有 %d ▮%d/%d" % [_name(id), CardDB.card(id).star, state.owned(id), state.shop_stock[i], state.total_copies(id)])
-	print("  商店%s：%s" % ["（锁定）" if state.locked else "", " | ".join(shop)])
-	print("  手牌：%s" % ("、".join(state.hand.map(_item)) if state.hand else "（空）"))
-	var slots := []
-	for i in RunState.LINEUP_SIZE:
-		var unit: Dictionary = state.lineup_slots[i]
-		slots.append("×" if i >= state.slots() else (_item(unit) if unit else "—"))
-	print("  队列：%s" % " | ".join(slots))
+func _json(data: Variant) -> Variant:
+	return JSON.parse_string(JSON.stringify(data))

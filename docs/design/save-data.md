@@ -25,8 +25,9 @@
 |---|---|---|
 | `settings.cfg` | 设置 | `GameSettings`（`scripts/core/game_settings.gd`） |
 | `save.json` | 进度 | `SaveData`（`scripts/core/save_data.gd`） |
+| `run.json` | 冒险模式正在打的一局 | `RunSave`（`scripts/core/run_save.gd`） |
 
-两个都是静态类，启动时（场景管理器）读一次，改了立刻写。文件路径是静态变量，测试和截图用各自的文件名（`test_*`、`capture_*`），不读写玩家的存档。
+都是静态类。设置和进度启动时（场景管理器）读一次，改了立刻写；`run.json` 在每个存档点写，进冒险时读。文件路径是静态变量，测试和截图用各自的文件名（`test_*`、`capture_*`），不读写玩家的存档。
 
 ### settings.cfg
 
@@ -58,6 +59,54 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 - 关卡选择里已通关的关卡显示绿框和右上角的绿色对号。不做解锁，所有关卡一直都能进。
 - 设置页面的"清除闯关记录"清空 `levels`，不动设置。
 
+### run.json
+
+冒险模式正在打的一局（规则见 [../plans/adventure-logic.md](../plans/adventure-logic.md) 3.7、3.8）。和进度分开，**只有一份**：
+
+- 存档点只有两处：进入回合、选定对手。每个存档点整份覆盖。开战不存档（只把 `attempt` 加一写进去），所以战斗中途退出、"重来"读到的都是选定对手那一刻。
+- 一局结束（出局、通关、止步）时删掉。局外的记录以后和局外货币一起做，不写进这里。
+
+```json
+{
+  "version": 1,
+  "battle_version": 12,
+  "attempt": 0,
+  "run": {
+    "seed": "123", "difficulty": "easy",
+    "player": {"version": 2, "turn": 3, "gold": 14, "life": 5, "max_life": 5, "pending": [], "hand": [...], ...},
+    "foes": [{"code": "soldier / angel", "tier": 1, "system": "mixed", "pack": "star_2", "strong": false}, {...}],
+    "picked": -1, "results": ["win", "loss"], "used": ["..."],
+    "rng": {"seed": "...", "state": "..."}
+  }
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `version` | 文件格式的版本，现在是 1 |
+| `battle_version` | 写的时候的 `BattleSim.VERSION`：战斗规则变了，对手库的强度不再作数 |
+| `attempt` | 这是第几次打这个对手（开战时加一，选定对手时清零）；不在 `run` 里，"重来"不退回 |
+| `run.seed`、`run.difficulty` | 种子（字符串）和难度；读的时候按难度现读回合表和对手库（`data/adventure.json`、`data/opponents.json`） |
+| `run.player` | 玩家的对局状态 `RunState.to_dict()`：回合、金币、经验、等级、按玩家存的经济规则、改数的条目、牌库（含随机数）、商店、手牌（含效果牌）、队列、生命和上限、待选的队列（打开了的卡包摆出来的几张）、玩家的随机数。`RunState.VERSION` 现在是 2 |
+| `run.foes` | 这个回合的两个对手（弱的在前）：阵容码（英文 id）、档、体系、赢了给的卡包、是不是强的 |
+| `run.picked` | 选定了第几个，没选是 -1 |
+| `run.results` | 打过的每个回合的结果：`win`、`draw`、`loss` |
+| `run.used` | 这一局出现过的对手的阵容码（不再抽到） |
+| `run.rng` | 对手和卡包的抽取用的随机数（种子和状态都是字符串，64 位整数经过 JSON 会丢精度） |
+
+**不能重抽**：牌库、玩家、对手三个随机数的状态都在存档里；两个对手和卡包在进入回合时就抽好；卡包打开时才抽，重进之后按同样的顺序操作，开出来的一样。
+
+**读的时候**（`RunSave.check()`）：
+
+| 情况 | 结果 |
+|---|---|
+| 没有存档 | `none` |
+| 读不了、缺字段（先试 `.bak`） | `broken` |
+| `version` 比游戏新，或 `run.player.version` 比 `RunState.VERSION` 新 | `newer` |
+| `battle_version` 和现在的不一样 | `rules` |
+
+后三种这一局不能继续，由界面提示之后 `RunSave.clear()` 删掉。写法和 `save.json` 一样（先写 `.tmp`、留 `.bak`）。现在是第一版，没有旧版本的升级代码。
+
 ## 3. 写入和读取
 
 - **写入**：先写到 `save.json.tmp`，原来的 `save.json` 改名为 `save.json.bak`，再把 `.tmp` 改名为 `save.json`。写到一半出错，原来的存档还在。
@@ -78,4 +127,4 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 2. 改了已有字段的含义或结构时 `VERSION` 加 1，在 `SaveData.load()` 里按版本号逐级升级旧存档（1 → 2 → 3），下次保存时写成新版本。现在只有版本 1，还没有升级代码。
 3. 更新本文档的字段表，测试里加旧版本升级的用例。
 
-以后可能要存的：冒险进度、金币、重播。到时再定。
+以后可能要存的：局外货币和解锁的天赋（进 `save.json`）、重播。到时再定。

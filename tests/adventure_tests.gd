@@ -1,0 +1,489 @@
+extends "res://tests/run_state_tests.gd"
+## 冒险模式的流程的测试（docs/plans/adventure-logic.md 第 5 节）：效果牌和待选的队列、对手的抽法、一个回合的结算、
+## 存档点和重来、存档文件，正式数据对得上，机器人用正式数据打完几局。
+## 由 run_tests.gd 调用。规则的检查用 run_state_tests.gd 的小经济规则和小卡池，加一张小回合表和小对手库（数得清）；
+## 正式数据只查"读得进来、互相对得上"。存档文件用测试专用的 user://test_run.json。
+
+## 小对手库：第 1 档是打得过的，第 2 档起有二郎神（打不过）；体系只有 a、b
+const LIBRARY := [
+	{"code": "soldier", "tier": 1, "system": "a"},
+	{"code": "soldier / soldier", "tier": 1, "system": "b"},
+	{"code": "tiger", "tier": 1, "system": "a"},
+	{"code": "erlang", "tier": 2, "system": "a"},
+	{"code": "erlang / tiger", "tier": 2, "system": "b"},
+	{"code": "erlang / erlang", "tier": 3, "system": "a"},
+	{"code": "erlang / erlang / tiger", "tier": 3, "system": "a"},
+	{"code": "erlang / erlang / erlang", "tier": 4, "system": "b"},
+]
+const SYSTEMS := ["corrode", "shield", "rage", "rally", "inspire", "assist", "lethal", "big", "mixed"]
+const SAVE_PATH := "user://test_run.json"
+
+
+func run() -> Array[String]:
+	RunSave.path = SAVE_PATH
+	RunSave.clear()
+	_test_formal_data()
+	_test_items()
+	_test_pending()
+	_test_draw_foes()
+	_test_flow_checks()
+	_test_settle()
+	_test_retry()
+	_test_save_points()
+	_test_save_file()
+	_test_whole_runs()
+	RunSave.clear()
+	print("冒险模式：%d 组" % _groups)
+	return failures
+
+
+## 小回合表：rounds 个回合，档 1、1、2、3……，弱的给 1★ 包、强的给种族包（分组）
+func _rules(rounds := 4, life := 2) -> Dictionary:
+	var list := []
+	for i in rounds:
+		list.append({"tier": [1, 1, 2, 3][mini(i, 3)], "talent": false, "event": "", "packs": {"weak": ["star_1"], "strong": ["race"]}})
+	return {"life": life, "strong_gap": 1, "talent_comp": 0.5, "pack_groups": {"race": ["beast_low", "human_low"]}, "rounds": list}
+
+
+## 用小经济规则、小卡池、小回合表、小对手库开一局，进入第 1 回合
+func _run(seed_value := 1, rules := _rules(), persist := false) -> AdventureRun:
+	var config := RunConfig.new(seed_value, ECONOMY.duplicate(true), CARDS)
+	config.difficulty = "test"
+	config.adventure = rules
+	config.opponents = LIBRARY
+	var run := AdventureRun.new(config)
+	run.persist = persist
+	run.begin()
+	return run
+
+
+## 把场上换成 ids（几种不同的，从牌库拿、不够就欠着，放得下几个放几个）；场上原来的和手牌里的牌放回牌库，效果牌留着
+func _field(state: RunState, ids: Array) -> void:
+	for i in RunState.LINEUP_SIZE:
+		if state.lineup_slots[i]:
+			state.lose([RunState.LINEUP, i])
+	for i in range(state.hand.size() - 1, -1, -1):
+		if not ItemDB.has(state.hand[i].card):
+			state.lose([RunState.HAND, i])
+	for i in mini(ids.size(), state.slots()):
+		state.gain(ids[i])
+		state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, i])
+
+
+## 正式数据：回合表 20 项、每个回合用到的档在对手库里至少有两个体系、卡包和分组都认得；
+## 对手库每条阵容码都认得、档和体系合法；效果牌的 id 不和卡牌重复，卡包的条件在满牌库里至少抽得出 count 种
+func _test_formal_data() -> void:
+	_groups += 1
+	var rules := RunConfig.load_adventure("easy")
+	var library := RunConfig.load_opponents()
+	_same(rules.rounds.size(), 20, "回合表的回合数")
+	_check(rules.life > 0 and rules.strong_gap >= 0, "生命、强弱的差")
+	var talents := []
+	for r in rules.rounds.size():
+		var info: Dictionary = rules.rounds[r]
+		if info.talent:
+			talents.append(r + 1)
+		for tier in [info.tier, info.tier + rules.strong_gap]:
+			var systems := {}
+			for foe in library:
+				if foe.tier == clampi(tier, 1, 20):
+					systems[foe.system] = true
+			_check(systems.size() >= 2, "第 %d 回合用到的第 %d 档只有 %s" % [r + 1, tier, systems.keys()])
+		for side in ["weak", "strong"]:
+			for pack in info.packs[side]:
+				var members: Array = rules.pack_groups.get(pack, [pack])
+				_check(members.all(func(p): return ItemDB.has(p) and ItemDB.item(p).kind == "pack"), "第 %d 回合的卡包 %s 不认得" % [r + 1, pack])
+	_same(talents, [3, 7, 11], "有天赋的回合")
+	var bad := []
+	for foe in library:
+		var read := LineupCode.read(foe.code)
+		if read.problems or AdventureRun.lineup_of(foe.code).is_empty() or not foe.system in SYSTEMS or foe.tier < 1 or foe.tier > 20:
+			bad.append(foe.code)
+	_same(bad, [], "对手库里有问题的阵容")
+	var pool := CardPool.new(RunConfig.new().full_pool())
+	for id in ItemDB.all():
+		var item := ItemDB.item(id)
+		_check(not CardDB.has(id), "效果牌 %s 和卡牌的 id 重复" % id)
+		_check(pool.draw_distinct(item.count, CardPool.card_filter(item.filter)).size() == item.count, "卡包 %s 在满牌库里抽不出 %d 种" % [id, item.count])
+	_same(ItemDB.all().size(), 16, "卡包的种数")
+
+
+## 效果牌：进手牌、不能上场、不能当装备、不能卖、不参与合成、不算张数、整理手牌排在最后、能留到后面的回合；
+## 用掉才抽（摆进待选的队列、拿出牌库），抽不出来时不消耗；先买牌再开和先开再买开出来的不同
+func _test_items() -> void:
+	_groups += 1
+	var H := RunState.HAND
+	var L := RunState.LINEUP
+	var state := _state(5)
+	var out := state.gain("beast_low")
+	_same(out.events, [{"type": "gain", "card": "beast_low", "to": [H, 0]}], "卡包进手牌")
+	state.gain("tiger")
+	state.gain("tiger")
+	_same([state.can_drop([H, 0], [L, 0]), state.sell([H, 0]).reason, state.lose([H, 0]).reason, state.owned("beast_low")], ["unknown", "unknown", "unknown", 0], "卡包不能上场、不能卖、不算张数")
+	state.drop([H, 1], [L, 0])
+	_same(state.can_drop([H, 0], [L, 0]), "unknown", "卡包不能当装备")
+	state.drop([H, 0], [H, 1])
+	_same(state.hand.map(func(i): return i.card), ["tiger", "beast_low"], "卡包能在手牌里挪")
+	state.gain("tiger")
+	_same([state.lineup_slots[0].card, state.hand.map(func(i): return i.card)], ["tiger_awakened", ["beast_low"]], "卡包不参与合成")
+	state.gain("venom_sac")
+	state.sort_hand()
+	_same(state.hand[-1].card, "beast_low", "整理手牌时卡包排在最后")
+	for i in 3:
+		state.start_round()
+	_check(state.hand.any(func(i): return i.card == "beast_low"), "卡包能留到后面的回合")
+	_conserved(state, "卡包在手牌里")
+
+	state.gain("elf_high")
+	var at := state.hand.size() - 1
+	_same([state.can_use(at), state.use(at).reason, state.hand[at].card], ["no_cards", "no_cards", "elf_high"], "抽不出来时牌不消耗")
+	_same([state.can_use(99), state.can_use(0)], ["empty", "unknown"], "用的不是效果牌")
+	state = _state(6)
+	state.gain("beast_low")
+	var before := state.pool.counts.duplicate()
+	out = state.use(0)
+	var cards: Array = state.pending[0].cards
+	_same(_types(out.events), ["use"], "打开卡包记一条")
+	_same([out.events[0].card, out.events[0].from, out.events[0].cards], ["beast_low", [H, 0], cards], "打开的是哪张、摆出哪几张")
+	var sorted := cards.duplicate()
+	sorted.sort()
+	_same(sorted, ["minotaur", "tiger", "tiger_man"], "动物包摆出 3 种 1–3★ 的动物")
+	_check(state.hand.is_empty(), "用掉的卡包离开手牌")
+	_check(cards.all(func(c): return state.pool.counts[c] == before[c] - 1), "摆出来的牌拿出牌库")
+	_conserved(state, "打开卡包之后")
+	state.choose(0)
+	state.gain("equip_low")
+	state.use(state.hand.size() - 1)
+	_same(state.pending[0].cards.size(), 2, "装备包只有 2 种装备时出 2 张")
+
+	# 先买牌再开、先开再买：同一个种子，开出来的不同（打开时才抽，用的是牌库的随机数）
+	var seen := []
+	for buy_first in [true, false]:
+		var s := _state(9)
+		s.gold = 20
+		s.gain("star_1")
+		if buy_first:
+			s.refresh()
+		s.use(s.hand.size() - 1)
+		seen.append(s.pending[0].cards)
+	_check(seen[0] != seen[1], "先刷新再开、先开再刷新，开出来的应不同：%s" % [seen])
+
+
+## 待选的队列：不空时商店用不了（刷新、买、锁定），摆阵、卖、升级照常；新的排在后面；选一张进手牌（检查合成）、其余回牌库；
+## 张数守恒；存读不丢
+func _test_pending() -> void:
+	_groups += 1
+	var H := RunState.HAND
+	var L := RunState.LINEUP
+	var state := _state(7)
+	state.gold = 50
+	state.gain("beast_low")
+	state.gain("human_low")
+	state.use(0)
+	state.use(0)
+	_same(state.pending.map(func(p): return p.item), ["beast_low", "human_low"], "新的一项排在后面")
+	var slot: int = range(state.shop.size()).filter(func(i): return state.shop[i] != "")[0]
+	_same([state.can_refresh(), state.refresh().reason, state.can_buy(slot), state.buy(slot).reason, state.set_locked(true).reason, state.can_drop([RunState.SHOP, slot], [H, 0])],
+		["pending", "pending", "pending", "pending", "pending", "pending"], "队列不空时商店用不了")
+	state.gain("soldier")
+	_check(state.drop([H, 0], [L, 0]).ok() and state.can_buy_level() == "" and state.sell([L, 0]).ok(), "队列不空时摆阵、升级、卖照常")
+	var cards: Array = state.pending[0].cards
+	state.gain(cards[0])
+	state.gain(cards[0])
+	_conserved(state, "摆着两包")
+	var copy := RunState.from_dict(_json(state.to_dict()), state.config)
+	_same(_json(copy.to_dict()), _json(state.to_dict()), "待选的队列存读往返")
+	_same([state.choose(-1).reason, state.choose(3).reason], ["invalid", "invalid"], "选的位置不对")
+	var counts := state.pool.counts.duplicate()
+	var out := state.choose(0)
+	_same(_types(out.events), ["choose", "gain", "awaken"], "选了第三张接着合成")
+	_same(out.events[0], {"type": "choose", "kind": "pack", "item": "beast_low", "index": 0, "card": cards[0]}, "选的是哪一张")
+	for c in cards:
+		_same(state.pool.counts[c], counts[c] + (0 if c == cards[0] else 1), "选完 %s 的牌库" % c)
+	_same(state.pending.map(func(p): return p.item), ["human_low"], "选完一项轮到下一项")
+	_conserved(state, "选了一张之后")
+	state.choose(0)
+	_check(state.pending.is_empty() and state.can_refresh() == "" and state.can_buy(slot) == "", "选完商店能用了")
+	_same(state.choose(0).reason, "empty", "队列空了")
+	_conserved(state, "都选完之后")
+
+
+## 对手的抽法：弱的在这个回合的档，强的高 strong_gap 档、体系不同；没有就放宽到相邻的档；
+## 档走改数的条目、不超出对手库；出现过的不再抽到；同一个种子抽到的一样；卡包从回合表给的里抽，分组再抽一次
+func _test_draw_foes() -> void:
+	_groups += 1
+	var packs := {}
+	for seed_value in 30:
+		var run := _run(seed_value)
+		var weak: Dictionary = run.foes[0]
+		var strong: Dictionary = run.foes[1]
+		_check(weak.tier == 1 and strong.tier == 2 and weak.system != strong.system and strong.strong and not weak.strong, "种子 %d 第 1 回合的对手：%s" % [seed_value, run.foes])
+		_check(weak.pack == "star_1" and strong.pack in ["beast_low", "human_low"], "卡包：%s、%s" % [weak.pack, strong.pack])
+		packs[strong.pack] = true
+		_same(_run(seed_value).foes, run.foes, "同一个种子抽到的对手")
+	_same(packs.size(), 2, "种族包的分组两种都抽到过")
+	# 强的那一档只有体系 a：弱的也是 a 时放宽到相邻的档（先高一档）
+	var run := _run(3)
+	run.used = []
+	for i in 20:
+		var foe := run._draw_foe(3, "a", 1, 4)
+		_same([foe.tier, foe.system], [4, "b"], "第 3 档只有 a 时放宽到第 4 档")
+		foe = run._draw_foe(3, "b", 1, 4)
+		_check(foe.tier == 3, "第 3 档有别的体系时就在第 3 档")
+	run.used = ["soldier", "tiger"]
+	for i in 20:
+		_same(run._draw_foe(1, "", 1, 4).code, "soldier / soldier", "出现过的不再抽到")
+	run.used = LIBRARY.map(func(o): return o.code)
+	_check(run._draw_foe(1, "", 1, 4).tier == 1, "都出现过时照样抽得到")
+	# 改数的条目、不超出对手库
+	run = _run(4)
+	run.used = []
+	run.player.modifiers = [{"stat": "opponent_tier", "op": "add", "value": 1}]
+	run.foes = run._draw_foes()
+	_check(run.foes[0].tier == 2 and run.foes[1].tier in [3, 4], "对手的档 +1：%s" % [run.foes])
+	run.used = []
+	run.player.modifiers = [{"stat": "opponent_tier", "op": "add", "value": 10}]
+	run.foes = run._draw_foes()
+	_check(run.foes[0].tier == 4 and run.foes[1].tier <= 4, "档不超出对手库：%s" % [run.foes])
+	# 一局里两个对手都记下来，不再出现
+	run = _run(6, _rules(4, 9))
+	var seen := []
+	for r in 4:
+		seen.append_array(run.foes.map(func(f): return f.code))
+		_field(run.player, ["erlang"])
+		run.pick_opponent(0)
+		run.battle()
+		run.settle()
+	_same(seen.size(), 8, "4 个回合 8 个对手")
+	_same(run.used, seen, "出现过的都记下")
+
+
+## 能不能：选对手（已经选了、队列不空、没有这个）、开战（没选、队列不空、场上没人、打完了）、重来（没打、赢了）、结算（没打）
+func _test_flow_checks() -> void:
+	_groups += 1
+	var run := _run(2)
+	var state := run.player
+	_same([run.can_battle(), run.can_retry(), run.can_settle(), run.battle().reason, run.settle().reason], ["no_pick", "not_fought", "not_fought", "no_pick", "not_fought"], "还没选对手")
+	_same([run.can_pick(-1), run.can_pick(2)], ["invalid", "invalid"], "没有这个对手")
+	state.gain("star_1")
+	state.use(state.hand.size() - 1)
+	_same([run.can_pick(0), run.pick_opponent(0).reason], ["pending", "pending"], "队列不空时不能选对手")
+	state.choose(0)
+	_field(state, [])
+	_same(_types(run.pick_opponent(1).events), ["pick"], "选定")
+	_same([run.can_pick(0), run.picked], ["picked", 1], "选定了不能改")
+	_same(run.can_battle(), "no_units", "场上没人不能开战")
+	_field(state, ["tiger"])
+	state.gain("star_1")
+	_same(run.can_battle(), "", "手里没开的卡包不妨碍开战")
+	state.use(state.hand.size() - 1)
+	_same(run.can_battle(), "pending", "开了没选完不能开战")
+	state.choose(0)
+	var out := run.battle()
+	_same(_types(out.events), ["battle"], "开战记一条")
+	_same([out.events[0].result, run.fight.result, run.fight.sim.winner], ["loss", "loss", 2], "老虎打不过二郎神")
+	_check(run.fight.sim.events.size() > 0, "战斗的事件日志给界面回放")
+	_same([run.can_battle(), run.can_retry(), run.can_settle()], ["fought", "", ""], "打完了等结算")
+
+
+## 结算：赢了卡包进手牌、不扣生命，进入下一回合；平了什么都没有；输了继续扣 1；生命到 0 出局；
+## 最后一个回合打赢通关，平了、输了是止步、不扣生命；财富的金币只在结算时给一次；每个回合的结果记下来
+func _test_settle() -> void:
+	_groups += 1
+	var draw: int = BattleSim.simulate([["soldier", ""]], [["soldier", ""]]).winner
+	_same(draw, 3, "（前提）士兵打士兵是平局")
+	# 赢：带宝箱怪（财富），重来不给、结算给一次
+	var run := _run(8, _rules(3, 2))
+	var state := run.player
+	_field(state, ["mimic", "erlang"])
+	run.pick_opponent(0)
+	var gold := state.gold
+	var hand := state.hand.size()
+	run.battle()
+	_check(run.fight.result == "win" and run.fight.fortune > 0, "宝箱怪带着二郎神打第 1 档要赢、有财富：%s" % [run.fight])
+	_same([run.retry().reason, state.gold], ["won", gold], "赢了不能重来，开战不给金币")
+	var fortune: int = run.fight.fortune
+	var pack: String = run.foes[0].pack
+	var out := run.settle()
+	_same(_types(out.events).slice(0, 4), ["result", "fortune", "gain", "round"], "赢了：财富、卡包进手牌、进入下一回合")
+	_same(out.events[1].gold, fortune, "财富的金币")
+	state = run.player
+	_same([state.life, state.hand[hand].card, run.results, state.turn], [2, pack, ["win"], 2], "赢了不扣生命，卡包在手牌末尾")
+	_check(state.gold >= gold + fortune, "财富在结算时入账")
+	# 平：什么都没有
+	_field(state, ["soldier"])
+	run.foes[0].code = "soldier"
+	run.pick_opponent(0)
+	run.battle()
+	_same(run.fight.result, "draw", "平局")
+	out = run.settle()
+	_same([_types(out.events)[0], _types(out.events)[1], run.player.life, run.results], ["result", "round", 2, ["win", "draw"]], "平了不扣生命、没有卡包")
+	# 最后一个回合输了：止步，不扣生命
+	state = run.player
+	_field(state, ["tiger"])
+	run.pick_opponent(1)
+	run.battle()
+	_same(run.fight.result, "loss", "最后一个回合输了")
+	out = run.settle()
+	_same([run.end, state.life, _types(out.events)], ["stop", 2, ["result", "end"]], "最后一个回合输了是止步，不扣生命")
+	_same([run.can_pick(0), run.can_battle(), run.summary().end, run.summary().wins, run.summary().results], ["over", "over", "stop", 1, ["win", "draw", "loss"]], "结束之后")
+	# 输了继续扣 1，生命到 0 出局
+	run = _run(9, _rules(4, 2))
+	for i in 2:
+		_field(run.player, ["tiger"])
+		run.pick_opponent(1)
+		run.battle()
+		out = run.settle()
+	_same([run.end, run.player.life, run.player.turn, run.results], ["out", 0, 2, ["loss", "loss"]], "两条命输两次出局")
+	_same(out.events.filter(func(e): return e.type == "life"), [{"type": "life", "change": -1, "life": 0}], "扣 1 点生命")
+	# 打赢最后一个回合：通关
+	run = _run(10, _rules(2, 2))
+	for i in 2:
+		_field(run.player, ["erlang"])
+		run.pick_opponent(0)
+		run.battle()
+		out = run.settle()
+	_same([run.end, run.results, run.summary().lineup, _types(out.events)], ["clear", ["win", "win"], [["erlang", ""]], ["result", "end"]], "打赢最后一个回合通关，不再给卡包")
+
+
+## 重来：回到选定对手那一刻（阵容、金币、商店、随机数、手牌里没开的卡包都是那时的，之后的操作都没了）；
+## 之后按同样的顺序操作，刷出来、开出来的一样；"第几次"一直往上数
+func _test_retry() -> void:
+	_groups += 1
+	var run := _run(11, _rules(4, 3))
+	var state := run.player
+	state.gold = 30
+	_field(state, ["tiger"])
+	state.gain("star_1")
+	run.pick_opponent(1)
+	var picked: Variant = _json(run.to_dict())
+	var steps := func(s: RunState) -> Array:
+		var shops := []
+		s.refresh()
+		shops.append(s.shop.duplicate())
+		s.buy(0)
+		s.use(s.hand.map(func(i): return i.card).find("star_1"))
+		shops.append(s.pending[0].cards.duplicate())
+		s.choose(0)
+		s.refresh()
+		shops.append(s.shop.duplicate())
+		return shops
+	var first: Array = steps.call(state)
+	run.battle()
+	_same([run.fight.result, run.attempt], ["loss", 1], "第一次")
+	var out := run.retry()
+	_same(_types(out.events), ["retry"], "重来记一条")
+	_same(_json(run.to_dict()), picked, "重来回到选定对手那一刻")
+	_check(run.fight.is_empty() and run.player.hand.any(func(i): return i.card == "star_1"), "开了的卡包退回成没开的那张牌")
+	_same(steps.call(run.player), first, "重来之后同样的操作，刷出来、开出来的一样")
+	run.battle()
+	_same(run.attempt, 2, "第二次")
+	run.retry()
+	_same(run.attempt, 2, "重来不退回第几次")
+	_same(run.settle().reason, "not_fought", "重来之后要再打一次才能结算")
+
+
+## 存档点：进入回合、选定对手各存一次（snapshot），经过 JSON 读回来接着打，结果逐项相同；开战、开卡包不存
+func _test_save_points() -> void:
+	_groups += 1
+	var run := _run(12, _rules(4, 3))
+	var round_start: Variant = _json(run.snapshot)
+	_same(_json(run.to_dict()), round_start, "进入回合时存档")
+	run.player.gold += 7
+	_same(_json(run.snapshot), round_start, "备战的操作不存档")
+	_field(run.player, ["erlang"])
+	run.pick_opponent(0)
+	_same(_json(run.snapshot), _json(run.to_dict()), "选定对手时存档")
+	var copy := AdventureRun.from_dict(_json(run.snapshot), run.config)
+	_same(_json(copy.to_dict()), _json(run.to_dict()), "读回来的和存档点一样")
+	for r in [run, copy]:
+		r.battle()
+		r.settle()
+		var bot := RunBot.new(r.player)
+		while r.end == "":
+			bot.play(r)
+			if r.battle().reason:
+				break
+			r.settle()
+	_same([_json(copy.to_dict()), copy.results, copy.end], [_json(run.to_dict()), run.results, run.end], "读回来接着打到底，结果逐项相同")
+
+
+## 存档文件（RunSave）：每个存档点写文件、读回来一样，"第几次"在文件里；概要；正式文件坏了读备份；
+## 版本比游戏新、战斗规则变了、读不了的不能继续；一局结束删掉
+func _test_save_file() -> void:
+	_groups += 1
+	RunSave.clear()
+	_same([RunSave.exists(), RunSave.check(), RunSave.load_run(), RunSave.summary()], [false, "none", null, {}], "没有存档")
+	var config := RunConfig.for_adventure(13)
+	var run := AdventureRun.new(config)
+	run.persist = true
+	run.begin()
+	_same(RunSave.check(), "", "进入回合时写了存档")
+	var loaded := RunSave.load_run()
+	_same(_json(loaded.to_dict()), _json(run.to_dict()), "读回来的一局和进入回合时一样")
+	_check(loaded.persist and loaded.config.difficulty == "easy" and loaded.config.opponents.size() == config.opponents.size(), "读回来的设定按难度现读")
+	_field(run.player, ["erlang"])
+	run.pick_opponent(0)
+	var at_pick: Variant = _json(run.to_dict())
+	run.player.gold += 5
+	run.battle()
+	run.battle()
+	_same(_json(RunSave.load_run().to_dict()), at_pick, "开战不存档：读到的是选定对手那一刻")
+	_same(RunSave.load_run().attempt, 1, "第几次写在文件里")
+	var info := RunSave.summary()
+	_same([info.turn, info.life, info.max_life, info.lineup, info.results, info.attempt], [1, 5, 5, [["erlang", ""]], [], 1], "概要")
+	# 正式文件坏了读备份（上一次写的：选定对手时，第 0 次）
+	var good: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(RunSave.path))
+	FileAccess.open(RunSave.path, FileAccess.WRITE).store_string("{\"version\": 1, \"run\": ")
+	_same([RunSave.check(), RunSave.load_run().picked, RunSave.load_run().attempt], ["", 0, 0], "正式文件坏了读备份")
+	var cases := [["newer", func(d): d.version = 9], ["newer", func(d): d.run.player.version = 99],
+		["rules", func(d): d.battle_version = 0], ["broken", func(d): d.erase("run")]]
+	for c in cases:
+		var data := good.duplicate(true)
+		c[1].call(data)
+		for suffix in ["", ".bak"]:
+			FileAccess.open(RunSave.path + suffix, FileAccess.WRITE).store_string(JSON.stringify(data))
+		_same([RunSave.check(), RunSave.load_run(), RunSave.summary()], [c[0], null, {}], "不能继续：" + c[0])
+	RunSave.clear()
+	_same([RunSave.exists(), RunSave.check()], [false, "none"], "删掉存档")
+	# 一局结束删掉存档
+	run = _run(14, _rules(1, 1), true)
+	_field(run.player, ["tiger"])
+	run.pick_opponent(1)
+	run.battle()
+	_check(RunSave.exists(), "打完还没结算时存档还在")
+	run.settle()
+	_same([run.end, RunSave.exists()], ["stop", false], "一局结束删掉存档")
+
+
+## 整局：正式数据，机器人用两种选对手的打法各打几局：每一步做成、张数守恒、没有凑够三张没合成的，生命和回合不越界；
+## 结束时是出局、通关、止步之一
+func _test_whole_runs() -> void:
+	_groups += 1
+	var ends := {}
+	for game in 4:
+		var run := AdventureRun.new(RunConfig.for_adventure(100 + game))
+		var bad := []
+		var bot := RunBot.new(run.player, func(label: String, out: RunState.Outcome):
+			if not out.ok():
+				bad.append("%s：%s" % [label, out.reason]))
+		bot.pick_mode = RunBot.STRONG if game % 2 else RunBot.WEAK
+		run.begin()
+		while run.end == "" and not bad:
+			bot.play(run)
+			var why := run.battle().reason
+			if why:
+				bad.append("开战：" + why)
+				break
+			run.settle()
+			var state := run.player
+			var count := failures.size()
+			_conserved(state, "整局第 %d 局第 %d 回合" % [game + 1, state.turn])
+			if failures.size() > count:
+				return
+			if not state._triple().is_empty() or state.life < 0 or state.life > state.max_life or state.turn > run.rounds():
+				bad.append("第 %d 回合：生命 %d，%s" % [state.turn, state.life, state._triple()])
+		_same(bad, [], "整局第 %d 局" % (game + 1))
+		_check(run.end in ["out", "clear", "stop"], "整局第 %d 局怎么结束的：%s" % [game + 1, run.end])
+		ends[run.end] = true
+		_check(run.results.size() == run.player.turn and run.player.hand.all(func(i): return CardDB.has(i.card) or ItemDB.has(i.card)), "每个回合都有结果")

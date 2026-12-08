@@ -35,9 +35,18 @@ level-check *file:
 replay-time *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/replay_time.gd -- {{args}}
 
-# 对局状态的演示：固定的种子按一套简单的打法自动走几个回合，打印每一步的操作、发生了什么和之后的金币、等级、商店、手牌、队列
+# 冒险模式一局的演示：固定的种子，机器人从第 1 回合打到通关或出局，打印每一步（对手、开卡包、买卖、战斗、结算），中途存读一次并核对；
+# 参数：[种子] [回合数] [strong（打得过就选强的）]
 run-demo *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/run_demo.gd -- {{args}}
+
+# 冒险模式的统计：机器人按四种打法（选弱的 / 打得过选强的 × 花钱 / 存钱）各打几百局，打印每个回合的胜率、生命，出局的回合、通关的比例
+adventure-stats games="200":
+    {{limit}} {{godot}} --headless --path . --script res://cli/adventure_stats.gd -- {{games}}
+
+# 冒险模式的对手库（data/opponents.json）：按档、体系列出来，卡名是中文
+opponents *args:
+    {{limit}} {{godot}} --headless --path . --script res://cli/opponents.gd -- {{args}}
 
 # 批量模拟（Rust 版，多核）：输入 JSONL 每行 {"p1": [...], "p2": [...]}，输出每行一个结果；--cards <文件> 加额外卡牌，--trace 带简要轨迹，--threads N
 sim input output *flags: rs-build

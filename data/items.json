@@ -1,0 +1,18 @@
+[
+{"id": "beast_low", "kind": "pack", "filter": {"type": "character", "races": ["beast"], "star": [1, 3]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
+{"id": "human_low", "kind": "pack", "filter": {"type": "character", "races": ["human"], "star": [1, 3]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
+{"id": "elf_low", "kind": "pack", "filter": {"type": "character", "races": ["elf"], "star": [1, 3]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
+{"id": "divine_low", "kind": "pack", "filter": {"type": "character", "races": ["divine"], "star": [1, 3]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
+{"id": "nature_low", "kind": "pack", "filter": {"type": "character", "races": ["nature"], "star": [1, 3]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
+{"id": "beast_high", "kind": "pack", "filter": {"type": "character", "races": ["beast"], "star": [3, 5]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
+{"id": "human_high", "kind": "pack", "filter": {"type": "character", "races": ["human"], "star": [3, 5]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
+{"id": "elf_high", "kind": "pack", "filter": {"type": "character", "races": ["elf"], "star": [3, 5]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
+{"id": "divine_high", "kind": "pack", "filter": {"type": "character", "races": ["divine"], "star": [3, 5]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
+{"id": "nature_high", "kind": "pack", "filter": {"type": "character", "races": ["nature"], "star": [3, 5]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
+{"id": "equip_low", "kind": "pack", "filter": {"type": "equipment", "star": [1, 3]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
+{"id": "star_1", "kind": "pack", "filter": {"star": 1}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
+{"id": "star_2", "kind": "pack", "filter": {"star": 2}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
+{"id": "star_3", "kind": "pack", "filter": {"star": 3}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
+{"id": "star_4", "kind": "pack", "filter": {"star": 4}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
+{"id": "star_5", "kind": "pack", "filter": {"star": 5}, "count": 3, "star_weights": [1, 1, 1, 1, 1]}
+]
