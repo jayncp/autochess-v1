@@ -127,7 +127,7 @@ func _draw_tag(mark: String, finale: bool, center: Vector2) -> void:
 		key = "ui.adventure.mark_finale"
 		mark = "finale"
 	if key == "":
-		_centered(SERIF, tr("ui.adventure.round"), center, 18, Color(0.95, 0.9, 0.77, 0.7))
+		EconPanel.centered(self, SERIF, tr("ui.adventure.round"), center, 18, Color(0.95, 0.9, 0.77, 0.7))
 		return
 	var text := tr(key)
 	var width := SERIF_HEAVY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 14
@@ -144,7 +144,7 @@ func _draw_tag(mark: String, finale: bool, center: Vector2) -> void:
 		box.bg_color = TAG_COLORS[mark]
 		box.set_corner_radius_all(4)
 		draw_style_box(box, tag)
-	_centered(SERIF_HEAVY, text, tag.get_center(), 16, Color("1a0e00"))
+	EconPanel.centered(self, SERIF_HEAVY, text, tag.get_center(), 16, Color("1a0e00"))
 
 
 ## 接下来 5 个回合的小标记：普通的回合是一个小菱形（收尾的偏红），有东西的是图标；这一回合在最左，金色、发亮
@@ -243,6 +243,17 @@ static func hearts(life: int, max_life: int, cap: int) -> Array:
 	return list
 
 
+## "6/20"：这一回合是大字，"/一共几回合"字号减半、贴底（结算页、入口的对话框）
+static func round_value(turn: int, rounds: int, font_size: int) -> HBoxContainer:
+	var box := HBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(UiLabel.make(str(turn), SANS_BOLD, font_size, Color.WHITE))
+	var total := UiLabel.make("/%d" % rounds, SANS_BOLD, roundi(font_size / 2.0), Color(1, 1, 1, 0.55))
+	total.size_flags_vertical = SIZE_SHRINK_END
+	box.add_child(total)
+	return box
+
+
 static func icon_of(name: String) -> Texture2D:
 	return CardFace.cached_texture("res://assets/ui/adventure/%s.png" % name)
 
@@ -259,9 +270,3 @@ func _separator(y: float) -> void:
 
 func _diamond(center: Vector2, r: float, color: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([center + Vector2(0, -r), center + Vector2(r, 0), center + Vector2(0, r), center + Vector2(-r, 0)]), color)
-
-
-func _centered(font: Font, text: String, center: Vector2, font_size: int, color: Color) -> void:
-	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	draw_string(font, Vector2(center.x - width / 2, center.y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2), text,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

@@ -11,7 +11,6 @@ signal again
 
 const GOLD := Color("ffd98a")
 const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 const HOME := preload("res://assets/ui/icons/home.png")
 const CODE := preload("res://assets/ui/icons/code.png")
@@ -119,13 +118,7 @@ func _stats(line: Color) -> HBoxContainer:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 20)
 	row.mouse_filter = MOUSE_FILTER_IGNORE
-	var round_value := HBoxContainer.new()
-	round_value.alignment = BoxContainer.ALIGNMENT_CENTER
-	round_value.add_child(UiLabel.make(str(info.turn), SANS_BOLD, 52, Color.WHITE))
-	var total := UiLabel.make("/%d" % info.rounds, SANS_BOLD, 26, Color(1, 1, 1, 0.55))
-	total.size_flags_vertical = SIZE_SHRINK_END
-	round_value.add_child(total)
-	row.add_child(_stat("ui.adventure.round", round_value, line))
+	row.add_child(_stat("ui.adventure.round", RunPlaque.round_value(info.turn, info.rounds, 52), line))
 	row.add_child(_stat("ui.adventure.wins", UiLabel.make(str(info.wins), SANS_BOLD, 52, Color.WHITE), line))
 	var hearts := HBoxContainer.new()
 	hearts.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -161,19 +154,7 @@ func _lineup_row(line: Color) -> PanelContainer:
 	block.size_flags_horizontal = SIZE_SHRINK_CENTER
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
-	var tag := UiLabel.make(tr("ui.adventure.lineup"), SERIF_HEAVY, 24, Color("e6f0ff"))
-	tag.size_flags_vertical = SIZE_SHRINK_CENTER
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color("1d3d7a")
-	box.set_corner_radius_all(4)
-	box.border_color = Color("a9c6ff")
-	box.set_border_width_all(1)
-	box.content_margin_left = 14
-	box.content_margin_right = 14
-	box.content_margin_top = 6
-	box.content_margin_bottom = 6
-	tag.add_theme_stylebox_override("normal", box)
-	row.add_child(tag)
+	row.add_child(UiLabel.ally_tag(tr("ui.adventure.lineup")))
 	for unit in info.lineup:
 		row.add_child(UnitPortrait.small(unit[0], unit[1], 76))
 	var code := _button("ui.adventure.lineup_code", CODE, false)

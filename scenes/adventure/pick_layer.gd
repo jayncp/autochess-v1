@@ -11,10 +11,8 @@ extends Modal
 signal chose(index: int)
 
 const BACK_ICON := preload("res://assets/ui/icons/back.png")
-const SANS := preload("res://assets/fonts/sans.tres")
 const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
-const GOLD := Color("ffd98a")
 ## 排法（样稿 pickLayout）：标题那一块的高、左边信息那一列的宽、我方那一行的高，PC、手机
 const HEAD := {false: 100.0, true: 112.0}
 const INFO := {false: 300.0, true: 330.0}
@@ -80,7 +78,7 @@ func _build() -> void:
 		_rows.append(_build_row(i))
 	_own.mouse_filter = MOUSE_FILTER_IGNORE
 	_own.add_theme_constant_override("separation", 22)
-	_own.add_child(_own_tag())
+	_own.add_child(UiLabel.ally_tag(tr("ui.board.ally")))
 	var units := HBoxContainer.new()
 	units.mouse_filter = MOUSE_FILTER_IGNORE
 	units.add_theme_constant_override("separation", 14)
@@ -240,23 +238,6 @@ func _picked_tag() -> Label:
 	box.content_margin_right = 14
 	box.content_margin_top = 4
 	box.content_margin_bottom = 4
-	label.add_theme_stylebox_override("normal", box)
-	return label
-
-
-## "我方"的小牌子（同科研模式的阵营标签）
-func _own_tag() -> Label:
-	var label := UiLabel.make(tr("ui.board.ally"), SERIF_HEAVY, 24, Color("e6f0ff"))
-	label.size_flags_vertical = SIZE_SHRINK_CENTER
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color("1d3d7a")
-	box.set_corner_radius_all(4)
-	box.border_color = Color("a9c6ff")
-	box.set_border_width_all(1)
-	box.content_margin_left = 16
-	box.content_margin_right = 16
-	box.content_margin_top = 6
-	box.content_margin_bottom = 6
 	label.add_theme_stylebox_override("normal", box)
 	return label
 

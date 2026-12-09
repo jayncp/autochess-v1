@@ -12,7 +12,6 @@ signal started
 const WIDTH := 1000.0
 const PLAY := preload("res://assets/ui/icons/play.png")
 const EMBLEM := preload("res://assets/ui/icons/on_engage.png")
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
 const SERIF := preload("res://assets/fonts/serif.tres")
 const GOLD := Color("ffd98a")
 
@@ -85,12 +84,7 @@ func _glance() -> PanelContainer:
 	var caption := UiLabel.make(tr("ui.adventure.round"), SERIF, 18, Color(0.95, 0.9, 0.77, 0.75))
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	round_box.add_child(caption)
-	var number := HBoxContainer.new()
-	number.add_child(UiLabel.make(str(info.turn), SANS_BOLD, 46, Color.WHITE))
-	var total := UiLabel.make("/%d" % info.rounds, SANS_BOLD, 22, Color(1, 1, 1, 0.55))
-	total.size_flags_vertical = SIZE_SHRINK_END
-	number.add_child(total)
-	round_box.add_child(number)
+	round_box.add_child(RunPlaque.round_value(info.turn, info.rounds, 46))
 	row.add_child(round_box)
 	row.add_child(_separator())
 	var hearts := VBoxContainer.new()
