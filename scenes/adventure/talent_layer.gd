@@ -96,10 +96,18 @@ func _build() -> void:
 	fold_button.touch_hit = true
 	fold_button.pressed.connect(close)
 	add_child(fold_button)
-	resized.connect(_layout.call_deferred)
+	# 页面重新布局之后主按钮会挪（它在战斗区的容器里，容器下一帧才排）："收起"跟着它
+	resized.connect(_queue_layout)
+	if main:
+		main.item_rect_changed.connect(_queue_layout)
+		main.get_parent().item_rect_changed.connect(_queue_layout)
 
 
 func _ready() -> void:
+	_queue_layout()
+
+
+func _queue_layout() -> void:
 	_layout.call_deferred()
 
 

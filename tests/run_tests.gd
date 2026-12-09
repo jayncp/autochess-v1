@@ -2097,6 +2097,7 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 		fail.call("选天赋时每个位置应有叉")
 	check_hits.call("选天赋的叉、收起、齿轮", closes + [layer.fold_button, layer.get_node("Gear")])
 	inside.call("选天赋的收起", hit.call(layer.fold_button), safe)
+	inside.call("选天赋的标题", layer._head.get_global_rect(), safe)
 	inside.call("选天赋的齿轮", hit.call(layer.get_node("Gear")), safe)
 	for i in slots.size():
 		inside.call("天赋的牌", slots[i].card.get_global_rect(), safe)

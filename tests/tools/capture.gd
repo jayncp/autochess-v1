@@ -861,7 +861,8 @@ func _talent_sheet() -> Control:
 
 
 ## 冒险模式的一局：备战页面（没选对手、选了强敌、手牌里的卡包、点一下、拖到场上、概况、收起、菜单），选对手（两个、7 个都带装备、查看），
-## 打开卡包（三帧、摆好、只开出两张、细看），选天赋（6 张、删了露出、删空、只剩 1 张），战斗之后（战斗中、赢、输、只剩 1 点生命、
+## 打开卡包（三帧、摆好、只开出两张、细看），选天赋的弹窗（6 张、删了露出、删空、只剩 1 张、收起后的备战页面、选对手只能看、
+## 选中飞到一半、落到牌子上），战斗之后（战斗中、赢、输、只剩 1 点生命、
 ## 确认、平、最后一个回合、确认），结算页（出局、止步、通关），入口（主菜单、继续还是新的一局、放弃的确认）；手机另有安全区
 func _adventure_shots(manager: Node) -> void:
 	var run := await _adventure_run(manager)
@@ -1012,8 +1013,10 @@ func _adventure_shots(manager: Node) -> void:
 	await _shot("adv_pick_gain")
 	if global_var.touch:
 		await _safe_shot(page, "adv_safe_pick_gain")
-	# 选天赋：6 张、删了第 1 张（烧到一半、露出下面那张刚翻开发白光）、再删就空了、一共只剩 1 张；天赋卡和图标一览
+	# 选天赋的弹窗：6 张、删了第 1 张（烧到一半、露出下面那张刚翻开发白光）、再删就空了、一共只剩 1 张；收起后的备战页面、
+	# 选对手那一层只能看；再打开选中，飞到牌子上的座（飞到一半）；天赋卡和图标一览
 	run.player.pending_cards.clear()
+	run.picked = -1
 	run.player.talent_order = [2, 2, 2]
 	run.player.offer_talents(2)
 	page.refresh()
@@ -1036,9 +1039,25 @@ func _adventure_shots(manager: Node) -> void:
 			page.apply(run.player.discard_talent(i))
 	await create_timer(TalentLayer.BURN + 0.1).timeout
 	await _shot("adv_talent_last")
-	page.talent_layer.close()
-	run.player.pending_talents.clear()
-	page.refresh()
+	page.talent_layer.fold_button.pressed.emit()
+	await _frames(4)
+	await _shot("adv_talent_folded")
+	if global_var.touch:
+		await _safe_shot(page, "adv_safe_talent_folded")
+	var waiting: PickLayer = page.open_pick()
+	await _frames(4)
+	await _shot("adv_pick_wait")
+	waiting.free()
+	var talents: TalentLayer = page.open_talent()
+	await _frames(4)
+	page._choose_talent(talents.slots.find_custom(func(slot): return slot.has("card")))
+	talents._tween.pause()
+	talents._tween.custom_step(TalentLayer.CHOSEN * 0.55)
+	await _frames(2)
+	await _shot("adv_talent_chosen")
+	talents._tween.custom_step(TalentLayer.CHOSEN)
+	await _frames(4)
+	await _shot("adv_talent_landed")
 	var sheet := _talent_sheet()
 	_view.add_child(sheet)
 	await _frames(4)
