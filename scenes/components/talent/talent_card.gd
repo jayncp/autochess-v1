@@ -1,21 +1,25 @@
 class_name TalentCard
 extends Button
-## 天赋卡（docs/plans/adventure-mvp-ui.md 4.4，样稿 mockups/adventure/talent_*.png）：横的牌，上面八角徽章（TalentBadge），
-## 一道分隔线，下面说明（TalentDB.desc，数按数据填好）。天赋还没有名字，不画名字。
+## 天赋卡（docs/plans/talent-popup.md 4.1，画法照样稿 mockups/adventure/talent_*.png）：竖的牌（宽是高的 ASPECT），上面八角徽章
+## （TalentBadge），下面留一行给以后的名字（现在空着），一道分隔线，再下面说明（TalentDB.desc，数按数据填好）。
 ## 外框是品质的材质（素材 assets/ui/talents/card_<品质>.png，按九宫格拉伸）；背面（talent 为空）是同一品质的框、菱格纹和
 ## 八角的封印（back_<品质>.png），封印里写问号。
-## 大小由用的地方给，徽章、字都按高度缩放（高 300 时是样稿的大小）。说明放不下时字号往小缩（最小 MIN_FONT），
-## fits()、lines() 告诉原来的字号放不放得下、折成几行（天赋的说明按卡面的字数过一遍：cli/talent_fit.gd）。
+## 大小由用的地方给（选天赋的弹窗 TalentLayer 里高约屏幕的一半），徽章、字都按高度缩放（高 BASE_H 时是下面的数）。
+## 说明放不下时字号往小缩（最小 MIN_FONT），fits()、lines() 告诉原来的字号放不放得下、折成几行（cli/talent_fit.gd）。
 ## 整张是按钮（选天赋时点一下就是选它）；背面不接收点击。glow 是刚翻开时的一圈白光（0–1）。
 
-## 高 300 时的尺寸：上面留的空（边框 5 + 20）、徽章、分隔线上下的空、左右留的空（边框 5 + 22）、下面留的空
-const BASE_H := 300.0
-const TOP := 25.0
-const ICON := 87.0
-const RULE_GAP := 10.0
-const SIDE := 27.0
-const BOTTOM := 18.0
-## 说明的字号（高 300 时）、放不下时最小缩到几、行高是字号的几倍
+## 宽是高的几倍（素材按这个比例画，414×460）
+const ASPECT := 0.9
+## 高 460 时的尺寸：上面留的空（边框 5 + 23）、徽章、以后的名字占的一行（徽章和分隔线之间，现在空着）、分隔线上下的空、
+## 左右留的空（边框 5 + 25）、下面留的空
+const BASE_H := 460.0
+const TOP := 28.0
+const ICON := 100.0
+const NAME := 44.0
+const RULE_GAP := 12.0
+const SIDE := 30.0
+const BOTTOM := 26.0
+## 说明的字号（高 460 时）、放不下时最小缩到几、行高是字号的几倍
 const FONT := 26
 const MIN_FONT := 20
 const LINE := 1.38
@@ -96,7 +100,7 @@ func lines() -> int:
 ## 原来的字号下，分隔线下面那一块最多放几行
 func max_lines() -> int:
 	var k := size.y / BASE_H
-	return floori((size.y - (TOP + ICON + 2 * RULE_GAP + 1 + BOTTOM) * k + 1) / (roundi(FONT * k) * LINE))
+	return floori((size.y - (_rule_y() + RULE_GAP + 1 + BOTTOM) * k + 1) / (roundi(FONT * k) * LINE))
 
 
 ## 说明排在分隔线下面那一块里，上下居中；放不下就一号一号缩小
@@ -105,7 +109,7 @@ func _layout() -> void:
 	if talent == "" or size.y <= 0:
 		return
 	var k := size.y / BASE_H
-	var top := (TOP + ICON + 2 * RULE_GAP + 1) * k
+	var top := (_rule_y() + RULE_GAP + 1) * k
 	var room := size.y - top - BOTTOM * k
 	var width := size.x - 2 * SIDE * k
 	_desc.position = Vector2(SIDE * k, top)
@@ -150,7 +154,7 @@ func _draw() -> void:
 		draw_string(SERIF_HEAVY, Vector2((size.x - width) / 2, baseline), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1, 0.94, 0.82, 0.8))
 		return
 	TalentBadge.draw(self, talent, Vector2(size.x / 2, (TOP + ICON / 2) * k), ICON * k)
-	var y := (TOP + ICON + RULE_GAP) * k
+	var y := _rule_y() * k
 	var half := size.x * 0.31
 	var line := Color(1, 0.9, 0.7, 0.6)
 	draw_polyline_colors(PackedVector2Array([Vector2(size.x / 2 - half, y), Vector2(size.x / 2, y), Vector2(size.x / 2 + half, y)]),
@@ -160,6 +164,11 @@ func _draw() -> void:
 		white.bg_color = Color(1, 1, 1, 0.35 * glow)
 		white.set_corner_radius_all(roundi(RADIUS * k))
 		draw_style_box(white, rect)
+
+
+## 分隔线的高度（高 BASE_H 时）：徽章、名字那一行下面
+static func _rule_y() -> float:
+	return TOP + ICON + NAME + RULE_GAP
 
 
 ## 外框的九宫格（kind 是 card 或 back）

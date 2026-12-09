@@ -5,7 +5,7 @@ talentCardHTML、talentBackHTML 和 adventure.css 的 .tcard 画），写到 ass
   八角占 64 网格，四周各留 PAD 给阴影和光晕（TalentBadge 按这个比例放大画）；
 - card_<品质>.png：天赋卡的正面（品质材质的边框、深色的底、上面一团光），说明和图标在游戏里画；
 - back_<品质>.png：背面（同一品质的框、菱格纹、八角的封印，问号在游戏里写）。
-  卡是横的，420×300（样稿的 --k = 1），游戏里按九宫格拉伸（TalentCard.MARGIN）。
+  卡是竖的，414×460（宽是高的 0.9，TalentCard.ASPECT；选天赋的弹窗里高约屏幕的一半），游戏里按九宫格拉伸（TalentCard.MARGIN）。
 
 用法：just art
 """
@@ -108,7 +108,7 @@ def badge(category: str, quality: int) -> str:
 
 # ---------- 天赋卡（样稿 .tcard：边框 5、圆角 16，里面一圈 3 的暗边；上面一团光） ----------
 
-W, H = 420, 300
+W, H = 414, 460
 BORDER, RADIUS = 5, 16
 
 

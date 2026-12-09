@@ -308,51 +308,121 @@ func _check_talent_shown() -> void:
 	await runner._frames(1)
 
 
-## 第 3 回合是天赋的回合：占着商店的位置，3 个位置，每个位置一张天赋卡（徽章、TalentDB.desc 的说明），盖着的露出背面。
-## 删掉第 1 个位置的：那张烧散，露出下面那张（移上来、翻开、白光褪掉）；再删就空了；删到一共只剩 1 张时没有叉，点它就是选它
+## 选天赋的弹窗（开着时），没开是 null
+func _talent_layer() -> TalentLayer:
+	return page.talent_layer if page.talent_open() else null
+
+
+## 第 3 回合是天赋的回合（docs/plans/talent-popup.md 4.1）：进入回合时自动打开选天赋的弹窗，3 个位置，每个位置一张天赋卡（徽章、
+## TalentDB.desc 的说明），盖着的露出背面；"收起"在主按钮的位置，收起之后主按钮是"选择天赋"。弹窗上的齿轮打开菜单，
+## 保存并退出、继续：弹窗又自动打开。删掉第 1 个位置的：那张烧散，露出下面那张（移上来、翻开、白光褪掉）；再删就空了；
+## 删到一共只剩 1 张时没有叉。点压暗的空白处收起，买一张牌，点主按钮再打开，点一张就是选它
 func _check_talent() -> void:
-	var panel: PendingPanel = page.pending_panel
-	if not panel.visible or not panel.is_talent() or panel.slots.size() != RunState.TALENT_SLOTS or not page.start_button.disabled:
-		_fail("第 3 回合应摆出天赋、占着商店的位置，选对手灰着")
+	await runner._frames(2)
+	var layer := _talent_layer()
+	if layer == null or state.talent_offer().is_empty() or layer.slots.size() != RunState.TALENT_SLOTS:
+		_fail("第 3 回合进入时应自动打开选天赋的弹窗")
 		return
+	if layer.fold_button.get_global_rect() != page.start_button.get_global_rect():
+		_fail("“收起”应在主按钮的位置：%s，主按钮 %s" % [layer.fold_button.get_global_rect(), page.start_button.get_global_rect()])
+	layer.fold_button.pressed.emit()
+	await runner._frames(1)
+	if _talent_layer() or page.start_button.text != "ui.adventure.choose_talent" or page.start_button.disabled:
+		_fail("点“收起”应关掉弹窗，主按钮是“选择天赋”、能点")
+	page._on_start_pressed()
+	await runner._frames(2)
+	layer = _talent_layer()
+	if layer == null:
+		_fail("点主按钮“选择天赋”应再打开弹窗")
+		return
+	# 弹窗上的齿轮：打开菜单，保存并退出，继续回来弹窗又自动打开
+	var offer := state.talent_offer().duplicate(true)
+	layer.get_node("Gear").pressed.emit()
+	await runner._frames(1)
+	var menu := Modal.top(runner)
+	if not menu is GameMenu:
+		_fail("弹窗上的齿轮应打开菜单（盖在弹窗上面）")
+		return
+	menu.find_child("SaveQuit", true, false).pressed.emit()
+	await runner._frames(2)
+	manager.get_node("MenuScene")._on_adventure_pressed()
+	await runner._frames(2)
+	var entries := manager.find_children("*", "AdventureEntry", true, false)
+	if entries.is_empty():
+		_fail("保存并退出之后应弹入口的对话框")
+		return
+	entries[0].find_child("Continue", true, false).pressed.emit()
+	await runner._frames(4)
+	run = AdventureRun.current
+	page = manager.current_scene
+	layer = _talent_layer()
+	if layer == null or state.talent_offer() != offer:
+		_fail("读档回来天赋还没选，弹窗应自动打开、摆的和退出前一样")
+		return
+	_set_foes()
 	var first: String = state.talent_offer().slots[0][0]
 	var under: String = state.talent_offer().slots[0][1] if state.talent_offer().slots[0].size() > 1 else ""
-	var card: TalentCard = panel.slots[0].card
+	var card: TalentCard = layer.slots[0].card
 	if card.talent != first or not TalentDB.desc(first) in card.find_children("*", "Label", true, false).map(func(l): return l.text):
 		_fail("天赋卡应写 TalentDB.desc 的说明")
-	if under and (not panel.slots[0].has("under") or panel.slots[0].under.talent != ""):
+	if under and (not layer.slots[0].has("under") or layer.slots[0].under.talent != ""):
 		_fail("盖着的那张应露出背面")
-	panel.find_child("Discard0", true, false).pressed.emit()
+	if not card.size.is_equal_approx(TalentLayer.card_size(layer.size, SafeArea.margins(layer.get_viewport()), global_var.touch)):
+		_fail("天赋卡应是 TalentLayer.card_size 的大小，实际 %s" % card.size)
+	layer.find_child("Discard0", true, false).pressed.emit()
 	await runner._frames(1)
-	if state.talent_offer().slots[0].has(first) or (under and panel.slots[0].card.talent != under):
+	if state.talent_offer().slots[0].has(first) or (under and layer.slots[0].card.talent != under):
 		_fail("删掉之后应露出下面那张")
-	var burning := panel.find_children("*", "CanvasGroup", false, false)
+	var burning := layer.find_children("*", "CanvasGroup", false, false)
 	if burning.size() != 1 or burning[0].get_child(0).talent != first:
 		_fail("删掉的那张应烧散")
-	await runner.create_timer(PendingPanel.BURN + PendingPanel.RISE_DELAY + PendingPanel.RISE + 2 * PendingPanel.FLIP + PendingPanel.SHINE + 0.1).timeout
-	if panel.find_children("*", "CanvasGroup", false, false) or (under and (not panel.slots[0].card.visible or panel.slots[0].card.scale != Vector2.ONE
-			or panel.slots[0].card.glow != 0.0 or panel.slots[0].flip.visible)):
+	await runner.create_timer(TalentLayer.BURN + TalentLayer.RISE_DELAY + TalentLayer.RISE + 2 * TalentLayer.FLIP + TalentLayer.SHINE + 0.1).timeout
+	if layer.find_children("*", "CanvasGroup", false, false) or (under and (not layer.slots[0].card.visible or layer.slots[0].card.scale != Vector2.ONE
+			or layer.slots[0].card.glow != 0.0 or layer.slots[0].flip.visible)):
 		_fail("删除的动画播完：烧散的去掉，露出来的那张翻开、白光褪掉")
 	# 再删第 1 个位置就空了；删到一共只剩 1 张时没有叉
 	for i in [0, 1, 1, 2]:
 		if state.can_discard_talent(i) == "":
-			panel.find_child("Discard%d" % i, true, false).pressed.emit()
+			layer.find_child("Discard%d" % i, true, false).pressed.emit()
 			await runner._frames(1)
-	if not panel.slots[0].is_empty() or panel.find_children("Discard*", "", true, false):
+	if layer.slots[0].has("card") or layer.find_children("Discard*", "", true, false):
 		_fail("删空的位置应是空的，一共只剩 1 张时不应有叉")
+	# 点压暗的空白处收起；收起后商店照常，买一张牌
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = Vector2(layer.size.x / 2, layer.size.y - 30)
+	layer._gui_input(click)
+	await runner._frames(1)
+	if _talent_layer():
+		_fail("点压暗的空白处应收起弹窗")
+	state.gold += 10
+	var slot: int = range(state.shop.size()).filter(func(i): return state.shop[i] != "")[0]
+	var bought: String = state.shop[slot]
+	var count := state.hand.size() + state.lineup().size()
+	if not page.apply(state.buy(slot)) or state.hand.size() + state.lineup().size() != count + 1 or not page.board.show_shop:
+		_fail("天赋没选时商店照常能买（%s）" % bought)
+	page._on_start_pressed()
+	await runner._frames(2)
+	layer = _talent_layer()
+	if layer == null:
+		_fail("收起后点主按钮应再打开弹窗")
+		return
 	var chosen: String = state.talent_offer().slots[2][0]
-	panel.find_child("Talent2", true, false).pressed.emit()
+	layer.find_child("Talent2", true, false).pressed.emit()
 	await runner._frames(1)
 	if state.talents.is_empty() or state.talents[0].id != chosen:
 		_fail("点一张明的天赋就是选它")
-	# 天赋给的"几张里选 1 张"和卡包同一个面板
+	await runner._frames(1)
+	if _talent_layer():
+		_fail("选完弹窗应关掉")
+	# 天赋给的"几张里选 1 张"在商店的位置
 	while state.card_offer():
 		page.choose_pending(0)
 		await runner._frames(1)
 	if state.waiting():
 		_fail("选完天赋之后待选的应都处理完")
-	# 天赋给的"几张里选 1 张"一次拿 2 张：面板上写"获得 2 张"，选了进手牌 2 张
-	var cards := ["soldier", "pixie", "tiger"]
+	# 天赋给的"几张里选 1 张"一次拿 2 张：面板上写"获得 2 张"，选了进手牌 2 张（用手里没有的牌，不合成）
+	var cards := ["soldier", "pixie", "tiger", "fairy", "angel", "tiger_man"].filter(func(c): return state.owned(c) == 0).slice(0, 3)
 	for c in cards:
 		state.pool.take(c)
 	state.pending_cards.append({"kind": "pick", "talent": "t123", "cards": cards, "gain": 2})
@@ -360,11 +430,11 @@ func _check_talent() -> void:
 	await runner._frames(1)
 	if page.pending_panel.gain() != 2:
 		_fail("天赋给的一次拿 2 张时面板上应写“获得 2 张”")
-	var count := state.hand.size()
+	var held := state.hand.size()
 	page.choose_pending(2)
 	await runner._frames(1)
-	if page.pending_panel.gain() != 0 or state.hand.size() != count + 2:
-		_fail("选了应进手牌 2 张，实际 %d → %d" % [count, state.hand.size()])
+	if page.pending_panel.gain() != 0 or state.hand.size() != held + 2:
+		_fail("选了应进手牌 2 张，实际 %d → %d" % [held, state.hand.size()])
 
 
 ## 快速升级：细看面板里是"使用"（能不能按问 RunState.can_use）；拖出手牌那一排松手就用掉，升 1 级

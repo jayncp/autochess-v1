@@ -837,13 +837,13 @@ func _talent_sheet() -> Control:
 	sheet.color = Color(0.05, 0.06, 0.16)
 	sheet.size = _view.size
 	sheet.z_index = 3000
-	var card_size := Vector2(387, 270)
-	var left := (sheet.size.x - 3 * card_size.x - 2 * 70) / 2
+	var card_size := Vector2(TalentCard.ASPECT, 1) * 300
+	var left := (sheet.size.x - 6 * card_size.x - 5 * 40) / 2
 	for quality in [1, 2, 3]:
 		var id: String = TalentDB.all().keys().filter(func(t): return int(TalentDB.talent(t).quality) == quality)[0]
 		for card in [TalentCard.make(id), TalentCard.back(quality)]:
 			card.size = card_size
-			card.position = Vector2(left + (quality - 1) * (card_size.x + 70), 40 if card.talent else 340)
+			card.position = Vector2(left + (2 * (quality - 1) + (0 if card.talent else 1)) * (card_size.x + 40), 120)
 			sheet.add_child(card)
 	var gap := sheet.size.x / (TalentDB.CATEGORIES.size() + 1)
 	for i in TalentDB.CATEGORIES.size():
@@ -1017,24 +1017,28 @@ func _adventure_shots(manager: Node) -> void:
 	run.player.talent_order = [2, 2, 2]
 	run.player.offer_talents(2)
 	page.refresh()
+	page.open_talent()
 	await _frames(4)
 	await _shot("adv_talent_six")
 	if global_var.touch:
 		await _safe_shot(page, "adv_safe_talent")
 	page.apply(run.player.discard_talent(0))
-	await create_timer(PendingPanel.BURN * 0.45).timeout
+	await create_timer(TalentLayer.BURN * 0.45).timeout
 	await _shot("adv_talent_burn")
-	await create_timer(PendingPanel.RISE_DELAY + PendingPanel.RISE + 2 * PendingPanel.FLIP - PendingPanel.BURN * 0.45 + 0.02).timeout
+	await create_timer(TalentLayer.RISE_DELAY + TalentLayer.RISE + 2 * TalentLayer.FLIP - TalentLayer.BURN * 0.45 + 0.02).timeout
 	await _shot("adv_talent_revealed")
-	await create_timer(PendingPanel.SHINE + 0.2).timeout
+	await create_timer(TalentLayer.SHINE + 0.2).timeout
 	page.apply(run.player.discard_talent(0))
-	await create_timer(PendingPanel.BURN + 0.1).timeout
+	await create_timer(TalentLayer.BURN + 0.1).timeout
 	await _shot("adv_talent_empty")
 	for i in [1, 1, 2]:
 		if run.player.can_discard_talent(i) == "":
 			page.apply(run.player.discard_talent(i))
-	await create_timer(PendingPanel.BURN + 0.1).timeout
+	await create_timer(TalentLayer.BURN + 0.1).timeout
 	await _shot("adv_talent_last")
+	page.talent_layer.close()
+	run.player.pending_talents.clear()
+	page.refresh()
 	var sheet := _talent_sheet()
 	_view.add_child(sheet)
 	await _frames(4)

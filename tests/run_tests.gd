@@ -2074,7 +2074,7 @@ func _check_safe_area() -> void:
 	SafeArea.simulated = {}
 
 
-## 冒险模式新加的（手机）：选对手的一层、选天赋的叉、战斗结束的按钮、结算页、入口的对话框：
+## 冒险模式新加的（手机）：选对手的一层、选天赋的弹窗（叉、收起、齿轮）、战斗结束的按钮、结算页、入口的对话框：
 ## 点击范围不小于 110、不重叠，都在安全区里面；天赋的叉不压住旁边的牌
 func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail: Callable, hit: Callable, inside: Callable, check_hits: Callable) -> void:
 	var run: AdventureRun = build.run
@@ -2086,23 +2086,29 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 	for control in pick_buttons:
 		inside.call("选对手的 " + control.name, hit.call(control), safe)
 	pick.free()
-	# 选天赋：叉不压住旁边的牌和别的叉
+	# 选天赋的弹窗：叉、收起、齿轮的点击范围不小于 110、不重叠，都在安全区里面；叉不压住旁边的牌，牌在安全区里面
 	state.offer_talents(1)
 	build.refresh()
-	await _frames(2)
-	var slots: Array = build.pending_panel.slots
+	var layer: TalentLayer = build.open_talent()
+	await _frames(3)
+	var slots: Array = layer.slots
 	var closes: Array = slots.filter(func(s): return s.has("close")).map(func(s): return s.close)
 	if closes.size() != RunState.TALENT_SLOTS:
 		fail.call("选天赋时每个位置应有叉")
-	check_hits.call("选天赋的叉", closes)
+	check_hits.call("选天赋的叉、收起、齿轮", closes + [layer.fold_button, layer.get_node("Gear")])
+	inside.call("选天赋的收起", hit.call(layer.fold_button), safe)
+	inside.call("选天赋的齿轮", hit.call(layer.get_node("Gear")), safe)
 	for i in slots.size():
 		inside.call("天赋的牌", slots[i].card.get_global_rect(), safe)
+		if layer.fold_button.get_global_rect().intersects(slots[i].card.get_global_rect()):
+			fail.call("收起不应压住第 %d 张天赋卡" % [i + 1])
 		if not slots[i].has("close"):
 			continue
 		inside.call("天赋的叉", hit.call(slots[i].close), safe)
 		for j in slots.size():
 			if j != i and hit.call(slots[i].close).intersects(slots[j].card.get_global_rect()):
 				fail.call("第 %d 个天赋的叉压住了第 %d 张牌" % [i + 1, j + 1])
+	layer.free()
 	state.pending_talents.clear()
 	# 战斗结束的按钮（输了：重来、继续）
 	state.gain("soldier")
