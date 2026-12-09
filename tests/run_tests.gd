@@ -2021,7 +2021,7 @@ func _check_safe_area() -> void:
 	SafeArea.simulated = {}
 
 
-## 冒险模式新加的（手机）：选对手的一层、选天赋的叉、效果牌的"打开"、战斗结束的按钮、结算页、入口的对话框：
+## 冒险模式新加的（手机）：选对手的一层、选天赋的叉、战斗结束的按钮、结算页、入口的对话框：
 ## 点击范围不小于 110、不重叠，都在安全区里面；天赋的叉不压住旁边的牌
 func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail: Callable, hit: Callable, inside: Callable, check_hits: Callable) -> void:
 	var run: AdventureRun = build.run
@@ -2051,14 +2051,6 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 			if j != i and hit.call(slots[i].close).intersects(slots[j].card.get_global_rect()):
 				fail.call("第 %d 个天赋的叉压住了第 %d 张牌" % [i + 1, j + 1])
 	state.pending.clear()
-	# 效果牌的"打开"
-	state.gain("beast_low")
-	build.refresh()
-	var card = build.board.hand_node.player_hand.filter(func(c): return c.card_id == "beast_low")[0]
-	build.board.tap_card(card)
-	check_hits.call("效果牌的打开", [build.board.verb])
-	inside.call("效果牌的打开", hit.call(build.board.verb), safe)
-	build.board.lower_item()
 	# 战斗结束的按钮（输了：重来、继续）
 	state.gain("soldier")
 	state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, 0])

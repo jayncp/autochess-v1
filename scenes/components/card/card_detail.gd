@@ -257,11 +257,11 @@ func _render() -> void:
 		_right.remove_child(child)
 		if child not in [status, change]:
 			child.queue_free()
-	_gloss = VBoxContainer.new()
-	_gloss_scroll = ScrollContainer.new()
 	if ItemDB.has(card_id):
 		_render_item()
 		return
+	_gloss = VBoxContainer.new()
+	_gloss_scroll = ScrollContainer.new()
 	var shown_card := shown_character() if single == "" else (single if CardDB.card(single).type == "character" else "")
 	var shown_equip := equip_id if single == "" else (single if CardDB.card(single).type == "equipment" else "")
 	var known_equip := "" if shown_equip == CardFace.UNKNOWN else shown_equip
@@ -325,6 +325,10 @@ func _render_item() -> void:
 	var bottom := Control.new()
 	bottom.size_flags_vertical = SIZE_EXPAND_FILL
 	_right.add_child(bottom)
+	# 没有"已有、牌库"和"觉醒后"，也挂在右边（藏着），跟着面板一起释放
+	for part in [status, change]:
+		part.visible = false
+		_right.add_child(part)
 	if not actions.is_empty():
 		_right.add_child(_actions())
 

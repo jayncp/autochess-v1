@@ -38,7 +38,9 @@ ui.drop.hand,放回手牌
 ui.drop.remove,移除
 ui.drop.current,当前卡牌
 ui.drop.into_hand,放进手牌
-ui.drop.cannot,放不了
+ui.drop.open,松开就打开
+ui.drop.use,松开就使用
+ui.drop.cannot_use,现在不能用
 ui.level_select.title,闯关模式
 ui.level_select.tutorial,教学关
 ui.level_select.puzzle,解谜关

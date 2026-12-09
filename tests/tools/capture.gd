@@ -873,7 +873,7 @@ func _adventure_shots(manager: Node) -> void:
 	await _frames(4)
 	await _shot("adv_pick_view")
 	layer.free()
-	# 手牌里的卡包：留着、点一下、拖到场上
+	# 手牌里的卡包：留着、点一下（细看面板里是"打开"）、拖出手牌那一排（整屏的"松开就打开"）
 	run = await _adventure_run(manager, ["beast_low"])
 	page = manager.current_scene
 	board = page.board
@@ -882,12 +882,12 @@ func _adventure_shots(manager: Node) -> void:
 	await _frames(4)
 	await _shot("adv_build_pack")
 	var pack = board.hand_node.player_hand.filter(func(c): return c.card_id == "beast_low")[0]
-	board.tap_card(pack)
-	await _frames(6)
-	await _shot("adv_build_pack_tap")
+	var pack_detail := board.open_detail(pack)
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("adv_build_pack_detail")
 	if global_var.touch:
-		await _safe_shot(page, "adv_safe_pack_tap")
-	board.lower_item()
+		await _safe_shot(page, "adv_safe_pack_detail")
+	pack_detail.free()
 	board.start_drag(pack)
 	board.drag_to(board.slots[4].global_position)
 	await _frames(4)

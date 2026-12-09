@@ -37,7 +37,7 @@ func run_all(manager_: Node) -> Array[String]:
 		return failures
 	await _check_win()
 	await _check_pack()
-	_check_item_drag()
+	await _check_item_drag()
 	await _check_retry_and_continue()
 	await _check_talent()
 	await _check_level_item()
@@ -110,18 +110,33 @@ func _check_win() -> void:
 		_fail("赢到的卡包应进手牌")
 
 
-## 卡包：点一下抬起、出"打开"；打开播动画（逻辑先生效，牌藏着）；跳过后三张露出来，占着商店的位置，选对手灰着；选一张进手牌
+## 点一下手牌的牌打开的细看面板和它的按钮（文字 -> 按钮）；没打开是 null
+func _detail(card) -> Dictionary:
+	page.board.tap_card(card)
+	var found := page.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
+	if found.size() != 1:
+		return {}
+	var buttons := {}
+	for button in found[0].find_children("*", "UiButton", true, false):
+		buttons[button.text] = button
+	return buttons
+
+
+## 卡包：点一下打开细看面板，里面是"打开"；双击就是打开；打开播动画（逻辑先生效，牌藏着）；跳过后三张露出来，占着商店的位置，
+## 选对手灰着；选一张进手牌
 func _check_pack() -> void:
 	var board: BuildBoard = page.board
 	var card = board.hand_node.player_hand.filter(func(c): return c.card_id == "beast_low")[0]
-	board.tap_card(card)
-	if board.lifted != card or not board.verb.visible or board.verb.text != "ui.item.open" or board.verb.disabled:
-		_fail("点一下卡包应抬起、出“打开”")
-	board.tap_card(card)
-	if board.lifted == card:
-		_fail("再点一下应收回")
-	board.tap_card(card)
-	board.verb.pressed.emit()
+	var buttons := _detail(card)
+	if buttons.keys() != ["ui.item.open"] or buttons["ui.item.open"].disabled:
+		_fail("点一下卡包应打开细看面板，里面是“打开”，实际 %s" % [buttons.keys()])
+	for detail in page.find_children("*", "CardDetail", true, false):
+		detail.close()
+	await runner._frames(1)
+	var double: Callable = board.default_action(card)
+	if double.get_method() != "use_item":
+		_fail("双击效果牌应是用掉它")
+	double.call()
 	await runner._frames(1)
 	var fx := page.find_children("*", "PackFx", true, false)
 	if fx.size() != 1 or state.pending.size() != 1 or board.pending_cards.size() != 3 or not board.pending_hidden:
@@ -142,21 +157,38 @@ func _check_pack() -> void:
 		_fail("选完之后选对手应能按")
 
 
-## 效果牌拖到卡位：那一格变红写"放不了"，松手弹回手牌；拖的时候没有卖出那一条
+## 效果牌的拖动：在手牌那一排里是挪位置；拖出这一排是整屏的"松开就使用"，没有卖出那一条；
+## 不能用时是灰的"现在不能用"，松手弹回手牌
 func _check_item_drag() -> void:
 	var board: BuildBoard = page.board
 	state.gain("level_up")
 	page.refresh()
 	var card = board.hand_node.player_hand.filter(func(c): return c.card_id == "level_up")[0]
 	board.start_drag(card)
+	board.drag_to(Vector2(board.hand_zone.position.x + 2, board.hand_zone.get_center().y))
+	board.finish_drag()
+	await runner._frames(1)
+	if state.hand[0].card != "level_up":
+		_fail("效果牌拖到手牌那一排最左边应排到第一张，实际 %s" % [state.hand])
+	card = board.hand_node.player_hand[0]
+	board.start_drag(card)
 	board.drag_to(board.slots[0].global_position)
 	var hot: Dictionary = board.layer.hot if board.layer else {}
-	if hot.get("style") != "refuse" or hot.get("label") != "ui.drop.cannot" or board.layer.zones.any(func(z): return z.style == "sell"):
-		_fail("效果牌拖到卡位应写“放不了”、没有卖出")
-	var hand := state.hand.map(func(item): return item.card)
+	if hot.get("style") != "use" or hot.get("label") != "ui.drop.use" or board.layer.zones.any(func(z): return z.style == "sell"):
+		_fail("效果牌拖出手牌那一排应是整屏的“松开就使用”、没有卖出，实际 %s" % [hot.get("label")])
+	board.cancel_drag()
+	state.blocked.append("level_up")
+	board.start_drag(card)
+	board.drag_to(board.slots[0].global_position)
+	hot = board.layer.hot if board.layer else {}
+	if hot.get("style") != "use_off" or hot.get("label") != "ui.drop.cannot_use":
+		_fail("不能用的效果牌拖出手牌那一排应写“现在不能用”，实际 %s" % [hot.get("label")])
+	var hand := state.hand.duplicate(true)
 	board.finish_drag()
-	if state.hand.map(func(item): return item.card) != hand or board.layer != null:
-		_fail("效果牌松在卡位上应弹回手牌")
+	await runner._frames(1)
+	if state.hand != hand or board.layer != null:
+		_fail("不能用的效果牌松手应弹回手牌")
+	state.blocked.erase("level_up")
 
 
 ## 第 2 回合：选强的、打输点"重来"：回到选定那一刻（之后的操作退回，卡牌重新摆）；再输点"继续 ♥−1"：第 3 回合、生命少 1
@@ -210,7 +242,7 @@ func _check_talent() -> void:
 		_fail("选完天赋之后待选的应都处理完")
 
 
-## 快速升级：点一下出"使用"，用了升 1 级
+## 快速升级：细看面板里是"使用"（能不能按问 RunState.can_use）；拖出手牌那一排松手就用掉，升 1 级
 func _check_level_item() -> void:
 	var board: BuildBoard = page.board
 	var card = board.hand_node.player_hand.filter(func(c): return c.card_id == "level_up")
@@ -218,12 +250,17 @@ func _check_level_item() -> void:
 		_fail("快速升级应在手牌里")
 		return
 	var level := state.level
-	board.tap_card(card[0])
-	if board.verb.text != "ui.item.use" or board.verb.disabled != (state.can_use(board.place_of(card[0])[1]) != ""):
-		_fail("快速升级应出“使用”，能不能按问 RunState.can_use")
-	if board.verb.disabled:
+	var buttons := _detail(card[0])
+	if buttons.keys() != ["ui.item.use"] or buttons["ui.item.use"].disabled != (state.can_use(board.place_of(card[0])[1]) != ""):
+		_fail("快速升级的细看面板应是“使用”，能不能按问 RunState.can_use")
+	for detail in page.find_children("*", "CardDetail", true, false):
+		detail.close()
+	await runner._frames(1)
+	if state.can_use(board.place_of(card[0])[1]) != "":
 		return
-	board.verb.pressed.emit()
+	board.start_drag(card[0])
+	board.drag_to(board.slots[0].global_position)
+	board.finish_drag()
 	await runner._frames(1)
 	if state.level != level + 1 or state.hand.any(func(item): return item.card == "level_up"):
 		_fail("用了快速升级应升 1 级，实际 %d → %d" % [level, state.level])

@@ -8,8 +8,9 @@ extends BoardDrag
 ## - 手牌、场上的牌：点一下打开细看面板（上场、卖出、拆开 / 回手牌、卸下装备、卖出）；双击手牌的角色上场到第一个空卡位，没有空位抖一下；
 ##   拖到卡位、手牌区（按松手的位置排进去，等于整理顺序）、右下角的卖出。手牌区和卖出之间的空带算放回手牌。
 ##   手牌里带装备的角色拖起来，松手后还在手牌里（手牌区、空带、别处弹回、原位置）就拆成两张，装备紧跟在后面。
-## - 效果牌（卡包、快速升级、清仓，在手牌最后）：点一下抬起、发光，卡图上出"打开 / 使用"（不能用时灰着，问 RunState.can_use），
-##   点别处收回；拖动只能在手牌里挪，拖到卡位上那一格变红写"放不了"，松手弹回；不能卖（拖的时候没有卖出那一条）。
+## - 效果牌（卡包、快速升级、清仓，在手牌最后）：点一下和角色、装备一样打开细看面板，里面是"打开 / 使用"（不能用时灰着，
+##   问 RunState.can_use）；双击就是用；拖在手牌那一排里是挪位置，拖出这一排整屏铺一层淡青、写"松开就打开 / 使用"，松手就是用，
+##   不能用时灰色写"现在不能用"，松手弹回；不能卖（拖的时候没有卖出那一条）。
 ## - 待选的牌（打开的卡包、天赋给的几张里选 1 张）：占着商店的位置（中心由页面给），下面写"已有 N"；点一下就是选它，
 ##   长按、PC 右键细看（同商店的牌）；拿不起来。
 ## 拖动时能放的区域和动作名都问 RunState.can_drop。
@@ -21,10 +22,6 @@ const HOVER_LIFT := 6.0
 ## 一次得到几张牌：依次飞进手牌的间隔、每张飞多久
 const GAIN_STAGGER := 0.1
 const GAIN_FLY := 0.25
-## 点了的效果牌抬起多少；"打开 / 使用"按钮的高（PC、手机）
-const ITEM_LIFT := 22.0
-const VERB_HEIGHT := {false: 64.0, true: 84.0}
-const SPARK := preload("res://assets/ui/icons/spark.png")
 
 var page
 var state: RunState:
@@ -65,27 +62,6 @@ var pending_hidden := false:
 		for card in pending_cards:
 			if is_instance_valid(card):
 				card.visible = not value
-## 点了的效果牌（抬起着，卡图上是"打开 / 使用"）；没有为 null
-var lifted = null
-var verb := UiButton.new()
-## 这一下按在别处收回了哪张（紧接着的点一下落在它上面时不再抬起）
-var _lowered = null
-
-
-func _ready() -> void:
-	verb.theme_type_variation = &"PrimaryButton"
-	verb.visible = false
-	verb.focus_mode = Control.FOCUS_NONE
-	verb.touch_hit = true
-	verb.z_index = 900
-	verb.icon = SPARK
-	verb.add_theme_font_size_override("font_size", 30)
-	verb.pressed.connect(func():
-		var card = lifted
-		lower_item()
-		if card and is_instance_valid(card):
-			page.use_item(card))
-	add_child(verb)
 
 
 # ---------- 按状态摆卡 ----------
@@ -156,7 +132,6 @@ func sync(events: Array = [], speed := SETTLE_TIME) -> void:
 			_merge(e, leaving, bought_slots, gain_order, gains)
 	for card in leaving:
 		card.queue_free()
-	lower_item()
 	_sync_shop()
 	_sync_pending()
 
@@ -388,57 +363,7 @@ func tap_card(card) -> void:
 		return_card(card)
 		page.apply(state.buy(card.get_meta("shop")), card)
 		return
-	if ItemDB.has(card.card_id):
-		# 抬着的那张再点一下是收回（按下时已经收回了的也算）
-		var was_lifted: bool = card == lifted or card == _lowered
-		_lowered = null
-		return_card(card)
-		if not was_lifted:
-			lift_item(card)
-		return
 	super.tap_card(card)
-
-
-# ---------- 效果牌 ----------
-
-## 点了一张效果牌：抬起、发光，卡图上出"打开 / 使用"（不能用时灰着）
-func lift_item(card) -> void:
-	var at := place_of(card)
-	if at.is_empty():
-		return
-	lifted = card
-	card.face.glow = true
-	card.z_index = 100
-	card.move_to(card.starting_position - Vector2(0, ITEM_LIFT), MOVE_TIME)
-	var size: Vector2 = card.face.get_size()
-	verb.text = CardFace.item_verb(card.card_id)
-	verb.disabled = state.can_use(at[1]) != ""
-	verb.custom_minimum_size = Vector2(minf(size.x * 0.9, 220), VERB_HEIGHT[global_var.touch])
-	verb.size = verb.custom_minimum_size
-	verb.position = card.starting_position - Vector2(0, ITEM_LIFT + size.y * 0.16) - verb.size / 2
-	verb.visible = true
-
-
-## 收回抬起的效果牌
-func lower_item() -> void:
-	verb.visible = false
-	if lifted and is_instance_valid(lifted):
-		lifted.face.glow = false
-		lifted.z_index = lifted.old_z_index if lifted.old_z_index != null else 0
-		lifted.move_to(lifted.starting_position, MOVE_TIME)
-	lifted = null
-
-
-## 抬着效果牌时按在别处（不是"打开 / 使用"）：先收回
-func _input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		_lowered = null
-		if lifted:
-			var hit := HitButton.hit_rect(verb, true)
-			if not Rect2(verb.global_position + hit.position, hit.size).has_point(event.position):
-				_lowered = lifted
-				lower_item()
-	super._input(event)
 
 
 ## 商店的牌、待选的牌：长按出快看后原地松开，固定成细看面板
@@ -483,11 +408,12 @@ func detail_actions(card) -> Array:
 	return actions
 
 
+## 双击：手牌的角色上场，效果牌用掉
 func default_action(card) -> Callable:
 	var at := place_of(card)
-	if at.is_empty() or at[0] != RunState.HAND or card.card_id == "" or ItemDB.has(card.card_id):
+	if at.is_empty() or at[0] != RunState.HAND or card.card_id == "":
 		return Callable()
-	return deploy.bind(card)
+	return page.use_item.bind(card) if ItemDB.has(card.card_id) else deploy.bind(card)
 
 
 ## 手牌的角色上场到第一个空卡位；没有空位时牌抖一下
@@ -531,7 +457,6 @@ func drag_price(card) -> int:
 
 
 func begin_drag() -> void:
-	lower_item()
 	if card_being_dragged and card_being_dragged.has_meta("shop"):
 		card_being_dragged.face.glow = false
 	super.begin_drag()
@@ -547,17 +472,19 @@ func preview_band() -> Rect2:
 	return preview
 
 
-## 这次能放的区域：解锁了的卡位（问 can_drop，动作名按那一格有没有人）、手牌区和两边的空带、右下角卖出（从商店拖的没有）
+## 这次能放的区域：解锁了的卡位（问 can_drop，动作名按那一格有没有人）、手牌区和两边的空带、右下角卖出（从商店拖的没有）；
+## 效果牌是手牌区、空带和整屏的"用"（排在最后，手牌那一排以外都是它；不能用时松手弹回）
 func drop_zones(card) -> Array:
 	var from := place_of(card)
 	var zones := []
 	if ItemDB.has(card.card_id):
-		# 效果牌：只能在手牌里挪；卡位上写"放不了"（指针在上面时才画），松手弹回
-		for k in state.slots():
-			zones.append({"rect": slot_rect(slots[k]), "label": "ui.drop.cannot", "target": null, "style": "refuse"})
 		zones.append({"rect": hand_zone, "label": "ui.drop.hand", "target": "hand", "style": "hand"})
 		for band in band_zones:
 			zones.append({"rect": band, "label": "", "target": "hand", "style": ""})
+		var usable: bool = state.can_use(from[1]) == ""
+		var label := ("ui.drop.open" if ItemDB.item(card.card_id).kind == "pack" else "ui.drop.use") if usable else "ui.drop.cannot_use"
+		zones.append({"rect": Rect2(Vector2(-1e4, -1e4), Vector2(2e4, 2e4)), "label": label, "target": "use" if usable else null,
+			"style": "use" if usable else "use_off", "label_at": Vector2(page.size.x / 2, hand_zone.position.y / 2)})
 		return zones
 	var kind: String = "equipment" if card.card_id == "" else "character"
 	for k in state.slots():
@@ -595,6 +522,9 @@ func drop_card(target) -> void:
 		out = state.drop(from, [RunState.HAND, _hand_index(pointer.x, card)])
 	elif target is String and target == "sell":
 		out = state.sell(from)
+	elif target is String and target == "use":
+		page.use_item(card)
+		return
 	elif from[0] == RunState.HAND:
 		out = state.drop(from, from)
 	if out == null or out.reason == "same":
