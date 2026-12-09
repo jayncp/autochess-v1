@@ -136,24 +136,27 @@ func _gui_input(event: InputEvent) -> void:
 		close()
 
 
-## 右上角的叉：盖在框上的一层（不挡点击），叉贴右上角；手机上点击范围扩到 HitButton.HIT
+## 右上角的叉：盖在框上的一层（不挡点击），叉离框的上边、右边各 CLOSE_INSET；手机上点击范围扩到 HitButton.HIT
 static func add_close_button(box: Control, on_press: Callable) -> Button:
 	var corner := Control.new()
 	corner.mouse_filter = MOUSE_FILTER_IGNORE
 	corner.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	box.add_child(corner)
-	# 面板是 PanelContainer 时，铺满的这一层只到内容的边（去掉它的边距）：叉按面板的边量，把边距补回来
-	var style: StyleBox = box.get_theme_stylebox("panel") if box is PanelContainer else null
-	var right := style.get_margin(SIDE_RIGHT) if style else 0.0
-	var top := style.get_margin(SIDE_TOP) if style else 0.0
 	var button := HitButton.make(CLOSE_ICON, CLOSE_SIZE)
 	button.set_anchors_preset(PRESET_TOP_RIGHT)
-	button.offset_left = right - CLOSE_INSET - CLOSE_SIZE
-	button.offset_right = right - CLOSE_INSET
-	button.offset_top = CLOSE_INSET - top
-	button.offset_bottom = CLOSE_INSET - top + CLOSE_SIZE
 	button.pressed.connect(on_press)
 	corner.add_child(button)
+	# 面板是 PanelContainer 时，铺满的这一层只到内容的边（去掉它的边距）：按这一层实际排好的位置量，把边距补回来。
+	# 不按样式算：加叉的时候框还没进场景树，读到的不是它自己的样式
+	var place := func() -> void:
+		var right := box.size.x - corner.position.x - corner.size.x
+		button.offset_left = right - CLOSE_INSET - CLOSE_SIZE
+		button.offset_right = right - CLOSE_INSET
+		button.offset_top = CLOSE_INSET - corner.position.y
+		button.offset_bottom = button.offset_top + CLOSE_SIZE
+	corner.resized.connect(place)
+	corner.item_rect_changed.connect(place)
+	place.call()
 	return button
 
 

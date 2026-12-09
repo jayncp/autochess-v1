@@ -2,9 +2,11 @@ extends SceneTree
 ## 界面截图：把各界面截到指定目录，用来对照样稿、给用户看。需要窗口（不能 --headless）。
 ## 用法：just shots <输出目录> [宽度] [高度] [安全区]，默认 1920 × 1080，手机用 2376（宽度超过 2100 时按手机画）；更高的屏幕比如 1920 × 1200（16:10）、1920 × 1440（4:3）。
 ## 按手机画时按样稿的数模拟安全区（左右 132、底部 50，SafeArea.simulated），第四个参数给 nosafe 不模拟；*_safe 几页把安全区外画成斜纹
-## 截图：主菜单、主题控件、对话框；卡牌一览（cards_*，缩放 1，和样稿 cards.html 的几页对应）；用到卡牌的各界面（含科研模式的阵容码面板）；
+## 截图：主菜单、单人模式的选择框（solo_*）、对局记录（records、record_*）、主题控件、对话框；卡牌一览（cards_*，缩放 1，和样稿 cards.html 的几页对应）；用到卡牌的各界面（含科研模式的阵容码面板）；
 ## 冒险模式备战页面的商店那一半（shop_*，和样稿 mockups/shop/ 的同名图对应）；冒险模式的一局（adv_*，和样稿 mockups/adventure/ 的同名图对应）；设置
-## 设置和存档用截图专用的文件，不读写玩家的存档
+## 设置、存档和对局记录用截图专用的临时目录（user://capture_<进程号>/），不读写玩家的存档
+
+const TestFiles := preload("res://tests/test_files.gd")
 
 var out: String
 ## 截图画在这个固定大小的视口里（宽 × 高），和窗口、屏幕大小无关
@@ -17,10 +19,12 @@ func _initialize() -> void:
 	var width := int(args[1]) if args.size() > 1 else 1920
 	var height := int(args[2]) if args.size() > 2 else 1080
 	DirAccess.make_dir_recursive_absolute(out)
-	GameSettings.path = "user://capture_settings.cfg"
-	SaveData.path = "user://capture_save.json"
-	RunSave.path = "user://capture_run.json"
-	RunRecord.dir = "user://capture_records/adventure"
+	# 设置、进度、一局的存档、对局记录都用这个进程自己的临时目录（user://capture_<进程号>/），截完删掉
+	TestFiles.reset("capture")
+	GameSettings.path = TestFiles.path("settings.cfg", "capture")
+	SaveData.path = TestFiles.path("save.json", "capture")
+	RunSave.path = TestFiles.path("run.json", "capture")
+	RunRecord.dir = TestFiles.path("records/adventure", "capture")
 	# 手机宽度（2376）按手机的样子画：细看面板、菜单项更大，按钮的点击范围扩到 110
 	global_var.touch = width > 2100
 	if global_var.touch and not (args.size() > 3 and args[3] == "nosafe"):
@@ -47,9 +51,7 @@ func _initialize() -> void:
 
 	await _card_pages()
 	await _screens()
-	RunSave.clear()
-	for file in ["capture_settings.cfg", "capture_save.json", "capture_save.json.bak"]:
-		DirAccess.remove_absolute("user://" + file)
+	TestFiles.remove("capture")
 	quit()
 
 
@@ -357,6 +359,7 @@ func _screens() -> void:
 	await _frames(3)
 
 	manager.get_node("MenuScene")._on_single_mode_pressed()
+	manager.find_child("Levels", true, false).pressed.emit()
 	await _frames(3)
 	var levels: Node = manager.current_scene
 	levels.toggle_level(LevelDB.all().keys()[0])
@@ -1088,11 +1091,17 @@ func _adventure_shots(manager: Node) -> void:
 		await _shot("adv_result_" + end)
 		if global_var.touch and end == "out":
 			await _safe_shot(manager.current_scene, "adv_safe_result_out")
-	# 入口：主菜单、继续还是新的一局、放弃的确认
+	# 单人模式的选择框：没有正在进行的一局、能继续（和放弃的确认）、不能继续
 	AdventureRun.current = null
+	RunSave.clear()
 	manager.load_menu_scene()
 	await _frames(4)
 	await _shot("adv_entry_menu")
+	manager.get_node("MenuScene")._on_single_mode_pressed()
+	await _frames(5)
+	await _shot("solo_none")
+	manager.load_menu_scene()
+	await _frames(2)
 	run = AdventureRun.new(RunConfig.for_adventure(6, "easy"))
 	run.persist = true
 	run.begin()
@@ -1107,20 +1116,77 @@ func _adventure_shots(manager: Node) -> void:
 			run.player.gain(unit[1])
 			run.player.drop([RunState.HAND, run.player.hand.size() - 1], [RunState.LINEUP, k])
 	run._save()
-	manager.get_node("MenuScene")._on_adventure_pressed()
+	manager.get_node("MenuScene")._on_single_mode_pressed()
 	await _frames(5)
-	await _shot("adv_entry_continue")
+	await _shot("solo_continue")
 	if global_var.touch:
-		await _safe_shot(manager.get_node("MenuScene"), "adv_safe_entry")
+		await _safe_shot(manager.get_node("MenuScene"), "solo_safe")
 	manager.find_child("NewRun", true, false).pressed.emit()
 	await _frames(5)
-	await _shot("adv_entry_confirm")
-	# 确认框挂在入口的对话框里面：一起去掉（直接 free 外面那层之后里面的已经没了，会崩）
+	await _shot("solo_confirm")
+	# 确认框挂在选择框里面：一起去掉（直接 free 外面那层之后里面的已经没了，会崩）
+	for dialog in manager.find_children("*", "Modal", true, false):
+		dialog.queue_free()
+	await _frames(2)
+	# 存着的一局不能继续（来自旧版本）
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(RunSave.path))
+	saved.run.player.version = RunState.VERSION - 1
+	FileAccess.open(RunSave.path, FileAccess.WRITE).store_string(JSON.stringify(saved))
+	manager.get_node("MenuScene")._on_single_mode_pressed()
+	await _frames(5)
+	await _shot("solo_cannot")
 	for dialog in manager.find_children("*", "Modal", true, false):
 		dialog.queue_free()
 	await _frames(2)
 	RunSave.clear()
 	AdventureRun.current = null
+	manager.load_menu_scene()
+	await _frames(3)
+	await _record_shots(manager)
+
+
+## 对局记录：列表（records）、一局的页面（record，往下滚 record_end）、旧版本的（record_old）；手机另有 records_safe、record_safe。
+## 记录由机器人打出来（输了的回合两种重来各一次）：三局打完、一局第 5 回合放弃，标记一局留着
+func _record_shots(manager: Node) -> void:
+	for seed_value in [21, 22, 23, 24]:
+		var run := AdventureRun.start(seed_value, "easy", true)
+		var bot := RunBot.new(run.player)
+		while run.end == "" and not (seed_value == 24 and run.player.turn == 5):
+			bot.play(run)
+			run.battle()
+			if run.fight.result != "win":
+				run.rewind()
+				run.battle()
+			if run.fight.result != "win":
+				run.retry()
+				run.battle()
+			run.settle()
+	AdventureRun.start(25, "easy", true)
+	AdventureRun.current = null
+	RunSave.clear()
+	RunRecord.set_kept(RunRecord.dir.path_join(RunRecord.files()[2]), true)
+	manager._show_records()
+	while manager.current_scene.loading():
+		await _frames(1)
+	await _frames(4)
+	await _shot("records")
+	if global_var.touch:
+		await _safe_shot(manager.current_scene, "records_safe")
+	manager._show_record(RunRecord.dir.path_join(RunRecord.files()[1]), manager._show_records)
+	await _frames(6)
+	await _shot("record")
+	if global_var.touch:
+		await _safe_shot(manager.current_scene, "record_safe")
+	manager.current_scene._scroll.scroll_vertical = 100000
+	await _frames(4)
+	await _shot("record_end")
+	var old := RunRecord.read(RunRecord.dir.path_join(RunRecord.files()[1]))
+	old.header.battle_version = BattleSim.VERSION - 1
+	var old_path := RunRecord.dir.path_join("20000101-0000-out.json.gz")
+	RunRecord._write(old_path, JSON.stringify(old).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	manager._show_record(old_path, manager._show_records)
+	await _frames(6)
+	await _shot("record_old")
 	manager.load_menu_scene()
 	await _frames(3)
 

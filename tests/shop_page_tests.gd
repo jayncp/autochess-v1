@@ -17,14 +17,13 @@ func _init(test_runner) -> void:
 	runner = test_runner
 
 
-const SAVE_PATH := "user://test_shop_run.json"
+const TestFiles := preload("res://tests/test_files.gd")
 
 
 func run(manager: Node) -> Array[String]:
-	RunSave.path = SAVE_PATH
+	RunSave.path = TestFiles.path("shop_run.json")
 	RunSave.clear()
-	manager.get_node("MenuScene")._on_adventure_pressed()
-	await runner._frames(3)
+	await runner.press_adventure(manager, "Start")
 	page = manager.current_scene
 	if not page.has_method("apply") or AdventureRun.current == null:
 		failures.append("[smoke-shop] 主菜单的“冒险”应进入备战页面")

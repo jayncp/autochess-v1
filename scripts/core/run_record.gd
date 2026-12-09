@@ -3,6 +3,7 @@ extends RefCounted
 ## 冒险模式的对局记录（docs/plans/run-record.md 第 3、4 节；文件和字段见 docs/design/save-data.md 第 5 节）：一局一个文件，边打边记。
 ## 只属于单人的冒险：AdventureRun.start、resume 开一份，接在 AdventureRun.on_op 上（这一局拿着它，它不拿这一局：WeakRef）。
 ## 每个做成了的操作记一笔：操作名（方法名）、参数（照调用时的原样，位置是 [区域, 下标]）、操作针对的牌或天赋的 id；没做成的不记。
+## 阵容的每个单位是一项 {card, equip}（units；以后加成的标签只加字段），格式 1 的旧记录是 [角色, 装备]，lineup_of 两种都认。
 ## 每个回合记下开始时的数据指纹（GameVersion.fingerprint），读档接着记时 resume 也记一个：读档只挡认不得的卡、天赋、效果牌，
 ## 中途换过数据的一局（mixed）不能重演。
 ##
@@ -11,14 +12,17 @@ extends RefCounted
 ##
 ## 正在打的一局在 <dir>/current.json，和 run.json 同一个时机写（进入回合、选定对手、开战）。退出再进来接着记，先记一笔 resume
 ## （读回最近的存档点：选定对手那一刻或回合开始）。一局结束（out、clear、stop）或放弃（abandon：开了新的一局）时写成
-## <dir>/<结束的时间>-<结果>.json.gz，留最近 LIMIT 局，更早的删掉；标记了"留着"（header.keep）的不删，也不算在里面。
+## <dir>/<结束的时间>-<结果>.json.gz，留最近 LIMIT 局，更早的删掉。标记了"留着"的文件名结尾加 -keep（set_kept 改名），
+## 不删，也不算在 LIMIT 局里；清理只看文件名，不读文件。
 
-## 记录格式的版本：文件的结构变了加一
-const FORMAT := 1
+## 记录格式的版本：文件的结构变了加一（2：阵容的单位是一项 {card, equip}）
+const FORMAT := 2
 ## 留最近几局（标记了"留着"的不算）
 const LIMIT := 100
 const CURRENT := "current.json"
 const SUFFIX := ".json.gz"
+## 标记了"留着"的文件名在 SUFFIX 前面加这个
+const KEEP := "-keep"
 ## 调试的操作：用过就在文件头记下（header.debug）
 const DEBUG_OPS := ["debug_gold"]
 ## 读一个压缩的记录最多解出多少字节（别人给的文件）
@@ -26,6 +30,8 @@ const MAX_SIZE := 64 << 20
 
 ## 记录的目录；测试和截图改成各自的
 static var dir := "user://records/adventure"
+## 最近写成的正式文件（结算页的"对局记录"找刚打完的这一局）
+static var last_path := ""
 
 ## {header, rounds}，字段见 docs/design/save-data.md 第 5 节
 var data := {}
@@ -106,7 +112,27 @@ static func parse(text: String) -> Dictionary:
 	return _ints(parsed)
 
 
-## 能不能重演、重看战斗：""（能）、format（记录格式不一样）、battle（战斗规则的版本不一样）、state（对局状态的版本不一样）、
+## 能不能重看一个回合的战斗（这个回合最后一次开战的那一场，按记录里的双方阵容重算）：""（能）、none（没开战）、
+## battle（战斗规则的版本不一样）、cards（双方的阵容里有现在认不得的卡）。数据的指纹不看：只是数值变了照样能重算，
+## 重算的结果和记录里的不一样时由页面提示、不播（same_fight）
+static func watchable(record: Dictionary, round: Dictionary) -> String:
+	if round.battles.is_empty():
+		return "none"
+	if int(record.header.get("battle_version", 0)) != BattleSim.VERSION:
+		return "battle"
+	var fight: Dictionary = round.battles[-1]
+	for unit in lineup_of(fight.enemy) + lineup_of(fight.mine):
+		if not CardDB.has(unit[0]) or unit[1] != "" and not CardDB.has(unit[1]):
+			return "cards"
+	return ""
+
+
+## 重算的这一场（BattleSim.simulate 的结果，对手是第 1 方）和记录里的一样：结果和财富都对得上
+static func same_fight(fight: Dictionary, sim: Dictionary) -> bool:
+	return AdventureRun.RESULTS[sim.winner] == fight.result and int(sim.wealth[1]) == int(fight.fortune)
+
+
+## 能不能重演（just run-record）：""（能）、format（记录格式不一样）、battle（战斗规则的版本不一样）、state（对局状态的版本不一样）、
 ## content（有现在没有的内容来源）、empty（一个回合都没有）、mixed（中途换过数据）、data（数据和现在的不一样）
 static func replayable(record: Dictionary) -> String:
 	var header: Dictionary = record.header
@@ -166,7 +192,7 @@ static func replay(record: Dictionary) -> Dictionary:
 				var expected: Dictionary = round.battles[fights] if fights < round.battles.size() else {}
 				fights += 1
 				result.battles += 1
-				var got := {"foe": run.fight.foe, "enemy": run.foe_lineup(run.fight.foe), "mine": run.player.lineup(),
+				var got := {"foe": run.fight.foe, "enemy": units(run.foe_lineup(run.fight.foe)), "mine": units(run.player.lineup()),
 					"result": run.fight.result, "fortune": run.fight.fortune}
 				if _norm(got) != _norm(expected):
 					result.reason = "第 %d 次开战不一样" % fights
@@ -178,6 +204,45 @@ static func replay(record: Dictionary) -> Dictionary:
 	result.ok = true
 	result.turn = 0
 	return result
+
+
+## BattleSim 的阵容（[[角色, 装备], ...]）写成记录里的单位：每个一项 {card, equip}
+static func units(lineup: Array) -> Array:
+	return lineup.map(func(unit): return {"card": unit[0], "equip": unit[1]})
+
+
+## 记录里的阵容读成 BattleSim 的格式；格式 1 的旧记录（[角色, 装备]）也认
+static func lineup_of(record_units: Array) -> Array:
+	return record_units.map(func(unit): return [unit.card, unit.equip] if unit is Dictionary else unit)
+
+
+## 一局的概况（对局记录的列表、一局的页面）：怎么结束的、结束的时间、难度、记到第几回合、每个回合的结果（从第 1 回合起，
+## 没记到的回合是 ""，还没结算的回合不算）、胜场、最后一次开战时我方的阵容（BattleSim 的格式）、拿到的天赋（按先后，含别的天赋给的）
+static func overview(record: Dictionary) -> Dictionary:
+	var rounds: Array = record.rounds
+	var results := []
+	var lineup := []
+	var talents := []
+	for round in rounds:
+		if round.result == "":
+			continue
+		while results.size() < int(round.turn) - 1:
+			results.append("")
+		results.append(round.result)
+	for round in rounds:
+		if round.lineup:
+			lineup = round.lineup
+		talents.append_array(round.talents)
+	return {
+		"end": record.header.end,
+		"ended": record.header.ended,
+		"difficulty": record.header.difficulty,
+		"turn": int(rounds[-1].turn) if rounds else 0,
+		"results": results,
+		"wins": results.count("win"),
+		"lineup": lineup_of(lineup),
+		"talents": talents,
+	}
 
 
 ## 中途换过数据：回合开始、读档接着打时的数据指纹不止一种
@@ -219,21 +284,42 @@ static func effective(ops: Array) -> Array:
 	return kept
 
 
+## 记录目录里打完的记录的文件名（按文件名排，新的在前；正在打的 current.json 不算）
+static func files() -> Array:
+	if not DirAccess.dir_exists_absolute(dir):
+		return []
+	var names := Array(DirAccess.get_files_at(dir)).filter(func(name: String): return name.ends_with(SUFFIX))
+	names.sort_custom(func(a: String, b: String): return _order(a) > _order(b))
+	return names
+
+
+## 排序用：[结束的时间（到分钟）, 同一分钟里的第几局]。文件名是 <时间>-<结果>[-<第几局>][-keep]，同一分钟的第一局不写第几局
+static func _order(name: String) -> Array:
+	var parts := name.trim_suffix(SUFFIX).trim_suffix(KEEP).split("-")
+	var n := int(parts[-1]) if parts.size() > 3 and parts[-1].is_valid_int() else 1
+	return [name.left(13), n, name]
+
+
 ## 留最近 LIMIT 局（按文件名排，前面是结束的时间），更早的删掉；标记了"留着"的不删、不算
 static func prune() -> void:
-	var names := Array(DirAccess.get_files_at(dir)).filter(func(name: String): return name.ends_with(SUFFIX))
-	if names.size() <= LIMIT:
-		return
-	names.sort()
-	names.reverse()
-	var count := 0
-	for name in names:
-		var path := dir.path_join(name)
-		if read(path).get("header", {}).get("keep", false):
-			continue
-		count += 1
-		if count > LIMIT:
-			DirAccess.remove_absolute(path)
+	for name in files().filter(func(name: String): return not kept(name)).slice(LIMIT):
+		DirAccess.remove_absolute(dir.path_join(name))
+
+
+## 一个记录（文件名或路径）标记了"留着"没有
+static func kept(path: String) -> bool:
+	return path.get_file().trim_suffix(SUFFIX).ends_with(KEEP)
+
+
+## 标记、取消"留着"：改文件名。返回改完的路径（已经是这样就是原来的；改不了是 ""）
+static func set_kept(path: String, on: bool) -> String:
+	if kept(path) == on:
+		return path
+	var base := path.trim_suffix(SUFFIX)
+	var target := (base + KEEP if on else base.trim_suffix(KEEP)) + SUFFIX
+	if FileAccess.file_exists(target) or DirAccess.rename_absolute(path, target) != OK:
+		return ""
+	return target
 
 
 ## 这一局结束（out、clear、stop）：写成正式文件，删掉 current.json。返回文件路径（不写文件、没有回合时是 ""）
@@ -265,10 +351,10 @@ func _on_op(op: String, args: Array, events: Array) -> void:
 			round.picked = run.picked
 			_save()
 		"battle":
-			round.battles.append({"foe": run.fight.foe, "enemy": run.foe_lineup(run.fight.foe), "mine": run.player.lineup(),
+			round.battles.append({"foe": run.fight.foe, "enemy": units(run.foe_lineup(run.fight.foe)), "mine": units(run.player.lineup()),
 				"result": run.fight.result, "fortune": run.fight.fortune})
 			round.at_battle = _stats(run.player)
-			round.lineup = run.player.lineup()
+			round.lineup = units(run.player.lineup())
 			_save()
 		"retry":
 			round.retries += 1
@@ -364,7 +450,6 @@ func _header(run: AdventureRun) -> Dictionary:
 		"end": "",
 		"platform": "mobile" if OS.has_feature("mobile") else "pc",
 		"debug": false,
-		"keep": false,
 	}
 
 
@@ -380,20 +465,22 @@ static func _continues(saved: Dictionary, run: AdventureRun) -> bool:
 		and int(saved.rounds[-1].turn) == run.player.turn
 
 
-## 写成正式文件（<结束的时间>-<结果>.json.gz，重名时加 -2、-3……），删掉 current.json，留最近 LIMIT 局。没有回合的不写
+## 写成正式文件（<结束的时间>-<结果>.json.gz，同一分钟已经有记录时加 -2、-3……），删掉 current.json，留最近 LIMIT 局。没有回合的不写
 static func _store(record: Dictionary) -> String:
 	if FileAccess.file_exists(current_path()):
 		DirAccess.remove_absolute(current_path())
 	if record.rounds.is_empty():
 		return ""
 	var stamp: String = record.header.ended.replace("-", "").replace(":", "").replace("T", "-").left(13)
+	# 同一分钟已经有记录（不管结果）：接着数第几局，排序时在它们后面
+	var n := 0
+	for name in files():
+		if name.left(13) == stamp:
+			n = maxi(n, _order(name)[1])
 	var base := dir.path_join("%s-%s" % [stamp, record.header.end])
-	var path := base + SUFFIX
-	var n := 2
-	while FileAccess.file_exists(path):
-		path = "%s-%d%s" % [base, n, SUFFIX]
-		n += 1
+	var path := base + SUFFIX if n == 0 else "%s-%d%s" % [base, n + 1, SUFFIX]
 	_write(path, JSON.stringify(record).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	last_path = path
 	prune()
 	return path
 

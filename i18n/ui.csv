@@ -15,9 +15,9 @@ ui.item.open,打开
 ui.item.use,使用
 ui.menu.title,牛马自走棋
 ui.menu.sandbox,科研模式
-ui.menu.levels,闯关模式
 ui.menu.adventure,冒险
-ui.menu.lan,线下对战
+ui.menu.single,单人模式
+ui.menu.multi,多人模式
 ui.menu.book,图鉴模式
 ui.menu.settings,设置
 ui.menu.locked,未开放
@@ -210,6 +210,26 @@ ui.adventure.cannot_broken,存着的一局读不了，只能开始新的一局�
 ui.adventure.cannot_newer,存着的一局来自更新版本的游戏，这个版本继续不了。
 ui.adventure.cannot_old,存着的一局来自旧版本的游戏，继续不了。
 ui.adventure.cannot_rules,战斗规则改过了，存着的一局继续不了。
+ui.solo.start,开始
+ui.solo.no_run,没有正在进行的对局
+ui.solo.levels,闯关
+ui.solo.cleared,已通关 %d / %d
+ui.solo.records,%d 局
+ui.records.title,对局记录
+ui.records.empty,还没有对局记录
+ui.records.open_folder,打开文件夹
+ui.records.delete_title,删除这一局的记录？
+ui.records.delete,删除
+ui.records.abandon,未完成
+ui.records.broken,这一局的记录读不了
+ui.records.difficulty_easy,简单
+ui.records.share,分享
+ui.records.share_failed,这台设备上不能分享
+ui.records.old,来自旧版本，不能重看战斗
+ui.records.old_some,来自旧版本，灰着的战斗不能重看
+ui.records.changed,数据变了，这场战斗和当时不一样
+ui.records.level,级
+ui.records.watch,看战斗
 ui.keys.title,按住显示快捷键，松开就收起
 ui.keys.hover,悬停在牌上
 ui.keys.buttons,按钮

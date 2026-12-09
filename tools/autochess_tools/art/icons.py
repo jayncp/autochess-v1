@@ -128,6 +128,17 @@ ICONS = {
     ),
     "home": _x2('<path d="M12 3 2 12h3v8h5v-6h4v6h5v-8h3z"/>'),
     "code": _x2('<path d="M8.6 7 3.6 12l5 5 1.4-1.4L6.4 12 10 8.4zm6.8 0L14 8.4l3.6 3.6-3.6 3.6 1.4 1.4 5-5z"/>'),
+    # 对局记录：标记"留着"（实心的书签）和没标记的（空心的），打开文件夹，分享，记录（一页写了几行）
+    "keep": _x2('<path d="M6 2h12a1 1 0 0 1 1 1v19l-7-4.5L5 22V3a1 1 0 0 1 1-1z"/>'),
+    "keep_off": _x2(
+        '<path fill-rule="evenodd" d="M6 2h12a1 1 0 0 1 1 1v19l-7-4.5L5 22V3a1 1 0 0 1 1-1zm1 2v14.3l5-3.2 5 3.2V4z"/>'
+    ),
+    "folder": _x2('<path d="M2 6a2 2 0 0 1 2-2h5.2l2 2.5H20a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/>'),
+    "share": _x2(
+        '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>'
+        '<path fill="none" stroke="currentColor" stroke-width="2" d="M8.7 10.6 15.3 6.4M8.7 13.4l6.6 4.2"/>'
+    ),
+    "record": _x2('<path fill-rule="evenodd" d="M5 2h10l4 4v16H5zm3 4v2h5V6zm0 4v2h8v-2zm0 4v2h8v-2z"/>'),
 }
 ## 压在卡图上的图标（种族、时机），要导出描边版
 OUTLINED = ["human", "beast", "divine", "elf", "nature", "treasure", "pre_battle", "on_enter", "on_engage"]

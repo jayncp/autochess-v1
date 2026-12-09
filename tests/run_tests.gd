@@ -11,6 +11,7 @@ const RunRecordTests := preload("res://tests/run_record_tests.gd")
 const TalentTests := preload("res://tests/talent_tests.gd")
 const ShopPageTests := preload("res://tests/shop_page_tests.gd")
 const AdventurePageTests := preload("res://tests/adventure_page_tests.gd")
+const RecordsPageTests := preload("res://tests/records_page_tests.gd")
 ## 回放开头的停顿（battle_manager.PACE.start），不属于任何时点
 const PACE_START := 0.4
 const TIMEOUT_SEC := 300.0
@@ -20,10 +21,7 @@ const WINNING := {"tiger_gale": [["tiger_man", "lionheart"], ["half_elf", "venom
 const CARD_CHECKS_PATH := "res://tests/cases/card_checks.json"
 ## 阵容码的用例（正式卡）：docs/plans/lineup-code.md 第 3 节
 const LINEUP_CODES_PATH := "res://tests/cases/lineup_codes.json"
-const TEST_FILES := ["test_settings.cfg", "test_save.json", "test_save.json.bak", "test_save.json.tmp", "test_save.json.broken",
-	"test_run.json", "test_run.json.bak", "test_run.json.tmp"]
-## 对局记录的目录：测试和冒烟流程开的冒险都记在这里，开始时清空
-const TEST_RECORDS := "user://test_records/adventure"
+const TestFiles := preload("res://tests/test_files.gd")
 
 
 class ErrorCatcher extends Logger:
@@ -41,9 +39,10 @@ var _failures: Array[String] = []
 func _initialize() -> void:
 	OS.add_logger(_catcher)
 	create_timer(TIMEOUT_SEC).timeout.connect(_on_timeout)
-	GameSettings.path = "user://test_settings.cfg"
-	SaveData.path = "user://test_save.json"
-	RunRecord.dir = TEST_RECORDS
+	# 设置、进度、对局记录都用这个进程自己的临时目录（user://test_<进程号>/），跑完删掉
+	GameSettings.path = TestFiles.path("settings.cfg")
+	SaveData.path = TestFiles.path("save.json")
+	RunRecord.dir = TestFiles.path("records/adventure")
 	_remove_test_files()
 	await process_frame
 	_check_data()
@@ -61,7 +60,7 @@ func _initialize() -> void:
 	Harness.remove_test_cards()
 	await _run_smoke()
 	await _frames(3)  # 让 queue_free 的节点真正释放，避免退出时报泄漏
-	_remove_test_files()
+	TestFiles.remove()
 	_finish()
 
 
@@ -753,13 +752,9 @@ func _read_json(path: String) -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(path))
 
 
+## 清空这个进程的临时目录（设置、进度、一局的存档、对局记录）
 func _remove_test_files() -> void:
-	for file in TEST_FILES:
-		if FileAccess.file_exists("user://" + file):
-			DirAccess.remove_absolute("user://" + file)
-	if DirAccess.dir_exists_absolute(TEST_RECORDS):
-		for name in DirAccess.get_files_at(TEST_RECORDS):
-			DirAccess.remove_absolute(TEST_RECORDS.path_join(name))
+	TestFiles.reset()
 
 
 ## 测回放时长（cli/replay_time.gd）：不真的等，一次播完，记下时长和每个时点；最后的局面照样和 BattleSim 一致
@@ -904,9 +899,8 @@ func _run_smoke() -> void:
 	sandbox._on_back_button_pressed()
 	await _frames(2)
 
-	# 闯关：展开关卡详情；第一关检查布阵交互规则；两关各布阵一次 → 开始战斗 → 返回
-	manager.get_node("MenuScene")._on_single_mode_pressed()
-	await _frames(2)
+	# 闯关（单人模式的选择框里点闯关）：展开关卡详情；第一关检查布阵交互规则；两关各布阵一次 → 开始战斗 → 返回
+	await open_levels(manager)
 	_check_level_select(manager.current_scene)
 	manager.current_scene.enter_level(LevelDB.all().keys()[0])
 	await create_timer(0.3).timeout  # 等手牌入场动画
@@ -967,11 +961,13 @@ func _run_smoke() -> void:
 		_failures.append("[smoke-settings] 清除后不应还有通关记录")
 	settings._on_back_button_pressed()
 	await _frames(2)
-	manager.get_node("MenuScene")._on_single_mode_pressed()
-	await _frames(2)
+	await open_levels(manager)
 	_check_cleared_tiles(manager.current_scene, "清除之后")
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
+	for box in manager.find_children("*", "SoloSelect", true, false):
+		box.close()
+	await _frames(1)
 
 	# 图鉴：筛选、排序、点卡放大、快看
 	manager.get_node("MenuScene")._on_book_mode_pressed()
@@ -992,6 +988,9 @@ func _run_smoke() -> void:
 	_failures.append_array(await ShopPageTests.new(self).run(manager))
 	await _frames(2)
 	_failures.append_array(await AdventurePageTests.new(self).run_all(manager))
+	await _frames(2)
+	# 主菜单、单人模式的选择框、对局记录的页面
+	_failures.append_array(await RecordsPageTests.new(self).run_all(manager))
 	await _frames(2)
 
 	await _check_safe_area()
@@ -2144,28 +2143,62 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 	# 结算页、入口的对话框
 	run.settle()
 	run.end = "out"
-	var summary := RunSummary.create(run)
+	var summary := RunSummary.create(run, "user://none.json.gz")
 	view.add_child(summary)
 	await _frames(2)
-	var summary_buttons: Array = ["MainMenu", "Again", "LineupCode", "Gear"].map(func(n): return summary.find_child(n, true, false))
+	var summary_buttons: Array = ["MainMenu", "Record", "Again", "LineupCode", "Gear"].map(func(n): return summary.find_child(n, true, false))
 	check_hits.call("结算页的按钮", summary_buttons)
 	for control in summary_buttons:
 		inside.call("结算页的 " + control.name, hit.call(control), safe)
 	summary.free()
 	var path := RunSave.path
-	RunSave.path = "user://test_safe_run.json"
+	RunSave.path = TestFiles.path("safe_run.json")
 	run.end = ""
 	run.persist = true
 	run._save()
-	var entry := AdventureEntry.open(view)
+	var box := SoloSelect.open(view)
 	await _frames(2)
-	var entry_buttons: Array = ["NewRun", "Continue", "Close"].map(func(n): return entry.find_child(n, true, false))
-	check_hits.call("入口的按钮", entry_buttons)
-	for control in entry_buttons:
-		inside.call("入口的 " + control.name, hit.call(control), safe)
-	entry.free()
+	var box_buttons: Array = ["NewRun", "Continue", "Close", "Levels", "Records"].map(func(n): return box.find_child(n, true, false))
+	check_hits.call("单人模式的选择框", box_buttons)
+	for control in box_buttons:
+		inside.call("单人模式的选择框的 " + control.name, hit.call(control), safe)
+	box.free()
 	RunSave.clear()
 	RunSave.path = path
+	# 对局记录的列表、一局的页面：机器人打一局写一个记录
+	var records := RunRecord.dir
+	RunRecord.dir = TestFiles.path("records/safe")
+	var played := AdventureRun.new(RunConfig.for_adventure(51))
+	played.begin()
+	RunRecord.begin(played)
+	var bot := RunBot.new(played.player)
+	while played.end == "":
+		bot.play(played)
+		played.battle()
+		played.settle()
+	var list := RecordList.new()
+	view.add_child(list)
+	while list.loading():
+		await _frames(1)
+	await _frames(1)
+	var row: Node = list._rows.get_child(0)
+	var list_buttons: Array = [list.find_child("Back", true, false), list.get_node("Gear"), row.find_child("Keep", true, false),
+		row.find_child("Delete", true, false)]
+	check_hits.call("对局记录的列表", list_buttons)
+	for control in list_buttons:
+		inside.call("对局记录的列表的 " + control.name, hit.call(control), safe)
+	list.free()
+	var record_page := RecordPage.create(RunRecord.dir.path_join(RunRecord.files()[0]))
+	view.add_child(record_page)
+	await _frames(3)
+	var page_buttons: Array = [record_page.find_child("Back", true, false), record_page.get_node("Gear"),
+		record_page.find_child("Share", true, false), record_page.find_child("Round1", true, false).find_child("Watch", true, false),
+		record_page.find_child("Round2", true, false).find_child("Watch", true, false)]
+	check_hits.call("一局的页面", page_buttons)
+	for control in page_buttons:
+		inside.call("一局的页面的 " + control.name, hit.call(control), safe)
+	record_page.free()
+	RunRecord.dir = records
 
 
 ## 紧凑模式：设置里的值和页面的布局（队列是不是紧凑卡）
@@ -2284,6 +2317,30 @@ func _finish_battle(manager: Node, button: String) -> int:
 			dialog._close(true)
 	await _frames(3)
 	return winner
+
+
+## 主菜单点"单人模式"，返回弹出来的选择框（SoloSelect）
+func solo_box(manager: Node) -> SoloSelect:
+	manager.get_node("MenuScene")._on_single_mode_pressed()
+	var boxes := manager.find_children("*", "SoloSelect", true, false)
+	return boxes[-1] if boxes else null
+
+
+## 单人模式的选择框里点冒险的按钮（Start、Continue、NewRun；存着的一局能继续时 NewRun 还要确认，confirm 为真时点"放弃并开始"）
+func press_adventure(manager: Node, button: String, confirm := false) -> void:
+	var box := solo_box(manager)
+	box.find_child(button, true, false).pressed.emit()
+	if confirm:
+		await _frames(1)
+		for dialog in box.find_children("*", "Dialog", true, false):
+			dialog._close(true)
+	await _frames(3)
+
+
+## 单人模式的选择框里点闯关，进关卡选择
+func open_levels(manager: Node) -> void:
+	solo_box(manager).find_child("Levels", true, false).pressed.emit()
+	await _frames(2)
 
 
 func _frames(n: int) -> void:
