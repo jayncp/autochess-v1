@@ -1234,7 +1234,7 @@ func _record_shots(manager: Node) -> void:
 
 ## 加成的标签（docs/plans/card-tags.md 第 7 节）：全队的加成（上场的角色战斗力各 +5、3 名以上动物时狂暴 +2）和牌上的标签
 ## （每回合永久 +1，3 次）：备战页面上紫色的数；细看面板的"加成"：虎人带着空心（基础技能-1 清空，狂暴 +2 没生效），
-## 牛头人带着千机之匣（倍数）；战斗开始时
+## 牛头人带着千机之匣（倍数）；战斗开始时；5 名神族时圣骑士附加的庇护（点开"附加"的说明）
 func _bonus_shots(manager: Node) -> void:
 	var run := await _adventure_run(manager, [], [["tiger_man", "hollow"], ["tiger", ""], ["minotaur", "clockwork_box"], ["fairy", ""]])
 	var page: Control = manager.current_scene
@@ -1256,6 +1256,27 @@ func _bonus_shots(manager: Node) -> void:
 	page._on_start_pressed()
 	await _frames(6)
 	await _shot("adv_bonus_battle")
+	AdventureRun.current = null
+	manager.load_menu_scene()
+	await _frames(3)
+	# 5 名神族时各附加 1 层庇护：圣骑士的细看面板，点附加的那一行展开"附加"的说明
+	run = await _adventure_run(manager, [], [["paladin", ""], ["angel", ""], ["fairy", ""], ["holy_elf", ""]])
+	page = manager.current_scene
+	state = run.player
+	state.level = 5
+	state.gain("elf_priestess")
+	state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, state.first_empty_slot()])
+	TalentEngine.take(state, "t151", 2, "")
+	page.refresh()
+	await _frames(4)
+	page.board.open_detail(page.board.card_at([RunState.LINEUP, 0]))
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	for button in page.find_children("Attach", "Button", true, false):
+		button.pressed.emit()
+	await _frames(3)
+	await _shot("adv_bonus_detail_attach")
+	for detail in page.find_children("*", "CardDetail", true, false):
+		detail.free()
 	AdventureRun.current = null
 	manager.load_menu_scene()
 	await _frames(3)

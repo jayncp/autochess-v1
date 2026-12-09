@@ -120,6 +120,7 @@ ui.detail.glossary,说明
 ui.detail.bonus,加成
 ui.detail.bonus_equip,装备 %s
 ui.detail.bonus_inactive,没生效
+ui.detail.term,%s：%s
 ui.detail.meta_character,%s · %d★ 角色
 ui.detail.meta_equipment,%d★ 装备
 ui.detail.original,原版

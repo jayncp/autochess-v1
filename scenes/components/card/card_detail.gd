@@ -18,6 +18,7 @@ extends Modal
 ## 加成的标签（tags，冒险模式的牌，docs/plans/card-tags.md 第 7 节）：大卡、"组成"的小卡按标签现算。数和卡面印的不一样时，
 ## 说明下面多一栏"加成"，列出所有原因，一个来源一行（CardTags.explain）：角色的标签（牌自己的、全队的加成），"装备 xx"下面是装备的，
 ## 最后是千机之匣、千机魔女这类装备的倍数；没生效的（装备换掉了那一格）照样列出，灰字、后面写"没生效"。看单张时只列这一张的。
+## 附加的（合并之后最后给的时机、词条、唤醒）点一下在那一行下面展开"附加"的说明（keyword_desc.attach），再点收起。
 ## 用法：CardDetail.open(页面, card_id, equip_id, {"actions": [CardDetail.Action...], "default": Callable, "live": 战斗中的卡面, "pause_below": false,
 ## "status": Callable(id) -> {owned, stock, total}, "tags": {card: 角色的标签, equip: 装备的标签}})
 
@@ -538,7 +539,8 @@ func _section_head(key: String) -> HBoxContainer:
 
 
 ## "加成"：数变了的原因，一个来源一行（CardTags.explain）：左边来源的名字和"×几"，右边这一行的几种加成（浅紫，"、"隔开）；
-## 没生效的那种灰字，后面写"没生效"，整行都没生效时名字也灰。装备的标签在一行小字"装备 xx"下面；倍数排在最后
+## 没生效的那种灰字，后面写"没生效"，整行都没生效时名字也灰。装备的标签在一行小字"装备 xx"下面；倍数排在最后。
+## 附加的那种是没有底板的按钮（Attach），点了在这一行下面展开、收起"附加"的说明（AttachDesc）
 func _bonus(reasons: Array, shown_equip: String) -> VBoxContainer:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 6)
@@ -559,10 +561,21 @@ func _bonus(reasons: Array, shown_equip: String) -> VBoxContainer:
 		var parts := HFlowContainer.new()
 		parts.add_theme_constant_override("h_separation", 0)
 		parts.custom_minimum_size.x = _right_width() - 18 - KEY_WIDTH * 2.2
+		var desc: Label = null
+		if reason.parts.any(func(part): return part.attach):
+			desc = _label(tr("ui.detail.term") % [tr("keyword." + CardTags.ATTACH), tr("keyword_desc." + CardTags.ATTACH)], SANS, 22, Color(1, 1, 1, 0.72))
+			desc.name = "AttachDesc"
+			desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			desc.custom_minimum_size.x = _right_width() - 18 - KEY_WIDTH * 2.2
+			desc.visible = false
 		for i in reason.parts.size():
 			var part: Dictionary = reason.parts[i]
 			var text: String = part.text + (tr("ui.card.separator") if i < reason.parts.size() - 1 and part.active else "")
-			parts.add_child(_label(text, SANS_BOLD, 25, CardFace.CHANGED_SPECIAL if part.active else dim))
+			var color: Color = CardFace.CHANGED_SPECIAL if part.active else dim
+			if part.attach:
+				parts.add_child(_attach_button(text, color, desc))
+			else:
+				parts.add_child(_label(text, SANS_BOLD, 25, color))
 			if not part.active:
 				var note := _label(" " + tr("ui.detail.bonus_inactive") + (tr("ui.card.separator") if i < reason.parts.size() - 1 else ""),
 					SANS_MEDIUM, 21, dim)
@@ -570,7 +583,28 @@ func _bonus(reasons: Array, shown_equip: String) -> VBoxContainer:
 				parts.add_child(note)
 		row.add_child(parts)
 		column.add_child(row)
+		if desc:
+			var indent := MarginContainer.new()
+			indent.add_theme_constant_override("margin_left", roundi(KEY_WIDTH * 2.2 + 18))
+			indent.add_child(desc)
+			column.add_child(indent)
 	return column
+
+
+## 附加的那种加成：没有底板的按钮，点了展开、收起"附加"的说明 desc
+func _attach_button(text: String, color: Color, desc: Label) -> Button:
+	var button := Button.new()
+	button.name = "Attach"
+	button.theme_type_variation = &"PlainButton"
+	button.text = text
+	button.add_theme_font_override("font", SANS_BOLD)
+	button.add_theme_font_size_override("font_size", 25)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(state, color.lightened(0.25) if state == "font_hover_color" else color)
+	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	button.focus_mode = FOCUS_NONE
+	button.pressed.connect(func(): desc.visible = not desc.visible)
+	return button
 
 
 ## 一条说明：左边是时机（图标加名称）、基础技能方块或特殊技能，右边是说明，下面一条细线

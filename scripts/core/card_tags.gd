@@ -8,7 +8,8 @@ class_name CardTags
 ## - stage：什么时候作用。card 是加在这张牌自己的卡上（角色、装备各自的），再照原来的规则合并（CardDB.combine_data），
 ##   千机之匣、千机魔女照样乘；merged 是合并之后再加，装备盖不掉；
 ## - apply(卡, tag, n)：作用一次（n 是数值的倍数，即 count），改的是传进来的那份；
-## - text(tag, n)：细看面板里写的一句（"战斗力 +5""狂暴 +2""战前：唤醒"）。
+## - text(tag, n)：细看面板里写的一句（"战斗力 +5""狂暴 +2""附加：庇护1"）。加到卡本身的直接写数；合并之后最后给的（merged）
+##   一律写"附加"（词条 keyword.attach，说明 keyword_desc.attach：加在角色和装备之外，不会被装备换掉或清空）。
 ## 牌本身的数（CardDB）永远不改：卡面、战斗用的都是 combine 每次现算的。
 
 ## 写法：stage、参数，各自的校验、作用和文字（放的是函数，只能写成 static var，当常量用，不要改）
@@ -23,6 +24,8 @@ static var KINDS := {
 }
 ## 每条都有的字段
 const COMMON := ["kind", "source", "count"]
+## "附加"这个词条的 id（翻译 keyword.attach、keyword_desc.attach）：合并之后最后给的时机、词条、唤醒都写"附加"
+const ATTACH := "attach"
 ## 词条的标签能给的：没有参数的特殊技能里不是描述型效果的（庇护、坚固、反噬带层数，致命、协战、免疫致命不带）
 static var KEYWORDS: Array = CardDB.SPECIAL_SKILLS.filter(func(s): return not s in CardDB.SPECIAL_PARAMS and not s in CardDB.DESCRIPTIVE_SPECIALS)
 
@@ -209,7 +212,7 @@ static func _text_skills(tag: Dictionary, n: int) -> String:
 	return _t("tag.skills") % [_t("keyword." + tag.get("skill", CardDB.ANY)), _signed(tag.amount * n)]
 
 
-# ---- 时机：合并之后加上这个时机（装备换了时机也还在）----
+# ---- 时机：合并之后附加这个时机（装备换了时机也还在）----
 
 static func _check_timing(tag: Dictionary) -> Array:
 	return [] if tag.timing in CardDB.TIMINGS else ["timing 要是时机"]
@@ -224,7 +227,7 @@ static func _text_timing(tag: Dictionary, _n: int) -> String:
 	return _t("tag.timing") % _t("timing." + tag.timing)
 
 
-# ---- 词条：合并之后加上（庇护这类带层数的加层数，致命这类没有数值的 amount 写 null）----
+# ---- 词条：合并之后附加（庇护这类带层数的加层数，致命这类没有数值的 amount 写 null）----
 
 static func _check_keyword(tag: Dictionary) -> Array:
 	if not tag.keyword in KEYWORDS:
@@ -243,12 +246,13 @@ static func _apply_keyword(merged: Dictionary, tag: Dictionary, n: int) -> void:
 		specials[tag.keyword] = null
 
 
+## "附加：庇护1""附加：致命"（同卡面上的写法）
 static func _text_keyword(tag: Dictionary, n: int) -> String:
 	var name := _t("keyword." + tag.keyword)
-	return _t("tag.skills") % [name, _signed(tag.amount * n)] if tag.amount != null else name
+	return _t("tag.attach") % (name + str(tag.amount * n) if tag.amount != null else name)
 
 
-# ---- 唤醒：合并之后加上"这个时机：唤醒"（已经有唤醒的，时机并在一起）----
+# ---- 唤醒：合并之后附加"这个时机：唤醒"（已经有唤醒的，时机并在一起）----
 
 static func _apply_awaken(merged: Dictionary, tag: Dictionary, _n: int) -> void:
 	var specials: Dictionary = merged.special_skills
@@ -256,5 +260,6 @@ static func _apply_awaken(merged: Dictionary, tag: Dictionary, _n: int) -> void:
 	specials["awaken"] = {"timings": CardDB.TIMINGS.filter(func(t): return t in timings or t == tag.timing)}
 
 
+## "附加：战前唤醒下一位"
 static func _text_awaken(tag: Dictionary, _n: int) -> String:
-	return _t("ui.card.timed_special") % [_t("timing." + tag.timing), _t("keyword.awaken")]
+	return _t("tag.attach_awaken") % _t("timing." + tag.timing)

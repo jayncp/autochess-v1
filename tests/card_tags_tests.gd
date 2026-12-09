@@ -79,7 +79,7 @@ func _test_multipliers() -> void:
 func _test_merged_kinds() -> void:
 	_groups += 1
 	var axe := CardDB.card("berserker_axe")
-	_same(_combined(TIGER, {}, [_tag("timing", {"timing": "pre_battle"})]).timings, ["pre_battle", "on_enter"], "多一个时机，按显示顺序")
+	_same(_combined(TIGER, {}, [_tag("timing", {"timing": "pre_battle"})]).timings, ["pre_battle", "on_enter"], "附加的时机，按显示顺序")
 	_same(_combined(TIGER, axe, [_tag("timing", {"timing": "pre_battle"})]).timings, ["pre_battle", "on_engage"],
 		"装备换了时机-1（狂战斧）：角色原来的被换掉，标签给的还在")
 	_same(_combined(TIGER, {}, [_tag("timing", {"timing": "on_enter"})]).timings, ["on_enter"], "已经有这个时机不重复")
@@ -132,7 +132,8 @@ func _test_tag_checks() -> void:
 	var texts := [{"kind": "strength", "amount": 15, "source": "s", "count": 2}, _tag("strength", {"amount": -3}), _tag("skills", {"amount": 1}),
 		_tag("skills", {"amount": 2, "skill": "rage"}), _tag("timing", {"timing": "pre_battle"}), _tag("keyword", {"keyword": "shelter", "amount": 1}),
 		_tag("keyword", {"keyword": "lethal", "amount": null}), _tag("awaken", {"timing": "pre_battle"})]
-	_same(texts.map(func(t): return CardTags.text(t)), ["战斗力 +30", "战斗力 −3", "基础技能 +1", "狂暴 +2", "多一个时机：战前", "庇护 +1", "致命", "战前：唤醒"], "细看面板的文字")
+	_same(texts.map(func(t): return CardTags.text(t)), ["战斗力 +30", "战斗力 −3", "基础技能 +1", "狂暴 +2", "附加时机：战前", "附加：庇护1", "附加：致命",
+		"附加：战前唤醒下一位"], "细看面板的文字：加到本身的写数，最后给的写“附加”")
 
 
 ## 细看面板的"加成"列出的原因：每个来源一行、没生效的标出来（装备换掉了那一格、已经有的时机）、附加的标出来、次数，
@@ -147,10 +148,10 @@ func _test_explain() -> void:
 		"装备换掉了基础技能-1：加在那一格上的狂暴 +2 没生效")
 	var enter := _tag("timing", {"timing": "on_enter"}, "s3")
 	_same(parts.call(CardTags.explain(TIGER, CardDB.card("berserker_axe"), [enter], [_tag("strength", {"amount": 2}, "s4")])),
-		[["card", "s3", 0, [["多一个时机：入场", true, true]]], ["equip", "s4", 0, [["战斗力 +2", true, false]]]],
+		[["card", "s3", 0, [["附加时机：入场", true, true]]], ["equip", "s4", 0, [["战斗力 +2", true, false]]]],
 		"附加的入场：狂战斧把时机-1（入场）换成交战，附加的入场还在、生效；装备的标签另一组")
 	_same(parts.call(CardTags.explain(TIGER, {}, [enter, _tag("timing", {"timing": "pre_battle"}, "s3")], [])),
-		[["card", "s3", 0, [["多一个时机：入场", false, true], ["多一个时机：战前", true, true]]]], "已经有入场：附加的入场没生效，战前生效")
+		[["card", "s3", 0, [["附加时机：入场", false, true], ["附加时机：战前", true, true]]]], "已经有入场：附加的入场没生效，战前生效")
 	_same(parts.call(CardTags.explain(TIGER, {}, [{"kind": "strength", "amount": 1, "source": "s5", "count": 3}], [])), [["card", "s5", 3, [["战斗力 +3", true, false]]]],
 		"同一种加了几次")
 	_same(parts.call(CardTags.explain(CardDB.card("tiger_man"), CardDB.card("clockwork_box"), [], [])), [["times", "千机之匣", 0, [["基础技能、战斗力 ×2", true, false]]]],
@@ -364,8 +365,8 @@ func _test_formal_team() -> void:
 		"t144": "每上场 1 名觉醒角色，上场的角色战斗力各 +3", "t145": "每上场 1 名 5★ 角色，上场的角色战斗力各 +3",
 		"t146": "每回合开始时，上场的角色战斗力各永久 +1", "t147": "上场的角色每个基础技能数值 +1",
 		"t148": "上场 3 名以上动物时，动物的狂暴值 +2；5 名以上时改为 +4", "t149": "上场 3 名以上人族时，人族的集结值 +1；5 名以上时改为 +2",
-		"t150": "上场 3 名以上精灵时，精灵的支援值 +3；5 名以上时，第 3 位精灵额外获得战前：唤醒",
-		"t151": "上场 3 名以上神族时，神族的振奋值 +1；5 名以上时，神族额外获得庇护1",
+		"t150": "上场 3 名以上精灵时，精灵的支援值 +3；5 名以上时，第 3 位精灵附加：战前唤醒下一位",
+		"t151": "上场 3 名以上神族时，神族的振奋值 +1；5 名以上时，神族各附加 1 层庇护",
 		"t152": "上场 3 名以上自然时，自然的腐蚀值 +1；5 名以上时改为 +3",
 		"t153": "上场的角色有 5 个以上不同的种族时，战斗力各 +8", "t154": "上场的角色都有同一个种族时，战斗力各 +14",
 	}
