@@ -6,6 +6,9 @@ extends RefCounted
 ## 每个回合记下开始时的数据指纹（GameVersion.fingerprint），读档接着记时 resume 也记一个：读档只挡认不得的卡、天赋、效果牌，
 ## 中途换过数据的一局（mixed）不能重演。
 ##
+## 重演（replay）：按记录从第一个回合打一遍，每一步照原样调同一个操作，每回合核对开始时的状态、每次开战的结果，对不上就停下来报是第几回合。
+## 能不能重演、重看战斗（replayable）：记录格式、战斗规则、对局状态的版本和每个回合的数据指纹都要和现在的游戏一样。
+##
 ## 正在打的一局在 <dir>/current.json，和 run.json 同一个时机写（进入回合、选定对手、开战）。退出再进来接着记，先记一笔 resume
 ## （读回最近的存档点：选定对手那一刻或回合开始）。一局结束（out、clear、stop）或放弃（abandon：开了新的一局）时写成
 ## <dir>/<结束的时间>-<结果>.json.gz，留最近 LIMIT 局，更早的删掉；标记了"留着"（header.keep）的不删，也不算在里面。
@@ -89,13 +92,92 @@ static func read(path: String) -> Dictionary:
 	var bytes := FileAccess.get_file_as_bytes(path)
 	if path.ends_with(".gz"):
 		bytes = bytes.decompress_dynamic(MAX_SIZE, FileAccess.COMPRESSION_GZIP)
+	return parse(bytes.get_string_from_utf8())
+
+
+## 从 JSON 的文字读一个记录；不是记录时是 {}
+static func parse(text: String) -> Dictionary:
 	var json := JSON.new()
-	if json.parse(bytes.get_string_from_utf8()) != OK:
+	if json.parse(text) != OK:
 		return {}
 	var parsed = json.data
 	if not (parsed is Dictionary and parsed.get("header") is Dictionary and parsed.get("rounds") is Array):
 		return {}
 	return _ints(parsed)
+
+
+## 能不能重演、重看战斗：""（能）、format（记录格式不一样）、battle（战斗规则的版本不一样）、state（对局状态的版本不一样）、
+## content（有现在没有的内容来源）、empty（一个回合都没有）、mixed（中途换过数据）、data（数据和现在的不一样）
+static func replayable(record: Dictionary) -> String:
+	var header: Dictionary = record.header
+	if int(header.get("format", 0)) != FORMAT:
+		return "format"
+	if int(header.get("battle_version", 0)) != BattleSim.VERSION:
+		return "battle"
+	if int(header.get("state_version", 0)) != RunState.VERSION:
+		return "state"
+	if header.get("content", []).any(func(source): return source.get("name") != "base"):
+		return "content"
+	if record.rounds.is_empty():
+		return "empty"
+	var prints := fingerprints(record)
+	if prints.size() > 1:
+		return "mixed"
+	return "" if prints[0] == GameVersion.fingerprint() else "data"
+
+
+## 重演：从记录的第一个回合打起（第 1 回合是新开一局，从别的回合记起的读那个回合开始时的状态），每一步照原样调同一个操作
+## （resume 和读档一样：最近的存档点经过 JSON 读回来）。每回合核对开始时的状态，每次开战核对双方的阵容、结果和财富，最后核对怎么结束的。
+## 返回 {ok, turn: 对不上的那个回合（0 是还没开始）, reason: 说明, rounds: 核对了几个回合, battles: 几次开战}；能不能重演先用 replayable 查
+static func replay(record: Dictionary) -> Dictionary:
+	var result := {"ok": false, "turn": 0, "reason": "", "rounds": 0, "battles": 0}
+	var why := replayable(record)
+	if why:
+		result.reason = "不能重演（%s）" % why
+		return result
+	var header: Dictionary = record.header
+	var config := RunConfig.for_adventure(str(header.seed).to_int(), header.difficulty)
+	var run: AdventureRun
+	if int(record.rounds[0].turn) == 1:
+		run = AdventureRun.new(config)
+		run.begin()
+	else:
+		run = AdventureRun.from_dict(record.rounds[0].start, config)
+	for round in record.rounds:
+		result.turn = int(round.turn)
+		if run.player.turn != result.turn or _norm(run.to_dict()) != _norm(round.start):
+			result.reason = "回合开始时的状态不一样"
+			return result
+		var fights := 0
+		for entry in round.ops:
+			var op: String = entry.op
+			if op == "resume":
+				run = AdventureRun.from_dict(JSON.parse_string(JSON.stringify(run.snapshot)), config)
+				continue
+			var target: Object = run if op in AdventureRun.FLOW_OPS else run.player if op in RunState.PLAYER_OPS else null
+			if target == null:
+				result.reason = "不认得的操作 %s" % op
+				return result
+			var out: RunState.Outcome = target.callv(op, _ints(entry.args))
+			if not out.ok():
+				result.reason = "%s 没做成（%s）" % [op, out.reason]
+				return result
+			if op == "battle":
+				var expected: Dictionary = round.battles[fights] if fights < round.battles.size() else {}
+				fights += 1
+				result.battles += 1
+				var got := {"foe": run.fight.foe, "enemy": run.foe_lineup(run.fight.foe), "mine": run.player.lineup(),
+					"result": run.fight.result, "fortune": run.fight.fortune}
+				if _norm(got) != _norm(expected):
+					result.reason = "第 %d 次开战不一样" % fights
+					return result
+		result.rounds += 1
+	if header.end in ["out", "clear", "stop"] and run.end != header.end:
+		result.reason = "结束的方式不一样（记录是 %s，重演是 %s）" % [header.end, run.end if run.end else "没结束"]
+		return result
+	result.ok = true
+	result.turn = 0
+	return result
 
 
 ## 中途换过数据：回合开始、读档接着打时的数据指纹不止一种
@@ -326,6 +408,11 @@ static func _write(path: String, bytes: PackedByteArray) -> void:
 		return
 	file.close()
 	DirAccess.rename_absolute(temp, path)
+
+
+## 比较用：经过一次 JSON（整数、小数一样看待），键排好序
+static func _norm(value: Variant) -> String:
+	return JSON.stringify(JSON.parse_string(JSON.stringify(value)), "", true)
 
 
 ## 读回来的数里的整数（JSON 里都是小数）变回整数，接着写的时候还是整数

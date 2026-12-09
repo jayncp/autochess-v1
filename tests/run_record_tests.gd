@@ -1,0 +1,244 @@
+extends "res://tests/run_state_tests.gd"
+## 冒险模式的对局记录（RunRecord）和版本（GameVersion）的测试（docs/plans/run-record.md 第 7 节里和记录有关的几条）：
+## 记录只是旁观（记不记，一局的结果都一样）；机器人打一局（输了的回合两种重来、中途退出再继续），写出的记录按格式核对，
+## 用它重演每回合、每次开战都对上；版本、指纹不一样时拒绝重演，数据中途变了的标出来，改过的记录重演时报出是第几回合；
+## 放弃的一局也存、调试入口记在文件头、没做成的操作不记；读档时没有 current.json 从下一回合记起；100 局的上限和"留着"。
+## 由 run_tests.gd 调用。用正式数据；存档、记录用测试专用的文件和目录，结束时清掉。
+
+const SAVE_PATH := "user://test_record_run.json"
+const DIR := "user://test_records/unit"
+
+var _dir_before := ""
+
+
+func run() -> Array[String]:
+	_dir_before = RunRecord.dir
+	RunRecord.dir = DIR
+	RunSave.path = SAVE_PATH
+	_clean()
+	_test_version()
+	_test_onlooker()
+	_test_whole_run()
+	_test_refuse()
+	_test_abandon()
+	_test_resume_fresh()
+	_test_limit()
+	_clean()
+	RunRecord.dir = _dir_before
+	print("对局记录：%d 组" % _groups)
+	return failures
+
+
+func _clean() -> void:
+	RunSave.clear()
+	if DirAccess.dir_exists_absolute(DIR):
+		for name in DirAccess.get_files_at(DIR):
+			DirAccess.remove_absolute(DIR.path_join(name))
+
+
+## 记录目录里打完的记录（文件名排好序）
+func _finished() -> Array:
+	var names := Array(DirAccess.get_files_at(DIR)).filter(func(name: String): return name.ends_with(RunRecord.SUFFIX))
+	names.sort()
+	return names
+
+
+## 机器人把这一局打到 stop_turn 回合开始（0 是打完）；输了、平了的回合先调整阵容、再重来这回合，各一次（还是没赢就结算）
+func _play(run: AdventureRun, stop_turn := 0) -> AdventureRun:
+	var bot := RunBot.new(run.player)
+	while run.end == "" and run.player.turn != stop_turn:
+		bot.play(run)
+		run.battle()
+		if run.fight.result != "win":
+			run.rewind()
+			run.battle()
+		if run.fight.result != "win":
+			run.retry()
+			run.battle()
+		run.settle()
+	return run
+
+
+## 游戏的版本号在项目设置里（x.y.z），数据的指纹是 16 位十六进制、算一次之后不变
+func _test_version() -> void:
+	_groups += 1
+	_check(RegEx.create_from_string("^\\d+\\.\\d+\\.\\d+$").search(GameVersion.number()) != null, "版本号是 x.y.z：%s" % GameVersion.number())
+	var print_ := GameVersion.fingerprint()
+	_check(print_.length() == 16 and print_.is_valid_hex_number() and GameVersion.fingerprint() == print_, "数据的指纹：%s" % print_)
+
+
+## 记录只是旁观：同一个种子、同样的打法，接着记录和不接的打完逐项相同（不动随机数）
+func _test_onlooker() -> void:
+	_groups += 1
+	var plain := AdventureRun.new(RunConfig.for_adventure(41))
+	plain.begin()
+	_play(plain)
+	var watched := AdventureRun.new(RunConfig.for_adventure(41))
+	watched.begin()
+	var record := RunRecord.begin(watched, false)
+	_play(watched)
+	_same(_json(watched.to_dict()), _json(plain.to_dict()), "接着记录打完和不接的一样")
+	_same([watched.end, watched.results], [plain.end, plain.results], "结果一样")
+	_check(record.data.rounds.size() == plain.results.size(), "每个结算了的回合一项")
+
+
+## 机器人打一局（第 6 回合开战之后退出再继续），写出的记录按格式核对，用它重演都对上
+func _test_whole_run() -> void:
+	_groups += 1
+	var run := AdventureRun.start(42)
+	_play(run, 6)
+	var bot := RunBot.new(run.player)
+	bot.play(run)
+	var failed := run.player.refresh() if run.player.can_refresh() != "" else run.player.buy(99)
+	_check(not failed.ok(), "做一个做不成的操作")
+	var ops_before: int = RunRecord.read(RunRecord.current_path()).rounds[-1].ops.size()
+	run.battle()
+	var saved := RunRecord.read(RunRecord.current_path())
+	_same(saved.rounds[-1].ops.size(), ops_before + 1, "开战时写 current.json；没做成的操作不记")
+	_same(saved.rounds[-1].ops[-1].op, "battle", "最后一笔是开战")
+	run = AdventureRun.resume()
+	_play(run)
+	_same([FileAccess.file_exists(RunRecord.current_path()), _finished().size()], [false, 1], "一局结束：写成正式文件，删掉 current.json")
+	if _finished().size() != 1:
+		return
+	var name: String = _finished()[0]
+	_check(RegEx.create_from_string("^\\d{8}-\\d{4}-(out|clear|stop)\\.json\\.gz$").search(name) != null, "文件名是结束的时间加结果：" + name)
+	var record := RunRecord.read(DIR.path_join(name))
+	var h: Dictionary = record.header
+	_same([h.format, h.game_version, h.battle_version, h.state_version, h.mode, h.seed, h.difficulty, h.end, h.platform, h.debug, h.keep],
+		[RunRecord.FORMAT, GameVersion.number(), BattleSim.VERSION, RunState.VERSION, "adventure", "42", "easy", run.end, "pc", false, false],
+		"文件头")
+	_same(h.content, [{"name": "base", "version": GameVersion.number(), "fingerprint": GameVersion.fingerprint()}], "内容来源是列表，现在只有 base")
+	_check(h.started != "" and h.ended >= h.started, "开始和结束的时间")
+	var rounds: Array = record.rounds
+	_same(rounds.map(func(r): return r.turn), range(1, run.results.size() + 1), "每个回合一项，从第 1 回合起")
+	_same(rounds.map(func(r): return r.result), run.results, "每个回合的结果")
+	var talents := []
+	var rewinds := 0
+	var retries := 0
+	for r in rounds:
+		var ops: Array = r.ops
+		var battles := ops.filter(func(e): return e.op == "battle").size()
+		_check(r.fingerprint == GameVersion.fingerprint() and r.start.player.turn == r.turn and r.picked in [0, 1] and r.foes.size() == 2,
+			"第 %d 回合：指纹、开始时的状态、选的对手" % r.turn)
+		_check(battles == r.battles.size() and r.lineup == r.battles[-1].mine and r.battles[-1].result == r.result
+			and r.at_battle.has_all(["gold", "level", "xp", "life"]), "第 %d 回合：每次开战一项，最后一次的阵容和结果" % r.turn)
+		_same([r.rewinds, r.retries], [ops.filter(func(e): return e.op == "rewind").size(), ops.filter(func(e): return e.op == "retry").size()],
+			"第 %d 回合：两种重来的次数" % r.turn)
+		_check(ops.all(func(e): return e.op in RunState.PLAYER_OPS + AdventureRun.FLOW_OPS + ["resume"]), "第 %d 回合：操作都认得" % r.turn)
+		_check(ops.filter(func(e): return e.op in ["buy", "sell", "use", "choose_card", "choose_talent"]).all(func(e): return e.has("card") or e.has("talent")),
+			"第 %d 回合：买卖、用的、选的牌和天赋记 id" % r.turn)
+		for pack in r.packs:
+			_check(ItemDB.has(pack.item) and CardDB.has(pack.card), "第 %d 回合：开的卡包和选的牌" % r.turn)
+		talents.append_array(r.talents)
+		rewinds += r.rewinds
+		retries += r.retries
+	_same(talents, run.player.talents.map(func(entry): return entry.id), "每回合拿到的天赋合起来就是这一局的")
+	_check(rewinds > 0 and retries > 0, "这一局两种重来都有（调整阵容 %d 次、重来这回合 %d 次）" % [rewinds, retries])
+	var resumed: Array = rounds[5].ops.filter(func(e): return e.op == "resume")
+	_check(resumed.size() == 1 and resumed[0].fingerprint == GameVersion.fingerprint(), "第 6 回合退出再继续：记一笔 resume 和当时的指纹")
+	_same(RunRecord.replayable(record), "", "版本和指纹都一样，能重演")
+	var replayed := RunRecord.replay(record)
+	_check(replayed.ok and replayed.rounds == rounds.size()
+		and replayed.battles == rounds.reduce(func(n, r): return n + r.battles.size(), 0), "重演都对上：%s" % replayed)
+	# 开的卡包按最后算数的操作：重来退回去的不算
+	var ops := [{"op": "use"}, {"op": "choose_card", "item": "a"}, {"op": "pick_opponent"}, {"op": "choose_card", "item": "b"},
+		{"op": "battle"}, {"op": "choose_card", "item": "c"}, {"op": "rewind"}, {"op": "battle"}, {"op": "retry"}, {"op": "choose_card", "item": "d"}]
+	_same(RunRecord.effective(ops).map(func(e): return e.get("item", e.op)), ["use", "a", "pick_opponent", "d"], "被重来退回去的操作不算")
+
+
+## 版本、指纹不一样时拒绝重演；数据中途变了的标出来；改过的记录重演时报出是第几回合
+func _test_refuse() -> void:
+	_groups += 1
+	var run := AdventureRun.new(RunConfig.for_adventure(43))
+	run.begin()
+	var record := RunRecord.begin(run, false)
+	_play(run, 6)
+	var good := RunRecord.parse(JSON.stringify(record.data))
+	_same(RunRecord.replay(good).ok, true, "没写文件的记录（经过 JSON）也能重演")
+	var cases := [
+		["format", func(d): d.header.format = RunRecord.FORMAT + 1],
+		["battle", func(d): d.header.battle_version = BattleSim.VERSION - 1],
+		["state", func(d): d.header.state_version = RunState.VERSION - 1],
+		["content", func(d): d.header.content.append({"name": "mod", "version": "1", "fingerprint": "x"})],
+		["mixed", func(d): d.rounds[3].fingerprint = "0000"],
+		["data", func(d): d.rounds.assign(d.rounds.map(func(r): return r.merged({"fingerprint": "0000"}, true)))],
+		["empty", func(d): d.rounds.clear()],
+	]
+	for c in cases:
+		var data := good.duplicate(true)
+		c[1].call(data)
+		var replayed := RunRecord.replay(data)
+		_same([RunRecord.replayable(data), replayed.ok], [c[0], false], "拒绝重演：" + c[0])
+	var mixed := good.duplicate(true)
+	mixed.rounds[3].fingerprint = "0000"
+	_same([RunRecord.mixed(good), RunRecord.mixed(mixed), RunRecord.fingerprints(mixed)], [false, true, [GameVersion.fingerprint(), "0000"]],
+		"中途换过数据的一局标出来")
+	var bad_start := good.duplicate(true)
+	bad_start.rounds[2].start.player.gold += 1
+	_same([RunRecord.replay(bad_start).turn, RunRecord.replay(bad_start).reason], [3, "回合开始时的状态不一样"], "开始时的状态改了：报第 3 回合")
+	var bad_fight := good.duplicate(true)
+	bad_fight.rounds[3].battles[0].fortune += 1
+	_same([RunRecord.replay(bad_fight).turn, RunRecord.replay(bad_fight).reason], [4, "第 1 次开战不一样"], "开战的结果改了：报第 4 回合")
+
+
+## 没打完放弃的一局也存（开新的一局时）；调试的加金币记在文件头
+func _test_abandon() -> void:
+	_groups += 1
+	_clean()
+	var run := AdventureRun.start(44)
+	run.player.debug_gold(50)
+	_play(run, 3)
+	AdventureRun.start(45)
+	var names := _finished()
+	_check(names.size() == 1 and names[0].ends_with("-abandon.json.gz"), "开新的一局：上一局记成放弃，写成正式文件 %s" % [names])
+	if names.size() != 1:
+		return
+	var record := RunRecord.read(DIR.path_join(names[0]))
+	_same([record.header.end, record.header.debug, record.rounds.size(), record.rounds[0].ops[0].op], ["abandon", true, 3, "debug_gold"],
+		"放弃的一局：结束方式、用过调试入口、记到第 3 回合")
+	_same(RunRecord.replay(record).ok, true, "放弃的一局也能重演")
+	var current := RunRecord.read(RunRecord.current_path())
+	_same([current.header.seed, current.rounds.size()], ["45", 1], "新的一局从第 1 回合记起")
+	AdventureRun.current = null
+	_clean()
+
+
+## 读档时没有 current.json（这个功能之前开的一局）：读回来的是回合开始就从这一回合记起，已经选了对手就从下一回合记起
+func _test_resume_fresh() -> void:
+	_groups += 1
+	_clean()
+	var run := AdventureRun.start(46)
+	_play(run, 3)
+	DirAccess.remove_absolute(RunRecord.current_path())
+	run = AdventureRun.resume()
+	_same(RunRecord.read(RunRecord.current_path()).rounds.map(func(r): return r.turn), [3], "回合开始时读档：从这一回合记起")
+	RunBot.new(run.player).play(run)
+	DirAccess.remove_absolute(RunRecord.current_path())
+	run = AdventureRun.resume()
+	_same(RunRecord.read(RunRecord.current_path()).rounds, [], "选了对手之后读档：这一回合不记")
+	run.battle()
+	run.settle()
+	_play(run, 6)
+	var record := RunRecord.read(RunRecord.current_path())
+	_same(record.rounds.map(func(r): return r.turn), [4, 5, 6], "从下一回合记起")
+	_same(RunRecord.replay(record).ok, true, "从第 4 回合记起的也能重演")
+	AdventureRun.current = null
+	_clean()
+
+
+## 留最近 100 局，更早的删掉；标记了"留着"的不删，也不算在 100 局里
+func _test_limit() -> void:
+	_groups += 1
+	_clean()
+	var count := RunRecord.LIMIT + 4
+	var kept := [0, 50, count - 1]
+	for i in count:
+		var ended := "2026-01-01T%02d:%02d:00" % [i / 60, i % 60]
+		var header := {"end": "out", "ended": ended, "keep": i in kept}
+		RunRecord._store({"header": header, "rounds": [{"turn": 1, "ops": []}]})
+	var names := _finished()
+	_same(names.size(), RunRecord.LIMIT + kept.size(), "留 100 局加上留着的")
+	_check("20260101-0000-out.json.gz" in names, "最早的一局留着：不删")
+	_check(not "20260101-0001-out.json.gz" in names and "20260101-0002-out.json.gz" in names, "没留着的最早一局删掉了")
+	_clean()

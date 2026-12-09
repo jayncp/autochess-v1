@@ -7,6 +7,7 @@ extends SceneTree
 const Harness := preload("res://tests/battle_harness.gd")
 const RunStateTests := preload("res://tests/run_state_tests.gd")
 const AdventureTests := preload("res://tests/adventure_tests.gd")
+const RunRecordTests := preload("res://tests/run_record_tests.gd")
 const TalentTests := preload("res://tests/talent_tests.gd")
 const ShopPageTests := preload("res://tests/shop_page_tests.gd")
 const AdventurePageTests := preload("res://tests/adventure_page_tests.gd")
@@ -49,6 +50,7 @@ func _initialize() -> void:
 	_run_lineup_codes()
 	_failures.append_array(RunStateTests.new().run())
 	_failures.append_array(AdventureTests.new().run())
+	_failures.append_array(RunRecordTests.new().run())
 	_failures.append_array(TalentTests.new().run())
 	# 测试卡（tests/cases/cards.json）只在规则用例、单元测试、回放检查里用，之后移除，不影响数据检查和冒烟流程
 	Harness.add_test_cards()
