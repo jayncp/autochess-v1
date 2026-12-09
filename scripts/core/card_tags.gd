@@ -71,6 +71,30 @@ static func text(tag: Dictionary) -> String:
 	return KINDS[tag.kind].text.call(tag, tag.get("count", 1))
 
 
+## 细看面板的"加成"：一个来源一行 [来源的名字, 用了几次（只有一种加成时；1 次或几种时是 0）, 合计]，按第一次出现的先后。
+## 同一来源同样的加成合成一条、次数相加，几种用"、"连起来
+static func lines(tags: Array) -> Array:
+	var by_source := {}
+	for tag in tags:
+		if not by_source.has(tag.source):
+			by_source[tag.source] = []
+		add(by_source[tag.source], tag)
+	var out := []
+	for source in by_source:
+		var merged: Array = by_source[source]
+		var times: int = merged[0].get("count", 1) if merged.size() == 1 else 0
+		out.append([source_name(source), times if times > 1 else 0, _t("ui.card.separator").join(merged.map(func(t): return text(t)))])
+	return out
+
+
+## 来源的名字：天赋有名字写名字，还没有名字时写"天赋·类别"；效果牌写它的名字；认不得的写 id
+static func source_name(source: String) -> String:
+	if TalentDB.has(source):
+		var name := _t("talent." + source)
+		return name if name != "talent." + source else _t("tag.talent") % _t("talent_category." + TalentDB.talent(source).category)
+	return ItemDB.item_name(source) if ItemDB.has(source) else source
+
+
 ## 认不认得这一条（存档、对局记录里来自以后版本的标签不认得）。经过 JSON 的整数（读回来是小数）也认
 static func known(tag: Variant) -> bool:
 	if not tag is Dictionary:

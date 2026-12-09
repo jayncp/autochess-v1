@@ -98,7 +98,7 @@ func watch(round: Dictionary) -> void:
 	global_var.battle_card_list_2 = mine.map(func(u): return u[0])
 	global_var.battle_equip_list_2 = mine.map(func(u): return u[1])
 	global_var.battle_level = ""
-	start_battle.emit({"sim": sim})
+	start_battle.emit({"sim": sim, "lineups": {1: enemy, 2: mine}})
 
 
 ## 分享这个文件：Android 调系统的分享，别的平台打开文件夹并选中它；分享不了时说一句

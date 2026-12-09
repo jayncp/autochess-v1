@@ -206,6 +206,40 @@ func _card_pages() -> void:
 	var awakened := awakened_rows()
 	await _card_page("cards_awakened", awakened.slice(0, 3))
 	await _card_page("cards_awakened_more", awakened.slice(3))
+	await _card_page("cards_bonus", bonus_rows())
+
+
+## 加成的标签（docs/plans/card-tags.md 第 7 节）：被加成改过的数是绿色；千机之匣乘过的仍是紫色，先加再乘的算绿色；
+## 合并之后加的时机、词条、唤醒；紧凑卡、战斗中（开战之后又变了的照旧标紫）、单独的装备
+static func bonus_rows() -> Array:
+	var tag := func(kind: String, params: Dictionary) -> Dictionary: return {"kind": kind, "source": "t139"}.merged(params)
+	var plus5: Dictionary = tag.call("strength", {"amount": 5})
+	var skills1: Dictionary = tag.call("skills", {"amount": 1})
+	var rage2: Dictionary = tag.call("skills", {"amount": 2, "skill": "rage"})
+	var build := [
+		{"card": "tiger_man", "tags": {"card": [plus5]}, "scale": 0.8, "caption": "战斗力 +5"},
+		{"card": "tiger_man", "tags": {"card": [skills1]}, "scale": 0.8, "caption": "每个基础技能 +1"},
+		{"card": "tiger_man", "equip": "war_banner", "tags": {"card": [rage2], "equip": [tag.call("strength", {"amount": 2})]}, "scale": 0.8,
+			"caption": "角色狂暴 +2、装备战斗力 +2"},
+		{"card": "tiger_man", "equip": "clockwork_box", "tags": {"card": [plus5, skills1]}, "scale": 0.8, "caption": "千机之匣：先加再乘（绿）"},
+		{"card": "tiger_man", "equip": "clockwork_box", "scale": 0.8, "caption": "千机之匣（对照，紫）"},
+		{"card": "paladin", "tags": {"card": [tag.call("keyword", {"keyword": "shelter", "amount": 1}), tag.call("awaken", {"timing": "pre_battle"})]},
+			"scale": 0.8, "caption": "庇护 +1、战前：唤醒"},
+		{"card": "tiger", "equip": "berserker_axe", "tags": {"card": [tag.call("timing", {"timing": "pre_battle"})]}, "scale": 0.8,
+			"caption": "多一个时机（装备换了时机）"},
+	]
+	var other := [
+		{"card": "tiger_man", "equip": "war_banner", "tags": {"card": [rage2, plus5]}, "compact": true, "scale": 0.8, "caption": "紧凑卡"},
+		{"card": "tiger", "equip": "berserker_axe", "tags": {"card": [tag.call("timing", {"timing": "pre_battle"})]}, "compact": true, "scale": 0.8,
+			"caption": "紧凑卡：加上的时机"},
+		{"card": "tiger_man", "equip": "war_banner", "tags": {"card": [rage2, plus5]}, "live": {"firing": "on_engage"}, "scale": 0.8, "caption": "战斗中（开战时）"},
+		{"card": "tiger_man", "equip": "war_banner", "tags": {"card": [rage2, plus5]}, "live": {"firing": "on_engage", "strength": 20, "base_skills": {"rally": 4}},
+			"scale": 0.8, "caption": "战斗中又变了的标紫"},
+		{"card": "paladin", "tags": {"card": [tag.call("keyword", {"keyword": "shelter", "amount": 1})]}, "live": {}, "compact": true, "scale": 0.8,
+			"caption": "战斗中：庇护 +1"},
+		{"equip": "war_banner", "tags": {"equip": [tag.call("strength", {"amount": 3}), skills1]}, "scale": 0.8, "caption": "单独的装备"},
+	]
+	return [["加成：构筑阶段", build], ["紧凑卡、战斗中、单独的装备", other]]
 
 
 ## 觉醒牌（和样稿 awaken.html 对照）：1★–5★ 原版、觉醒版各一排（3★ 以上还没有卡图，借 1★/2★ 的卡图、只换星级），
@@ -288,9 +322,10 @@ func _card_cell(spec: Dictionary) -> Control:
 		face.show_cards(spec.get("card", ""), spec.get("equip", ""))
 		CardDB.add_cards([original])
 	else:
-		face.show_cards(spec.get("card", ""), spec.get("equip", ""))
+		face.show_cards(spec.get("card", ""), spec.get("equip", ""), spec.get("tags", {}))
 	if spec.has("live"):
-		face.start_live(CardDB.combine(spec.card, spec.get("equip", "")))
+		var tags: Dictionary = spec.get("tags", {})
+		face.start_live(CardDB.combine(spec.card, spec.get("equip", ""), tags.get("card", []), tags.get("equip", [])))
 		var state: Dictionary = spec.live
 		face.set_firing(state.get("firing", ""))
 		face.set_strength(state.get("strength", face.live.strength))

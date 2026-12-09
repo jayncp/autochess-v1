@@ -5,9 +5,10 @@ extends Node2D
 signal hovered(card)
 signal hovered_off(card)
 
-## 卡牌身份：角色和装备的 id，空字符串表示没有
+## 卡牌身份：角色和装备的 id，空字符串表示没有；加成的标签 {card: 角色的, equip: 装备的}（CardTags，冒险模式的牌才有）
 var card_id := ""
 var equip_id := ""
+var tags := {}
 ## 在手牌里的位置（放回手牌时回到这里）
 var starting_position
 ## 所在的卡位，不在卡位上为 null
@@ -82,7 +83,7 @@ func set_behind(on: bool) -> void:
 			behind.modulate = BEHIND_TINT
 			add_child(behind)
 			move_child(behind, 0)
-		behind.show_cards("", equip_id)
+		behind.show_cards("", equip_id, {"equip": tags.get("equip", [])})
 	elif behind:
 		behind.queue_free()
 		behind = null

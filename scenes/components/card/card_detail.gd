@@ -15,8 +15,10 @@ extends Modal
 ## 双击：打开它的页面可以给一个默认动作（default，比如手牌的角色上场）。点一下照常立刻打开面板；DOUBLE_TAP 秒内、
 ## 同一位置（不超过点一下的距离）的第二下落在面板上，面板关掉并执行默认动作。PC 的鼠标双击和手机的两次点按走同一条路。没给就没有双击。
 ## 能双击的面板淡入得慢一点：先停 SOFT_DELAY 秒，再由弱到强（开头几乎看不见），点得快的双击几乎看不到面板。
+## 加成的标签（tags，冒险模式的牌，docs/plans/card-tags.md 第 7 节）：大卡、"组成"的小卡按标签现算，说明下面多一栏"加成"，
+## 一个来源一行（名字、用了几次、合计，CardTags.lines）；带装备时装备的标签在"装备 xx"下面同样列出，看单张时只列这一张的。
 ## 用法：CardDetail.open(页面, card_id, equip_id, {"actions": [CardDetail.Action...], "default": Callable, "live": 战斗中的卡面, "pause_below": false,
-## "status": Callable(id) -> {owned, stock, total}})
+## "status": Callable(id) -> {owned, stock, total}, "tags": {card: 角色的标签, equip: 装备的标签}})
 
 ## 大卡的缩放、面板的宽：PC、手机各一套
 const BIG := {false: 1.36, true: 1.42}
@@ -44,9 +46,10 @@ const SERIF := preload("res://assets/fonts/serif.tres")
 const DIAMOND := preload("res://assets/ui/theme/diamond.png")
 const BACK_ICON := preload("res://assets/ui/icons/back.png")
 
-## 打开的卡：角色（可以为空）和装备（可以为空）
+## 打开的卡：角色（可以为空）和装备（可以为空），加成的标签 {card, equip}（没有是 {}）
 var card_id := ""
 var equip_id := ""
+var tags := {}
 ## 战斗中的卡面（实时状态）；不是战斗时为 null
 var live: CardFace
 var actions: Array[Action] = []
@@ -98,6 +101,7 @@ static func open(parent: Node, card_id_: String, equip_id_: String, options := {
 	var detail := CardDetail.new()
 	detail.card_id = card_id_
 	detail.equip_id = equip_id_
+	detail.tags = options.get("tags", {})
 	detail.live = options.get("live")
 	detail.actions.assign(options.get("actions", []))
 	detail.default_action = options.get("default", Callable())
@@ -265,7 +269,8 @@ func _render() -> void:
 	var shown_card := shown_character() if single == "" else (single if CardDB.card(single).type == "character" else "")
 	var shown_equip := equip_id if single == "" else (single if CardDB.card(single).type == "equipment" else "")
 	var known_equip := "" if shown_equip == CardFace.UNKNOWN else shown_equip
-	_big.show_cards(shown_card, shown_equip)
+	var shown_tags := _shown_tags()
+	_big.show_cards(shown_card, shown_equip, shown_tags)
 	if live and single == "":
 		_big.copy_live(live)
 	var main := CardDB.card(shown_card if shown_card else known_equip)
@@ -282,7 +287,9 @@ func _render() -> void:
 	if change.visible:
 		_fill_change()
 	_right.add_child(change)
-	_right.add_child(_glossary(_terms(shown_card, known_equip)))
+	_right.add_child(_glossary(_terms(shown_card, known_equip, shown_tags)))
+	if shown_tags.get("card", []) or shown_tags.get("equip", []):
+		_right.add_child(_bonus(shown_tags, known_equip))
 	var spacer := Control.new()
 	spacer.size_flags_vertical = SIZE_EXPAND_FILL
 	_right.add_child(spacer)
@@ -333,14 +340,25 @@ func _render_item() -> void:
 		_right.add_child(_actions())
 
 
-## 这一张用到的时机和词条：战斗中按实时状态，带装备的按合起来的，单张按卡面
-func _terms(shown_card: String, shown_equip: String) -> Array:
+## 这一张用到的时机和词条：战斗中按实时状态，带装备的按合起来的，单张按卡面；带标签的按加过的
+func _terms(shown_card: String, shown_equip: String, shown_tags: Dictionary) -> Array:
 	if live and single == "":
 		return terms(live.live.timings, live.live.base_skills, live.live.special_skills)
-	if shown_card and shown_equip:
-		var merged := CardDB.combine(shown_card, shown_equip)
+	if shown_card and (shown_equip or shown_tags.get("card", [])):
+		var merged := CardDB.combine(shown_card, shown_equip, shown_tags.get("card", []), shown_tags.get("equip", []))
 		return terms(merged.timings, merged.base_skills, merged.special_skills)
-	return card_terms(CardDB.card(shown_card if shown_card else shown_equip))
+	if shown_card:
+		return card_terms(CardDB.card(shown_card))
+	return card_terms(CardTags.on_card(CardDB.card(shown_equip), shown_tags.get("equip", [])))
+
+
+## 现在看的这一张带的标签：看单张的角色、装备时只有它自己的
+func _shown_tags() -> Dictionary:
+	if single == "":
+		return tags
+	if CardDB.card(single).type == "character":
+		return {"card": tags.get("card", [])}
+	return {"equip": tags.get("equip", [])}
 
 
 ## 说明太多、面板比屏幕高时，说明那一块滚动
@@ -410,10 +428,10 @@ func _composition() -> HBoxContainer:
 	var title := _label(tr("ui.detail.composition"), SERIF, 24, GOLD_TEXT)
 	title.custom_minimum_size.x = 76
 	row.add_child(title)
-	row.add_child(_part(shown_character(), "", tr("ui.book.character")))
+	row.add_child(_part(shown_character(), "", tr("ui.book.character"), {"card": tags.get("card", [])}))
 	if equip_id:
 		row.add_child(_label("+", SANS_BOLD, 34, Color(1, 1, 1, 0.55)))
-		row.add_child(_part("", equip_id, tr("ui.book.equipment" if equip_id != CardFace.UNKNOWN else "ui.card.unknown")))
+		row.add_child(_part("", equip_id, tr("ui.book.equipment" if equip_id != CardFace.UNKNOWN else "ui.card.unknown"), {"equip": tags.get("equip", [])}))
 	var hint := Label.new()
 	hint.theme_type_variation = &"HintLabel"
 	hint.text = "ui.detail.drill_hint"
@@ -422,12 +440,12 @@ func _composition() -> HBoxContainer:
 
 
 ## 一张小卡加下面的说明；点了看单张
-func _part(part_card: String, part_equip: String, caption: String) -> VBoxContainer:
+func _part(part_card: String, part_equip: String, caption: String, part_tags: Dictionary) -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	var face := CardFace.new()
 	face.display_scale = SMALL
-	face.show_cards(part_card, part_equip)
+	face.show_cards(part_card, part_equip, part_tags)
 	var holder := _holder(face)
 	var part_id := part_card if part_card else part_equip
 	holder.name = "Part_" + ("unknown" if part_id == CardFace.UNKNOWN else part_id)
@@ -490,6 +508,19 @@ func _fill_change() -> void:
 func _glossary(items: Array) -> VBoxContainer:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 4)
+	column.add_child(_section_head("ui.detail.glossary"))
+	_gloss_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_gloss.add_theme_constant_override("separation", 0)
+	_gloss.size_flags_horizontal = SIZE_EXPAND_FILL
+	for term in items:
+		_gloss.add_child(_term(term))
+	_gloss_scroll.add_child(_gloss)
+	column.add_child(_gloss_scroll)
+	return column
+
+
+## 一栏的标题：金色的菱形加字
+func _section_head(key: String) -> HBoxContainer:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	var diamond := TextureRect.new()
@@ -499,15 +530,35 @@ func _glossary(items: Array) -> VBoxContainer:
 	diamond.custom_minimum_size = Vector2(12, 12)
 	diamond.size_flags_vertical = SIZE_SHRINK_CENTER
 	head.add_child(diamond)
-	head.add_child(_label(tr("ui.detail.glossary"), SERIF, 22, GOLD_TEXT))
-	column.add_child(head)
-	_gloss_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_gloss.add_theme_constant_override("separation", 0)
-	_gloss.size_flags_horizontal = SIZE_EXPAND_FILL
-	for term in items:
-		_gloss.add_child(_term(term))
-	_gloss_scroll.add_child(_gloss)
-	column.add_child(_gloss_scroll)
+	head.add_child(_label(tr(key), SERIF, 22, GOLD_TEXT))
+	return head
+
+
+## "加成"：角色的标签一个来源一行（左边来源的名字和"×几"，右边合计，绿字）；带装备时装备的标签在"装备 xx"下面
+func _bonus(shown_tags: Dictionary, shown_equip: String) -> VBoxContainer:
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 6)
+	column.add_child(_section_head("ui.detail.bonus"))
+	var groups := [["", shown_tags.get("card", [])]]
+	if shown_tags.get("equip", []):
+		var caption := tr("ui.detail.bonus_equip") % CardDB.card_name(shown_equip) if shown_tags.get("card", []) or single == "" else ""
+		groups.append([caption, shown_tags.equip])
+	for group in groups:
+		if group[1].is_empty():
+			continue
+		if group[0]:
+			column.add_child(_label(group[0], SANS_MEDIUM, 22, Color(1, 1, 1, 0.6)))
+		for line in CardTags.lines(group[1]):
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 18)
+			var name_label := _label(line[0] + ("  ×%d" % line[1] if line[1] else ""), SANS_MEDIUM, 25, Color(1, 1, 1, 0.92))
+			name_label.custom_minimum_size.x = KEY_WIDTH * 2.2
+			row.add_child(name_label)
+			var total := _label(line[2], SANS_BOLD, 25, CardFace.BONUS_SPECIAL)
+			total.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			total.custom_minimum_size.x = _right_width() - 18 - KEY_WIDTH * 2.2
+			row.add_child(total)
+			column.add_child(row)
 	return column
 
 

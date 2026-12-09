@@ -72,8 +72,8 @@ var _caption := Control.new()
 var _follow := CardFace.new()
 
 
-## 打开拖动层：card_id、equip_id 是拖着的牌；zones 见上；band 是放大图的那一排；bounds 是安全区（跟手的小卡、大图不出去）
-static func open(parent: Node, card_id: String, equip_id: String, zones_: Array, band: Rect2, bounds: Rect2, price := 0) -> DragLayer:
+## 打开拖动层：card_id、equip_id、tags（加成的标签）是拖着的牌；zones 见上；band 是放大图的那一排；bounds 是安全区（跟手的小卡、大图不出去）
+static func open(parent: Node, card_id: String, equip_id: String, zones_: Array, band: Rect2, bounds: Rect2, price := 0, tags := {}) -> DragLayer:
 	var layer := DragLayer.new()
 	layer.zones = zones_
 	layer.follow_price = price
@@ -81,7 +81,7 @@ static func open(parent: Node, card_id: String, equip_id: String, zones_: Array,
 		layer._rects.append(zone.rect)
 	layer._band = band
 	layer._bounds = bounds
-	layer._build(card_id, equip_id)
+	layer._build(card_id, equip_id, tags)
 	parent.add_child(layer)
 	return layer
 
@@ -93,7 +93,7 @@ func _init() -> void:
 	z_index = Z
 
 
-func _build(card_id: String, equip_id: String) -> void:
+func _build(card_id: String, equip_id: String, tags: Dictionary) -> void:
 	_dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_dim.mouse_filter = MOUSE_FILTER_IGNORE
 	_dim.material = ShaderMaterial.new()
@@ -106,13 +106,13 @@ func _build(card_id: String, equip_id: String) -> void:
 		canvas.mouse_filter = MOUSE_FILTER_IGNORE
 	_marks.draw.connect(_draw_zones)
 	add_child(_marks)
-	_big.show_cards(card_id, equip_id)
+	_big.show_cards(card_id, equip_id, tags)
 	_big.shadow = true
 	_big.display_scale = minf(BIG_SCALE[global_var.touch], (_bounds.size.y - 2 * EDGE) / BoardLayout.card_height(1, false))
 	add_child(_big)
 	_caption.draw.connect(_draw_caption)
 	add_child(_caption)
-	_follow.show_cards(card_id, equip_id)
+	_follow.show_cards(card_id, equip_id, tags)
 	_follow.display_scale = FOLLOW_SCALE[global_var.touch]
 	_follow.rotation_degrees = TILT
 	_follow.glow = true

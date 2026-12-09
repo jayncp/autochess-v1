@@ -68,6 +68,7 @@ ui.sandbox.search_hint,卡名、词条
 ui.sandbox.filter,筛选
 ui.lineup_code.title,阵容码
 ui.lineup_code.copy,复制
+ui.lineup_code.no_bonus,阵容码不含加成
 ui.lineup_code.copied,已复制
 ui.lineup_code.paste,粘贴
 ui.lineup_code.import,导入
@@ -116,6 +117,8 @@ ui.book.reset,重置筛选
 ui.detail.composition,组成
 ui.detail.drill_hint,点小卡看单张
 ui.detail.glossary,说明
+ui.detail.bonus,加成
+ui.detail.bonus_equip,装备 %s
 ui.detail.meta_character,%s · %d★ 角色
 ui.detail.meta_equipment,%d★ 装备
 ui.detail.original,原版

@@ -4,10 +4,11 @@ class_name load_card
 const CARD_SCENE := preload("res://scenes/components/card/card.tscn")
 
 
-## 生成卡牌实例（位置在初始位置，屏幕外右下角）：只有角色、只有装备，或角色带装备；card_id 是效果牌的 id 时是效果牌（ItemDB）
-static func generate(card_id: String, equip_id: String = ""):
+## 生成卡牌实例（位置在初始位置，屏幕外右下角）：只有角色、只有装备，或角色带装备；card_id 是效果牌的 id 时是效果牌（ItemDB）。
+## tags 是加成的标签 {card: 角色的, equip: 装备的}（CardFace.show_cards）
+static func generate(card_id: String, equip_id: String = "", tags := {}):
 	var new_card = CARD_SCENE.instantiate()
-	show_cards(new_card, card_id, equip_id)
+	show_cards(new_card, card_id, equip_id, tags)
 	return new_card
 
 
@@ -26,11 +27,12 @@ static func union_two_cards(card_1, card_2):
 	show_cards(card_1, card_id, equip_id)
 
 
-## 按 card_id / equip_id 重新显示卡面
-static func show_cards(card, card_id: String, equip_id: String):
+## 按 card_id / equip_id 和加成的标签重新显示卡面
+static func show_cards(card, card_id: String, equip_id: String, tags := {}):
 	card.card_id = card_id
 	card.equip_id = equip_id
-	card.face.show_cards(card_id, equip_id)
+	card.tags = tags.duplicate(true)
+	card.face.show_cards(card_id, equip_id, tags)
 
 
 ## 搜索（图鉴、科研模式的选卡区）：卡名、种族、时机、技能和效果文字里有没有 text；text 为空时都算匹配

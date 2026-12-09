@@ -112,11 +112,13 @@ func relayout() -> void:
 			card.position = _ui.slot_position(side, n)
 
 
-## 双方的阵容和结算：开战的一方算好了（选项里的 sim，冒险模式）就用它，否则按 global_var 的阵容现算
+## 双方的阵容和结算：开战的一方算好了（选项里的 sim，冒险模式）就用它，否则按 global_var 的阵容现算。
+## 选项里的 lineups（{1: 阵容, 2: 阵容}，BattleSim 的格式）带着加成的标签时，卡面按标签标出加过的数
 func load_player_deck():
 	_result = _ui.options.get("sim", {})
+	var lineups: Dictionary = _ui.options.get("lineups", {})
 	if _result.is_empty():
-		var lineups := {1: [], 2: []}
+		lineups = {1: [], 2: []}
 		for side in [1, 2]:
 			var cards: Array = global_var.battle_card_list_1 if side == 1 else global_var.battle_card_list_2
 			var equips: Array = global_var.battle_equip_list_1 if side == 1 else global_var.battle_equip_list_2
@@ -127,7 +129,9 @@ func load_player_deck():
 		var units: Array = _result.events[0]["p%d" % side]
 		for n in units.size():
 			var u: Dictionary = units[n]
-			var new_card = load_card.generate(u.card_id, u.equip_id)
+			var unit: Array = lineups.get(side, [])[n] if n < lineups.get(side, []).size() else []
+			var tags := {"card": unit[2], "equip": unit[3]} if unit.size() > 3 else {}
+			var new_card = load_card.generate(u.card_id, u.equip_id, tags)
 			# 战斗中始终显示实时状态：合并后的时机和基础技能、当前战斗力
 			new_card.face.start_live(u)
 			new_card.set_meta("uid", u.uid)

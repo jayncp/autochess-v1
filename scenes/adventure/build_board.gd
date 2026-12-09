@@ -82,7 +82,7 @@ func sync(events: Array = [], speed := SETTLE_TIME) -> void:
 	var new_pairs := []
 	var hand_cards := []
 	for i in state.hand.size():
-		var pair := _pair_for(state.hand[i], bought.get(str([RunState.HAND, i]), -1))
+		var pair := _pair_for(state.hand[i], bought.get(str([RunState.HAND, i]), -1), state.tags_at([RunState.HAND, i]))
 		new_pairs.append(pair)
 		hand_cards.append(pair[1])
 		if gains > 0 and not _has_node(state.hand[i]) and gain_order.has(str([RunState.HAND, i])):
@@ -93,7 +93,7 @@ func sync(events: Array = [], speed := SETTLE_TIME) -> void:
 		var item: Dictionary = state.lineup_slots[k]
 		if item.is_empty():
 			continue
-		var pair := _pair_for(item, bought.get(str([RunState.LINEUP, k]), -1))
+		var pair := _pair_for(item, bought.get(str([RunState.LINEUP, k]), -1), state.tags_at([RunState.LINEUP, k]))
 		new_pairs.append(pair)
 		var card = pair[1]
 		card.face.shadow = false
@@ -191,18 +191,18 @@ func _has_node(item: Dictionary) -> bool:
 	return false
 
 
-## 一项对应的卡牌节点：有就沿用（卡面跟着这一项换），没有就生成（from_shop 是从商店第几格买来的，-1 是别处来的）
-func _pair_for(item: Dictionary, from_shop: int) -> Array:
+## 一项对应的卡牌节点：有就沿用（卡面跟着这一项、它现在的标签 tags 换），没有就生成（from_shop 是从商店第几格买来的，-1 是别处来的）
+func _pair_for(item: Dictionary, from_shop: int, tags: Dictionary) -> Array:
 	var ids := ids_of(item)
 	for pair in _pairs:
 		if is_same(pair[0], item):
 			var card = pair[1]
-			if card.card_id != ids[0] or card.equip_id != ids[1]:
-				load_card.show_cards(card, ids[0], ids[1])
+			if card.card_id != ids[0] or card.equip_id != ids[1] or card.tags != tags:
+				load_card.show_cards(card, ids[0], ids[1], tags)
 				if card.behind:
 					card.set_behind(true)
 			return [item, card]
-	var card = load_card.generate(ids[0], ids[1])
+	var card = load_card.generate(ids[0], ids[1], tags)
 	if from_shop >= 0 and shop_cards[from_shop]:
 		card.position = shop_cards[from_shop].position
 		card.set_look(shop_scale, false)
@@ -377,7 +377,7 @@ func long_press_release(card) -> void:
 
 
 func open_detail(card) -> CardDetail:
-	var detail := CardDetail.open(page, card.card_id, card.equip_id, {"actions": detail_actions(card), "default": default_action(card),
+	var detail := CardDetail.open(page, card.card_id, card.equip_id, {"actions": detail_actions(card), "default": default_action(card), "tags": card.tags,
 		"status": func(id: String) -> Dictionary: return {"owned": state.owned(id), "stock": state.stock(id), "total": state.total_copies(id)}})
 	if detail == null:
 		CardDetail.shake(card)

@@ -69,7 +69,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_held = card
 			_press_position = get_global_mouse_position()
 			if peek:
-				peek.press_on(card.card_id, card.equip_id, _rect(card), null, card.behind != null)
+				peek.press_on(card.card_id, card.equip_id, _rect(card), null, card.behind != null, card.tags)
 		else:
 			var slot = raycast_check_for_card_slot()
 			if slot:
@@ -146,7 +146,8 @@ func tap_card(card) -> void:
 
 ## 细看面板（点一下、PC 右键），按钮见 detail_actions，双击的默认动作见 default_action；未知的牌打不开，抖一下
 func open_detail(card) -> CardDetail:
-	var detail := CardDetail.open(get_parent(), card.card_id, card.equip_id, {"actions": detail_actions(card), "default": default_action(card)})
+	var detail := CardDetail.open(get_parent(), card.card_id, card.equip_id, {"actions": detail_actions(card), "default": default_action(card),
+		"tags": card.tags})
 	if detail == null:
 		CardDetail.shake(card)
 	return detail
@@ -188,7 +189,7 @@ func start_drag(card, ghost := true) -> void:
 	_press_position = get_global_mouse_position()
 	_pointer = _press_position
 	if peek:
-		peek.press_on(card.card_id, card.equip_id, _rect(card), null, card.behind != null)
+		peek.press_on(card.card_id, card.equip_id, _rect(card), null, card.behind != null, card.tags)
 	# 从卡位拿起：记下来源卡位（互换时要把对方移过去），并清空卡位
 	drag_origin_slot = card.card_slot_card_is_in
 	if drag_origin_slot != null:
@@ -218,7 +219,7 @@ func begin_drag() -> void:
 	var zones := drop_zones(card)
 	if drag_origin_slot:
 		zones.append({"rect": slot_rect(drag_origin_slot), "label": "", "target": drag_origin_slot, "style": ""})
-	layer = DragLayer.open(get_parent(), card.card_id, card.equip_id, zones, preview_band(), safe_rect(), drag_price(card))
+	layer = DragLayer.open(get_parent(), card.card_id, card.equip_id, zones, preview_band(), safe_rect(), drag_price(card), card.tags)
 
 
 ## 松开：拖动过就按松手处的区域放下；没动就放回原处，算"点一下"（长按看过的不算）
@@ -313,7 +314,7 @@ func recheck_hover(delay: float) -> void:
 ## 悬停到一张牌上（指针下最上面那张）：PC 快看；手机靠长按（触摸会模拟鼠标经过，CardPeek 在手机上不理悬停）
 func on_hovered_over_card(card) -> void:
 	if card_being_dragged == null and peek:
-		peek.hover_on(card.card_id, card.equip_id, _rect(card), null, card.behind != null)
+		peek.hover_on(card.card_id, card.equip_id, _rect(card), null, card.behind != null, card.tags)
 
 
 ## 离开一张牌（指针下最上面的换了；card 可能已经删掉了）：下面没有别的牌就收起快看
