@@ -205,6 +205,11 @@ func refresh(events: Array = []) -> void:
 	if foe_row.get_meta("key", []) != foe_key:
 		foe_row.set_meta("key", foe_key)
 		foe_row.show_run(run)
+	_show_buttons()
+
+
+## 战斗区的按钮按状态重画
+func _show_buttons() -> void:
 	# 主按钮按先后：有天赋没选是"选择天赋"（一直能点），没选对手是"选对手"，选了是"开始战斗"；灰不灰问 AdventureRun。
 	# 对手那一行一直能点（没选对手时打开选对手的那一层，有东西没选完时那一层只能看）
 	var picked := run.picked >= 0
@@ -436,9 +441,21 @@ func open_talent() -> TalentLayer:
 	if state.talent_offer().is_empty():
 		return null
 	talent_layer = TalentLayer.open(self, state, start_button, open_menu)
-	talent_layer.chose.connect(func(i: int): apply(state.choose_talent(i)))
+	talent_layer.chose.connect(_choose_talent)
 	talent_layer.discarded.connect(func(i: int): apply(state.discard_talent(i)))
 	return talent_layer
+
+
+## 选第 i 个位置的天赋：逻辑立刻生效、主按钮跟着变；那张飞到左下角牌子上这一次的座，弹窗退掉，播完再按发生了什么重新摆
+## （天赋给的牌飞进手牌、金币变了）
+func _choose_talent(i: int) -> void:
+	var stage := int(state.talent_offer().get("stage", 0))
+	var out := state.choose_talent(i)
+	if not out.ok():
+		apply(out)
+		return
+	_show_buttons()
+	talent_layer.play_chosen(i, plaque.seat_rect(stage), apply.bind(out))
 
 
 func talent_open() -> bool:

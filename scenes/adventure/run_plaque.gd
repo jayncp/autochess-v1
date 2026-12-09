@@ -228,6 +228,14 @@ func _draw_seats(turn: int, top: float) -> void:
 		x += s + gap
 
 
+## 第 stage 次天赋的座在画布上的范围（选天赋时选中的那张飞到这里）；还没画过时是牌子的范围
+func seat_rect(stage: int) -> Rect2:
+	if stage < 1 or stage > _seats.size():
+		return get_global_rect()
+	var seat: Rect2 = _seats[stage - 1][0]
+	return Rect2(global_position + seat.position, seat.size)
+
+
 ## PC 悬停：指针在哪个拿到了的天赋上，就出它的小牌子
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and not global_var.touch:

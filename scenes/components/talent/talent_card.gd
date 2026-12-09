@@ -153,7 +153,8 @@ func _draw() -> void:
 		var baseline := size.y / 2 + (SERIF_HEAVY.get_ascent(font_size) - SERIF_HEAVY.get_descent(font_size)) / 2
 		draw_string(SERIF_HEAVY, Vector2((size.x - width) / 2, baseline), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1, 0.94, 0.82, 0.8))
 		return
-	TalentBadge.draw(self, talent, Vector2(size.x / 2, (TOP + ICON / 2) * k), ICON * k)
+	var badge := badge_rect()
+	TalentBadge.draw(self, talent, badge.get_center(), badge.size.x)
 	var y := _rule_y() * k
 	var half := size.x * 0.31
 	var line := Color(1, 0.9, 0.7, 0.6)
@@ -164,6 +165,13 @@ func _draw() -> void:
 		white.bg_color = Color(1, 1, 1, 0.35 * glow)
 		white.set_corner_radius_all(roundi(RADIUS * k))
 		draw_style_box(white, rect)
+
+
+## 徽章的范围（本身的坐标）：选中的动画按它飞到牌子上的座
+func badge_rect() -> Rect2:
+	var k := size.y / BASE_H
+	var s := ICON * k
+	return Rect2(Vector2(size.x / 2, (TOP + ICON / 2) * k) - Vector2.ONE * s / 2, Vector2.ONE * s)
 
 
 ## 分隔线的高度（高 BASE_H 时）：徽章、名字那一行下面

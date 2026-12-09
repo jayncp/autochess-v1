@@ -451,14 +451,29 @@ func _check_talent() -> void:
 	if layer == null:
 		_fail("收起后点主按钮应再打开弹窗")
 		return
+	# 点一张就是选它：逻辑立刻生效，主按钮是"选对手"；那张飞到牌子上的座（徽章对准座），播完弹窗去掉、牌子上是徽章、天赋给的牌进手牌
 	var chosen: String = state.talent_offer().slots[2][0]
-	layer.find_child("Talent2", true, false).pressed.emit()
+	var flying: TalentCard = layer.find_child("Talent2", true, false)
+	var seat: Rect2 = page.plaque.seat_rect(1)
+	flying.pressed.emit()
 	await runner._frames(1)
-	if state.talents.is_empty() or state.talents[0].id != chosen:
-		_fail("点一张明的天赋就是选它")
+	if state.talents.is_empty() or state.talents[0].id != chosen or page.start_button.text != "ui.adventure.pick":
+		_fail("点一张明的天赋就是选它，主按钮跟着变成“选对手”")
+	layer.close()
+	if not page.talent_open():
+		_fail("选中的动画在播时不应收起")
+	layer._tween.pause()
+	layer._tween.custom_step(TalentLayer.CHOSEN - 0.0001)
+	var badge := flying.badge_rect()
+	var landed := Rect2(flying.global_position + badge.position * flying.scale, badge.size * flying.scale)
+	if landed.get_center().distance_to(seat.get_center()) > 1 or absf(landed.size.y - seat.size.y) > 1:
+		_fail("选中的那张，徽章应落在牌子上的座：%s，座 %s" % [landed, seat])
+	layer._tween.custom_step(0.01)
 	await runner._frames(1)
-	if _talent_layer():
-		_fail("选完弹窗应关掉")
+	if page.talent_open() or page.plaque._seats[0][1] != chosen:
+		_fail("选中的动画播完：弹窗去掉，牌子上第 1 个座是徽章")
+	if page.board.hand_node.player_hand.size() != state.hand.size():
+		_fail("播完按发生了什么重新摆：手牌 %d 张，状态里 %d 张" % [page.board.hand_node.player_hand.size(), state.hand.size()])
 	# 天赋给的"几张里选 1 张"在商店的位置
 	while state.card_offer():
 		page.choose_pending(0)

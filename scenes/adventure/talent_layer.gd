@@ -7,6 +7,7 @@ extends Modal
 ## - 每张明的右上角一个叉（暗红的圆，手机上点击范围 110），点一下就删、不确认（discarded）：删掉的那张烧散（Dissolve），
 ##   下面那张移上来、翻开、发一下白光（页面把删除的事件交给 show_state 时播）；删空的位置画虚线框；一共只剩 1 张时没有叉。
 ##   能不能删问 RunState.can_discard_talent。
+## - 选中（play_chosen，约 CHOSEN 秒）：那张缩小、徽章飞到左下角牌子上这一次的座，别的一起淡出，播完去掉这一层（页面接着播天赋做的事）。
 ## - 收起：右下角主按钮的位置是"收起"（盖在页面的主按钮上，同样大小），点压暗的空白处、Esc 也是；收起就是关掉这一层，状态不变。
 ## - 右上角的齿轮还在最上面（盖在页面的齿轮上，打开页面的同一个菜单）。
 ## 数都问 RunState，这里只排。
@@ -33,6 +34,8 @@ const RISE_DELAY := 0.1
 const RISE := 0.22
 const FLIP := 0.12
 const SHINE := 0.45
+## 选中的动画多久
+const CHOSEN := 0.4
 
 var state: RunState
 ## 天赋的位置：每个 {card: 明的那张, under: 盖着的那张的背面, close: 叉, flip: 翻开时的背面}；删空的是 {}
@@ -45,6 +48,9 @@ var _head := HBoxContainer.new()
 var _stage := Label.new()
 ## 现在摆的是哪一次（offer 的 stage 和每个位置的牌）：变了才重新摆
 var _key := ""
+## 选中的动画在播（不接收点击、不收起，播完自己去掉）
+var _leaving := false
+var _tween: Tween
 
 
 ## 打开：盖在 page 上；main 是页面的主按钮（"收起"摆在它的位置），open_menu 是齿轮打开的菜单
@@ -97,6 +103,38 @@ func _ready() -> void:
 	_layout.call_deferred()
 
 
+## 收起（选中的动画在播时不收起：播完自己去掉）
+func close() -> void:
+	if not _leaving:
+		queue_free()
+
+
+## 选中的动画：第 index 个位置那张缩小，徽章飞到 seat（画布上的范围：左下角牌子上这一次的座），快到时淡掉；压暗的底、别的牌、叉、
+## 标题、收起、齿轮一起淡出。这时不接收点击。播完去掉这一层，调 done（页面接着按发生了什么重新摆）
+func play_chosen(index: int, seat: Rect2, done: Callable) -> void:
+	_leaving = true
+	var card: TalentCard = slots[index].card
+	for child in get_children():
+		if child is Control:
+			child.mouse_filter = MOUSE_FILTER_IGNORE
+	move_child(card, -1)
+	var badge := card.badge_rect()
+	card.pivot_offset = badge.get_center()
+	var tween := create_tween().set_parallel()
+	_tween = tween
+	tween.tween_property(card, "position", seat.get_center() - global_position - badge.get_center(), CHOSEN) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(card, "scale", Vector2.ONE * seat.size.y / badge.size.y, CHOSEN).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(card, "modulate:a", 0.0, CHOSEN * 0.3).set_delay(CHOSEN * 0.7)
+	tween.tween_property(self, "self_modulate:a", 0.0, CHOSEN * 0.7)
+	for child in get_children():
+		if child != card and child is CanvasItem:
+			tween.tween_property(child, "modulate:a", 0.0, CHOSEN * 0.4)
+	tween.chain().tween_callback(func():
+		queue_free()
+		done.call())
+
+
 ## 按现在要选的天赋重画（同一次、牌没变就不动）。events 里有删掉天赋（discard）时：那张烧散，露出来的那张翻开
 func show_state(state_: RunState, events: Array = []) -> void:
 	state = state_
@@ -132,6 +170,8 @@ func show_state(state_: RunState, events: Array = []) -> void:
 
 ## 点压暗的空白处（不在牌和盖着的那张上）是收起
 func _gui_input(event: InputEvent) -> void:
+	if _leaving:
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		var geometry := _geometry()
 		for i in RunState.TALENT_SLOTS:
