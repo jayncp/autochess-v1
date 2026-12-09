@@ -227,6 +227,7 @@ ui.records.share,分享
 ui.records.share_failed,这台设备上不能分享
 ui.records.old,来自旧版本，不能重看战斗
 ui.records.level,级
+ui.records.watch,看战斗
 ui.keys.title,按住显示快捷键，松开就收起
 ui.keys.hover,悬停在牌上
 ui.keys.buttons,按钮

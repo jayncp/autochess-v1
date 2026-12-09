@@ -570,8 +570,24 @@ func _check_out() -> void:
 	var summary = manager.current_scene
 	if winner != 1 or not summary is RunSummary or summary.info.end != "out" or RunSave.exists() or AdventureRun.current != null:
 		_fail("只剩 1 点生命时输了点结束这一局，应进出局的结算页、存档删掉")
-	elif _badges(summary) != summary.info.seats or summary.info.seats[0] == "":
+		return
+	if _badges(summary) != summary.info.seats or summary.info.seats[0] == "":
 		_fail("结算页的天赋应是选了的天赋的徽章：%s" % [_badges(summary)])
+	# 结算页的"对局记录"：进这一局的记录（刚写成的那个文件），返回回到结算页
+	var record_button: Button = summary.find_child("Record", true, false)
+	if record_button == null or summary.record_path == "" or summary.record_path != RunRecord.last_path:
+		_fail("结算页应有“对局记录”，指向刚打完的这一局的文件")
+		return
+	record_button.pressed.emit()
+	await runner._frames(2)
+	var record_page = manager.current_scene
+	if not record_page is RecordPage or record_page.path != RunRecord.last_path or record_page.info.end != "out":
+		_fail("结算页的“对局记录”应进这一局的页面")
+		return
+	record_page.find_child("Back", true, false).pressed.emit()
+	await runner._frames(2)
+	if not manager.current_scene is RunSummary or manager.current_scene.info.end != "out":
+		_fail("这一局的页面的返回应回到结算页")
 
 
 ## 结算页"再来一局"：新的一局；打到最后一个回合赢了 → 通关的结算页；"主菜单"回主菜单

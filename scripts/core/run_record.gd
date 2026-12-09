@@ -30,6 +30,8 @@ const MAX_SIZE := 64 << 20
 
 ## 记录的目录；测试和截图改成各自的
 static var dir := "user://records/adventure"
+## 最近写成的正式文件（结算页的"对局记录"找刚打完的这一局）
+static var last_path := ""
 
 ## {header, rounds}，字段见 docs/design/save-data.md 第 5 节
 var data := {}
@@ -458,6 +460,7 @@ static func _store(record: Dictionary) -> String:
 	var base := dir.path_join("%s-%s" % [stamp, record.header.end])
 	var path := base + SUFFIX if n == 0 else "%s-%d%s" % [base, n + 1, SUFFIX]
 	_write(path, JSON.stringify(record).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	last_path = path
 	prune()
 	return path
 

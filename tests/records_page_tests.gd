@@ -2,7 +2,8 @@ extends RefCounted
 ## 主菜单和对局记录的页面的冒烟检查（docs/plans/run-record.md 第 7 节），由 run_tests.gd 的冒烟流程调用：
 ## 主菜单五项；单人模式的选择框（三种情况：没有、能继续、不能继续；闯关、对局记录的数）；
 ## 对局记录的列表（新的在上面、几局、留着是改文件名、删除先确认、点框外不删、删完空着写一句、返回回到选择框）；
-## 一局的页面（点列表的一行进去：标题是怎么结束的、回合进度、每个回合一行；旧版本的写一句不能重看战斗；返回回到列表）。
+## 一局的页面（点列表的一行进去：标题是怎么结束的、回合进度、每个回合一行；看战斗：重算的结果和记录的一样、播完只有返回、回到这一页；
+## 旧版本的写一句不能重看战斗、看战斗灰着；返回回到列表）。
 ## 记录用机器人打出来（这个进程的临时目录里单独一个子目录），存档也用自己的文件。
 
 const TestFiles := preload("res://tests/test_files.gd")
@@ -138,6 +139,7 @@ func _check_record_page() -> void:
 		_fail("每个回合一行：%s" % [round_rows.map(func(r): return r.name)])
 	if page.find_child("OldNote", true, false) != null:
 		_fail("版本一样的记录不写“来自旧版本”")
+	await _check_watch(page, record)
 	page.find_child("Back", true, false).pressed.emit()
 	await runner._frames(2)
 	list = manager.current_scene
@@ -151,9 +153,42 @@ func _check_record_page() -> void:
 	page = manager.current_scene
 	if not page is RecordPage or page.path != old_path or page.find_child("OldNote", true, false) == null:
 		_fail("旧版本的记录：概况里写一句“来自旧版本，不能重看战斗”")
+	elif page.find_children("Watch", "Button", true, false).any(func(b): return not b.disabled):
+		_fail("旧版本的记录：看战斗都灰着")
 	DirAccess.remove_absolute(old_path)
 	manager.load_menu_scene()
 	await runner._frames(2)
+
+
+## 看战斗：最后一个开战过的回合，播的是记录里最后一次开战（重算的胜负和记录的一样），播完只有"返回"，回到这一页
+func _check_watch(page: RecordPage, record: Dictionary) -> void:
+	var fought: Array = record.rounds.filter(func(r): return not r.battles.is_empty())
+	var round: Dictionary = fought[-1]
+	var row: Node = page.find_child("Round%d" % round.turn, true, false)
+	var button: Button = row.find_child("Watch", true, false)
+	if button.disabled:
+		_fail("开战过的回合，看战斗能点")
+		return
+	button.pressed.emit()
+	await runner._frames(3)
+	if not manager.has_node("main") or page.visible:
+		_fail("看战斗应盖上战斗页面")
+		return
+	var battle_manager: Node = manager.get_node("main/battle_manager")
+	battle_manager._on_start_battle_pressed_battle()
+	await runner._frames(2)
+	battle_manager._on_skip_button_pressed()
+	while battle_manager.winner == 0:
+		await runner._frames(1)
+	if AdventureRun.RESULTS[battle_manager.winner] != round.battles[-1].result:
+		_fail("看战斗重算的结果应和记录的一样：%s，记录是 %s" % [AdventureRun.RESULTS[battle_manager.winner], round.battles[-1].result])
+	var ui: Node = manager.get_node("main")
+	if not ui.find_child("BackButton", true, false).visible or ui._buttons.visible:
+		_fail("看战斗播完只有“返回”")
+	ui.find_child("BackButton", true, false).pressed.emit()
+	await runner._frames(3)
+	if manager.has_node("main") or manager.current_scene != page or not page.visible:
+		_fail("看战斗的返回应回到这一局的页面")
 
 
 ## 列表：从选择框进；几局、每一行；留着、删除；返回回到选择框

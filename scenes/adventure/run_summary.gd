@@ -3,17 +3,21 @@ extends Control
 ## 一局结束的整页（docs/plans/adventure-mvp-ui.md 4.5，样稿 mockups/adventure/result_out_*.png、result_stop_*.png、result_clear_*.png），
 ## 一个页面三种样子：出局（裂开的心）、止步（最后一个回合没打赢、结束了这一局：灰的王冠、银灰的字）、通关（王冠、金色的大字、
 ## 后面一圈光芒、各块金框）。内容：四块数（回合、胜场、生命、天赋）、每个回合的结果一条（RoundTrack，没打到的淡）、
-## 最后的阵容（头像）和"阵容码"（只能导出）、"主菜单""再来一局"。局外货币那一行这一版不画。右上角齿轮（设置、返回主菜单）。
+## 最后的阵容（头像）和"阵容码"（只能导出）、"主菜单""对局记录"（有这一局的记录文件时）"再来一局"。局外货币那一行这一版不画。
+## 右上角齿轮（设置、返回主菜单）。
 ## 数都来自结束时的 AdventureRun（它的 summary 和回合表）。
 
 signal to_menu
 signal again
+## 进这一局的对局记录（record_path）
+signal to_record
 
 const GOLD := Color("ffd98a")
 const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
 const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 const HOME := preload("res://assets/ui/icons/home.png")
 const CODE := preload("res://assets/ui/icons/code.png")
+const RECORD := preload("res://assets/ui/icons/record.png")
 ## 三种样子：标题、上面的图标、字的渐变（上中下）、块的边
 const LOOKS := {
 	"out": {"title": "ui.adventure.out", "icon": "life_sealed", "colors": [Color.WHITE, Color("e6e2ee"), Color("9a94a8")], "line": Color(1, 1, 1, 0.35)},
@@ -23,16 +27,19 @@ const LOOKS := {
 
 var run: AdventureRun
 var info := {}
+## 这一局的对局记录文件；没有（没写文件）是 ""，不放"对局记录"
+var record_path := ""
 var _column := VBoxContainer.new()
 var _rays := Control.new()
 var _again: UiButton
 var _menu_button: UiButton
 
 
-static func create(run_: AdventureRun) -> RunSummary:
+static func create(run_: AdventureRun, record_path_ := "") -> RunSummary:
 	var page := RunSummary.new()
 	page.run = run_
 	page.info = run_.summary()
+	page.record_path = record_path_
 	return page
 
 
@@ -97,6 +104,11 @@ func _ready() -> void:
 	_menu_button.name = "MainMenu"
 	_menu_button.pressed.connect(func(): to_menu.emit())
 	buttons.add_child(_menu_button)
+	if record_path:
+		var record := _button("ui.records.title", RECORD, false)
+		record.name = "Record"
+		record.pressed.connect(func(): to_record.emit())
+		buttons.add_child(record)
 	_again = _button("ui.adventure.again", null, true)
 	_again.name = "Again"
 	_again.pressed.connect(func(): again.emit())

@@ -93,6 +93,7 @@ func _show_records() -> void:
 func _show_record(path: String, back_to: Callable) -> void:
 	var page := RecordPage.create(path)
 	page.back.connect(back_to)
+	page.start_battle.connect(_on_start_battle)
 	_switch(page)
 
 
@@ -157,10 +158,19 @@ func _open_adventure() -> void:
 
 ## 一局结束的结算页（出局、止步、通关）：主菜单，或者再来一局（这一版直接开始，以后进选难度）
 func _show_summary(run: AdventureRun) -> void:
-	var page := RunSummary.create(run)
+	var page := RunSummary.create(run, _record_of(run))
 	page.to_menu.connect(load_menu_scene)
 	page.again.connect(_start_adventure)
+	page.to_record.connect(func(): _show_record(page.record_path, _show_summary.bind(run)))
 	_switch(page)
+
+
+## 刚打完的这一局的对局记录文件（最近写成的那个，种子对得上）；没有是 ""
+func _record_of(run: AdventureRun) -> String:
+	var path := RunRecord.last_path
+	if path == "" or not FileAccess.file_exists(path):
+		return ""
+	return path if RunRecord.read(path).header.seed == str(run.config.rng_seed) else ""
 
 
 func _on_to_book_mode() -> void:

@@ -5,20 +5,27 @@ extends Control
 ## 上面一块概况：打到第几回合、胜场、回合进度（RoundTrack）、"分享"（PC 打开文件夹并选中这个文件，Android 调系统的分享）；
 ## 下面拿到的天赋（徽章和说明）；记录的版本或数据和现在的游戏不一样时一句"来自旧版本，不能重看战斗"。
 ## 下面每个回合一行：回合数；选的对手（强弱的牌子、阵容的头像）和赢了给的卡包（没赢的淡）；我方开战时的阵容；结果；
-## 调整阵容、重来这回合各几次（有才画）；这一回合拿到的天赋（有才画）；开战时的金币、等级、生命。
+## 调整阵容、重来这回合各几次（有才画）；这一回合拿到的天赋（有才画）；开战时的金币、等级、生命；"看战斗"。
 ## 不展示买卖、摆阵这些操作。
+## "看战斗"播这个回合最后一次开战的那一场（按记录里的双方阵容重算），速度、跳过照常，播完只有"返回"，回到这一页；
+## 记录的版本或数据和现在的不一样（RunRecord.replayable）、这个回合没开战时灰着。
 
 signal back
+## 看战斗：options 交给战斗页面（只有算好的结算，播完是"返回"）
+signal start_battle(options: Dictionary)
 
 const GOLD := Color("ffd98a")
 const RED := Color("ff8a72")
-const MAX_WIDTH := 1800.0
+## 最宽多少（手机上是安全区里能放的宽度）
+const MAX_WIDTH := {false: 1800.0, true: 2400.0}
 const ROW := {false: 96.0, true: 118.0}
-const PORTRAIT := {false: 42.0, true: 50.0}
+const PORTRAIT := {false: 40.0, true: 46.0}
+const GAP := 16
 const BACK_ICON := preload("res://assets/ui/icons/back.png")
 const SHARE := preload("res://assets/ui/icons/share.png")
 const REWIND := preload("res://assets/ui/icons/back.png")
 const RETRY := preload("res://assets/ui/icons/refresh.png")
+const PLAY := preload("res://assets/ui/icons/play.png")
 const SERIF := preload("res://assets/fonts/serif.tres")
 const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
@@ -54,6 +61,8 @@ func _ready() -> void:
 	if record:
 		_summary = _build_summary()
 		add_child(_summary)
+		# 天赋那一行按宽度折行，折完高度才定：变了再排一次
+		_summary.minimum_size_changed.connect(_layout.call_deferred)
 		_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		add_child(_scroll)
 		_rows.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -70,6 +79,19 @@ func open_menu() -> GameMenu:
 	var menu := GameMenu.open(self)
 	menu.back_pressed.connect(func(): back.emit())
 	return menu
+
+
+## 看一个回合最后一次开战的那一场：按记录里的双方阵容重算（对手是第 1 方），交给战斗页面
+func watch(round: Dictionary) -> void:
+	var fight: Dictionary = round.battles[-1]
+	var enemy := RunRecord.lineup_of(fight.enemy)
+	var mine := RunRecord.lineup_of(fight.mine)
+	global_var.battle_card_list_1 = enemy.map(func(u): return u[0])
+	global_var.battle_equip_list_1 = enemy.map(func(u): return u[1])
+	global_var.battle_card_list_2 = mine.map(func(u): return u[0])
+	global_var.battle_equip_list_2 = mine.map(func(u): return u[1])
+	global_var.battle_level = ""
+	start_battle.emit({"sim": BattleSim.simulate(enemy, mine)})
 
 
 ## 分享这个文件：Android 调系统的分享，别的平台打开文件夹并选中它；分享不了时说一句
@@ -179,10 +201,11 @@ func _build_summary() -> TilePanel:
 	share_button.pressed.connect(share)
 	top.add_child(share_button)
 	column.add_child(top)
-	var talents := HBoxContainer.new()
+	var talents := HFlowContainer.new()
 	talents.name = "Talents"
 	talents.mouse_filter = MOUSE_FILTER_IGNORE
-	talents.add_theme_constant_override("separation", 26)
+	talents.add_theme_constant_override("h_separation", 30)
+	talents.add_theme_constant_override("v_separation", 8)
 	for id in info.talents:
 		var item := HBoxContainer.new()
 		item.mouse_filter = MOUSE_FILTER_IGNORE
@@ -190,7 +213,7 @@ func _build_summary() -> TilePanel:
 		item.add_child(TalentBadge.make(id, 48))
 		var desc := UiLabel.make(TalentDB.desc(id) if TalentDB.has(id) else id, SANS_MEDIUM, 20, Color(1, 1, 1, 0.85))
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		desc.custom_minimum_size.x = 400
+		desc.custom_minimum_size.x = 380
 		desc.size_flags_vertical = SIZE_SHRINK_CENTER
 		item.add_child(desc)
 		talents.add_child(item)
@@ -226,7 +249,7 @@ func _row(round: Dictionary) -> TilePanel:
 	row.custom_minimum_size.y = ROW[touch]
 	var line := HBoxContainer.new()
 	line.mouse_filter = MOUSE_FILTER_IGNORE
-	line.add_theme_constant_override("separation", 20)
+	line.add_theme_constant_override("separation", GAP)
 	var turn := UiLabel.make(str(round.turn), SANS_BOLD, 34, Color.WHITE)
 	turn.custom_minimum_size.x = 50
 	turn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -271,7 +294,7 @@ func _row(round: Dictionary) -> TilePanel:
 	again.name = "Again"
 	again.mouse_filter = MOUSE_FILTER_IGNORE
 	again.add_theme_constant_override("separation", 6)
-	again.custom_minimum_size.x = 120
+	again.custom_minimum_size.x = 100
 	for kind in [[REWIND, round.rewinds], [RETRY, round.retries]]:
 		if kind[1] > 0:
 			var icon := _icon(kind[0], 26)
@@ -294,6 +317,18 @@ func _row(round: Dictionary) -> TilePanel:
 	# 金币、等级、生命（开战时的，没开战的是回合开始时的）
 	var stats: Dictionary = round.at_battle if round.at_battle else round.at_start
 	line.add_child(_stats(stats))
+	var watch_button := UiButton.new()
+	watch_button.name = "Watch"
+	watch_button.theme_type_variation = &"SmallButton"
+	watch_button.text = "ui.records.watch"
+	watch_button.icon = PLAY
+	watch_button.custom_minimum_size = Vector2(150, HitButton.PHONE_BUTTON if touch else 58.0)
+	watch_button.touch_hit = true
+	watch_button.focus_mode = FOCUS_NONE
+	watch_button.size_flags_vertical = SIZE_SHRINK_CENTER
+	watch_button.disabled = why != "" or battles.is_empty()
+	watch_button.pressed.connect(watch.bind(round))
+	line.add_child(watch_button)
 	row.add_child(line)
 	return row
 
@@ -315,7 +350,7 @@ func _stats(stats: Dictionary) -> Control:
 	var box := Control.new()
 	box.name = "Stats"
 	box.mouse_filter = MOUSE_FILTER_IGNORE
-	box.custom_minimum_size = Vector2(230, 40)
+	box.custom_minimum_size = Vector2(200, 40)
 	box.size_flags_vertical = SIZE_SHRINK_CENTER
 	box.size_flags_horizontal = SIZE_EXPAND_FILL
 	box.set_meta("stats", stats)
@@ -349,7 +384,7 @@ func _layout() -> void:
 	_head.size = _head.get_combined_minimum_size()
 	if record.is_empty():
 		return
-	var width: float = minf(MAX_WIDTH, size.x - safe.left - safe.right - 80)
+	var width: float = minf(MAX_WIDTH[global_var.touch], size.x - safe.left - safe.right - 80)
 	var left: float = safe.left + (size.x - safe.left - safe.right - width) / 2
 	var y: float = top + GameMenu.GEAR_SIZE + 28
 	_summary.position = Vector2(left, y)
