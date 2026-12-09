@@ -1,8 +1,10 @@
 extends RefCounted
 ## 冒险模式一局的界面的冒烟检查（docs/plans/adventure-ui-dev.md 第 4 节），由 run_tests.gd 的冒烟流程调用：
-## 新的一局 → 点对手那一行选对手 → 开战 → 赢了拿到卡包 → 双击打开（动画落定没有跳变）、选一张 → 效果牌的拖动（挪位置、整屏的"用"、
-## 不能用时弹回）→ 输了调整阵容（回到开战前）→ 重来这回合（回到选定那一刻）→ 输了继续（生命少 1）
-## → 选一次天赋（删一张、选一张）、天赋给的拿 2 张 → 拖出手牌那一排用一张快速升级 → 保存并退出 → 继续（和退出前一样）→ 出局到结算页 → 再来一局、打到通关到结算页。
+## 新的一局 → 点对手那一行选对手 → 开战 → 赢了拿到卡包 → 双击打开（动画落定没有跳变）、没选完时选对手只能看、再开一包盖在上面、
+## 选一张 → 效果牌的拖动（挪位置、整屏的"用"、不能用时弹回）→ 输了调整阵容（回到开战前）→ 重来这回合（回到选定那一刻）
+## → 输了继续（生命少 1）→ 选天赋的弹窗（自动打开、收起、选对手只能看、再打开、保存并退出再继续又自动打开、删一张、点空白处收起、
+## 买一张牌、再打开选一张）、天赋给的拿 2 张 → 拖出手牌那一排用一张快速升级 → 保存并退出 → 继续（和退出前一样）
+## → 出局到结算页 → 再来一局、打到通关到结算页。
 ## 每一步查页面上的数和状态一致、该灰的按钮是灰的。用正式的回合表（easy）；对手直接换成数得清的（士兵、三个二郎神），
 ## 结果因此是定的。存档用测试专用的文件。
 
@@ -141,7 +143,8 @@ func _detail(card) -> Dictionary:
 
 
 ## 卡包：点一下打开细看面板，里面是"打开"；双击就是打开；打开播动画（逻辑先生效，牌藏着）；跳过后三张露出来，占着商店的位置，
-## 选对手灰着；选一张进手牌
+## 选对手灰着，对手那一行能点、那一层只能看（"先选完牌"）；没选完再开一包：摆着的淡出，新开的照样飞出来、盖在上面，
+## 选完露出先开的那包；选一张进手牌
 func _check_pack() -> void:
 	var board: BuildBoard = page.board
 	var card = board.hand_node.player_hand.filter(func(c): return c.card_id == "beast_low")[0]
@@ -182,8 +185,30 @@ func _check_pack() -> void:
 	if not page.pending_panel.visible or page.pending_panel.modulate.a < 1 or shop_before.any(func(c): return is_instance_valid(c) and not c.is_queued_for_deletion()) \
 			or page.shop_frame.visible or page.shop_frame.modulate.a < 1:
 		_fail("播完待选的那一块占着商店的位置，商店的牌去掉")
-	if not page.start_button.disabled or not page.econ.refresh_button.disabled or not page.fold_button.disabled or not page.foe_row.disabled:
-		_fail("没选完时选对手（主按钮和对手那一行）、刷新、收起商店应灰着")
+	if not page.start_button.disabled or not page.econ.refresh_button.disabled or not page.fold_button.disabled:
+		_fail("没选完时选对手（主按钮）、刷新、收起商店应灰着")
+	await _check_view_only("ui.adventure.cards_first")
+	# 没选完再开一包：摆着的那几张跟着暗层淡出，新开的照样飞出来，盖在上面
+	var first: Array = state.card_offer().cards.duplicate()
+	var under_nodes: Array = board.pending_cards.duplicate()
+	state.gain("star_1")
+	page.refresh()
+	await runner._frames(1)
+	page.use_item(board.hand_node.player_hand.filter(func(c): return c.card_id == "star_1")[0])
+	await runner._frames(1)
+	var again := page.find_children("*", "PackFx", true, false).filter(func(f): return not f.is_queued_for_deletion())
+	if again.size() != 1 or state.pending_cards.size() != 2 or board.pending_cards.size() != state.card_offer().cards.size() \
+			or board.pending_cards.any(func(c): return c.visible) or under_nodes.any(func(c): return not is_instance_valid(c) or c.is_queued_for_deletion()):
+		_fail("没选完再开一包也应播动画、新开的牌飞出来，摆着的那几张跟着暗层淡出")
+		return
+	again[0]._tween.custom_step(PackFx.length() + 0.01)
+	await runner._frames(2)
+	if under_nodes.any(func(c): return is_instance_valid(c) and not c.is_queued_for_deletion()) or not board.pending_cards.all(func(c): return c.visible):
+		_fail("播完摆着的那几张去掉，新开的露出来")
+	page.choose_pending(0)
+	await runner._frames(1)
+	if state.card_offer().get("cards", []) != first or board.pending_cards.map(func(c): return c.get_meta("pending_id")) != first:
+		_fail("选完新开的应露出先开的那包：%s" % [state.card_offer()])
 	var chosen: String = state.card_offer().cards[1]
 	var count := state.hand.size()
 	page.choose_pending(1)
@@ -308,6 +333,24 @@ func _check_talent_shown() -> void:
 	await runner._frames(1)
 
 
+## 有东西没选完时：对手那一行能点，打开选对手的那一层只能看（"选这个"灰着，下面写 note）
+func _check_view_only(note: String) -> void:
+	if page.foe_row.disabled:
+		_fail("有东西没选完时对手那一行也应能点")
+	page.foe_row.pressed.emit()
+	await runner._frames(1)
+	var layers := page.find_children("*", "PickLayer", true, false)
+	if layers.size() != 1:
+		_fail("点对手那一行应打开选对手的那一层")
+		return
+	for i in run.foes.size():
+		var wait: Label = layers[0].find_child("Wait%d" % i, true, false)
+		if not layers[0].find_child("Pick%d" % i, true, false).disabled or wait == null or wait.text != tr(note):
+			_fail("有东西没选完时选对手的那一层只能看：“选这个”灰着、下面写“%s”" % tr(note))
+	layers[0].close()
+	await runner._frames(1)
+
+
 ## 选天赋的弹窗（开着时），没开是 null
 func _talent_layer() -> TalentLayer:
 	return page.talent_layer if page.talent_open() else null
@@ -329,6 +372,7 @@ func _check_talent() -> void:
 	await runner._frames(1)
 	if _talent_layer() or page.start_button.text != "ui.adventure.choose_talent" or page.start_button.disabled:
 		_fail("点“收起”应关掉弹窗，主按钮是“选择天赋”、能点")
+	await _check_view_only("ui.adventure.talent_first")
 	page._on_start_pressed()
 	await runner._frames(2)
 	layer = _talent_layer()

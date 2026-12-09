@@ -205,6 +205,8 @@ func refresh(events: Array = []) -> void:
 	if foe_row.get_meta("key", []) != foe_key:
 		foe_row.set_meta("key", foe_key)
 		foe_row.show_run(run)
+	# 主按钮按先后：有天赋没选是"选择天赋"（一直能点），没选对手是"选对手"，选了是"开始战斗"；灰不灰问 AdventureRun。
+	# 对手那一行一直能点（没选对手时打开选对手的那一层，有东西没选完时那一层只能看）
 	var picked := run.picked >= 0
 	if state.talent_offer():
 		start_button.text = "ui.adventure.choose_talent"
@@ -213,7 +215,7 @@ func refresh(events: Array = []) -> void:
 		start_button.text = "ui.battle.start" if picked else "ui.adventure.pick"
 		start_button.disabled = run.can_battle() != "" if picked else run.can_pick(0) != ""
 	view_button.disabled = not picked
-	foe_row.disabled = not picked and run.can_pick(0) != ""
+	foe_row.disabled = run.end != ""
 
 
 # ---------- 快捷键（PC，docs/plans/shop-build-ui.md 4.6）----------
@@ -302,7 +304,8 @@ func _show_pending() -> void:
 
 
 ## 用手牌里的一张效果牌（细看面板的"打开 / 使用"、双击、拖出手牌那一排）：卡包打开，播打开的动画（逻辑先生效：摆出来的牌由动画带着
-## 飞过去；商店的牌和底板跟着暗层淡出，待选的那一块淡入；播完牌下面的"已有 N"再淡入）；别的直接按发生了什么重新摆
+## 飞过去；商店的牌和底板跟着暗层淡出，待选的那一块淡入；已经摆着待选的牌时，摆着的那几张淡出，新开的盖在上面；
+## 播完牌下面的"已有 N"再淡入）；别的直接按发生了什么重新摆
 func use_item(card) -> void:
 	var at := board.place_of(card)
 	if at.is_empty() or at[0] != RunState.HAND:
@@ -316,19 +319,19 @@ func use_item(card) -> void:
 	if ItemDB.item(id).kind != "pack":
 		apply(out)
 		return
-	var head_is_pack: bool = state.pending_cards.size() == 1
-	var leaving: Array = board.release_shop() if head_is_pack else []
+	var covered := state.pending_cards.size() > 1
+	var leaving: Array = board.release_pending() if covered else board.release_shop()
 	var frame_shown := shop_frame.visible
 	apply(out)
-	var cards: Array = board.pending_cards.duplicate() if head_is_pack else []
+	var cards: Array = board.pending_cards.duplicate()
 	var fade_out := leaving.duplicate()
-	if head_is_pack and frame_shown:
+	if frame_shown:
 		shop_frame.visible = true
 		fade_out.append(shop_frame)
 	for c in cards:
 		c.get_meta("offer").modulate.a = 0.0
-	PackFx.play(self, id, from, cards, board.pending_centers.duplicate() if head_is_pack else [], _pack_opened.bind(leaving, cards), fade_out,
-		[pending_panel] if head_is_pack else [])
+	PackFx.play(self, id, from, cards, board.pending_centers.duplicate(), _pack_opened.bind(leaving, cards), fade_out,
+		[] if covered else [pending_panel])
 
 
 ## 开卡包的动画播完：淡出的商店牌去掉、底板按状态藏起来，待选的牌下面的"已有 N"淡入
@@ -720,7 +723,7 @@ func _build_front_mark() -> void:
 	add_child(front_mark)
 
 
-## 战斗区：这一回合的对手（整行能点：选了之后是查看对手，没选时等于"选对手"）；查看对手、冒险事件（占位，灰着）、整理手牌；选对手 / 开始战斗。
+## 战斗区：这一回合的对手（整行能点：选了之后是查看对手，没选时打开选对手的那一层，有东西没选完时只能看）；查看对手、冒险事件（占位，灰着）、整理手牌；选对手 / 开始战斗。
 ## 手机上图标按钮之间留够空，点击范围各 110 不重叠
 func _build_battle() -> void:
 	var touch: bool = global_var.touch

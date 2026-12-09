@@ -4,7 +4,8 @@ extends Modal
 ## - 两个对手上下两排，位置对齐（交战位都在最左）：左边强弱的牌子（普通钢蓝、强敌暗红，整排的边框和底色跟着变）、赢了给的卡包
 ##   （图、"赢了给"、名字、说明）、"选这个"；右边 7 个位置的完整卡，空的位置是虚线框。每张牌点开细看、PC 悬停快看（allow_peek）。
 ## - 最下面一行是我方现在的阵容（头像）。标题旁边只写"第 N 回合"。
-## - 点"选这个"就是选定（chose 交给页面去调 AdventureRun.pick_opponent），不再确认。
+## - 点"选这个"就是选定（chose 交给页面去调 AdventureRun.pick_opponent），不再确认。有东西没选完时（AdventureRun.can_pick 的原因）
+##   "选这个"灰着，下面写一句"先选天赋"或"先选完牌"：这时这一层只能看。
 ## - 查看对手（view）：同一层只有选定的那一排，按钮的位置写"已选定"，标题是"对手"。
 ## 数都问 AdventureRun，这里只排。
 
@@ -22,6 +23,8 @@ const PACK := {false: 120.0, true: 136.0}
 const PAD := {"x": 20.0, "top": 40.0, "bottom": 18.0}
 const GAP_CARD := 14.0
 const GAP_ROW := 20.0
+## 有东西没选完、"选这个"灰着时下面写的一句（按 AdventureRun.can_pick 的原因）
+const WAIT_NOTES := {"pending_talent": "ui.adventure.talent_first", "pending_cards": "ui.adventure.cards_first"}
 
 var run: AdventureRun
 var view := false
@@ -145,9 +148,15 @@ func _build_row(i: int) -> Dictionary:
 		button.theme_type_variation = &"PrimaryButton"
 		button.custom_minimum_size = Vector2(INFO[touch], HitButton.PHONE_BUTTON if touch else 76.0)
 		button.touch_hit = true
-		button.disabled = run.can_pick(i) != ""
+		var why := run.can_pick(i)
+		button.disabled = why != ""
 		button.pressed.connect(func(): chose.emit(i))
 		info.add_child(button)
+		if WAIT_NOTES.has(why):
+			var note := UiLabel.make(tr(WAIT_NOTES[why]), SANS_MEDIUM, 22, Color("ffcf6a"))
+			note.name = "Wait%d" % i
+			note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			info.add_child(note)
 	add_child(info)
 
 	var cards := []

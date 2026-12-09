@@ -3,7 +3,7 @@ extends HBoxContainer
 ## 备战页面战斗区上面一行：这一回合的对手（docs/plans/adventure-mvp-ui.md 4.1，样稿 mockups/adventure/build_states_*.png）。
 ## - 还没选：两个对手各自赢了给的卡包，"赢了给 A 或 B"；
 ## - 选了：一块圆角的牌子（强弱的小标签、阵容的头像叠着排）→ 赢了给的卡包。普通是钢蓝，强敌是暗红。
-## 整行能点（pressed）：选了之后是查看对手，没选时等于点"选对手"；点不了时（disabled，页面问 AdventureRun）没有反应。
+## 整行能点（pressed）：选了之后是查看对手，没选时打开选对手的那一层（有东西没选完时那一层只能看）；这一局结束了（disabled）没有反应。
 ## 点击范围是内容的范围，手机上扩到 110 高（往上、往下各伸多少由页面按旁边的按钮定：hit_up、hit_down）、至少 110 宽。
 ## 数都问 AdventureRun（show_run），这里只排。
 
