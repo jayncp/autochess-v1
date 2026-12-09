@@ -591,16 +591,31 @@ func _check_out() -> void:
 
 
 ## 加成的标签（docs/plans/card-tags.md 第 10 节）：场上的二郎神带着战斗力 +5、装备带着基础技能 +1：卡面的战斗力是加过的、紫色（和印的不一样）；
-## 细看面板里有"加成"一栏（角色的、"装备 xx"下面装备的，加在二郎神没有的腐蚀上的标着"没生效"，附加的庇护点一下展开"附加"的说明）；选对手、开战，战斗页面上的牌带着标签，开战时的战斗力是加过的
+## 细看面板里有"加成"一栏（角色的、"装备 xx"下面装备的（只有装备带标签时也在"装备 xx"下面，单独的装备不写），加在二郎神没有的腐蚀上的标着"没生效"，附加的庇护点一下展开"附加"的说明）；选对手、开战，战斗页面上的牌带着标签，开战时的战斗力是加过的
 func _check_bonus() -> void:
 	var unit: Dictionary = state.lineup_slots[0]
 	var plus := {"kind": "strength", "amount": 5, "source": "t001"}
 	var gear := {"kind": "skills", "amount": 1, "source": "t002"}
 	var dead := {"kind": "skills", "skill": "corrode", "amount": 2, "source": "t003"}
 	var shelter := {"kind": "keyword", "keyword": "shelter", "amount": 1, "source": "t004"}
-	unit.tags = [plus, dead, shelter]
+	# 只有装备带标签：角色的细看面板里也在"装备 xx"下面；单独的装备（手牌里）不写"装备 xx"
 	unit.equip = RunState.new_item("lionheart")
 	unit.equip.tags = [gear]
+	var loose := RunState.new_item("lionheart")
+	loose.tags = [gear]
+	state.hand.append(loose)
+	page.refresh()
+	var caption := tr("ui.detail.bonus_equip") % CardDB.card_name("lionheart")
+	for check in [[[RunState.LINEUP, 0], true, "只有装备带标签的角色"], [[RunState.HAND, state.hand.size() - 1], false, "单独的装备"]]:
+		_detail(page.board.card_at(check[0]))
+		var opened := page.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
+		var shown: Array = opened[0].find_children("*", "Label", true, false).map(func(l): return l.text) if opened else []
+		if not CardTags.text(gear) in shown or (caption in shown) != check[1]:
+			_fail("%s的细看面板：“加成”里%s“%s”" % [check[2], "应有" if check[1] else "不应有", caption])
+		for detail in opened:
+			detail.free()
+	state.hand.pop_back()
+	unit.tags = [plus, dead, shelter]
 	page.refresh()
 	var card = page.board.card_at([RunState.LINEUP, 0])
 	var expected := CardDB.combine("erlang", "lionheart", [plus, dead, shelter], [gear])

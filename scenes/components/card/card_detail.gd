@@ -293,7 +293,7 @@ func _render() -> void:
 	var reasons := CardTags.explain(CardDB.card(shown_card) if shown_card else {}, CardDB.card(known_equip) if known_equip else {},
 		shown_tags.get("card", []), shown_tags.get("equip", []))
 	if reasons:
-		_right.add_child(_bonus(reasons, known_equip))
+		_right.add_child(_bonus(reasons, known_equip, shown_card != ""))
 	var spacer := Control.new()
 	spacer.size_flags_vertical = SIZE_EXPAND_FILL
 	_right.add_child(spacer)
@@ -539,16 +539,17 @@ func _section_head(key: String) -> HBoxContainer:
 
 
 ## "加成"：数变了的原因，一个来源一行（CardTags.explain）：左边来源的名字和"×几"，右边这一行的几种加成（浅紫，"、"隔开）；
-## 没生效的那种灰字，后面写"没生效"，整行都没生效时名字也灰。装备的标签在一行小字"装备 xx"下面；倍数排在最后。
+## 没生效的那种灰字，后面写"没生效"，整行都没生效时名字也灰。角色带着的装备的标签在一行小字"装备 xx"下面（角色自己没有标签时也有；
+## character 为假是单独的装备，不写）；倍数排在最后。
 ## 附加的那种是没有底板的按钮（Attach），点了在这一行下面展开、收起"附加"的说明（AttachDesc）
-func _bonus(reasons: Array, shown_equip: String) -> VBoxContainer:
+func _bonus(reasons: Array, shown_equip: String, character: bool) -> VBoxContainer:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 6)
 	column.add_child(_section_head("ui.detail.bonus"))
 	var dim := Color(1, 1, 1, 0.42)
 	var captioned := false
 	for reason in reasons:
-		if reason.group == "equip" and not captioned and reasons.any(func(r): return r.group != "equip"):
+		if reason.group == "equip" and not captioned and character:
 			column.add_child(_label(tr("ui.detail.bonus_equip") % CardDB.card_name(shown_equip), SANS_MEDIUM, 22, Color(1, 1, 1, 0.6)))
 			captioned = true
 		var row := HBoxContainer.new()
