@@ -7,6 +7,9 @@ const PATH := "res://data/cards.json"
 ## 是另一张卡，id 是原卡的 id 加 AWAKENED_SUFFIX，序号、卡图沿用原卡，卡名是原卡名加 AWAKENED_MARK。
 ## all()、ids() 只有原卡；判断、换算觉醒只用 is_awakened、base_id、awakened_id，别处不要自己拼后缀
 const AWAKENED_PATH := "res://data/awakened.json"
+## 衍生卡（docs/plans/target-items.md 第 5 节）：天赋、效果牌给的、商店里不卖的牌，格式同 cards.json。
+## 不进牌库、图鉴不列（all()、ids() 里没有），has、card 认得；没有卡图时卡面显示图标。is_derived 判断
+const DERIVED_PATH := "res://data/derived.json"
 const AWAKENED_SUFFIX := "_awakened"
 const AWAKENED_MARK := "*"
 const TYPES := ["character", "equipment"]
@@ -75,6 +78,7 @@ const CLEAR := "clear"
 
 static var _cards := {}
 static var _awakened := {}
+static var _derived := {}
 
 
 ## 全部卡牌（不含觉醒牌）：id -> 卡牌数据，顺序与文件一致
@@ -90,15 +94,29 @@ static func all_awakened() -> Dictionary:
 	return _awakened
 
 
-## 认不认得这个 id（原卡或觉醒牌）
+## 认不认得这个 id（原卡、觉醒牌或衍生卡）
 static func has(id: String) -> bool:
-	return all().has(id) or _awakened.has(id)
+	return all().has(id) or _awakened.has(id) or _derived.has(id)
 
 
-## 一张卡，原卡和觉醒牌都认得（不认得的 id 报错，先用 has 查）
+## 一张卡，原卡、觉醒牌、衍生卡都认得（不认得的 id 报错，先用 has 查）
 static func card(id: String) -> Dictionary:
 	var cards := all()
-	return cards[id] if cards.has(id) else _awakened[id]
+	if cards.has(id):
+		return cards[id]
+	return _awakened[id] if _awakened.has(id) else _derived[id]
+
+
+## 衍生卡（不进牌库的那种）
+static func is_derived(id: String) -> bool:
+	all()
+	return _derived.has(id)
+
+
+## 全部衍生卡：id -> 卡牌数据
+static func all_derived() -> Dictionary:
+	all()
+	return _derived
 
 
 static func is_awakened(id: String) -> bool:
@@ -218,11 +236,11 @@ static func sorted_skills(skills: Dictionary) -> Array:
 
 
 static func _load() -> void:
-	for path in [PATH, AWAKENED_PATH]:
-		var into: Dictionary = _cards if path == PATH else _awakened
+	for path in [PATH, AWAKENED_PATH, DERIVED_PATH]:
+		var into: Dictionary = {PATH: _cards, AWAKENED_PATH: _awakened, DERIVED_PATH: _derived}[path]
 		for raw in JSON.parse_string(FileAccess.get_file_as_string(path)):
 			var c := _normalize(raw)
-			if _cards.has(c.id) or _awakened.has(c.id):
+			if _cards.has(c.id) or _awakened.has(c.id) or _derived.has(c.id):
 				push_error("%s：id 重复 %s" % [path.get_file(), c.id])
 			_report(c)
 			into[c.id] = c

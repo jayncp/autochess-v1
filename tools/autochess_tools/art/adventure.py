@@ -252,6 +252,14 @@ def item_front() -> str:
     return card_svg(body, defs)
 
 
+# 复制器：后面一张（淡）、前面一张；加号
+COPY = (
+    '<rect x="4" y="3" width="24" height="31" rx="3" opacity=".5"/><rect x="17" y="13" width="26" height="32" rx="3"/>'
+)
+COPY_PLUS = '<path fill="#2a2468" d="M28 21h4v5h5v4h-5v5h-4v-5h-5v-4h5z"/>'
+# 进化：往上的箭头（上半截）
+EVOLVE = '<path d="M24 2l14 13h-8v11H18V15h-8z"/>'
+
 # 不是卡包的效果牌的卡图：发光的圆（176 见方）里一个图形（112 见方），48 网格的图形
 GLYPHS = {
     # 快速升级：升级的箭头；初级快速升级：同一个箭头，银色的圆
@@ -267,6 +275,76 @@ GLYPHS = {
         "#ffe9b0",
         "#ffc25a",
         "#ffcf7a",
+    ),
+    # 对着目标用的效果牌（docs/plans/target-items.md 第 3 节）：复制器是叠着的两张牌，前面那张上一个加号（装备复制器是一把剑），
+    # 颜色分低级（银）、高级（金）、装备（青）
+    "copier_low": (COPY + COPY_PLUS, "#e8eef8", "#b8c6dc", "#a8b8d0"),
+    "copier_high": (COPY + COPY_PLUS, "#ffe9b0", "#ffc25a", "#ffcf7a"),
+    "equip_copier": (
+        COPY + '<path fill="#2a2468" d="M29 17h4v13h3v3h-3v6h-4v-6h-3v-3h3z"/>',
+        "#c8f8ff",
+        "#6fe8ff",
+        "#78dcff",
+    ),
+    # 进化：往上的箭头，下面一颗星（装备进化是一面盾）
+    "evolution": (
+        EVOLVE + '<path d="M24 29l3 6.2 6.8 1-4.9 4.8 1.2 6.8-6.1-3.2-6.1 3.2 1.2-6.8-4.9-4.8 6.8-1z"/>',
+        "#d8ffc8",
+        "#7ee06a",
+        "#8ee87a",
+    ),
+    "equip_evolution": (EVOLVE + '<path d="M15 30h18v7c0 5-4 8-9 11-5-3-9-6-9-11z"/>', "#c8fff0", "#5ae0c0", "#6ae8c8"),
+    # 置换：转圈的两个箭头
+    "swap": (ICONS["refresh"], "#f0d8ff", "#c58aff", "#c99aff"),
+    # 装备重铸：锤子和火星
+    "equip_reforge": (
+        '<g transform="rotate(-40 22 24)"><rect x="9" y="7" width="26" height="11" rx="2"/><rect x="19" y="17" width="6" height="28" rx="2"/></g>'
+        '<path d="M39 29l2 4.5 4.5 2-4.5 2-2 4.5-2-4.5-4.5-2 4.5-2z"/>',
+        "#ffe0c8",
+        "#ff9a5a",
+        "#ffa86f",
+    ),
+    # 蛋白粉：哑铃
+    "protein": (
+        '<rect x="3" y="16" width="6" height="16" rx="2"/><rect x="10" y="11" width="7" height="26" rx="2"/><rect x="17" y="21" width="14"'
+        ' height="6"/><rect x="31" y="11" width="7" height="26" rx="2"/><rect x="39" y="16" width="6" height="16" rx="2"/>',
+        "#ffd6cc",
+        "#ff7a6a",
+        "#ff8a7a",
+    ),
+    # 技能书：打开的书
+    "skill_book": (
+        '<path d="M3 11c7-2.6 14-1.4 19.5 2.6V42C17 38 10 37 3 39.2z"/><path d="M45 11c-7-2.6-14-1.4-19.5 2.6V42C31 38 38 37 45 39.2z"/>',
+        "#fff2c0",
+        "#ffd24a",
+        "#ffdc6a",
+    ),
+    # 防御力场：盾，里面淡一圈
+    "force_field": (
+        '<path d="M24 3l18 6.5V22c0 11.5-7.4 19.6-18 23.5C13.4 41.6 6 33.5 6 22V9.5z"/>'
+        '<path fill="#2a2468" opacity=".3" d="M24 10l11 4v8.4c0 7.6-4.6 12.8-11 15.6-6.4-2.8-11-8-11-15.6V14z"/>',
+        "#fff6d8",
+        "#ffe08a",
+        "#ffe49a",
+    ),
+    # 见机行事：骰子
+    "seize_chance": (
+        '<rect x="6" y="6" width="36" height="36" rx="7"/><g fill="#2a2468"><circle cx="15" cy="15" r="3.5"/><circle cx="24" cy="24" r="3.5"/>'
+        '<circle cx="33" cy="33" r="3.5"/><circle cx="33" cy="15" r="3.5"/><circle cx="15" cy="33" r="3.5"/></g>',
+        "#c8f4ff",
+        "#5ad4f0",
+        "#6adcf4",
+    ),
+    # 全知之眼：眼睛
+    "all_seeing_eye": (ICONS["eye"], "#ecd8ff", "#b87aff", "#c08aff"),
+    # 呼朋引伴：三个人
+    "call_friends": (
+        '<circle cx="24" cy="12" r="6.5"/><path d="M12.5 36c0-7.4 5-12.5 11.5-12.5S35.5 28.6 35.5 36v4h-23z"/><circle cx="9.5" cy="18.5" r="4.6"/>'
+        '<path d="M1.5 38.5c0-6 3.4-10 8.2-10 1.9 0 3.5.6 4.7 1.6-1.6 2.1-2.5 4.8-2.6 7.6v.8z"/><circle cx="38.5" cy="18.5" r="4.6"/>'
+        '<path d="M46.5 38.5c0-6-3.4-10-8.2-10-1.9 0-3.5.6-4.7 1.6 1.6 2.1 2.5 4.8 2.6 7.6v.8z"/>',
+        "#ffd8ec",
+        "#ff8ac8",
+        "#ff9ad0",
     ),
 }
 

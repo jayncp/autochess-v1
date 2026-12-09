@@ -17,5 +17,18 @@
 {"id": "star_5", "kind": "pack", "filter": {"star": 5}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
 {"id": "level_up", "kind": "level", "max_level": 7},
 {"id": "level_up_low", "kind": "level", "max_level": 5},
-{"id": "clearance", "kind": "clearance"}
+{"id": "clearance", "kind": "clearance"},
+{"id": "copier_low", "kind": "target", "target": {"type": "character", "star": [1, 3]}, "do": "copy"},
+{"id": "copier_high", "kind": "target", "target": {"type": "character"}, "do": "copy"},
+{"id": "equip_copier", "kind": "target", "target": {"type": "equipment"}, "do": "copy"},
+{"id": "evolution", "kind": "target", "target": {"type": "character", "star": [1, 4]}, "do": "evolve"},
+{"id": "swap", "kind": "target", "target": {"type": "character"}, "do": "swap", "count": 3},
+{"id": "equip_reforge", "kind": "target", "target": {"type": "equipment"}, "do": "reroll"},
+{"id": "equip_evolution", "kind": "target", "target": {"type": "equipment", "star": [1, 4]}, "do": "evolve"},
+{"id": "protein", "kind": "target", "target": {"type": "character"}, "do": "tags", "tags": [{"kind": "strength", "amount": 15}]},
+{"id": "skill_book", "kind": "target", "target": {"type": "character"}, "do": "tags", "tags": [{"kind": "skills", "amount": 2}]},
+{"id": "force_field", "kind": "target", "target": {"type": "character"}, "do": "tags", "tags": [{"kind": "keyword", "keyword": "shelter", "amount": 1}]},
+{"id": "seize_chance", "kind": "target", "target": {"type": "character"}, "do": "random_timing"},
+{"id": "all_seeing_eye", "kind": "target", "target": {"type": "character"}, "do": "tags", "tags": [{"kind": "timing", "timing": "pre_battle"}, {"kind": "timing", "timing": "on_enter"}, {"kind": "timing", "timing": "on_engage"}]},
+{"id": "call_friends", "kind": "target", "target": {"type": "character"}, "do": "kin", "count": 4}
 ]
