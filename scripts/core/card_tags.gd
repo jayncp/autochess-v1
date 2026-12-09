@@ -8,6 +8,8 @@ class_name CardTags
 ## - stage：什么时候作用。card 是加在这张牌自己的卡上（角色、装备各自的），再照原来的规则合并（CardDB.combine_data），
 ##   千机之匣、千机魔女照样乘；merged 是合并之后再加，装备盖不掉；
 ## - apply(卡, tag, n)：作用一次（n 是数值的倍数，即 count），改的是传进来的那份；
+## - fits(卡, tag)：这张卡自己（不看装备）能不能加上这条（可以不写，等于都能；基础技能的加成要卡上有能加的技能）。
+##   对着一张牌打标签的效果牌按它决定能不能用（TalentEngine 的 tags）；
 ## - text(tag, n)：细看面板里写的一句（"战斗力 +5""狂暴 +2""附加：庇护1"）。加到卡本身的直接写数；合并之后最后给的（merged）
 ##   一律写"附加"（词条 keyword.attach，说明 keyword_desc.attach：加在角色和装备之外，不会被装备换掉或清空）。
 ## 牌本身的数（CardDB）永远不改：卡面、战斗用的都是 combine 每次现算的。
@@ -16,7 +18,7 @@ class_name CardTags
 static var KINDS := {
 	"strength": {"stage": "card", "params": ["amount"], "check": _check_amount, "apply": _apply_strength, "text": _text_strength},
 	"skills": {"stage": "card", "params": ["amount"], "optional": ["skill"], "check": _check_skills, "apply": _apply_skills,
-		"text": _text_skills},
+		"fits": _fits_skills, "text": _text_skills},
 	"timing": {"stage": "merged", "params": ["timing"], "check": _check_timing, "apply": _apply_timing, "text": _text_timing},
 	"keyword": {"stage": "merged", "params": ["keyword", "amount"], "check": _check_keyword, "apply": _apply_keyword,
 		"text": _text_keyword},
@@ -67,6 +69,11 @@ static func add(tags: Array, tag: Dictionary) -> void:
 			old["count"] = old.get("count", 1) + tag.get("count", 1)
 			return
 	tags.append(tag.duplicate(true))
+
+
+## 这张卡自己（CardDB 的一张，不看装备、别的标签）能不能加上 tag（KINDS 的 fits；没写的都能）
+static func fits(card: Dictionary, tag: Dictionary) -> bool:
+	return KINDS[tag.kind].fits.call(card, tag) if KINDS[tag.kind].has("fits") else true
 
 
 ## 细看面板里写的一句（数值已经乘了 count）
@@ -208,6 +215,15 @@ static func _apply_skills(card: Dictionary, tag: Dictionary, n: int) -> void:
 				continue
 			skills[skill] += tag.amount * n
 			done.append(skill)
+
+
+## 卡上（两格基础技能）有能加的技能：写了 skill 的要有那一种
+static func _fits_skills(card: Dictionary, tag: Dictionary) -> bool:
+	for slot in CardDB.SKILL_SLOTS:
+		var skills = card.get(slot)
+		if skills is Dictionary and (skills.has(tag.skill) if tag.has("skill") else not skills.is_empty()):
+			return true
+	return false
 
 
 static func _text_skills(tag: Dictionary, n: int) -> String:

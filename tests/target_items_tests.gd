@@ -183,6 +183,17 @@ func _test_tag_items() -> void:
 		state.use(state.hand.size() - 1, [H, 0])
 	var soldier := CardDB.combine("soldier", "", state.hand[0].tags)
 	_same([soldier.base_skills, soldier.special_skills, soldier.timings], [{"rally": 4}, {"shelter": 1}, CardDB.TIMINGS], "技能书、防御力场、全知之眼")
+	# 基础技能的加成只能对卡上有基础技能的用（只看角色自己的卡，不看装备）：圣骑士、带着狮心（给狂暴）的豪猪不能当技能书的目标
+	state = _talent_state([{"when": "now", "do": "card", "card": "skill_book"}], [["paladin", ""], ["porcupine", "lionheart"], ["tiger", ""], ["soldier", ""]],
+		[], ["paladin", "porcupine"])
+	var book := state.hand.size() - 1
+	_same([state.can_use(book, [L, 0]), state.can_use(book, [L, 1]), state.can_use(book, [L, 2]), state.targets(book)],
+		["invalid", "invalid", "", [[L, 2], [L, 3]]], "技能书：圣骑士、带狮心的豪猪不能用（目标不亮），老虎、士兵能")
+	_same(state.use(book, [L, 0]).reason, "invalid", "对圣骑士用不了")
+	state.gain("protein")
+	_same(state.can_use(state.hand.size() - 1, [L, 0]), "", "别的标签（蛋白粉）对圣骑士照样能用")
+	var rally := {"do": "tags", "tags": [{"kind": "skills", "skill": "rally", "amount": 2}]}
+	_same([TalentEngine.aim(state, rally, [L, 2]), TalentEngine.aim(state, rally, [L, 3])], ["invalid", ""], "指定了集结的：老虎（只有狂暴）不能，士兵能")
 	state.gain("seize_chance")
 	_same(state.can_use(state.hand.size() - 1, [H, 0]), "invalid", "三个时机都有的不能用见机行事")
 	var picked := []

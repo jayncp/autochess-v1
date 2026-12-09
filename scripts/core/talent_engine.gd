@@ -54,7 +54,7 @@ static var DOS := {
 	"evolve": {"target": true, "aim": _aim_evolve, "act": _act_evolve},
 	"reroll": {"target": true, "aim": _aim_reroll, "act": _act_reroll},
 	"swap": {"target": true, "check": _check_count, "aim": _aim_swap, "act": _act_swap},
-	"tags": {"target": true, "check": _check_tags, "aim": _aim_any, "act": _act_tags},
+	"tags": {"target": true, "check": _check_tags, "aim": _aim_tags, "act": _act_tags},
 	"random_timing": {"target": true, "aim": _aim_random_timing, "act": _act_random_timing},
 	"kin": {"target": true, "check": _check_count, "aim": _aim_any, "act": _act_kin},
 }
@@ -762,6 +762,12 @@ static func _check_tags(e: Dictionary) -> Array:
 	for tag in tags:
 		bad.append_array(CardTags.problems(_with_source(tag, "item")))
 	return bad
+
+
+## 每一条都要加得上这张卡自己（CardTags.fits，不看装备：装备给的技能本来就不吃这种加成）：比如基础技能的加成要卡上有基础技能
+static func _aim_tags(state: RunState, e: Dictionary, at: Array) -> String:
+	var card := CardDB.card(state.item_at(at).card)
+	return "" if e.tags.all(func(tag): return CardTags.fits(card, tag)) else "invalid"
 
 
 static func _act_tags(state: RunState, e: Dictionary, at: Array, source: String) -> Array:
