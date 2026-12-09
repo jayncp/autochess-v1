@@ -172,7 +172,8 @@
 
 | 提交 | 做了什么 |
 |---|---|
-| （本提交） | 成长装备改成特殊技能（第 5 节）：`grow_each_round` 登记进 `CardDB`、Rust 版的 `Special`（认得、不做事）、`tests/cases/card_checks.json`；`RunState._grow` 改成给场上合并之后有它的角色加战斗力的标签；两件衍生卡 `growth_gear_1`、`growth_gear_2`；去掉"成长"的标签（`CardTags` 的 `grow`、`round`、`active`、`on_round`，事件 `grow`，`tag.grow`）和天赋的 `card` 给牌带标签（`tags` 参数，没有别处用）；t169、t170 的说明；机器人拿到成长装备给场上还没带它的角色带上（`RunBot.grow_host`：先给没有特殊技能的，再先给没带装备的；都带着装备时换下来的回到手牌）；测试、截图（`cards_growth`、`adv_item_growth`）、文档 |
+| `5540eac` | 成长装备改成特殊技能（第 5 节）：`grow_each_round` 登记进 `CardDB`、Rust 版的 `Special`（认得、不做事）、`tests/cases/card_checks.json`；`RunState._grow` 改成给场上合并之后有它的角色加战斗力的标签；两件衍生卡 `growth_gear_1`、`growth_gear_2`；去掉"成长"的标签（`CardTags` 的 `grow`、`round`、`active`、`on_round`，事件 `grow`，`tag.grow`）和天赋的 `card` 给牌带标签（`tags` 参数，没有别处用）；t169、t170 的说明；机器人拿到成长装备给场上还没带它的角色带上（`RunBot.grow_host`：先给没有特殊技能的，再先给没带装备的；都带着装备时换下来的回到手牌）；测试、截图（`cards_growth`、`adv_item_growth`）、文档 |
+| （本提交） | 衍生卡 `derived.json` 算进数据的指纹（`GameVersion.DATA_FILES`，八个文件）；测试核对冒险模式读的数据文件都在指纹里；`save-data.md`、`decisions.md` 跟着改 |
 
 自己定的做法：
 
