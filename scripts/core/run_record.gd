@@ -1,0 +1,434 @@
+class_name RunRecord
+extends RefCounted
+## 冒险模式的对局记录（docs/plans/run-record.md 第 3、4 节；文件和字段见 docs/design/save-data.md 第 5 节）：一局一个文件，边打边记。
+## 只属于单人的冒险：AdventureRun.start、resume 开一份，接在 AdventureRun.on_op 上（这一局拿着它，它不拿这一局：WeakRef）。
+## 每个做成了的操作记一笔：操作名（方法名）、参数（照调用时的原样，位置是 [区域, 下标]）、操作针对的牌或天赋的 id；没做成的不记。
+## 每个回合记下开始时的数据指纹（GameVersion.fingerprint），读档接着记时 resume 也记一个：读档只挡认不得的卡、天赋、效果牌，
+## 中途换过数据的一局（mixed）不能重演。
+##
+## 重演（replay）：按记录从第一个回合打一遍，每一步照原样调同一个操作，每回合核对开始时的状态、每次开战的结果，对不上就停下来报是第几回合。
+## 能不能重演、重看战斗（replayable）：记录格式、战斗规则、对局状态的版本和每个回合的数据指纹都要和现在的游戏一样。
+##
+## 正在打的一局在 <dir>/current.json，和 run.json 同一个时机写（进入回合、选定对手、开战）。退出再进来接着记，先记一笔 resume
+## （读回最近的存档点：选定对手那一刻或回合开始）。一局结束（out、clear、stop）或放弃（abandon：开了新的一局）时写成
+## <dir>/<结束的时间>-<结果>.json.gz，留最近 LIMIT 局，更早的删掉；标记了"留着"（header.keep）的不删，也不算在里面。
+
+## 记录格式的版本：文件的结构变了加一
+const FORMAT := 1
+## 留最近几局（标记了"留着"的不算）
+const LIMIT := 100
+const CURRENT := "current.json"
+const SUFFIX := ".json.gz"
+## 调试的操作：用过就在文件头记下（header.debug）
+const DEBUG_OPS := ["debug_gold"]
+## 读一个压缩的记录最多解出多少字节（别人给的文件）
+const MAX_SIZE := 64 << 20
+
+## 记录的目录；测试和截图改成各自的
+static var dir := "user://records/adventure"
+
+## {header, rounds}，字段见 docs/design/save-data.md 第 5 节
+var data := {}
+## 写不写文件（current.json、结束时的正式文件）；测试、命令行只在内存里记
+var persist := true
+var _run: WeakRef
+
+
+func _init(adventure_run: AdventureRun, write := true) -> void:
+	_run = weakref(adventure_run)
+	persist = write
+	data = {"header": _header(adventure_run), "rounds": []}
+	adventure_run.on_op = func(op: String, args: Array, events: Array) -> void: _on_op(op, args, events)
+
+
+## 新的一局（已经进入第 1 回合）：从第 1 回合记起，写一次 current.json
+static func begin(adventure_run: AdventureRun, write := true) -> RunRecord:
+	var record := RunRecord.new(adventure_run, write)
+	record._open_round()
+	record._save()
+	return record
+
+
+## 读档接着打：current.json 是这一局的（种子、难度、回合对得上）就接着记，先记一笔 resume；
+## 不是（没有、对不上）就把它记成放弃，从这里重新记：读回来的是回合开始（还没选对手）就从这一回合记起，否则从下一回合记起
+static func resume(adventure_run: AdventureRun, write := true) -> RunRecord:
+	var record := RunRecord.new(adventure_run, write)
+	var saved := read(current_path()) if write else {}
+	if _continues(saved, adventure_run):
+		record.data = saved
+		record._add("resume", [], []).fingerprint = GameVersion.fingerprint()
+		return record
+	if write:
+		abandon()
+	if adventure_run.picked < 0:
+		record._open_round()
+	record._save()
+	return record
+
+
+## 正在打的那一局（current.json）记成放弃，写成正式文件（开新的一局时）；没有就什么都不做，读不了的删掉
+static func abandon() -> void:
+	var path := current_path()
+	if not FileAccess.file_exists(path):
+		return
+	var saved := read(path)
+	if saved.is_empty():
+		push_warning("对局记录读不了，删掉：%s" % path)
+		DirAccess.remove_absolute(path)
+		return
+	saved.header.end = "abandon"
+	saved.header.ended = _now()
+	_store(saved)
+
+
+static func current_path() -> String:
+	return dir.path_join(CURRENT)
+
+
+## 读一个记录（.json.gz 或 .json）；没有、读不了、不是记录时是 {}
+static func read(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var bytes := FileAccess.get_file_as_bytes(path)
+	if path.ends_with(".gz"):
+		bytes = bytes.decompress_dynamic(MAX_SIZE, FileAccess.COMPRESSION_GZIP)
+	return parse(bytes.get_string_from_utf8())
+
+
+## 从 JSON 的文字读一个记录；不是记录时是 {}
+static func parse(text: String) -> Dictionary:
+	var json := JSON.new()
+	if json.parse(text) != OK:
+		return {}
+	var parsed = json.data
+	if not (parsed is Dictionary and parsed.get("header") is Dictionary and parsed.get("rounds") is Array):
+		return {}
+	return _ints(parsed)
+
+
+## 能不能重演、重看战斗：""（能）、format（记录格式不一样）、battle（战斗规则的版本不一样）、state（对局状态的版本不一样）、
+## content（有现在没有的内容来源）、empty（一个回合都没有）、mixed（中途换过数据）、data（数据和现在的不一样）
+static func replayable(record: Dictionary) -> String:
+	var header: Dictionary = record.header
+	if int(header.get("format", 0)) != FORMAT:
+		return "format"
+	if int(header.get("battle_version", 0)) != BattleSim.VERSION:
+		return "battle"
+	if int(header.get("state_version", 0)) != RunState.VERSION:
+		return "state"
+	if header.get("content", []).any(func(source): return source.get("name") != "base"):
+		return "content"
+	if record.rounds.is_empty():
+		return "empty"
+	var prints := fingerprints(record)
+	if prints.size() > 1:
+		return "mixed"
+	return "" if prints[0] == GameVersion.fingerprint() else "data"
+
+
+## 重演：从记录的第一个回合打起（第 1 回合是新开一局，从别的回合记起的读那个回合开始时的状态），每一步照原样调同一个操作
+## （resume 和读档一样：最近的存档点经过 JSON 读回来）。每回合核对开始时的状态，每次开战核对双方的阵容、结果和财富，最后核对怎么结束的。
+## 返回 {ok, turn: 对不上的那个回合（0 是还没开始）, reason: 说明, rounds: 核对了几个回合, battles: 几次开战}；能不能重演先用 replayable 查
+static func replay(record: Dictionary) -> Dictionary:
+	var result := {"ok": false, "turn": 0, "reason": "", "rounds": 0, "battles": 0}
+	var why := replayable(record)
+	if why:
+		result.reason = "不能重演（%s）" % why
+		return result
+	var header: Dictionary = record.header
+	var config := RunConfig.for_adventure(str(header.seed).to_int(), header.difficulty)
+	var run: AdventureRun
+	if int(record.rounds[0].turn) == 1:
+		run = AdventureRun.new(config)
+		run.begin()
+	else:
+		run = AdventureRun.from_dict(record.rounds[0].start, config)
+	for round in record.rounds:
+		result.turn = int(round.turn)
+		if run.player.turn != result.turn or _norm(run.to_dict()) != _norm(round.start):
+			result.reason = "回合开始时的状态不一样"
+			return result
+		var fights := 0
+		for entry in round.ops:
+			var op: String = entry.op
+			if op == "resume":
+				run = AdventureRun.from_dict(JSON.parse_string(JSON.stringify(run.snapshot)), config)
+				continue
+			var target: Object = run if op in AdventureRun.FLOW_OPS else run.player if op in RunState.PLAYER_OPS else null
+			if target == null:
+				result.reason = "不认得的操作 %s" % op
+				return result
+			var out: RunState.Outcome = target.callv(op, _ints(entry.args))
+			if not out.ok():
+				result.reason = "%s 没做成（%s）" % [op, out.reason]
+				return result
+			if op == "battle":
+				var expected: Dictionary = round.battles[fights] if fights < round.battles.size() else {}
+				fights += 1
+				result.battles += 1
+				var got := {"foe": run.fight.foe, "enemy": run.foe_lineup(run.fight.foe), "mine": run.player.lineup(),
+					"result": run.fight.result, "fortune": run.fight.fortune}
+				if _norm(got) != _norm(expected):
+					result.reason = "第 %d 次开战不一样" % fights
+					return result
+		result.rounds += 1
+	if header.end in ["out", "clear", "stop"] and run.end != header.end:
+		result.reason = "结束的方式不一样（记录是 %s，重演是 %s）" % [header.end, run.end if run.end else "没结束"]
+		return result
+	result.ok = true
+	result.turn = 0
+	return result
+
+
+## 中途换过数据：回合开始、读档接着打时的数据指纹不止一种
+static func mixed(record: Dictionary) -> bool:
+	return fingerprints(record).size() > 1
+
+
+## 这一局里出现过的数据指纹（回合开始时的、读档时的），按先后，不重复
+static func fingerprints(record: Dictionary) -> Array:
+	var found := []
+	for round in record.rounds:
+		var seen: Array = [round.get("fingerprint", "")]
+		for entry in round.ops:
+			if entry.op == "resume":
+				seen.append(entry.get("fingerprint", ""))
+		for value in seen:
+			if not value in found:
+				found.append(value)
+	return found
+
+
+## 一个回合里最后算数的操作：去掉被退回去的（重来退回选定对手那一刻，调整阵容退回开战前，读档退回最近的存档点）
+static func effective(ops: Array) -> Array:
+	var kept := []
+	var at_pick := 0
+	var at_battle := 0
+	for entry in ops:
+		match entry.op:
+			"retry", "resume":
+				kept.resize(at_pick)
+			"rewind":
+				kept.resize(at_battle)
+			_:
+				if entry.op == "battle":
+					at_battle = kept.size()
+				kept.append(entry)
+				if entry.op == "pick_opponent":
+					at_pick = kept.size()
+	return kept
+
+
+## 留最近 LIMIT 局（按文件名排，前面是结束的时间），更早的删掉；标记了"留着"的不删、不算
+static func prune() -> void:
+	var names := Array(DirAccess.get_files_at(dir)).filter(func(name: String): return name.ends_with(SUFFIX))
+	if names.size() <= LIMIT:
+		return
+	names.sort()
+	names.reverse()
+	var count := 0
+	for name in names:
+		var path := dir.path_join(name)
+		if read(path).get("header", {}).get("keep", false):
+			continue
+		count += 1
+		if count > LIMIT:
+			DirAccess.remove_absolute(path)
+
+
+## 这一局结束（out、clear、stop）：写成正式文件，删掉 current.json。返回文件路径（不写文件、没有回合时是 ""）
+func finish(end: String) -> String:
+	if data.rounds:
+		_summarize(data.rounds[-1])
+	data.header.end = end
+	data.header.ended = _now()
+	return _store(data) if persist else ""
+
+
+# ---- 内部 ----
+
+func _adventure() -> AdventureRun:
+	return _run.get_ref()
+
+
+func _on_op(op: String, args: Array, events: Array) -> void:
+	if data.rounds.is_empty():
+		# 读档时已经选了对手：这一回合不记，从下一回合记起
+		if op == "settle":
+			_after_settle()
+		return
+	_add(op, args, events)
+	var run := _adventure()
+	var round: Dictionary = data.rounds[-1]
+	match op:
+		"pick_opponent":
+			round.picked = run.picked
+			_save()
+		"battle":
+			round.battles.append({"foe": run.fight.foe, "enemy": run.foe_lineup(run.fight.foe), "mine": run.player.lineup(),
+				"result": run.fight.result, "fortune": run.fight.fortune})
+			round.at_battle = _stats(run.player)
+			round.lineup = run.player.lineup()
+			_save()
+		"retry":
+			round.retries += 1
+		"rewind":
+			round.rewinds += 1
+		"settle":
+			round.result = run.results[-1]
+			_after_settle()
+
+
+## 记一笔：操作名、参数，操作针对的牌或天赋（第一件事里的 card、talent、item：买的、卖的、摆的牌，用的效果牌，选的牌和哪个卡包，
+## 选的、删的天赋）。返回记下的这一笔
+func _add(op: String, args: Array, events: Array) -> Dictionary:
+	var entry := {"op": op, "args": args.duplicate(true)}
+	if data.rounds.is_empty():
+		return entry
+	if events:
+		for key in ["card", "talent", "item"]:
+			var id = events[0].get(key)
+			if id is String and id != "":
+				entry[key] = id
+	data.rounds[-1].ops.append(entry)
+	if op in DEBUG_OPS:
+		data.header.debug = true
+	return entry
+
+
+## 结算之后：这一局结束了就写成正式文件，否则开下一个回合
+func _after_settle() -> void:
+	var run := _adventure()
+	if run.end:
+		finish(run.end)
+		return
+	_open_round()
+	_save()
+
+
+## 开一个回合（这一局正在回合开始的那一刻）：上一个回合的概要算好，这一个记下对手、开始时的金币等、完整的状态
+func _open_round() -> void:
+	if data.rounds:
+		_summarize(data.rounds[-1])
+	var run := _adventure()
+	data.rounds.append({
+		"turn": run.player.turn,
+		"fingerprint": GameVersion.fingerprint(),
+		"foes": run.foes.duplicate(true),
+		"picked": run.picked,
+		"result": "",
+		"rewinds": 0,
+		"retries": 0,
+		"at_start": _stats(run.player),
+		"at_battle": {},
+		"lineup": [],
+		"talents": [],
+		"packs": [],
+		"start": run.to_dict(),
+		"ops": [],
+		"battles": [],
+	})
+
+
+## 回合的概要里从操作和状态算的：这个回合拿到的天赋（含别的天赋给的），开的卡包和选的牌（被退回去的不算）
+func _summarize(round: Dictionary) -> void:
+	var run := _adventure()
+	if run == null:
+		return
+	var turn := int(round.turn)
+	round.talents = run.player.talents.filter(func(entry): return entry.turn == turn).map(func(entry): return entry.id)
+	round.packs = effective(round.ops).filter(func(entry): return entry.op == "choose_card" and entry.has("item")) \
+		.map(func(entry): return {"item": entry.item, "card": entry.card})
+
+
+## 写 current.json
+func _save() -> void:
+	if data.rounds:
+		_summarize(data.rounds[-1])
+	if persist:
+		_write(current_path(), JSON.stringify(data).to_utf8_buffer())
+
+
+func _header(run: AdventureRun) -> Dictionary:
+	return {
+		"format": FORMAT,
+		"game_version": GameVersion.number(),
+		"battle_version": BattleSim.VERSION,
+		"state_version": RunState.VERSION,
+		"content": [{"name": "base", "version": GameVersion.number(), "fingerprint": GameVersion.fingerprint()}],
+		"mode": "adventure",
+		"started": _now(),
+		"ended": "",
+		"seed": str(run.config.rng_seed),
+		"difficulty": run.config.difficulty,
+		"end": "",
+		"platform": "mobile" if OS.has_feature("mobile") else "pc",
+		"debug": false,
+		"keep": false,
+	}
+
+
+static func _stats(state: RunState) -> Dictionary:
+	return {"gold": state.gold, "level": state.level, "xp": state.xp, "life": state.life}
+
+
+## current.json 是不是这一局的：种子、难度一样，还没结束，记到的最后一个回合就是现在这个回合
+static func _continues(saved: Dictionary, run: AdventureRun) -> bool:
+	if saved.is_empty() or saved.rounds.is_empty() or saved.header.get("end", "") != "":
+		return false
+	return saved.header.get("seed") == str(run.config.rng_seed) and saved.header.get("difficulty") == run.config.difficulty \
+		and int(saved.rounds[-1].turn) == run.player.turn
+
+
+## 写成正式文件（<结束的时间>-<结果>.json.gz，重名时加 -2、-3……），删掉 current.json，留最近 LIMIT 局。没有回合的不写
+static func _store(record: Dictionary) -> String:
+	if FileAccess.file_exists(current_path()):
+		DirAccess.remove_absolute(current_path())
+	if record.rounds.is_empty():
+		return ""
+	var stamp: String = record.header.ended.replace("-", "").replace(":", "").replace("T", "-").left(13)
+	var base := dir.path_join("%s-%s" % [stamp, record.header.end])
+	var path := base + SUFFIX
+	var n := 2
+	while FileAccess.file_exists(path):
+		path = "%s-%d%s" % [base, n, SUFFIX]
+		n += 1
+	_write(path, JSON.stringify(record).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	prune()
+	return path
+
+
+## 先写 .tmp 再改名
+static func _write(path: String, bytes: PackedByteArray) -> void:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var temp := path + ".tmp"
+	var file := FileAccess.open(temp, FileAccess.WRITE)
+	if file == null or not file.store_buffer(bytes):
+		push_warning("对局记录写入失败：%s" % temp)
+		return
+	file.close()
+	DirAccess.rename_absolute(temp, path)
+
+
+## 比较用：经过一次 JSON（整数、小数一样看待），键排好序
+static func _norm(value: Variant) -> String:
+	return JSON.stringify(JSON.parse_string(JSON.stringify(value)), "", true)
+
+
+## 读回来的数里的整数（JSON 里都是小数）变回整数，接着写的时候还是整数
+static func _ints(value: Variant) -> Variant:
+	if value is float and value == floorf(value) and absf(value) < 1e15:
+		return int(value)
+	if value is Array:
+		return value.map(_ints)
+	if value is Dictionary:
+		var out := {}
+		for key in value:
+			out[key] = _ints(value[key])
+		return out
+	return value
+
+
+## 本地时间，如 2026-12-10T21:35:02
+static func _now() -> String:
+	return Time.get_datetime_string_from_system()

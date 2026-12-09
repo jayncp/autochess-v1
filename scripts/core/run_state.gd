@@ -22,6 +22,7 @@ extends RefCounted
 ##   pick 天赋给的"从几张里选 1 张"（拿 gain 张）。没选完时商店用不了（刷新、买、锁定），摆阵、卖、升级、用效果牌照常。
 ## 摆出来的牌、天赋算已经从牌库、天赋池拿出，没选的放回。两样都会挡住选对手、开战（waiting 给原因，天赋在前）。
 ## 生命（life、max_life）的上限和每次扣多少由流程（AdventureRun）给，打完一场之后的事在 after_battle 里。
+## 玩家的操作（PLAYER_OPS）做成之后调 on_op（可以不给）：冒险模式的对局记录经 AdventureRun 接在这里，这里不认识记录。
 ##
 ## 天赋（3.9，定义和写法的校验在 TalentDB，效果在 TalentEngine）：每个玩家一个天赋池；流程在天赋的回合调 offer_talents
 ## 摆出 6 张。这里只存天赋的状态（talents、talent_pool、talent_order），效果都在 TalentEngine：每个操作做完之后，
@@ -78,7 +79,7 @@ extends RefCounted
 ## - discard {index, talent, next}：删掉第 index 个位置最上面的天赋（这一局移除），next 是露出来的那张（没有是 ""）
 ## - talent {talent, from}：拿到一条天赋（from 是给它的那条天赋，自己选的是 ""）
 ## - trigger {talent, effect}：一条天赋的第 effect 条效果触发了（拿到时立刻做的不记），之后是它做的事
-## - gold {gold}：天赋给的（或拿走的）金币
+## - gold {gold}：天赋给的（或拿走的）金币；调试版加的金币（debug_gold）
 ## - take {slot, card}：天赋从商店拿走第 slot 格（不花钱），之后是 gain
 ## - talent_quality {stage, quality}：第 stage 次天赋的品质改了
 ## - result {result}：打完一场，win、draw、loss
@@ -114,6 +115,9 @@ const OVER_LEVEL_5STAR := 0.1
 ## 天赋一次摆几个位置、一共几张（每个位置明的一张、盖着的一张）
 const TALENT_SLOTS := 3
 const TALENT_OFFER := 6
+## 玩家的操作（方法名）：做成之后调 on_op。流程调的（start_round、offer_talents、after_battle、gain、lose、replace）不算
+const PLAYER_OPS := ["refresh", "set_locked", "buy", "buy_level", "sell", "drop", "split", "unequip", "sort_hand", "use",
+	"choose_card", "discard_talent", "choose_talent", "debug_gold"]
 
 
 ## 一个操作的结果：reason 不为空就是没做（原因见文件开头），events 是发生了什么
@@ -176,6 +180,8 @@ var talent_pool: CardPool
 var talent_order: Array = []
 ## 玩家自己的随机数（天赋的随机金币、概率）；牌库、天赋池的在它们自己里面
 var rng := RandomNumberGenerator.new()
+## 玩家的操作做成之后调用一次：on_op.call(操作名, 参数, 发生了什么)，操作名是方法名，参数照调用时的原样。不存档
+var on_op := Callable()
 
 
 func _init(run_config: RunConfig) -> void:
@@ -558,7 +564,7 @@ func refresh() -> Outcome:
 	if locked:
 		locked = false
 		events.append({"type": "lock", "locked": false})
-	return _finish(events)
+	return _done("refresh", [], _finish(events))
 
 
 ## 锁定、解锁商店：锁定后下一回合不换
@@ -568,12 +574,12 @@ func set_locked(on: bool) -> Outcome:
 	if locked == on:
 		return Outcome.new("same")
 	locked = on
-	return Outcome.new("", [{"type": "lock", "locked": on}])
+	return _done("set_locked", [on], Outcome.new("", [{"type": "lock", "locked": on}]))
 
 
 ## 买商店第 slot 格，放进手牌末尾（等于 drop([SHOP, slot], [HAND, 末尾])）；买走的格子空着，不补
 func buy(slot: int) -> Outcome:
-	return drop([SHOP, slot], [HAND, hand.size()])
+	return _done("buy", [slot], _drop([SHOP, slot], [HAND, hand.size()]))
 
 
 ## 买一整级：花"升到下一级还差的经验"，升级不刷新商店
@@ -585,7 +591,7 @@ func buy_level() -> Outcome:
 	gold -= cost
 	xp = 0
 	level += 1
-	return _finish([{"type": "level_up", "level": level, "source": "buy", "cost": cost}])
+	return _done("buy_level", [], _finish([{"type": "level_up", "level": level, "source": "buy", "cost": cost}]))
 
 
 ## 卖一张手牌或场上的牌：得卖出价格，牌回牌库（觉醒的 3 张）；带着的装备留下，变成手牌里的一张
@@ -598,7 +604,7 @@ func sell(at: Array) -> Outcome:
 	gold += price
 	var events: Array = [{"type": "sell", "card": id, "from": at, "price": price}]
 	events.append_array(_lose(at, CardPool.RETURN))
-	return _finish(events)
+	return _done("sell", [at], _finish(events))
 
 
 ## 摆阵（3.3 的表）：把 from 的牌放到 to。
@@ -609,6 +615,11 @@ func sell(at: Array) -> Outcome:
 ##   别的手牌 → 手牌：调整顺序；
 ## - 商店的牌 → 手牌、卡位：先买，再按上面对应的一条（被换下来的放在手牌末尾）；买不起整个操作不发生。
 func drop(from: Array, to: Array) -> Outcome:
+	return _done("drop", [from, to], _drop(from, to))
+
+
+## drop、buy 的里面
+func _drop(from: Array, to: Array) -> Outcome:
 	var why := can_drop(from, to)
 	if why:
 		return Outcome.new(why)
@@ -645,7 +656,7 @@ func split(i: int) -> Outcome:
 	var equip: String = item.equip
 	item.equip = ""
 	hand.insert(i + 1, {"card": equip, "equip": ""})
-	return Outcome.new("", [{"type": "unequip", "card": equip, "from": [HAND, i], "to": [HAND, i + 1]}])
+	return _done("split", [i], Outcome.new("", [{"type": "unequip", "card": equip, "from": [HAND, i], "to": [HAND, i + 1]}]))
 
 
 ## 场上第 k 格的角色卸下装备：装备放在手牌末尾，角色留在场上
@@ -658,7 +669,7 @@ func unequip(k: int) -> Outcome:
 	var equip: String = item.equip
 	item.equip = ""
 	hand.append({"card": equip, "equip": ""})
-	return _finish([{"type": "unequip", "card": equip, "from": [LINEUP, k], "to": [HAND, hand.size() - 1]}])
+	return _done("unequip", [k], _finish([{"type": "unequip", "card": equip, "from": [LINEUP, k], "to": [HAND, hand.size() - 1]}]))
 
 
 ## 整理手牌：按图鉴的默认顺序（卡牌序号，角色在前、装备在后；带装备的角色按角色算），一样的保持原来的先后；
@@ -672,7 +683,7 @@ func sort_hand() -> Outcome:
 	if order == range(hand.size()):
 		return Outcome.new("same")
 	hand.assign(order.map(func(i): return hand[i]))
-	return Outcome.new("", [{"type": "sort"}])
+	return _done("sort_hand", [], Outcome.new("", [{"type": "sort"}]))
 
 
 ## 拿到一张牌（3.8）：从牌库拿出（普通 1 张，觉醒 3 张，不够就欠着），放进手牌末尾，检查合成。一次给几张就调用几次。
@@ -760,7 +771,7 @@ func use(i: int) -> Outcome:
 			events.append_array(_xp_levels())
 		"clearance":
 			events.append_array(_sell_at_cost([LINEUP]))
-	return _finish(events)
+	return _done("use", [i], _finish(events))
 
 
 ## 选待选的牌最上面那项（卡包、天赋给的）的第 index 张：选中的那张走"拿到一张牌"的入口（检查合成；天赋给的拿 gain 张），
@@ -783,7 +794,7 @@ func choose_card(index: int) -> Outcome:
 	var events: Array = [chosen]
 	for n in head.get("gain", 1):
 		events.append_array(_gain(card))
-	return _finish(events)
+	return _done("choose_card", [index], _finish(events))
 
 
 ## 天赋的回合（第 stage 次）摆出 6 张：从天赋池里这一次能出、这个品质（talent_order）的天赋里抽 6 种不同的，
@@ -827,7 +838,7 @@ func discard_talent(pos: int) -> Outcome:
 	var slot: Array = talent_offer().slots[pos]
 	var id: String = slot.pop_front()
 	talent_pool.put(id, 1, CardPool.REMOVE)
-	return Outcome.new("", [{"type": "discard", "index": pos, "talent": id, "next": slot[0] if slot else ""}])
+	return _done("discard_talent", [pos], Outcome.new("", [{"type": "discard", "index": pos, "talent": id, "next": slot[0] if slot else ""}]))
 
 
 ## 选现在要选的天赋第 index 个位置最上面那张：其余放回天赋池，拿到它（拿到时的效果立刻做，按选的那一刻的状态算）
@@ -845,7 +856,14 @@ func choose_talent(index: int) -> Outcome:
 				talent_pool.put(other)
 	var events: Array = [{"type": "choose", "kind": "talent", "index": index, "talent": id}]
 	events.append_array(TalentEngine.take(self, id, head.stage, ""))
-	return _finish(events)
+	return _done("choose_talent", [index], _finish(events))
+
+
+## 调试版的入口：直接加金币（不触发天赋；对局记录里看得出用过）
+func debug_gold(amount: int) -> Outcome:
+	gold += amount
+	return _done("debug_gold", [amount], Outcome.new("", [{"type": "gold", "gold": amount}]))
+
 
 ## 选了的天赋一共几颗星（银 1、金 2、彩 3；别的天赋给的不算），对手的补偿用
 func talent_stars() -> int:
@@ -905,7 +923,8 @@ func to_dict() -> Dictionary:
 	}
 
 
-## 从 to_dict 的结果恢复（经过 JSON 的也行）；读回来接着操作，结果和没存过的一样。版本要是 VERSION（旧的由 RunSave 挡掉）
+## 从 to_dict 的结果恢复（经过 JSON 的也行）；读回来接着操作，结果和没存过的一样。版本要是 VERSION（旧的由 RunSave 挡掉），
+## 里面的卡、天赋、效果牌都要认得（unknown，同样由 RunSave 挡掉）；只是数值变了的照读
 static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 	var state := RunState.new(run_config)
 	state.turn = int(data.turn)
@@ -935,8 +954,14 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 		var entry: Dictionary = raw.duplicate(true)
 		for key in ["turn", "stage", "stored"]:
 			entry[key] = int(entry[key])
+		# 天赋的效果条数在新版本里变了：计数按现在的条数补 0 或截掉
+		var effects: int = run_config.talents[entry.id].effects.size()
 		for key in ["counts", "fired"]:
-			entry[key] = entry[key].map(func(n): return int(n))
+			var counts: Array = entry[key].map(func(n): return int(n))
+			counts.resize(mini(counts.size(), effects))
+			while counts.size() < effects:
+				counts.append(0)
+			entry[key] = counts
 		state.talents.append(entry)
 	state.talent_pool = CardPool.from_dict(data.talent_pool)
 	state.talent_order = data.talent_order.map(func(q): return int(q))
@@ -944,6 +969,40 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 	state.rng.state = str(data.rng.state).to_int()
 	TalentEngine.rebuild(state)
 	return state
+
+
+## 存档（to_dict 的结果）里认不得的 id：牌库、商店、手牌、队列、待选的牌里的卡和效果牌，记住的牌，
+## 选了的、待选的、天赋池里的天赋（talents 是现在的天赋定义，单人的是 TalentDB.solo()）。读档的宽松规则：有认不得的这一局作废
+static func unknown(data: Dictionary, talents: Dictionary) -> Array:
+	var cards: Array = data.pool.counts.keys() + data.pool.removed.keys() + data.shop.filter(func(id): return id != "")
+	var talent_ids: Array = data.talent_pool.counts.keys() + data.talent_pool.removed.keys()
+	var found := []
+	for item in data.hand:
+		if not CardDB.has(item.card) and not ItemDB.has(item.card):
+			found.append(item.card)
+		if item.equip != "":
+			cards.append(item.equip)
+	for unit in data.lineup:
+		if unit:
+			cards.append_array([unit.card] + ([unit.equip] if unit.equip != "" else []))
+	for offer in data.pending_cards:
+		cards.append_array(offer.cards)
+		if offer.kind == "pack" and not ItemDB.has(offer.item):
+			found.append(offer.item)
+		elif offer.kind == "pick":
+			talent_ids.append(offer.talent)
+	for offer in data.pending_talents:
+		for slot in offer.slots:
+			talent_ids.append_array(slot)
+	for entry in data.talents:
+		talent_ids.append(entry.id)
+		if entry.from != "":
+			talent_ids.append(entry.from)
+		if entry.kept != "":
+			cards.append(entry.kept)
+	found.append_array(cards.filter(func(id): return not CardDB.has(id)))
+	found.append_array(talent_ids.filter(func(id): return not talents.has(id)))
+	return found
 
 
 # ---- 内部 ----
@@ -1166,4 +1225,11 @@ func _sell_at_cost(zones: Array) -> Array:
 ## 一个操作做完：天赋看一遍发生了什么，再返回
 func _finish(events: Array) -> Outcome:
 	return Outcome.new("", TalentEngine.react(self, events))
+
+
+## 玩家的一个操作（PLAYER_OPS）做完：做成了就告诉 on_op，原样返回
+func _done(op: String, args: Array, out: Outcome) -> Outcome:
+	if out.ok() and on_op.is_valid():
+		on_op.call(op, args, out.events)
+	return out
 

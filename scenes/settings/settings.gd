@@ -1,6 +1,6 @@
 class_name SettingsScene
 extends Control
-## 设置：默认速度、存档位置、清除闯关记录。改了立刻生效、立刻保存，没有"保存"按钮。
+## 设置：默认速度、存档位置、清除闯关记录，最下面一行是游戏的版本号。改了立刻生效、立刻保存，没有"保存"按钮。
 ## 默认速度在开战时读（见 GameSettings）；紧凑模式不在这里，在齿轮菜单里。
 ## 两种打开方式，内容相同：从主菜单进是一个页面（背景用主菜单的，压暗）；从齿轮菜单进是盖在当前页面上面的一层（open_overlay，
 ## 背景是压暗的当前页面，下面的页面照常运行），左上角的返回关掉这一层。
@@ -140,6 +140,14 @@ func _build() -> void:
 	_cleared_hint = _hint("")
 	_group("ui.settings.save", [location, _row("ui.settings.records", _cleared_hint, _clear)])
 	_refresh_records()
+
+	# 最下面一行：游戏的版本号
+	_content.add_child(_gap(28))
+	var version := _hint("")
+	version.name = "Version"
+	version.text = tr("ui.settings.version") % GameVersion.number()
+	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_content.add_child(version)
 
 
 ## 闯关记录：已通关几关；没有记录时（或存档只读时）不能清除

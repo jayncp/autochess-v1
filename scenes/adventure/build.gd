@@ -152,9 +152,9 @@ func open_status() -> RunStatus:
 	return status
 
 
-## 调试版的入口：直接加金币（和别的备战操作一样，到下一个存档点才存进去，重来会退回）
+## 调试版的入口：直接加金币（和别的备战操作一样，到下一个存档点才存进去，重来会退回；对局记录里记成调试的操作）
 func add_gold() -> void:
-	state.gold += ADD_GOLD
+	state.debug_gold(ADD_GOLD)
 	refresh()
 
 

@@ -7,6 +7,7 @@ extends SceneTree
 const Harness := preload("res://tests/battle_harness.gd")
 const RunStateTests := preload("res://tests/run_state_tests.gd")
 const AdventureTests := preload("res://tests/adventure_tests.gd")
+const RunRecordTests := preload("res://tests/run_record_tests.gd")
 const TalentTests := preload("res://tests/talent_tests.gd")
 const ShopPageTests := preload("res://tests/shop_page_tests.gd")
 const AdventurePageTests := preload("res://tests/adventure_page_tests.gd")
@@ -21,6 +22,8 @@ const CARD_CHECKS_PATH := "res://tests/cases/card_checks.json"
 const LINEUP_CODES_PATH := "res://tests/cases/lineup_codes.json"
 const TEST_FILES := ["test_settings.cfg", "test_save.json", "test_save.json.bak", "test_save.json.tmp", "test_save.json.broken",
 	"test_run.json", "test_run.json.bak", "test_run.json.tmp"]
+## 对局记录的目录：测试和冒烟流程开的冒险都记在这里，开始时清空
+const TEST_RECORDS := "user://test_records/adventure"
 
 
 class ErrorCatcher extends Logger:
@@ -40,12 +43,14 @@ func _initialize() -> void:
 	create_timer(TIMEOUT_SEC).timeout.connect(_on_timeout)
 	GameSettings.path = "user://test_settings.cfg"
 	SaveData.path = "user://test_save.json"
+	RunRecord.dir = TEST_RECORDS
 	_remove_test_files()
 	await process_frame
 	_check_data()
 	_run_lineup_codes()
 	_failures.append_array(RunStateTests.new().run())
 	_failures.append_array(AdventureTests.new().run())
+	_failures.append_array(RunRecordTests.new().run())
 	_failures.append_array(TalentTests.new().run())
 	# 测试卡（tests/cases/cards.json）只在规则用例、单元测试、回放检查里用，之后移除，不影响数据检查和冒烟流程
 	Harness.add_test_cards()
@@ -752,6 +757,9 @@ func _remove_test_files() -> void:
 	for file in TEST_FILES:
 		if FileAccess.file_exists("user://" + file):
 			DirAccess.remove_absolute("user://" + file)
+	if DirAccess.dir_exists_absolute(TEST_RECORDS):
+		for name in DirAccess.get_files_at(TEST_RECORDS):
+			DirAccess.remove_absolute(TEST_RECORDS.path_join(name))
 
 
 ## 测回放时长（cli/replay_time.gd）：不真的等，一次播完，记下时长和每个时点；最后的局面照样和 BattleSim 一致
@@ -863,6 +871,9 @@ func _run_smoke() -> void:
 		_failures.append("[smoke-settings] 改了设置应立刻保存，实际 %s×" % GameSettings.speed)
 	if settings.has_method("set_compact"):
 		_failures.append("[smoke-settings] 紧凑模式应只在齿轮菜单里")
+	var version: Label = settings.find_child("Version", true, false)
+	if GameVersion.number() == "" or version == null or not version.text.ends_with(" " + GameVersion.number()):
+		_failures.append("[smoke-settings] 最下面应有一行版本号（项目设置里是 %s）" % GameVersion.number())
 	settings._on_back_button_pressed()
 	await _frames(2)
 

@@ -33,6 +33,7 @@ func run() -> Array[String]:
 	_test_rewind()
 	_test_save_points()
 	_test_save_file()
+	_test_lenient_load()
 	_test_whole_runs()
 	RunSave.clear()
 	print("冒险模式：%d 组" % _groups)
@@ -529,6 +530,47 @@ func _test_save_file() -> void:
 	_check(RunSave.exists(), "打完还没结算时存档还在")
 	run.settle()
 	_same([run.end, RunSave.exists()], ["stop", false], "一局结束删掉存档")
+
+
+## 读档的宽松规则（docs/plans/run-record.md 第 4 节）：这一局里有认不得的卡、天赋、效果牌、难度时作废（old）；
+## 只是数值变了的接着打：天赋的效果条数变了，计数按现在的条数补齐
+func _test_lenient_load() -> void:
+	_groups += 1
+	var run := AdventureRun.new(RunConfig.for_adventure(21))
+	run.persist = true
+	run.begin()
+	var bot := RunBot.new(run.player)
+	while run.player.talents.is_empty():
+		bot.play(run)
+		if run.player.talents.is_empty():
+			run.battle()
+			run.settle()
+	var good: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(RunSave.path))
+	_same([RunSave.check(), AdventureRun.unknown(good.run)], ["", []], "正式数据的存档都认得")
+	var cases := [
+		["牌库里的卡", func(d): d.run.player.pool.counts["ghost"] = 1],
+		["手牌", func(d): d.run.player.hand.append({"card": "ghost", "equip": ""})],
+		["对手的阵容", func(d): d.run.foes[0].code = "ghost / soldier"],
+		["对手的卡包", func(d): d.run.foes[1].pack = "ghost"],
+		["选了的天赋", func(d): d.run.player.talents[0].id = "ghost"],
+		["天赋池", func(d): d.run.player.talent_pool.removed["ghost"] = 1],
+		["难度", func(d): d.run.difficulty = "ghost"],
+	]
+	for c in cases:
+		var data := good.duplicate(true)
+		c[1].call(data)
+		for suffix in ["", ".bak"]:
+			FileAccess.open(RunSave.path + suffix, FileAccess.WRITE).store_string(JSON.stringify(data))
+		_same([RunSave.check(), RunSave.load_run()], ["old", null], "认不得的%s：不能继续" % c[0])
+	var data := good.duplicate(true)
+	for key in ["counts", "fired"]:
+		data.run.player.talents[0][key] = []
+	FileAccess.open(RunSave.path, FileAccess.WRITE).store_string(JSON.stringify(data))
+	var loaded := RunSave.load_run()
+	var effects: int = TalentDB.talent(good.run.player.talents[0].id).effects.size()
+	_check(loaded != null and loaded.player.talents[0].counts == range(effects).map(func(_n): return 0)
+		and loaded.player.talents[0].fired.size() == effects, "天赋的效果条数变了：照读，计数补齐")
+	RunSave.clear()
 
 
 ## 整局：正式数据，机器人用两种选对手的打法各打几局：每一步做成、张数守恒、没有凑够三张没合成的，生命和回合不越界；

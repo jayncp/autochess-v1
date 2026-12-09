@@ -106,7 +106,7 @@ func _on_to_adventure() -> void:
 		return
 	var entry := AdventureEntry.open(get_node("MenuScene"))
 	entry.continued.connect(func():
-		AdventureRun.current = RunSave.load_run()
+		AdventureRun.resume()
 		_open_adventure())
 	entry.started.connect(_new_run)
 

@@ -47,6 +47,11 @@ static func load_economy() -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(ECONOMY_PATH))
 
 
+## 回合表里有没有这个难度
+static func has_difficulty(difficulty_name: String) -> bool:
+	return JSON.parse_string(FileAccess.get_file_as_string(ADVENTURE_PATH)).difficulties.has(difficulty_name)
+
+
 ## 一个难度的规则，卡包的分组（pack_groups）、天赋品质的几种顺序（talent_orders）并进来
 static func load_adventure(difficulty_name: String) -> Dictionary:
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ADVENTURE_PATH))

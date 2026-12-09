@@ -20,6 +20,7 @@ func _initialize() -> void:
 	GameSettings.path = "user://capture_settings.cfg"
 	SaveData.path = "user://capture_save.json"
 	RunSave.path = "user://capture_run.json"
+	RunRecord.dir = "user://capture_records/adventure"
 	# 手机宽度（2376）按手机的样子画：细看面板、菜单项更大，按钮的点击范围扩到 110
 	global_var.touch = width > 2100
 	if global_var.touch and not (args.size() > 3 and args[3] == "nosafe"):

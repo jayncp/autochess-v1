@@ -44,6 +44,10 @@ run-demo *args:
 adventure-stats games="200":
     {{limit}} {{godot}} --headless --path . --script res://cli/adventure_stats.gd -- {{games}}
 
+# 冒险模式的对局记录（.json.gz 或正在打的 current.json）：打印概要；版本和数据指纹都和现在一样时重演一遍，每回合核对，对不上报是第几回合
+run-record file:
+    {{limit}} {{godot}} --headless --path . --script res://cli/run_record.gd -- "{{invocation_directory()}}" "{{file}}"
+
 # 冒险模式的对手库（data/opponents.json）：按档、体系列出来，卡名是中文
 opponents *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/opponents.gd -- {{args}}
