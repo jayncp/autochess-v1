@@ -12,10 +12,7 @@ signal pressed
 ## 卡包的图、头像的直径（PC、手机）
 const PACK := {false: 60.0, true: 72.0}
 const PORTRAIT := {false: 34.0, true: 40.0}
-const TIERS := {false: {"text": "ui.adventure.tier_normal", "bg": Color("23406e"), "fg": Color("dbe9ff"), "line": Color("8fb4e8")},
-	true: {"text": "ui.adventure.tier_strong", "bg": Color("7a1828"), "fg": Color("ffe2dc"), "line": Color("ff8a7a")}}
 const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 
 ## 一共能占多宽（头像多时叠得紧一点）
 var room := 340.0
@@ -99,7 +96,7 @@ func show_run(run: AdventureRun) -> void:
 	var foe: Dictionary = run.foes[run.picked]
 	var pill := PanelContainer.new()
 	pill.mouse_filter = MOUSE_FILTER_IGNORE
-	var style: Dictionary = TIERS[bool(foe.strong)]
+	var style: Dictionary = TierBadge.STYLES[bool(foe.strong)]
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.016, 0.024, 0.063, 0.78)
 	box.set_corner_radius_all(30)
@@ -110,13 +107,13 @@ func show_run(run: AdventureRun) -> void:
 	box.content_margin_top = 4
 	box.content_margin_bottom = 4
 	if foe.strong:
-		box.shadow_color = Color(1, 0.35, 0.27, 0.35)
+		box.shadow_color = style.glow
 		box.shadow_size = 10
 	pill.add_theme_stylebox_override("panel", box)
 	var inside := HBoxContainer.new()
 	inside.mouse_filter = MOUSE_FILTER_IGNORE
 	inside.add_theme_constant_override("separation", 6)
-	inside.add_child(tier_tag(bool(foe.strong), 18))
+	inside.add_child(TierBadge.make(bool(foe.strong), 18, false))
 	var units := HBoxContainer.new()
 	units.mouse_filter = MOUSE_FILTER_IGNORE
 	var lineup := AdventureRun.lineup_of(foe.code)
@@ -139,29 +136,6 @@ func show_run(run: AdventureRun) -> void:
 	add_child(pack_image(foe.pack, PACK[touch]))
 
 
-## 强弱的小标签："普通"（钢蓝）、"强敌"（暗红）
-static func tier_tag(strong: bool, font_size: int) -> Label:
-	var style: Dictionary = TIERS[strong]
-	var label := Label.new()
-	label.mouse_filter = MOUSE_FILTER_IGNORE
-	label.text = style.text
-	label.add_theme_font_override("font", SERIF_HEAVY)
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", style.fg)
-	label.size_flags_vertical = SIZE_SHRINK_CENTER
-	var box := StyleBoxFlat.new()
-	box.bg_color = style.bg
-	box.set_corner_radius_all(16)
-	box.border_color = style.line
-	box.set_border_width_all(1)
-	box.content_margin_left = 8
-	box.content_margin_right = 8
-	box.content_margin_top = 3
-	box.content_margin_bottom = 3
-	label.add_theme_stylebox_override("normal", box)
-	return label
-
-
 ## 卡包的图（效果牌的卡图），size 见方
 static func pack_image(id: String, size: float) -> TextureRect:
 	var image := TextureRect.new()
@@ -175,11 +149,6 @@ static func pack_image(id: String, size: float) -> TextureRect:
 
 
 func _text(key: String) -> Label:
-	var label := Label.new()
-	label.mouse_filter = MOUSE_FILTER_IGNORE
-	label.text = key
-	label.add_theme_font_override("font", SANS_MEDIUM)
-	label.add_theme_font_size_override("font_size", 20)
-	label.add_theme_color_override("font_color", Color(1, 0.94, 0.84, 0.7))
+	var label := UiLabel.make(key, SANS_MEDIUM, 20, Color(1, 0.94, 0.84, 0.7))
 	label.size_flags_vertical = SIZE_SHRINK_CENTER
 	return label

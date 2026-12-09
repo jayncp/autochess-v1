@@ -11,7 +11,6 @@ extends Modal
 signal chose(index: int)
 
 const BACK_ICON := preload("res://assets/ui/icons/back.png")
-const ICONS := {false: preload("res://assets/ui/icons/tier_normal.png"), true: preload("res://assets/ui/icons/tier_strong.png")}
 const SANS := preload("res://assets/fonts/sans.tres")
 const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
@@ -25,13 +24,6 @@ const PACK := {false: 120.0, true: 136.0}
 const PAD := {"x": 20.0, "top": 40.0, "bottom": 18.0}
 const GAP_CARD := 14.0
 const GAP_ROW := 20.0
-## 两种强弱的颜色：整排的底和边、牌子的底、字、线
-const STYLES := {
-	false: {"bg": Color(0.055, 0.086, 0.2, 0.92), "line": Color("8fb4e8"), "tag": Color("23406e"), "tag_end": Color("23406e"),
-		"text": Color("dbe9ff"), "tag_line": Color("8fb4e8"), "glow": Color(0, 0, 0, 0)},
-	true: {"bg": Color(0.17, 0.04, 0.07, 0.92), "line": Color("ff8a7a"), "tag": Color("a3243a"), "tag_end": Color("6a1022"),
-		"text": Color("ffe6e0"), "tag_line": Color("ffb0a2"), "glow": Color(1, 0.35, 0.27, 0.45)},
-}
 
 var run: AdventureRun
 var view := false
@@ -108,7 +100,7 @@ func _build_row(i: int) -> Dictionary:
 	var touch: bool = global_var.touch
 	var foe: Dictionary = run.foes[i]
 	var strong := bool(foe.strong)
-	var style: Dictionary = STYLES[strong]
+	var style: Dictionary = TierBadge.STYLES[strong]
 	var panel := Control.new()
 	panel.mouse_filter = MOUSE_FILTER_IGNORE
 	panel.draw.connect(func():
@@ -129,7 +121,7 @@ func _build_row(i: int) -> Dictionary:
 	info.mouse_filter = MOUSE_FILTER_IGNORE
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	info.add_theme_constant_override("separation", 14 if touch else 12)
-	info.add_child(_tier_badge(strong))
+	info.add_child(TierBadge.make(strong, 26, true))
 	var reward := HBoxContainer.new()
 	reward.mouse_filter = MOUSE_FILTER_IGNORE
 	reward.add_theme_constant_override("separation", 14)
@@ -138,9 +130,9 @@ func _build_row(i: int) -> Dictionary:
 	text.mouse_filter = MOUSE_FILTER_IGNORE
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
 	text.add_theme_constant_override("separation", 2)
-	text.add_child(_label(tr("ui.adventure.win_gives"), SANS_MEDIUM, 18, Color(1, 0.94, 0.84, 0.6)))
-	text.add_child(_label(ItemDB.item_name(foe.pack), SERIF_HEAVY, 30, Color("ffcf6a")))
-	var desc := _label(tr("item_desc." + foe.pack), SANS_MEDIUM, 19, Color(1, 0.94, 0.84, 0.8))
+	text.add_child(UiLabel.make(tr("ui.adventure.win_gives"), SANS_MEDIUM, 18, Color(1, 0.94, 0.84, 0.6)))
+	text.add_child(UiLabel.make(ItemDB.item_name(foe.pack), SERIF_HEAVY, 30, Color("ffcf6a")))
+	var desc := UiLabel.make(tr("item_desc." + foe.pack), SANS_MEDIUM, 19, Color(1, 0.94, 0.84, 0.8))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size.x = INFO[touch] - PACK[touch] - 14
 	text.add_child(desc)
@@ -235,43 +227,9 @@ func _layout() -> void:
 	_own.size = Vector2(right - left - PAD.x, own_h - (12.0 if touch else 18.0))
 
 
-## 强弱的大牌子：图标加字（普通：交叉的剑，强敌：角盔）
-func _tier_badge(strong: bool) -> Control:
-	var style: Dictionary = STYLES[strong]
-	var badge := PanelContainer.new()
-	badge.mouse_filter = MOUSE_FILTER_IGNORE
-	badge.size_flags_horizontal = SIZE_SHRINK_BEGIN
-	var box := StyleBoxFlat.new()
-	box.bg_color = style.tag
-	box.set_corner_radius_all(22)
-	box.border_color = style.tag_line
-	box.set_border_width_all(2)
-	box.content_margin_left = 12
-	box.content_margin_right = 18
-	box.content_margin_top = 4
-	box.content_margin_bottom = 4
-	box.shadow_color = style.glow
-	box.shadow_size = 12 if strong else 0
-	badge.add_theme_stylebox_override("panel", box)
-	var row := HBoxContainer.new()
-	row.mouse_filter = MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 8)
-	var icon := TextureRect.new()
-	icon.texture = ICONS[strong]
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.custom_minimum_size = Vector2(30, 30)
-	icon.modulate = style.text
-	icon.size_flags_vertical = SIZE_SHRINK_CENTER
-	row.add_child(icon)
-	var label := _label(tr("ui.adventure.tier_strong" if strong else "ui.adventure.tier_normal"), SERIF_HEAVY, 26, style.text)
-	row.add_child(label)
-	badge.add_child(row)
-	return badge
-
-
 ## 查看对手时按钮的位置："已选定"（绿色的框）
 func _picked_tag() -> Label:
-	var label := _label(tr("ui.adventure.picked"), SERIF_HEAVY, 26, Color("9cf08a"))
+	var label := UiLabel.make(tr("ui.adventure.picked"), SERIF_HEAVY, 26, Color("9cf08a"))
 	label.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.06, 0.16, 0.08, 0.8)
@@ -288,7 +246,7 @@ func _picked_tag() -> Label:
 
 ## "我方"的小牌子（同科研模式的阵营标签）
 func _own_tag() -> Label:
-	var label := _label(tr("ui.board.ally"), SERIF_HEAVY, 24, Color("e6f0ff"))
+	var label := UiLabel.make(tr("ui.board.ally"), SERIF_HEAVY, 24, Color("e6f0ff"))
 	label.size_flags_vertical = SIZE_SHRINK_CENTER
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color("1d3d7a")
@@ -322,13 +280,3 @@ func _front_mark() -> HBoxContainer:
 	label.add_theme_font_size_override("font_size", 20)
 	mark.add_child(label)
 	return mark
-
-
-func _label(text: String, font: Font, font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.mouse_filter = MOUSE_FILTER_IGNORE
-	label.text = text
-	label.add_theme_font_override("font", font)
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	return label

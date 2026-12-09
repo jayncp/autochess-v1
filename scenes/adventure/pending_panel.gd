@@ -125,15 +125,8 @@ func _draw_gain() -> void:
 	var center := Vector2((PAD + cards_left) / 2, size.y / 2)
 	var top := tr("ui.adventure.pick_one")
 	var bottom := tr("ui.adventure.gain_n") % n
-	_centered(top, SANS_MEDIUM, 26, center - Vector2(0, 24), Color(1, 0.94, 0.84, 0.8))
-	_centered(bottom, SERIF_HEAVY, 36, center + Vector2(0, 22), GOLD)
-
-
-func _centered(text: String, font: Font, font_size: int, center: Vector2, color: Color) -> void:
-	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var at := Vector2(center.x - width / 2, center.y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2)
-	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color(0, 0, 0, 0.7))
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	EconPanel.centered(self, SANS_MEDIUM, top, center - Vector2(0, 24), 26, Color(1, 0.94, 0.84, 0.8), Color(0, 0, 0, 0.7))
+	EconPanel.centered(self, SERIF_HEAVY, bottom, center + Vector2(0, 22), 36, GOLD, Color(0, 0, 0, 0.7))
 
 
 # ---------- 天赋 ----------

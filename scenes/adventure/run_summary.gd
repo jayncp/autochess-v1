@@ -121,12 +121,12 @@ func _stats(line: Color) -> HBoxContainer:
 	row.mouse_filter = MOUSE_FILTER_IGNORE
 	var round_value := HBoxContainer.new()
 	round_value.alignment = BoxContainer.ALIGNMENT_CENTER
-	round_value.add_child(_label(str(info.turn), SANS_BOLD, 52, Color.WHITE))
-	var total := _label("/%d" % info.rounds, SANS_BOLD, 26, Color(1, 1, 1, 0.55))
+	round_value.add_child(UiLabel.make(str(info.turn), SANS_BOLD, 52, Color.WHITE))
+	var total := UiLabel.make("/%d" % info.rounds, SANS_BOLD, 26, Color(1, 1, 1, 0.55))
 	total.size_flags_vertical = SIZE_SHRINK_END
 	round_value.add_child(total)
 	row.add_child(_stat("ui.adventure.round", round_value, line))
-	row.add_child(_stat("ui.adventure.wins", _label(str(info.wins), SANS_BOLD, 52, Color.WHITE), line))
+	row.add_child(_stat("ui.adventure.wins", UiLabel.make(str(info.wins), SANS_BOLD, 52, Color.WHITE), line))
 	var hearts := HBoxContainer.new()
 	hearts.alignment = BoxContainer.ALIGNMENT_CENTER
 	hearts.add_theme_constant_override("separation", 4)
@@ -146,7 +146,7 @@ func _stat(key: String, value: Control, line: Color) -> PanelContainer:
 	var column := VBoxContainer.new()
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.add_theme_constant_override("separation", 2)
-	var caption := _label(tr(key), SERIF_HEAVY, 20, Color(1, 0.94, 0.84, 0.75))
+	var caption := UiLabel.make(tr(key), SERIF_HEAVY, 20, Color(1, 0.94, 0.84, 0.75))
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(caption)
 	value.size_flags_horizontal = SIZE_SHRINK_CENTER
@@ -161,7 +161,7 @@ func _lineup_row(line: Color) -> PanelContainer:
 	block.size_flags_horizontal = SIZE_SHRINK_CENTER
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
-	var tag := _label(tr("ui.adventure.lineup"), SERIF_HEAVY, 24, Color("e6f0ff"))
+	var tag := UiLabel.make(tr("ui.adventure.lineup"), SERIF_HEAVY, 24, Color("e6f0ff"))
 	tag.size_flags_vertical = SIZE_SHRINK_CENTER
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color("1d3d7a")
@@ -217,16 +217,6 @@ func _button(key: String, icon: Texture2D, primary: bool) -> UiButton:
 	if primary:
 		button.theme_type_variation = &"PrimaryButton"
 	return button
-
-
-func _label(text: String, font: Font, font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_override("font", font)
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.mouse_filter = MOUSE_FILTER_IGNORE
-	return label
 
 
 ## 通关：王冠后面一圈光芒

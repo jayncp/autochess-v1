@@ -300,12 +300,6 @@ func release_shop() -> Array:
 	return cards
 
 
-## 卡包里选的那张牌在画布上的范围（选了之后新的手牌从这里飞过去）
-func pending_rect(i: int) -> Rect2:
-	var card = pending_cards[i]
-	return _rect(card)
-
-
 func _label_offer(card, i: int) -> void:
 	var id: String = state.shop[i]
 	var near: bool = CardDB.card(id).type == "character" and state.owned(id) == 2

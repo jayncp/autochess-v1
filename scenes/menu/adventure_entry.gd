@@ -82,12 +82,12 @@ func _glance() -> PanelContainer:
 	var round_box := VBoxContainer.new()
 	round_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	round_box.add_theme_constant_override("separation", 0)
-	var caption := _label(tr("ui.adventure.round"), SERIF, 18, Color(0.95, 0.9, 0.77, 0.75))
+	var caption := UiLabel.make(tr("ui.adventure.round"), SERIF, 18, Color(0.95, 0.9, 0.77, 0.75))
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	round_box.add_child(caption)
 	var number := HBoxContainer.new()
-	number.add_child(_label(str(info.turn), SANS_BOLD, 46, Color.WHITE))
-	var total := _label("/%d" % info.rounds, SANS_BOLD, 22, Color(1, 1, 1, 0.55))
+	number.add_child(UiLabel.make(str(info.turn), SANS_BOLD, 46, Color.WHITE))
+	var total := UiLabel.make("/%d" % info.rounds, SANS_BOLD, 22, Color(1, 1, 1, 0.55))
 	total.size_flags_vertical = SIZE_SHRINK_END
 	number.add_child(total)
 	round_box.add_child(number)
@@ -148,15 +148,6 @@ func _button(key: String, primary: bool) -> UiButton:
 	if primary:
 		button.theme_type_variation = &"PrimaryButton"
 	return button
-
-
-func _label(text: String, font: Font, font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_override("font", font)
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	return label
 
 
 ## 点框外关闭
