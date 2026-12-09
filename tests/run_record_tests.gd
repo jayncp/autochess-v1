@@ -2,7 +2,8 @@ extends "res://tests/run_state_tests.gd"
 ## 冒险模式的对局记录（RunRecord）和版本（GameVersion）的测试（docs/plans/run-record.md 第 7 节里和记录有关的几条）：
 ## 记录只是旁观（记不记，一局的结果都一样）；机器人打一局（输了的回合两种重来、中途退出再继续），写出的记录按格式核对，
 ## 用它重演每回合、每次开战都对上；版本、指纹不一样时拒绝重演，数据中途变了的标出来，改过的记录重演时报出是第几回合；
-## 放弃的一局也存、调试入口记在文件头、没做成的操作不记；读档时没有 current.json 从下一回合记起；100 局的上限和"留着"。
+## 放弃的一局也存、调试入口记在文件头、没做成的操作不记；读档时没有 current.json 从下一回合记起；100 局的上限和"留着"；
+## 选定天赋的存档点（run.json、current.json 都写，读档退回到它，重演对得上）。
 ## 由 run_tests.gd 调用。用正式数据；存档、记录用测试专用的文件和目录，结束时清掉。
 
 const TestFiles := preload("res://tests/test_files.gd")
@@ -25,6 +26,7 @@ func run() -> Array[String]:
 	_test_abandon()
 	_test_resume_fresh()
 	_test_tagged_record()
+	_test_talent_save_point()
 	_test_limit()
 	_clean()
 	RunRecord.dir = _dir_before
@@ -242,6 +244,104 @@ func _test_resume_fresh() -> void:
 	_same(RunRecord.replay(record).ok, true, "从第 4 回合记起的也能重演")
 	AdventureRun.current = null
 	_clean()
+
+
+## 选定天赋之后存一次档（AdventureRun.SAVE_OPS、save_point）：run.json、current.json 都写，连同选定之前的买卖；选定之前退出回到回合开始，
+## 之后退出回到选定那一刻；对局记录里读档退回到最近的存档点（RunRecord.effective），整局重演对得上。
+## 不接记录的另一局：一个回合里选两次各存一次；全场进化这种选定时随机的，读档之后和选定时一样、接着打也一样；
+## 选定对手之后不存（重来这回合读的选定对手那一刻不会被盖掉）
+func _test_talent_save_point() -> void:
+	_groups += 1
+	_clean()
+	var run := AdventureRun.start(48)
+	_play(run, 3)
+	var round_start: Variant = _json(run.snapshot)
+	_check(run.round_info().talent and not run.player.talent_offer().is_empty(), "第 3 回合有天赋要选")
+	run.player.debug_gold(20)
+	_buy(run.player)
+	run = AdventureRun.resume()
+	_same(_json(run.to_dict()), round_start, "选定之前退出：回到回合开始，天赋还没选")
+	run.player.debug_gold(20)
+	_buy(run.player)
+	run.player.choose_talent(0)
+	var chosen: Variant = _json(run.to_dict())
+	_same([_json(run.snapshot), _json(RunSave.load_run().to_dict())], [chosen, chosen], "选定天赋时存档：天赋、金币、手牌、商店都是选定之后的，连同之前的买卖")
+	var ops: Array = RunRecord.read(RunRecord.current_path()).rounds[-1].ops
+	_same(ops.slice(-3).map(func(e): return e.op), ["debug_gold", "buy", "choose_talent"], "选定天赋时也写 current.json")
+	_buy(run.player)
+	run = AdventureRun.resume()
+	_same(_json(run.to_dict()), chosen, "选定之后退出：回到选定天赋那一刻")
+	_play(run)
+	var record := RunRecord.read(records_dir.path_join(_finished()[-1]))
+	# 存档点之后没写进 current.json 的操作本来就不在记录里；第 3 回合记下的是：第一次读档、选定天赋（和之前的买卖）、第二次读档、之后的
+	var third: Array = record.rounds.filter(func(r): return int(r.turn) == 3)[0].ops
+	_same([third.slice(0, 5).map(func(e): return e.op), RunRecord.effective(third).slice(0, 3).map(func(e): return e.op)],
+		[["resume", "debug_gold", "buy", "choose_talent", "resume"], ["debug_gold", "buy", "choose_talent"]],
+		"记录里选定天赋之后读档：退回选定那一刻，选定和之前的操作都算数")
+	_same(RunRecord.effective([{"op": "buy"}, {"op": "choose_talent"}, {"op": "pick_opponent"}, {"op": "battle"}, {"op": "retry"}, {"op": "buy"},
+		{"op": "resume"}]).map(func(e): return e.op), ["buy", "choose_talent", "pick_opponent"], "重来、读档之后还是退回选定对手那一刻")
+	_same(RunRecord.effective([{"op": "pick_opponent"}, {"op": "choose_talent"}, {"op": "resume"}]).map(func(e): return e.op), ["pick_opponent"],
+		"选定对手之后的选定天赋不算存档点（同 AdventureRun.save_point）")
+	var replayed := RunRecord.replay(record)
+	_check(replayed.ok and replayed.rounds == record.rounds.size(), "选定天赋之后读档过的一局，重演都对上：%s" % replayed)
+	AdventureRun.current = null
+	_clean()
+	# 不接记录的一局（只写 run.json）：一个回合里选两次（再摆一项，像天赋给的天赋），各存一次
+	run = AdventureRun.new(RunConfig.for_adventure(49))
+	run.persist = true
+	run.begin()
+	_play(run, 3)
+	_same(run.can_pick(0), "pending_talent", "有天赋没选时不能选对手（选定天赋的存档点总在选定对手之前）")
+	run.player.choose_talent(0)
+	var first: Variant = _json(run.to_dict())
+	_same(_json(RunSave.load_run().to_dict()), first, "第一次选定存一次")
+	run.player.offer_talents(2)
+	run.player.choose_talent(1)
+	var second: Variant = _json(run.to_dict())
+	_check(second != first and _json(RunSave.load_run().to_dict()) == second, "第二次选定再存一次")
+	# 全场进化（选定时随机）：读档之后的阵容和选定时一样，两边接着打到底也一样
+	var stars := func(r: AdventureRun) -> Array:
+		return r.player.lineup_slots.filter(func(u): return not u.is_empty()).map(func(u): return CardDB.card(u.card).star)
+	var before: Array = stars.call(run)
+	_offer(run.player, "t164", 2)
+	run.player.choose_talent(0)
+	var loaded := RunSave.load_run()
+	_check(stars.call(run) != before and _json(loaded.to_dict()) == _json(run.to_dict()), "全场进化：读档之后和选定时一样（%s → %s）" % [before, stars.call(run)])
+	for r in [run, loaded]:
+		_play(r)
+	_same([_json(loaded.to_dict()), loaded.results, loaded.end], [_json(run.to_dict()), run.results, run.end], "读回来的和没读档的接着打，结果逐项相同")
+	# 选定对手之后不存：重来这回合读的选定对手那一刻不会被盖掉（正常选定对手之后没有天赋要选，这里硬摆一项）
+	run = AdventureRun.new(RunConfig.for_adventure(50))
+	run.persist = true
+	run.begin()
+	_play(run, 3)
+	run.player.choose_talent(0)
+	RunBot.new(run.player).play(run)
+	var at_pick: Variant = _json(run.to_dict())
+	_offer(run.player, "t001", 1)
+	run.player.choose_talent(0)
+	_same([_json(run.snapshot), _json(RunSave.load_run().to_dict())], [at_pick, at_pick], "选定对手之后选天赋不存档")
+	# 场上只留一个士兵，打输了好重来（重来会把这些都退回去）
+	for i in RunState.LINEUP_SIZE:
+		run.player.lineup_slots[i] = {}
+	run.player.lineup_slots[0] = RunState.new_item("soldier")
+	run.battle()
+	_same([run.retry().reason, _json(run.to_dict())], ["", at_pick], "重来这回合读回选定对手那一刻（带着之前选定的天赋）")
+	RunSave.clear()
+
+
+## 摆出一项只有 id 这一张的待选的天赋（第 stage 次），从天赋池拿出
+func _offer(state: RunState, id: String, stage: int) -> void:
+	state.talent_pool.take(id)
+	state.pending_talents.append({"stage": stage, "quality": int(state.config.talents[id].quality), "slots": [[id], [], []]})
+
+
+## 买商店里第一张买得起的（对局记录里是一步 buy）
+func _buy(state: RunState) -> void:
+	for slot in state.shop.size():
+		if state.can_buy(slot) == "":
+			state.buy(slot)
+			return
 
 
 ## 带加成的一局（docs/plans/card-tags.md 第 8 节）：场上的牌带着标签、有全队的加成的天赋，从这一回合记起；每次开战的单位记下全部标签，

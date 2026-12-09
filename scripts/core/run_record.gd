@@ -11,8 +11,8 @@ extends RefCounted
 ## 重演（replay）：按记录从第一个回合打一遍，每一步照原样调同一个操作，每回合核对开始时的状态、每次开战的结果，对不上就停下来报是第几回合。
 ## 能不能重演、重看战斗（replayable）：记录格式、战斗规则、对局状态的版本和每个回合的数据指纹都要和现在的游戏一样。
 ##
-## 正在打的一局在 <dir>/current.json，和 run.json 同一个时机写（进入回合、选定对手、开战）。退出再进来接着记，先记一笔 resume
-## （读回最近的存档点：选定对手那一刻或回合开始）。一局结束（out、clear、stop）或放弃（abandon：开了新的一局）时写成
+## 正在打的一局在 <dir>/current.json，和 run.json 同一个时机写（进入回合、选定天赋、选定对手、开战）。退出再进来接着记，先记一笔 resume
+## （读回最近的存档点：回合开始、选定天赋或选定对手那一刻）。一局结束（out、clear、stop）或放弃（abandon：开了新的一局）时写成
 ## <dir>/<结束的时间>-<结果>.json.gz，留最近 LIMIT 局，更早的删掉。标记了"留着"的文件名结尾加 -keep（set_kept 改名），
 ## 不删，也不算在 LIMIT 局里；清理只看文件名，不读文件。
 
@@ -269,15 +269,20 @@ static func fingerprints(record: Dictionary) -> Array:
 	return found
 
 
-## 一个回合里最后算数的操作：去掉被退回去的（重来退回选定对手那一刻，调整阵容退回开战前，读档退回最近的存档点）
+## 一个回合里最后算数的操作：去掉被退回去的（重来退回选定对手那一刻，调整阵容退回开战前，
+## 读档退回最近的存档点：回合开始、选定天赋这类（AdventureRun.SAVE_OPS）或选定对手）
 static func effective(ops: Array) -> Array:
 	var kept := []
 	var at_pick := 0
+	var at_save := 0
 	var at_battle := 0
 	for entry in ops:
 		match entry.op:
-			"retry", "resume":
+			"retry":
 				kept.resize(at_pick)
+				at_save = at_pick
+			"resume":
+				kept.resize(at_save)
 			"rewind":
 				kept.resize(at_battle)
 			_:
@@ -286,6 +291,9 @@ static func effective(ops: Array) -> Array:
 				kept.append(entry)
 				if entry.op == "pick_opponent":
 					at_pick = kept.size()
+				# 同 AdventureRun.save_point：选定对手之后的不算存档点
+				if entry.op == "pick_opponent" or entry.op in AdventureRun.SAVE_OPS and at_pick == 0:
+					at_save = kept.size()
 	return kept
 
 
@@ -368,6 +376,8 @@ func _on_op(op: String, args: Array, events: Array) -> void:
 		"settle":
 			round.result = run.results[-1]
 			_after_settle()
+	if op in AdventureRun.SAVE_OPS and run.picked < 0:
+		_save()
 
 
 ## 记一笔：操作名、参数，操作针对的牌或天赋（第一件事里的 card、talent、item：买的、卖的、摆的牌，用的效果牌，选的牌和哪个卡包，

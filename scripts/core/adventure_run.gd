@@ -8,7 +8,8 @@ extends RefCounted
 ## 操作和 RunState 一样：先检查（can_*），不能做什么都不改、返回带原因的 Outcome；能做就改状态，Outcome 带"发生了什么"。
 ## 备战那一半（买卖、摆阵、开卡包……）直接调 player 的操作。
 ##
-## 存档点只有两处：进入回合、选定对手（_save）。每个存档点把全部状态记进 snapshot，persist 为真时写进 RunSave。
+## 存档点：进入回合、选定天赋（玩家的操作里做成之后存一次的 SAVE_OPS，save_point）、选定对手。每个存档点把全部状态记进 snapshot，
+## persist 为真时写进 RunSave。选定天赋的存档点在选定对手之前（有天赋没选时不能选对手），选定对手之后只有它自己。
 ## 平了、输了有两种重来：retry 读回 snapshot（选定对手那一刻，"重来这回合"）；rewind 读回开战那一刻（before_fight，"调整阵容"，
 ## 只想调一下站位时用），它只在内存里，不写存档文件、不算存档点。两种都连随机数一起退回，之后同样的操作得到同样的结果，可以交替用。
 ## 退出重进读的是存档文件，和 retry 一样。开战不存档：战斗中途退出等于 retry。
@@ -42,6 +43,9 @@ const RESULTS := {2: "win", 1: "loss", 3: "draw"}
 const FINALE_ROUNDS := 5
 ## 流程的操作（方法名）：做成之后调 on_op
 const FLOW_OPS := ["pick_opponent", "battle", "retry", "rewind", "settle"]
+## 玩家的操作（RunState.PLAYER_OPS）里做成之后存一次档的（save_point）：选定天赋。以后的选定事件、事件办完也加在这里。
+## 对局记录按它写 current.json、算读档退回到哪（RunRecord.effective）
+const SAVE_OPS := ["choose_talent"]
 
 ## 正在进行的这一局，场景之间共用；没有为 null
 static var current: AdventureRun
@@ -66,7 +70,7 @@ var attempt := 0
 var fight := {}
 ## 存档点要不要写存档文件（RunSave）
 var persist := false
-## 最近一个存档点的全部状态（to_dict），"重来这回合"读它
+## 最近一个存档点的全部状态（to_dict）：退出重进读的那份；能重来时（选定对手之后）就是选定对手那一刻，"重来这回合"读它
 var snapshot := {}
 ## 开战那一刻的全部状态（to_dict），"调整阵容"读它；只在内存里（不写存档文件），没开战、结算了、读回选定对手那一刻之后是 {}
 var before_fight := {}
@@ -449,6 +453,13 @@ func _draw_pack(options: Array) -> String:
 	return pack
 
 
+## 在这一刻存一次（存档点，SAVE_OPS 做成之后）：同进入回合、选定对手，记下全部状态，要写文件就写。
+## 选定对手之后不存：那时的存档点是选定对手那一刻，"重来这回合"读它，不能盖掉（现在选定对手之后也不会有天赋要选）
+func save_point() -> void:
+	if picked < 0:
+		_save()
+
+
 ## 存档点：记下全部状态，要写文件就写
 func _save() -> void:
 	snapshot = to_dict()
@@ -466,8 +477,10 @@ func _done(op: String, args: Array, events: Array) -> RunState.Outcome:
 	return RunState.Outcome.new("", events)
 
 
-## 玩家的操作（RunState.on_op）和流程的都从这里交给 on_op
+## 玩家的操作（RunState.on_op）和流程的都从这里交给 on_op；是存档点的（SAVE_OPS）先存一次
 func _forward(op: String, args: Array, events: Array) -> void:
+	if op in SAVE_OPS:
+		save_point()
 	if on_op.is_valid():
 		on_op.call(op, args, events)
 
