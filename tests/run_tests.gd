@@ -21,6 +21,8 @@ const CARD_CHECKS_PATH := "res://tests/cases/card_checks.json"
 const LINEUP_CODES_PATH := "res://tests/cases/lineup_codes.json"
 const TEST_FILES := ["test_settings.cfg", "test_save.json", "test_save.json.bak", "test_save.json.tmp", "test_save.json.broken",
 	"test_run.json", "test_run.json.bak", "test_run.json.tmp"]
+## 对局记录的目录：测试和冒烟流程开的冒险都记在这里，开始时清空
+const TEST_RECORDS := "user://test_records/adventure"
 
 
 class ErrorCatcher extends Logger:
@@ -40,6 +42,7 @@ func _initialize() -> void:
 	create_timer(TIMEOUT_SEC).timeout.connect(_on_timeout)
 	GameSettings.path = "user://test_settings.cfg"
 	SaveData.path = "user://test_save.json"
+	RunRecord.dir = TEST_RECORDS
 	_remove_test_files()
 	await process_frame
 	_check_data()
@@ -752,6 +755,9 @@ func _remove_test_files() -> void:
 	for file in TEST_FILES:
 		if FileAccess.file_exists("user://" + file):
 			DirAccess.remove_absolute("user://" + file)
+	if DirAccess.dir_exists_absolute(TEST_RECORDS):
+		for name in DirAccess.get_files_at(TEST_RECORDS):
+			DirAccess.remove_absolute(TEST_RECORDS.path_join(name))
 
 
 ## 测回放时长（cli/replay_time.gd）：不真的等，一次播完，记下时长和每个时点；最后的局面照样和 BattleSim 一致

@@ -13,6 +13,9 @@ extends RefCounted
 ## 只想调一下站位时用），它只在内存里，不写存档文件、不算存档点。两种都连随机数一起退回，之后同样的操作得到同样的结果，可以交替用。
 ## 退出重进读的是存档文件，和 retry 一样。开战不存档：战斗中途退出等于 retry。
 ##
+## 对局记录（RunRecord）：start、resume 开一份记录接在 on_op 上；流程的操作（FLOW_OPS）和玩家的备战操作（RunState.on_op 转过来）
+## 做成之后都调 on_op。没有记录时（测试、机器人的统计）on_op 是空的，什么都不多做。
+##
 ## 原因（Outcome.reason）：
 ## - over：这一局已经结束
 ## - picked：已经选定对手，不能改
@@ -37,6 +40,8 @@ extends RefCounted
 const RESULTS := {2: "win", 1: "loss", 3: "draw"}
 ## 最后几个回合是收尾（docs/plans/adventure-mode.md 第 2 节：第 16–20 回合）：界面上牌子和回合进度那一段变暗红
 const FINALE_ROUNDS := 5
+## 流程的操作（方法名）：做成之后调 on_op
+const FLOW_OPS := ["pick_opponent", "battle", "retry", "rewind", "settle"]
 
 ## 正在进行的这一局，场景之间共用；没有为 null
 static var current: AdventureRun
@@ -65,6 +70,8 @@ var persist := false
 var snapshot := {}
 ## 开战那一刻的全部状态（to_dict），"调整阵容"读它；只在内存里（不写存档文件），没开战、结算了、读回选定对手那一刻之后是 {}
 var before_fight := {}
+## 每个做成了的操作调用一次：on_op.call(操作名, 参数, 发生了什么)，流程的和玩家的（RunState.on_op）都在这里。不存档
+var on_op := Callable()
 
 
 func _init(run_config: RunConfig) -> void:
@@ -75,16 +82,30 @@ func _init(run_config: RunConfig) -> void:
 		pick.seed = hash([config.rng_seed, "talent_order"])
 		config.talent_order = orders[pick.randi_range(0, orders.size() - 1)].duplicate()
 	player = RunState.new(config)
+	player.on_op = _forward
 	player.max_life = int(config.adventure.life)
 	player.life = player.max_life
 	rng.seed = hash([config.rng_seed, "foes"])
 
 
-## 开一局并进入第 1 回合，放进 current；save 为真时每个存档点写存档文件
+## 开一局并进入第 1 回合，放进 current；save 为真时每个存档点写存档文件，并开一份对局记录（没打完的上一局记成放弃）
 static func start(seed_value := randi(), difficulty_name := "easy", save := true) -> AdventureRun:
+	if save:
+		RunRecord.abandon()
 	var run := AdventureRun.new(RunConfig.for_adventure(seed_value, difficulty_name))
 	run.persist = save
 	run.begin()
+	if save:
+		RunRecord.begin(run)
+	current = run
+	return run
+
+
+## 继续存着的一局（读存档文件，能不能继续先用 RunSave.check 查），放进 current；对局记录接着记
+static func resume() -> AdventureRun:
+	var run := RunSave.load_run()
+	if run:
+		RunRecord.resume(run)
 	current = run
 	return run
 
@@ -250,7 +271,7 @@ func pick_opponent(i: int) -> RunState.Outcome:
 	picked = i
 	attempt = 0
 	_save()
-	return RunState.Outcome.new("", [{"type": "pick", "foe": i}])
+	return _done("pick_opponent", [i], [{"type": "pick", "foe": i}])
 
 
 ## 开战：用 BattleSim 算出结果和事件日志（fight.sim，界面拿去回放；对手是第 1 方）。不存档，只把"第几次"写进存档文件
@@ -264,7 +285,7 @@ func battle() -> RunState.Outcome:
 	fight = {"foe": picked, "result": result, "fortune": int(sim.wealth[1]), "sim": sim}
 	attempt += 1
 	_write()
-	return RunState.Outcome.new("", [{"type": "battle", "foe": picked, "result": result, "fortune": fight.fortune}])
+	return _done("battle", [], [{"type": "battle", "foe": picked, "result": result, "fortune": fight.fortune}])
 
 
 ## 重来这回合（平了、输了）：读回选定对手那一刻，之后的操作、随机数都退回去。player 换成读回来的新对象，界面要重新取
@@ -275,7 +296,7 @@ func retry() -> RunState.Outcome:
 	_restore(snapshot.duplicate(true))
 	fight = {}
 	before_fight = {}
-	return RunState.Outcome.new("", [{"type": "retry"}])
+	return _done("retry", [], [{"type": "retry"}])
 
 
 ## 调整阵容（平了、输了）：读回开战那一刻（阵容、手牌、金币、商店、随机数都和开战时一样），不动存档点。
@@ -286,7 +307,7 @@ func rewind() -> RunState.Outcome:
 		return RunState.Outcome.new(why)
 	_restore(before_fight.duplicate(true))
 	fight = {}
-	return RunState.Outcome.new("", [{"type": "rewind"}])
+	return _done("rewind", [], [{"type": "rewind"}])
 
 
 ## 结算（赢了，或者平了、输了选"继续"）：财富的金币入账，输了扣 1 点生命，赢了这个对手的卡包进手牌；
@@ -310,11 +331,11 @@ func settle() -> RunState.Outcome:
 		events.append({"type": "end", "end": end})
 		if persist:
 			RunSave.clear()
-		return RunState.Outcome.new("", events)
+		return _done("settle", [], events)
 	if result == "win":
 		events.append_array(player.gain(foes[picked].pack).events)
 	events.append_array(_start_round().events)
-	return RunState.Outcome.new("", events)
+	return _done("settle", [], events)
 
 
 # ---- 存和读 ----
@@ -416,8 +437,21 @@ func _write() -> void:
 		RunSave.write(snapshot, attempt)
 
 
+## 流程的一个操作做成了：告诉 on_op，返回 Outcome
+func _done(op: String, args: Array, events: Array) -> RunState.Outcome:
+	_forward(op, args, events)
+	return RunState.Outcome.new("", events)
+
+
+## 玩家的操作（RunState.on_op）和流程的都从这里交给 on_op
+func _forward(op: String, args: Array, events: Array) -> void:
+	if on_op.is_valid():
+		on_op.call(op, args, events)
+
+
 func _restore(data: Dictionary) -> void:
 	player = RunState.from_dict(data.player, config)
+	player.on_op = _forward
 	foes = data.foes.duplicate(true)
 	for foe in foes:
 		foe.tier = int(foe.tier)
