@@ -16,7 +16,8 @@ extends RefCounted
 ## 原因（Outcome.reason）：
 ## - over：这一局已经结束
 ## - picked：已经选定对手，不能改
-## - pending：待选的队列里有没选完的（不能选对手、不能开战；单人的规则）
+## - pending_talent：有天赋没选（不能选对手、不能开战）
+## - pending_cards：有待选的牌没选完（同上）。两样都有时给天赋（RunState.waiting）
 ## - invalid：没有这个对手
 ## - no_pick：还没选对手
 ## - no_units：场上一个角色都没有
@@ -190,8 +191,9 @@ func can_pick(i: int) -> String:
 		return "over"
 	if picked >= 0:
 		return "picked"
-	if player.pending:
-		return "pending"
+	var waiting := player.waiting()
+	if waiting:
+		return waiting
 	return "" if i >= 0 and i < foes.size() else "invalid"
 
 
@@ -202,8 +204,9 @@ func can_battle() -> String:
 		return "fought"
 	if picked < 0:
 		return "no_pick"
-	if player.pending:
-		return "pending"
+	var waiting := player.waiting()
+	if waiting:
+		return waiting
 	return "" if player.lineup() else "no_units"
 
 

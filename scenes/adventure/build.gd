@@ -101,8 +101,8 @@ func _ready() -> void:
 	move_child(econ, shop_frame.get_index() + 1)
 	add_child(pending_panel)
 	move_child(pending_panel, econ.get_index())
-	pending_panel.chose.connect(func(i: int): apply(state.choose(i)))
-	pending_panel.discarded.connect(func(i: int): apply(state.discard(i)))
+	pending_panel.chose.connect(func(i: int): apply(state.choose_talent(i)))
+	pending_panel.discarded.connect(func(i: int): apply(state.discard_talent(i)))
 	econ.buy_level_pressed.connect(func(): apply(state.buy_level(), econ.upgrade))
 	econ.refresh_pressed.connect(func(): apply(state.refresh(), econ.refresh_button))
 	econ.lock_pressed.connect(func(): apply(state.set_locked(not state.locked), econ.lock_button))
@@ -174,9 +174,9 @@ func apply(out: RunState.Outcome, source: CanvasItem = null) -> bool:
 
 ## 按状态重画整页。待选的东西（打开的卡包、天赋）来了而商店收着时自动展开；没选完时收起商店灰着
 func refresh(events: Array = []) -> void:
-	if collapsed and state.pending:
+	if collapsed and state.waiting():
 		_set_fold(false)
-	fold_button.disabled = not state.pending.is_empty()
+	fold_button.disabled = state.waiting() != ""
 	_show_pending(events)
 	var open := state.slots()
 	for i in slots.size():
@@ -274,14 +274,15 @@ func _set_fold(on: bool) -> void:
 ## 待选的东西占着商店的位置：商店的牌藏起来，换成待选的那一块；卡包的牌按张数在这一块里居中。events 是刚做完的操作发生了什么
 ## （删掉天赋时那一块播删除的动画）
 func _show_pending(events: Array = []) -> void:
-	var waiting := not state.pending.is_empty()
+	var waiting := state.waiting() != ""
 	board.show_shop = not collapsed and not waiting
 	shop_frame.visible = not collapsed and not waiting
-	var key := var_to_str(state.pending.slice(0, 1))
+	pending_panel.state = state
+	var head := pending_panel.head()
+	var key := var_to_str(head)
 	if pending_panel.get_meta("key", "") != key:
 		pending_panel.set_meta("key", key)
 		pending_panel.show_state(state, events)
-	var head: Dictionary = state.pending[0] if waiting else {}
 	var count: int = head.cards.size() if head.get("kind", "") in ["pack", "pick"] else 0
 	var card_w := CardFace.WIDTH * board.shop_scale
 	var y := _shop_rect.position.y + SHOP_PAD.top + (_shop_rect.size.y - SHOP_PAD.top - SHOP_PAD.bottom - ShopOffer.height(board.shop_scale)) / 2 \
@@ -304,7 +305,7 @@ func use_item(card) -> void:
 	if ItemDB.item(id).kind != "pack":
 		apply(out)
 		return
-	var head_is_pack: bool = state.pending.size() == 1
+	var head_is_pack: bool = state.pending_cards.size() == 1 and state.pending_talents.is_empty()
 	var leaving: Array = board.release_shop() if head_is_pack else []
 	var frame_shown := shop_frame.visible
 	apply(out)
@@ -325,7 +326,7 @@ func _pack_opened(leaving: Array, cards: Array) -> void:
 		if is_instance_valid(c):
 			c.queue_free()
 	shop_frame.modulate.a = 1.0
-	shop_frame.visible = not collapsed and state.pending.is_empty()
+	shop_frame.visible = not collapsed and state.waiting() == ""
 	for c in cards:
 		if is_instance_valid(c):
 			c.get_meta("offer").create_tween().tween_property(c.get_meta("offer"), "modulate:a", 1.0, PackFx.END)
@@ -336,7 +337,7 @@ func choose_pending(i: int) -> void:
 	if i >= board.pending_cards.size():
 		return
 	board.gain_origin = board.pending_cards[i].position
-	apply(state.choose(i))
+	apply(state.choose_card(i))
 	board.gain_origin = size / 2
 
 
@@ -466,9 +467,9 @@ func _layout() -> void:
 	var gear_top: float = HitButton.top_inset() + safe.top
 	fold_button.position = Vector2(x1 - GameMenu.GEAR_INSET.x - GameMenu.GEAR_SIZE, gear_top + GameMenu.GEAR_SIZE + FOLD_GAP[touch])
 	fold_button.size = Vector2.ONE * GameMenu.GEAR_SIZE
-	shop_frame.visible = not collapsed and state.pending.is_empty()
+	shop_frame.visible = not collapsed and state.waiting() == ""
 	shop_bar.visible = collapsed
-	board.show_shop = not collapsed and state.pending.is_empty()
+	board.show_shop = not collapsed and state.waiting() == ""
 	econ.bar = collapsed
 	if collapsed:
 		_layout_bar(x0, x1, safe)

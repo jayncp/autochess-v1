@@ -126,11 +126,11 @@ func show_state(run_state: RunState) -> void:
 	state = run_state
 	upgrade.style = {"": "gold", "no_gold": "off", "blocked": "off", "max_level": "max"}[state.can_buy_level()]
 	# 待选的东西占着商店时刷新、锁定灰着；天赋禁止的操作也灰着
-	var no_refresh := state.can_refresh() in ["pending", "blocked"]
+	var no_refresh := state.can_refresh() in ["pending_cards", "blocked"]
 	refresh_button.style = "off" if no_refresh else "blue"
 	refresh_button.disabled = no_refresh
-	lock_button.style = "off" if state.pending else ("lock_on" if state.locked else "plate")
-	lock_button.disabled = not state.pending.is_empty()
+	lock_button.style = "off" if state.pending_cards else ("lock_on" if state.locked else "plate")
+	lock_button.disabled = not state.pending_cards.is_empty()
 	queue_redraw()
 	for button in [level_block, upgrade, refresh_button, lock_button]:
 		button.queue_redraw()

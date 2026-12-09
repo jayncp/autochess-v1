@@ -260,8 +260,7 @@ func _sync_shop() -> void:
 ## 待选的牌：队首是卡包或天赋给的几张里选 1 张时，在商店的位置摆出来（同商店的牌一样大），下面写"已有 N"；
 ## 角色已有 2 张（选它就合成）的带一圈金光。换了一批就重新生成
 func _sync_pending() -> void:
-	var head: Dictionary = state.pending[0] if state.pending else {}
-	var ids: Array = head.cards if head.get("kind", "") in ["pack", "pick"] else []
+	var ids: Array = state.card_offer().get("cards", []) if state.talent_offer().is_empty() else []
 	var shown := pending_cards.map(func(c): return c.get_meta("pending_id") if is_instance_valid(c) else "")
 	if shown != ids or pending_cards.size() != pending_centers.size():
 		for card in pending_cards:

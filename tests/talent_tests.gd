@@ -14,6 +14,7 @@ func run() -> Array[String]:
 	_test_talent_orders()
 	_test_offer()
 	_test_offer_flow()
+	_test_pending_both()
 	_test_compensation()
 	_test_triggers()
 	_test_actions()
@@ -43,11 +44,11 @@ func _tstate(talents: Dictionary, order := [1, 2, 3], seed_value := 1) -> RunSta
 	return state
 
 
-## 直接拿到天赋 id（第 stage 次天赋）：从天赋池拿出，摆在队首只有它一张，选它
+## 直接拿到天赋 id（第 stage 次天赋）：从天赋池拿出，排在待选的天赋最前面、只有它一张，选它
 func _take(state: RunState, id: String, stage := 1) -> RunState.Outcome:
 	state.talent_pool.take(id)
-	state.pending.push_front({"kind": "talent", "stage": stage, "quality": state.config.talents[id].quality, "slots": [[id], [], []]})
-	return state.choose(0)
+	state.pending_talents.push_front({"stage": stage, "quality": state.config.talents[id].quality, "slots": [[id], [], []]})
+	return state.choose_talent(0)
 
 
 ## events 里某种事的数（按 key 取）
@@ -167,45 +168,47 @@ func _test_offer() -> void:
 	talents["late"] = _t([{"when": "now", "do": "gold", "amount": 1}], 3, [2])
 	var state := _tstate(talents, [3, 1, 3])
 	var out := state.offer_talents(1)
-	var head: Dictionary = state.pending[0]
+	var head := state.talent_offer()
 	var ids: Array = []
 	for slot in head.slots:
 		ids.append_array(slot)
-	_same([out.events[0].type, head.kind, head.quality, head.slots.map(func(s): return s.size())], ["offer", "talent", 3, [2, 2, 2]], "摆法")
+	_same([out.events[0].type, out.events[0].kind, head.quality, head.slots.map(func(s): return s.size())], ["offer", "talent", 3, [2, 2, 2]], "摆法")
 	_check(ids.all(func(id): return talents[id].quality == 3 and id != "late"), "同一品质、这一次能出的：%s" % [ids])
-	_same([state.can_refresh(), state.can_buy(0), state.set_locked(true).reason], ["pending", "pending", "pending"], "摆着天赋时商店用不了")
+	_same([state.waiting(), state.pending_cards, state.choose_card(0).reason, state.can_refresh()], ["pending_talent", [], "empty", ""],
+		"天赋排在待选的天赋里，不占待选的牌，商店照常")
 	var under: String = head.slots[0][1]
-	out = state.discard(0)
+	out = state.discard_talent(0)
 	_same([out.events[0].talent, out.events[0].next, head.slots[0]], [ids[0], under, [under]], "删掉明的露出盖着的")
-	state.discard(0)
-	_same([head.slots[0], state.can_discard(0), state.choose(0).reason], [[], "invalid", "invalid"], "再删这个位置就空了")
-	state.discard(1)
-	state.discard(1)
-	state.discard(2)
-	_same(state.can_discard(2), "last", "只剩 1 张不能删")
+	state.discard_talent(0)
+	_same([head.slots[0], state.can_discard_talent(0), state.choose_talent(0).reason], [[], "invalid", "invalid"], "再删这个位置就空了")
+	state.discard_talent(1)
+	state.discard_talent(1)
+	state.discard_talent(2)
+	_same(state.can_discard_talent(2), "last", "只剩 1 张不能删")
 	var kept: String = head.slots[2][0]
-	out = state.choose(2)
+	out = state.choose_talent(2)
 	_same(_types(out.events).slice(0, 3), ["choose", "talent", "gold"], "选了：选的那张生效")
-	_same([state.pending, state.talents.map(func(e): return e.id)], [[], [kept]], "选完")
+	_same([state.pending_talents, state.waiting(), state.talents.map(func(e): return e.id)], [[], "", [kept]], "选完")
+	_same([state.choose_talent(0).reason, state.can_discard_talent(0), state.discard_talent(0).reason], ["empty", "empty", "empty"], "没有待选的天赋")
 	_same(ids.filter(func(id): return state.talent_pool.removed.get(id, 0) == 1).size(), 5, "删掉的这一局移除")
 	# 没删没选的放回：第 3 次（彩）摆出来的是剩下的 3 张彩色和第 2 次才能出的那张
 	state = _tstate(talents, [3, 1, 3], 2)
 	state.offer_talents(1)
-	head = state.pending[0]
+	head = state.talent_offer()
 	var first: Array = head.slots.map(func(s): return s[0])
-	state.discard(0)
-	state.choose(1)
+	state.discard_talent(0)
+	state.choose_talent(1)
 	var gone: Array = [first[0], first[1]]
 	state.offer_talents(3)
 	var again: Array = []
-	for slot in state.pending[0].slots:
+	for slot in state.talent_offer().slots:
 		again.append_array(slot)
 	_check(not gone.any(func(id): return id in again), "删掉的、选了的不再出现")
 	_same(again.size(), 6, "没删没选的放回，下次还能出")
 	# 不够 6 张：先保证明的
 	state = _tstate({"a": _t([], 2), "b": _t([], 2)}, [2, 2, 3])
 	state.offer_talents(1)
-	_same(state.pending[0].slots.map(func(s): return s.size()), [1, 1, 0], "不够 6 张时先保证明的")
+	_same(state.talent_offer().slots.map(func(s): return s.size()), [1, 1, 0], "不够 6 张时先保证明的")
 	_same(state.offer_talents(3).reason, "no_cards", "一张都没有")
 
 
@@ -225,21 +228,79 @@ func _test_offer_flow() -> void:
 	config.talents = talents
 	var run := AdventureRun.new(config)
 	run.begin()
-	_same([run.player.pending, run.talent_stage()], [[], 0], "第 1 回合没有天赋")
+	_same([run.player.waiting(), run.talent_stage()], ["", 0], "第 1 回合没有天赋")
 	_field(run.player, ["tiger"])
 	run.pick_opponent(0)
 	run.battle()
 	var out := run.settle()
 	_check("offer" in _types(out.events), "进入第 2 回合时摆出天赋")
-	_same([run.talent_stage(), run.player.pending[0].quality], [1, config.talent_order[0]], "第 1 次天赋的品质")
-	_same([run.can_pick(0), run.can_battle()], ["pending", "no_pick"], "没选完不能选对手")
-	run.player.choose(0)
+	_same([run.talent_stage(), run.player.talent_offer().quality], [1, config.talent_order[0]], "第 1 次天赋的品质")
+	_same([run.can_pick(0), run.pick_opponent(0).reason, run.can_battle()], ["pending_talent", "pending_talent", "no_pick"], "没选完不能选对手")
+	run.player.gain("star_1")
+	run.player.use(run.player.hand.size() - 1)
+	_same(run.can_pick(0), "pending_talent", "天赋和牌都没选时原因是天赋")
+	run.player.choose_talent(0)
+	_same(run.can_pick(0), "pending_cards", "选了天赋、牌没选完时原因是牌")
+	run.player.choose_card(0)
 	var gold := run.player.gold
 	_same(run.pick_opponent(0).reason, "", "选完能选对手")
+	run.player.offer_talents(2)
+	_same([run.can_battle(), run.battle().reason], ["pending_talent", "pending_talent"], "天赋没选不能开战")
+	run.player.pending_talents.clear()
 	run.battle()
 	if run.can_retry() == "":
 		run.retry()
 		_same([run.player.talents.size(), run.player.gold], [1, gold], "重来回到选了天赋之后")
+
+
+## 待选的天赋和牌分开管（docs/plans/talent-popup.md 第 2 节）：天赋没选时商店（买、刷新、锁定）、开卡包、选牌照常；
+## 牌没选完时商店不能用，选天赋、删天赋照常；天赋给的选牌压在卡包上面；按金币算的天赋按选的那一刻的金币算；
+## 两样都有时存读，读回来接着操作结果相同
+func _test_pending_both() -> void:
+	_groups += 1
+	var talents := {
+		"rich": _t([{"when": "now", "do": "gold", "amount": {"of": "gold", "max": 40}}], 3, [2]),
+		"pick": _t([{"when": "now", "do": "pick", "filter": {"type": "character"}, "count": 2}], 3, [1]),
+		"other": _t([{"when": "now", "do": "gold", "amount": 1}], 3, [1]),
+	}
+	var state := _tstate(talents, [3, 3, 3])
+	state.gold = 30
+	state.offer_talents(1)
+	var at := func(s: RunState, id: String) -> int:
+		return s.talent_offer().slots.map(func(stack): return stack[0] if stack else "").find(id)
+	_same([state.waiting(), state.pending_cards], ["pending_talent", []], "天赋没选")
+	var slot: int = range(state.shop.size()).filter(func(i): return state.shop[i] != "")[0]
+	_same([state.buy(slot).reason, state.refresh().reason, state.set_locked(true).reason], ["", "", ""], "天赋没选时买、刷新、锁定都能做")
+	state.gain("beast_low")
+	_same(state.use(state.hand.size() - 1).reason, "", "天赋没选时开卡包")
+	_same([state.waiting(), state.can_refresh()], ["pending_talent", "pending_cards"], "两样都有：等着的先说天赋，商店看牌")
+	_same(_types(state.choose_card(0).events).slice(0, 2), ["choose", "gain"], "天赋没选时选牌")
+	state.gain("beast_low")
+	state.use(state.hand.size() - 1)
+	_conserved(state, "天赋和卡包都摆着")
+	var copy := RunState.from_dict(_json(state.to_dict()), state.config)
+	_same(_json(copy.to_dict()), _json(state.to_dict()), "两样都有时存读往返")
+	var steps := func(s: RunState) -> Array:
+		var log := []
+		log.append(_json(s.discard_talent(at.call(s, "other")).events))
+		log.append(_json(s.choose_talent(at.call(s, "pick")).events))
+		log.append([s.pending_cards.map(func(p): return p.kind), s.card_offer().get("talent", "")])
+		log.append(_json(s.choose_card(1).events))
+		log.append(_json(s.choose_card(0).events))
+		return log
+	var done: Array = steps.call(state)
+	_same(done[2], [["pack", "pick"], "pick"], "牌没选完时删天赋、选天赋；天赋给的选牌压在卡包上面")
+	_same(steps.call(copy), done, "读回来接着操作，发生的事一样")
+	_same(_json(copy.to_dict()), _json(state.to_dict()), "之后的状态一样")
+	_same([state.waiting(), state.pending_cards, state.pending_talents], ["", [], []], "都选完")
+	_conserved(state, "都选完之后")
+	# 按金币算的天赋：先卖牌凑金币再选，按选的那一刻的金币算
+	state.offer_talents(2)
+	state.gold = 10
+	state.gain("tiger")
+	var sold: int = state.sell([RunState.HAND, state.hand.size() - 1]).events[0].price
+	var out := state.choose_talent(0)
+	_same([_values(out.events, "gold", "gold"), state.gold], [[10 + sold], 2 * (10 + sold)], "先卖牌再选，按选的那一刻的金币")
 
 
 ## 对手的补偿：拿到的星数减去平均应有的（7/3），乘以 0.5；先拿彩色的高、拿银的低，三次拿完是 0；
@@ -515,18 +576,19 @@ func _test_cards() -> void:
 	# 从 3 张里选 1 张，拿 2 张
 	state = _tstate({"pick": _t([{"when": "now", "do": "pick", "filter": {"type": "character"}, "count": 3, "gain": 2}])})
 	var out := _take(state, "pick")
-	var head: Dictionary = state.pending[0]
-	_same([head.kind, head.cards.size(), head.gain, state.can_refresh()], ["pick", 3, 2, "pending"], "摆出 3 张等着选")
+	var head := state.card_offer()
+	_same([head.kind, head.cards.size(), head.gain, state.can_refresh(), state.waiting()], ["pick", 3, 2, "pending_cards", "pending_cards"],
+		"摆在待选的牌里等着选")
 	_conserved(state, "摆着等选")
 	var card: String = head.cards[1]
-	out = state.choose(1)
-	_same([out.events[0].talent, _values(out.events, "gain", "card"), state.pending], ["pick", [card, card], []], "选一张拿 2 张")
+	out = state.choose_card(1)
+	_same([out.events[0].talent, _values(out.events, "gain", "card"), state.pending_cards], ["pick", [card, card], []], "选一张拿 2 张")
 	_conserved(state, "选完")
 	state = _tstate({"pick": _t([{"when": "now", "do": "pick", "filter": {"type": "character", "star": 2}, "count": 3, "awakened": true}])})
 	_take(state, "pick")
-	_same(state.pending[0].cards, ["tiger_man_awakened"], "觉醒的只有 1 种")
+	_same(state.card_offer().cards, ["tiger_man_awakened"], "觉醒的只有 1 种")
 	_conserved(state, "摆着觉醒的")
-	state.choose(0)
+	state.choose_card(0)
 	_conserved(state, "选了觉醒的")
 
 
@@ -598,7 +660,7 @@ func _test_talent_save() -> void:
 	state.gold = 30
 	state.refresh()
 	state.offer_talents(2)
-	state.discard(1)
+	state.discard_talent(1)
 	var copy := RunState.from_dict(_json(state.to_dict()), state.config)
 	_same(_json(copy.to_dict()), _json(state.to_dict()), "往返不变")
 	_same(["modifiers", "gold_floor", "blocked"].filter(func(k): return state.to_dict().has(k)), [], "算出来的不存档")
@@ -608,7 +670,7 @@ func _test_talent_save() -> void:
 	_same(passive.call(copy), [[{"stat": "interest_cap", "op": "add", "value": 2, "talent": "cap"}], -5, ["sell"], 4], "现算出来的（利息上限 2 + 2）")
 	var steps := func(s: RunState) -> Array:
 		var log := []
-		s.choose(2)
+		s.choose_talent(2)
 		for r in 3:
 			log.append(_json(s.start_round().events))
 			log.append(_json(s.refresh().events))

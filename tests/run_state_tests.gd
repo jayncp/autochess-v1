@@ -206,8 +206,8 @@ func _conserved(state: RunState, label: String) -> void:
 	for id in state.shop:
 		if id != "":
 			count[id] = count.get(id, 0) + 1
-	for entry in state.pending:
-		for id in entry.get("cards", []):
+	for entry in state.pending_cards:
+		for id in entry.cards:
 			var base := CardDB.base_id(id)
 			count[base] = count.get(base, 0) + (3 if CardDB.is_awakened(id) else 1)
 	for item in state.hand + state.lineup_slots:

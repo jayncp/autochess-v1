@@ -7,7 +7,7 @@ extends RefCounted
 ## 钱多就刷新（每回合最多 2 次）；偶数回合钱够就升级；手牌里的角色能上场的上场，多出来的单张卖掉（只留凑合成的），
 ## 手牌里的装备装到没带装备的角色身上。
 ## 存钱（reserve 大于 0）：买来上场补空位的角色照买，别的花销（凑合成、装备、刷新、升级）花完都要留下 reserve。
-## 冒险模式（play，docs/plans/adventure-logic.md 3.10）：天赋选第一张、不删；手里的卡包、快速升级拿到就用（清仓不用），
+## 冒险模式（play，docs/plans/adventure-logic.md 3.10）：天赋一来就选、选第一张、不删；手里的卡包、快速升级拿到就用（清仓不用），
 ## 摆出来的牌选自己已有张数最多的那张（一样多选前面的）；再运营；选对手按 pick_mode：weak 一直选弱的，
 ## strong 打得过（开战前先算一遍）就选强的。不重来。
 
@@ -56,19 +56,19 @@ func open_items() -> void:
 		resolve()
 
 
-## 待选的队列选完：天赋选第一个位置的，摆出来的牌选自己已有张数最多的那张
+## 待选的都选完：天赋先选（第一个位置的），再选待选的牌（最上面的先选，选自己已有张数最多的那张）
 func resolve() -> void:
-	while state.pending:
-		var head: Dictionary = state.pending[0]
-		if head.kind == "talent":
-			_do("选天赋 %s" % TalentDB.desc(head.slots[0][0]), state.choose(0))
+	while state.waiting():
+		var talent := state.talent_offer()
+		if talent:
+			_do("选天赋 %s" % TalentDB.desc(talent.slots[0][0]), state.choose_talent(0))
 			continue
-		var cards: Array = head.cards
+		var cards: Array = state.card_offer().cards
 		var best := 0
 		for k in cards.size():
 			if state.owned(cards[k]) > state.owned(cards[best]):
 				best = k
-		_do("选 %s" % CardDB.card_name(cards[best]), state.choose(best))
+		_do("选 %s" % CardDB.card_name(cards[best]), state.choose_card(best))
 
 
 ## 选哪个对手：WEAK 是 0；STRONG 是打得过强的就 1，否则 0

@@ -46,7 +46,7 @@ func _init() -> void:
 ## 按队首那一项重画；队列空着时藏起来。events 里有删掉天赋（discard）时：那张烧散，露出来的那张翻开
 func show_state(state_: RunState, events: Array = []) -> void:
 	state = state_
-	visible = not state.pending.is_empty()
+	visible = state.waiting() != ""
 	var burned := -1
 	for e in events:
 		if e.type == "discard":
@@ -71,7 +71,15 @@ func show_state(state_: RunState, events: Array = []) -> void:
 
 
 func is_talent() -> bool:
-	return visible and state.pending[0].kind == "talent"
+	return visible and state.talent_offer() != {}
+
+
+## 这一块画的那一项：先天赋，再待选的牌最上面那项
+func head() -> Dictionary:
+	if state == null:
+		return {}
+	var talent := state.talent_offer()
+	return talent if talent else state.card_offer()
 
 
 ## 卡包的牌（n 张，宽 card_w）在这一块里水平居中，各自的中心 x（画布坐标）
@@ -119,14 +127,14 @@ func _draw() -> void:
 	# 删空了的位置：虚线框
 	var geometry := _talent_geometry()
 	for i in RunState.TALENT_SLOTS:
-		if state.pending[0].slots[i].is_empty():
+		if head().slots[i].is_empty():
 			DragLayer.dashed_rect(self, Rect2(geometry.xs[i], geometry.top, geometry.w, geometry.h), Color(GOLD, 0.3), 1.5, 16)
 
 
 ## 天赋给的"几张里选 1 张"一次拿几张（大于 1 时写出来）；别的是 0
 func gain() -> int:
-	var head: Dictionary = state.pending[0] if state and state.pending else {}
-	return int(head.get("gain", 1)) if head.get("kind", "") == "pick" and int(head.get("gain", 1)) > 1 else 0
+	var top := head()
+	return int(top.get("gain", 1)) if top.get("kind", "") == "pick" and int(top.get("gain", 1)) > 1 else 0
 
 
 ## 牌左边的空里两行："选 1 张"、"获得 N 张"（金色、大一些）
@@ -144,22 +152,22 @@ func _draw_gain() -> void:
 # ---------- 天赋 ----------
 
 func _build_talents() -> void:
-	var head: Dictionary = state.pending[0]
+	var offer := head()
 	for i in RunState.TALENT_SLOTS:
-		var stack: Array = head.slots[i]
+		var stack: Array = offer.slots[i]
 		if stack.is_empty():
 			slots.append({})
 			continue
 		var slot := {}
 		if stack.size() > 1:
-			slot.under = TalentCard.back(head.quality)
+			slot.under = TalentCard.back(offer.quality)
 			add_child(slot.under)
 		var card := TalentCard.make(stack[0])
 		card.name = "Talent%d" % i
 		card.pressed.connect(func(): chose.emit(i))
 		slot.card = card
 		add_child(card)
-		if state.can_discard(i) == "":
+		if state.can_discard_talent(i) == "":
 			var close := HitButton.make(CLOSE_ICON, X_RADIUS[global_var.touch] * 2)
 			close.name = "Discard%d" % i
 			close.theme_type_variation = &"PlainButton"

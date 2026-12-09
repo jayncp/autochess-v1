@@ -806,7 +806,8 @@ func _adventure_run(manager: Node, items: Array = [], lineup: Array = []) -> Adv
 	state.level = 3
 	state.xp = 14
 	state.gold = 21
-	state.pending.clear()
+	state.pending_talents.clear()
+	state.pending_cards.clear()
 	for id in ["tiger", "holy_water", "porcupine", "wooden_sword", "shield_guard"] + items:
 		state.gain(id)
 	for unit in lineup if lineup else [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]]:
@@ -970,9 +971,9 @@ func _adventure_shots(manager: Node) -> void:
 	var fx: PackFx = page.find_children("*", "PackFx", true, false)[0]
 	fx._tween.pause()
 	var shown := ["tiger", "porcupine", "alpha_wolf"]
-	for c in run.player.pending[0].cards:
+	for c in run.player.card_offer().cards:
 		run.player.pool.put(c)
-	run.player.pending[0].cards = shown.duplicate()
+	run.player.card_offer().cards = shown.duplicate()
 	for i in shown.size():
 		run.player.pool.take(shown[i])
 		var node = board.pending_cards[i]
@@ -998,13 +999,13 @@ func _adventure_shots(manager: Node) -> void:
 	await create_timer(CardDetail.open_time() + 0.05).timeout
 	await _shot("adv_pack_detail")
 	detail.free()
-	run.player.pending[0].cards = ["tiger", "porcupine"]
+	run.player.card_offer().cards = ["tiger", "porcupine"]
 	run.player.pool.put("alpha_wolf")
 	page.refresh()
 	await _frames(4)
 	await _shot("adv_pack_two")
 	# 天赋给的"几张里选 1 张"一次拿 2 张
-	run.player.pending[0] = {"kind": "pick", "talent": "t085", "cards": ["tiger", "porcupine", "alpha_wolf"], "gain": 2}
+	run.player.pending_cards[-1] = {"kind": "pick", "talent": "t085", "cards": ["tiger", "porcupine", "alpha_wolf"], "gain": 2}
 	run.player.pool.take("alpha_wolf")
 	page.refresh()
 	await _frames(4)
@@ -1012,7 +1013,7 @@ func _adventure_shots(manager: Node) -> void:
 	if global_var.touch:
 		await _safe_shot(page, "adv_safe_pick_gain")
 	# 选天赋：6 张、删了第 1 张（烧到一半、露出下面那张刚翻开发白光）、再删就空了、一共只剩 1 张；天赋卡和图标一览
-	run.player.pending.clear()
+	run.player.pending_cards.clear()
 	run.player.talent_order = [2, 2, 2]
 	run.player.offer_talents(2)
 	page.refresh()
@@ -1020,18 +1021,18 @@ func _adventure_shots(manager: Node) -> void:
 	await _shot("adv_talent_six")
 	if global_var.touch:
 		await _safe_shot(page, "adv_safe_talent")
-	page.apply(run.player.discard(0))
+	page.apply(run.player.discard_talent(0))
 	await create_timer(PendingPanel.BURN * 0.45).timeout
 	await _shot("adv_talent_burn")
 	await create_timer(PendingPanel.RISE_DELAY + PendingPanel.RISE + 2 * PendingPanel.FLIP - PendingPanel.BURN * 0.45 + 0.02).timeout
 	await _shot("adv_talent_revealed")
 	await create_timer(PendingPanel.SHINE + 0.2).timeout
-	page.apply(run.player.discard(0))
+	page.apply(run.player.discard_talent(0))
 	await create_timer(PendingPanel.BURN + 0.1).timeout
 	await _shot("adv_talent_empty")
 	for i in [1, 1, 2]:
-		if run.player.can_discard(i) == "":
-			page.apply(run.player.discard(i))
+		if run.player.can_discard_talent(i) == "":
+			page.apply(run.player.discard_talent(i))
 	await create_timer(PendingPanel.BURN + 0.1).timeout
 	await _shot("adv_talent_last")
 	var sheet := _talent_sheet()

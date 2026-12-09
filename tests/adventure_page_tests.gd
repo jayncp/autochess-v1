@@ -83,7 +83,7 @@ func _pick(i: int) -> void:
 	layers[0].find_child("Pick%d" % i, true, false).pressed.emit()
 	await runner._frames(1)
 	if run.picked != i:
-		_fail("选第 %d 个对手没选上：%s，待选 %s" % [i, run.can_pick(i), state.pending])
+		_fail("选第 %d 个对手没选上：%s，待选 %s %s" % [i, run.can_pick(i), state.pending_talents, state.pending_cards])
 
 
 ## 开战，打完点结束时的一个按钮
@@ -158,7 +158,7 @@ func _check_pack() -> void:
 	double.call()
 	await runner._frames(1)
 	var fx := page.find_children("*", "PackFx", true, false)
-	if fx.size() != 1 or state.pending.size() != 1 or board.pending_cards.size() != 3 or board.pending_cards.any(func(c): return c.visible):
+	if fx.size() != 1 or state.pending_cards.size() != 1 or board.pending_cards.size() != 3 or board.pending_cards.any(func(c): return c.visible):
 		_fail("打开卡包应播动画，摆出来的三张先藏着")
 		return
 	if shop_before.is_empty() or shop_before.any(func(c): return not is_instance_valid(c) or c.is_queued_for_deletion()) or not page.shop_frame.visible:
@@ -184,11 +184,11 @@ func _check_pack() -> void:
 		_fail("播完待选的那一块占着商店的位置，商店的牌去掉")
 	if not page.start_button.disabled or not page.econ.refresh_button.disabled or not page.fold_button.disabled or not page.foe_row.disabled:
 		_fail("没选完时选对手（主按钮和对手那一行）、刷新、收起商店应灰着")
-	var chosen: String = state.pending[0].cards[1]
+	var chosen: String = state.card_offer().cards[1]
 	var count := state.hand.size()
 	page.choose_pending(1)
 	await runner._frames(1)
-	if state.pending or not state.hand.any(func(item): return item.card == chosen or CardDB.base_id(item.card) == chosen) or board.pending_cards:
+	if state.waiting() or not state.hand.any(func(item): return item.card == chosen or CardDB.base_id(item.card) == chosen) or board.pending_cards:
 		_fail("选一张应进手牌、商店回来，手牌 %d → %d" % [count, state.hand.size()])
 	if page.pending_panel.visible or page.start_button.disabled:
 		_fail("选完之后选对手应能按")
@@ -315,8 +315,8 @@ func _check_talent() -> void:
 	if not panel.visible or not panel.is_talent() or panel.slots.size() != RunState.TALENT_SLOTS or not page.start_button.disabled:
 		_fail("第 3 回合应摆出天赋、占着商店的位置，选对手灰着")
 		return
-	var first: String = state.pending[0].slots[0][0]
-	var under: String = state.pending[0].slots[0][1] if state.pending[0].slots[0].size() > 1 else ""
+	var first: String = state.talent_offer().slots[0][0]
+	var under: String = state.talent_offer().slots[0][1] if state.talent_offer().slots[0].size() > 1 else ""
 	var card: TalentCard = panel.slots[0].card
 	if card.talent != first or not TalentDB.desc(first) in card.find_children("*", "Label", true, false).map(func(l): return l.text):
 		_fail("天赋卡应写 TalentDB.desc 的说明")
@@ -324,7 +324,7 @@ func _check_talent() -> void:
 		_fail("盖着的那张应露出背面")
 	panel.find_child("Discard0", true, false).pressed.emit()
 	await runner._frames(1)
-	if state.pending[0].slots[0].has(first) or (under and panel.slots[0].card.talent != under):
+	if state.talent_offer().slots[0].has(first) or (under and panel.slots[0].card.talent != under):
 		_fail("删掉之后应露出下面那张")
 	var burning := panel.find_children("*", "CanvasGroup", false, false)
 	if burning.size() != 1 or burning[0].get_child(0).talent != first:
@@ -335,27 +335,27 @@ func _check_talent() -> void:
 		_fail("删除的动画播完：烧散的去掉，露出来的那张翻开、白光褪掉")
 	# 再删第 1 个位置就空了；删到一共只剩 1 张时没有叉
 	for i in [0, 1, 1, 2]:
-		if state.can_discard(i) == "":
+		if state.can_discard_talent(i) == "":
 			panel.find_child("Discard%d" % i, true, false).pressed.emit()
 			await runner._frames(1)
 	if not panel.slots[0].is_empty() or panel.find_children("Discard*", "", true, false):
 		_fail("删空的位置应是空的，一共只剩 1 张时不应有叉")
-	var chosen: String = state.pending[0].slots[2][0]
+	var chosen: String = state.talent_offer().slots[2][0]
 	panel.find_child("Talent2", true, false).pressed.emit()
 	await runner._frames(1)
 	if state.talents.is_empty() or state.talents[0].id != chosen:
 		_fail("点一张明的天赋就是选它")
 	# 天赋给的"几张里选 1 张"和卡包同一个面板
-	while state.pending and state.pending[0].kind != "talent":
+	while state.card_offer():
 		page.choose_pending(0)
 		await runner._frames(1)
-	if state.pending:
+	if state.waiting():
 		_fail("选完天赋之后待选的应都处理完")
 	# 天赋给的"几张里选 1 张"一次拿 2 张：面板上写"获得 2 张"，选了进手牌 2 张
 	var cards := ["soldier", "pixie", "tiger"]
 	for c in cards:
 		state.pool.take(c)
-	state.pending.append({"kind": "pick", "talent": "t123", "cards": cards, "gain": 2})
+	state.pending_cards.append({"kind": "pick", "talent": "t123", "cards": cards, "gain": 2})
 	page.refresh()
 	await runner._frames(1)
 	if page.pending_panel.gain() != 2:
@@ -446,7 +446,7 @@ func _check_clear() -> void:
 		return
 	state.turn = run.rounds() - 1
 	run._start_round()
-	state.pending.clear()
+	state.pending_talents.clear()
 	_set_foes()
 	_field(["erlang"])
 	await _pick(0)

@@ -2103,7 +2103,7 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 		for j in slots.size():
 			if j != i and hit.call(slots[i].close).intersects(slots[j].card.get_global_rect()):
 				fail.call("第 %d 个天赋的叉压住了第 %d 张牌" % [i + 1, j + 1])
-	state.pending.clear()
+	state.pending_talents.clear()
 	# 战斗结束的按钮（输了：重来、继续）
 	state.gain("soldier")
 	state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, 0])
