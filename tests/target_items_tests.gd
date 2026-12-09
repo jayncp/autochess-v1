@@ -19,6 +19,8 @@ func run() -> Array[String]:
 	_test_swap()
 	_test_tag_items()
 	_test_kin()
+	_test_growth()
+	_test_each()
 	print("对着目标用的效果牌：%d 组" % _groups)
 	return failures
 
@@ -203,3 +205,69 @@ func _test_kin() -> void:
 		"虎人（动物、人族）：4 张动物或人族")
 	_check(given.all(func(c): return state.shop_odds()[CardDB.card(c).star - 1] > 0), "星级都是 1 级的商店刷得出来的：%s" % [given])
 	_conserved(state, "呼朋引伴之后")
+
+
+## 小经济规则、小卡池加 MORE，拿到 effects 这条天赋（id 是 tt）之前先摆好：场上 field、手牌 hand（[角色, 装备]）
+func _talent_state(effects: Array, field: Array, hand := []) -> RunState:
+	var config := RunConfig.new(1, ECONOMY.duplicate(true), CARDS + MORE)
+	config.talents = {"tt": _t(effects, 2)}
+	config.talent_order = [1, 2, 3]
+	var state := RunState.new(config)
+	state.start_round()
+	state.level = RunState.MAX_LEVEL
+	var units := {}
+	for k in field.size():
+		units[k] = _item(field[k][0], field[k][1])
+	_deal(state, hand.map(func(h): return _item(h[0], h[1])), units)
+	_take(state, "tt")
+	return state
+
+
+## 成长装备：衍生卡（不进牌库），天赋给的时候带着成长；每回合开始时长一次（在手牌、装在角色身上、换人带都长）；
+## 卡面的战斗力是长了的；细看面板里从 0 开始也算生效；存读不丢；卖掉不回牌库
+func _test_growth() -> void:
+	_groups += 1
+	var grow := {"kind": "grow", "amount": 4, "total": 0}
+	var state := _talent_state([{"when": "now", "do": "card", "card": "growth_gear", "tags": [grow]}], [["tiger", ""], ["soldier", ""]])
+	var gear: Dictionary = state.hand[-1]
+	_same([gear.card, gear.tags, state.pool.counts.has("growth_gear")], ["growth_gear", [{"kind": "grow", "amount": 4, "total": 0, "source": "tt"}], false],
+		"拿到成长装备：带着成长（来源是这条天赋），不进牌库")
+	_same(CardTags.explain({}, CardDB.card("growth_gear"), [], gear.tags)[0].parts.map(func(p): return [p.text, p.active]), [["成长：每回合 +4，现在 +0", true]],
+		"细看面板：从 0 开始也算生效")
+	var out := state.start_round()
+	_same([_values(out.events, "grow", "at"), gear.tags[0].total], [[[RunState.HAND, 0]], 4], "回合开始时在手牌里长一次")
+	state.drop([RunState.HAND, 0], [RunState.LINEUP, 0])
+	state.start_round()
+	_same([state.lineup_slots[0].equip.tags[0].total, CardDB.combine("tiger", "growth_gear", [], state.lineup_slots[0].equip.tags).strength], [8, 4 + 8],
+		"装在角色身上照样长；战斗力是长了的")
+	state.unequip(0)
+	state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, 1])
+	state.start_round()
+	_same(state.lineup_slots[1].equip.tags[0].total, 12, "换人带接着长")
+	var saved := RunState.from_dict(_json(state.to_dict()), state.config)
+	_same(saved.lineup_slots[1].equip, state.lineup_slots[1].equip, "存读不丢")
+	var gold := state.gold
+	state.unequip(1)
+	state.sell([RunState.HAND, state.hand.size() - 1])
+	_same([state.gold - gold, state.pool.counts.has("growth_gear")], [state.sell_price("growth_gear"), false], "卖掉得金币，不回牌库")
+	_conserved(state, "成长装备之后")
+
+
+## 全场进化（选天赋那一刻场上的角色各进化一次，5★ 不变；没解锁的卡位不算）；手里的牌每回合变（手牌里的角色和单独的装备各变成同星级的
+## 另一张，效果牌和角色身上装着的不变，卡池里没有别的同星级的不变）
+func _test_each() -> void:
+	_groups += 1
+	var state := _talent_state([{"when": "now", "do": "each", "zone": "lineup", "act": {"do": "evolve"}}],
+		[["tiger", ""], ["tiger_man", "lionheart"], ["erlang", ""]])
+	_same(state.lineup_slots.slice(0, 3).map(func(u): return [CardDB.card(u.card).star, RunState.equip_id(u)]), [[2, ""], [3, "lionheart"], [5, ""]],
+		"场上的各高 1 星，装备留着，5★ 不变")
+	_conserved(state, "全场进化之后")
+	state = _talent_state([{"when": "round_start", "do": "each", "zone": "hand", "act": {"do": "reroll"}}], [],
+		[["tiger", ""], ["venom_sac", ""], ["tiger_man", "lionheart"], ["soldier", ""]])
+	state.gain("protein")
+	var before: Array = state.hand.map(func(i): return [i.card, RunState.equip_id(i)])
+	state.start_round()
+	var after: Array = state.hand.map(func(i): return [i.card, RunState.equip_id(i)])
+	_same([after[1], after[2], after[4]], [before[1], before[2], before[4]], "毒囊、虎人（卡池里没有别的同星级的）、身上的狮心、效果牌不变")
+	_check(after[0][0] in ["soldier", "pixie", "angel"] and after[3][0] in ["tiger", "pixie", "angel"], "老虎、士兵各变成别的 1★ 角色：%s" % [after])
+	_conserved(state, "手里的牌变了之后")

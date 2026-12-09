@@ -229,6 +229,7 @@ tag.timing,附加时机：%s
 tag.attach,附加：%s
 tag.attach_awaken,附加：%s唤醒下一位
 tag.talent,天赋·%s
+tag.grow,成长：每回合 +%d，现在 +%d
 tag.double_skills,基础技能、战斗力 ×2
 tag.equipment_times,装备的战斗力、基础技能 ×%d
 times.extra_resolve.1,一次

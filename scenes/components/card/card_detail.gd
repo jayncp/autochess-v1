@@ -10,7 +10,7 @@ extends Modal
 ## 角色已知、装备未知时照常打开，大卡的装备框是问号，"组成"里的装备是问号、点了抖一下，说明只有角色的。
 ## 有觉醒版的角色（不是战斗中的）：大卡上方 above_card 是"原版 / 觉醒后"的切换，点大卡也能切；只是预览，不改变这张牌，打开时是这张牌本来的形态。
 ## 切到觉醒后，卡名下面 change 列出"觉醒：变了什么"（load_card.awakening_changes）。装备、未知的牌、战斗中的实时大卡没有切换。
-## 卡名下面 status（"已有 N ▮牌库 B/C"）：打开它的页面给 status（按卡牌 id 返回 {owned, stock, total}）时才有（商店页面）。
+## 卡名下面 status（"已有 N ▮牌库 B/C"）：打开它的页面给 status（按卡牌 id 返回 {owned, stock, total}）时才有（商店页面）；衍生卡（成长装备）没有。
 ## 效果牌（card_id 是 ItemDB 的 id）：大卡是效果牌，右边名字、"卡包 / 效果牌"和一句说明，按钮照样由页面给。
 ## 双击：打开它的页面可以给一个默认动作（default，比如手牌的角色上场）。点一下照常立刻打开面板；DOUBLE_TAP 秒内、
 ## 同一位置（不超过点一下的距离）的第二下落在面板上，面板关掉并执行默认动作。PC 的鼠标双击和手机的两次点按走同一条路。没给就没有双击。
@@ -278,7 +278,7 @@ func _render() -> void:
 	var main := CardDB.card(shown_card if shown_card else known_equip)
 
 	_right.add_child(_head(main))
-	status.visible = status_for.is_valid() and not main.is_empty()
+	status.visible = status_for.is_valid() and not main.is_empty() and not CardDB.is_derived(main.id)
 	if status.visible:
 		_fill_status(main.id)
 	_right.add_child(status)

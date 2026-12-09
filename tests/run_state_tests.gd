@@ -201,7 +201,7 @@ func _item(card: String, equip := "") -> Dictionary:
 
 
 ## 张数守恒：牌库（含负数）+ 这一局移除的 + 商店 + 摆出来等着选的 + 手里的（觉醒算 3 张，带的装备也算）等于开局的总数；
-## 效果牌不在牌库里，不算
+## 效果牌、衍生卡（成长装备）不在牌库里，不算
 func _conserved(state: RunState, label: String) -> void:
 	var count := {}
 	for id in state.pool.counts:
@@ -216,11 +216,11 @@ func _conserved(state: RunState, label: String) -> void:
 			var base := CardDB.base_id(id)
 			count[base] = count.get(base, 0) + (3 if CardDB.is_awakened(id) else 1)
 	for item in state.hand + state.lineup_slots:
-		if CardDB.has(item.get("card", "")):
+		if CardDB.has(item.get("card", "")) and not CardDB.is_derived(item.card):
 			var base := CardDB.base_id(item.card)
 			count[base] = count.get(base, 0) + (3 if CardDB.is_awakened(item.card) else 1)
 		var equip := RunState.equip_id(item)
-		if equip:
+		if equip and not CardDB.is_derived(equip):
 			count[equip] = count.get(equip, 0) + 1
 	var full := state.config.full_pool()
 	for id in count.keys() + full.keys():

@@ -48,6 +48,7 @@ static var DOS := {
 	"next_quality": {"check": _check_amount, "run": _do_next_quality},
 	"team": {"passive": true, "check": _check_team, "apply": _apply_team},
 	"tag": {"check": _check_tag, "run": _do_tag},
+	"each": {"check": _check_each, "run": _do_each},
 	# 对着一张牌做（效果牌、以后的事件）
 	"copy": {"target": true, "aim": _aim_any, "act": _act_copy},
 	"evolve": {"target": true, "aim": _aim_evolve, "act": _act_evolve},
@@ -337,13 +338,16 @@ static func _check_card(e: Dictionary) -> Array:
 	if (card == null) == (e.get("filter") == null):
 		bad.append("card、filter 要写一个")
 	bad.append_array(_filter_problems(e))
+	if e.has("tags"):
+		bad.append_array(_check_tags(e))
 	return bad
 
 
 ## 给牌：指定的（card：id、kept 记住的那张、event 这件事那张牌），或者按条件抽的（filter，star 可以按数量的写法算；
 ## same 是 count 张同一种，each 是这一局卡池里符合的每种 1 张，odds 是按高几级的商店概率先定星级，awakened 是觉醒的）。
-## 一张一张拿（抽下一张时牌库已经少了上一张）；keep 记住给的第一张
+## 一张一张拿（抽下一张时牌库已经少了上一张）；keep 记住给的第一张；tags 是给的牌带上的标签（成长装备的成长，来源是这条天赋）
 static func _do_card(state: RunState, entry: Dictionary, e: Dictionary, ev: Dictionary) -> Array:
+	var tags: Array = e.get("tags", []).map(func(tag): return _with_source(tag, entry.id))
 	var count: int = e.get("count", DEFAULTS.count)
 	var awakened: bool = e.get("awakened", false)
 	var events := []
@@ -356,7 +360,7 @@ static func _do_card(state: RunState, entry: Dictionary, e: Dictionary, ev: Dict
 			id = CardDB.base_id(ev.get("card", ""))
 		for n in count:
 			given.append(id)
-			events.append_array(state._gain(id))
+			events.append_array(state._gain(id, tags))
 	else:
 		var where: Dictionary = e.filter.duplicate()
 		if e.has("star"):
@@ -373,7 +377,7 @@ static func _do_card(state: RunState, entry: Dictionary, e: Dictionary, ev: Dict
 				break
 			id = CardDB.awakened_id(id) if awakened else id
 			given.append(id)
-			events.append_array(state._gain(id))
+			events.append_array(state._gain(id, tags))
 	if e.get("keep", false) and given and given[0] != "":
 		entry.kept = CardDB.base_id(given[0])
 	return events
@@ -656,6 +660,31 @@ static func _count_same_race(items: Array, _need: Dictionary) -> int:
 	for item in items:
 		shared = shared.filter(func(race): return race in CardDB.card(item.card).races)
 	return 1 if shared else 0
+
+
+## 对一片牌各做一次（docs/plans/target-items.md 第 4 节）：zone 是 lineup（场上的角色，解锁了的卡位）或 hand（手牌里的角色和单独的装备；
+## 效果牌、角色身上装着的不算），act 是"对着一张牌做"的一种（{do, 参数}）。全场进化、手里的牌每回合变
+static func _check_each(e: Dictionary) -> Array:
+	if not e.get("zone") in [RunState.LINEUP, RunState.HAND]:
+		return ["each 的 zone 要是 lineup 或 hand"]
+	return act_problems(e.act) if e.get("act") is Dictionary else ["each 要写 act"]
+
+
+## 按开始时的那几项一项一项做（做完一项可能合成，后面的位置会变，所以按项找它现在的位置；已经合掉的跳过；做不了的跳过）
+static func _do_each(state: RunState, entry: Dictionary, e: Dictionary, _ev: Dictionary) -> Array:
+	var items := []
+	if e.zone == RunState.LINEUP:
+		for k in state.slots():
+			if state._kind(state.lineup_slots[k]) == "character":
+				items.append(state.lineup_slots[k])
+	else:
+		items = state.hand.filter(func(item): return state._kind(item) in CardDB.TYPES)
+	var events := []
+	for item in items:
+		var at := state.position_of(item)
+		if at and aim(state, e.act, at) == "":
+			events.append_array(act(state, e.act, at, entry.id))
+	return events
 
 
 # ---- 做什么：对着一张牌做（docs/plans/target-items.md 第 3 节）----
