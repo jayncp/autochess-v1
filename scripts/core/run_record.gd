@@ -3,7 +3,8 @@ extends RefCounted
 ## 冒险模式的对局记录（docs/plans/run-record.md 第 3、4 节；文件和字段见 docs/design/save-data.md 第 5 节）：一局一个文件，边打边记。
 ## 只属于单人的冒险：AdventureRun.start、resume 开一份，接在 AdventureRun.on_op 上（这一局拿着它，它不拿这一局：WeakRef）。
 ## 每个做成了的操作记一笔：操作名（方法名）、参数（照调用时的原样，位置是 [区域, 下标]）、操作针对的牌或天赋的 id；没做成的不记。
-## 阵容的每个单位是一项 {card, equip}（units；以后加成的标签只加字段），格式 1 的旧记录是 [角色, 装备]，lineup_of 两种都认。
+## 阵容的每个单位是一项 {card, equip, tags, equip_tags}（units；tags 是开战时角色身上的全部标签：牌自己的和全队现算的，
+## equip_tags 是装备的），格式 2 的旧记录没有标签，格式 1 的是 [角色, 装备]，lineup_of 都认。
 ## 每个回合记下开始时的数据指纹（GameVersion.fingerprint），读档接着记时 resume 也记一个：读档只挡认不得的卡、天赋、效果牌，
 ## 中途换过数据的一局（mixed）不能重演。
 ##
@@ -15,8 +16,8 @@ extends RefCounted
 ## <dir>/<结束的时间>-<结果>.json.gz，留最近 LIMIT 局，更早的删掉。标记了"留着"的文件名结尾加 -keep（set_kept 改名），
 ## 不删，也不算在 LIMIT 局里；清理只看文件名，不读文件。
 
-## 记录格式的版本：文件的结构变了加一（2：阵容的单位是一项 {card, equip}）
-const FORMAT := 2
+## 记录格式的版本：文件的结构变了加一（2：阵容的单位是一项 {card, equip}；3：单位带标签，对局状态里的牌是 {card, tags, equip}）
+const FORMAT := 3
 ## 留最近几局（标记了"留着"的不算）
 const LIMIT := 100
 const CURRENT := "current.json"
@@ -206,14 +207,16 @@ static func replay(record: Dictionary) -> Dictionary:
 	return result
 
 
-## BattleSim 的阵容（[[角色, 装备], ...]）写成记录里的单位：每个一项 {card, equip}
+## BattleSim 的阵容（[[角色, 装备, 角色的标签, 装备的标签], ...]，标签可以不给）写成记录里的单位：每个一项 {card, equip, tags, equip_tags}
 static func units(lineup: Array) -> Array:
-	return lineup.map(func(unit): return {"card": unit[0], "equip": unit[1]})
+	return lineup.map(func(unit): return {"card": unit[0], "equip": unit[1], "tags": unit[2] if unit.size() > 2 else [],
+		"equip_tags": unit[3] if unit.size() > 3 else []})
 
 
-## 记录里的阵容读成 BattleSim 的格式；格式 1 的旧记录（[角色, 装备]）也认
+## 记录里的阵容读成 BattleSim 的格式 [角色, 装备, 角色的标签, 装备的标签]；格式 2（没有标签）、格式 1（[角色, 装备]）的旧记录也认
 static func lineup_of(record_units: Array) -> Array:
-	return record_units.map(func(unit): return [unit.card, unit.equip] if unit is Dictionary else unit)
+	return record_units.map(func(unit): return [unit.card, unit.equip, unit.get("tags", []), unit.get("equip_tags", [])] \
+		if unit is Dictionary else unit)
 
 
 ## 一局的概况（对局记录的列表、一局的页面）：怎么结束的、结束的时间、难度、记到第几回合、每个回合的结果（从第 1 回合起，

@@ -371,7 +371,7 @@ static func _do_shop_card(state: RunState, _entry: Dictionary, _e: Dictionary, _
 	var slot: int = full[state.rng.randi_range(0, full.size() - 1)]
 	var id: String = state.shop[slot]
 	state.shop[slot] = ""
-	state.hand.append({"card": id, "equip": ""})
+	state.hand.append(RunState.new_item(id))
 	var events: Array = [{"type": "take", "slot": slot, "card": id}, {"type": "gain", "card": id, "to": [RunState.HAND, state.hand.size() - 1]}]
 	events.append_array(state._merge())
 	return events

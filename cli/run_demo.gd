@@ -215,7 +215,7 @@ func _star_name(id: String) -> String:
 
 func _item(item: Dictionary) -> String:
 	var text := _name(item.card)
-	return text + "+" + _name(item.equip) if item.get("equip", "") else text
+	return text + "+" + _name(RunState.equip_id(item)) if RunState.equip_id(item) else text
 
 
 func _json(data: Variant) -> Variant:

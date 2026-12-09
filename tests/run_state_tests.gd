@@ -45,6 +45,7 @@ func run() -> Array[String]:
 	_test_drops()
 	_test_shop_drops()
 	_test_merge()
+	_test_tags_follow()
 	_test_entries()
 	_test_unknown_items()
 	_test_event_kinds()
@@ -191,8 +192,12 @@ func _state(seed_value := 1, economy := ECONOMY, cards := CARDS) -> RunState:
 	return state
 
 
+## 一张牌（RunState 里的一项），equip 是带的装备的 id
 func _item(card: String, equip := "") -> Dictionary:
-	return {"card": card, "equip": equip}
+	var item := RunState.new_item(card)
+	if equip != "":
+		item.equip = RunState.new_item(equip)
+	return item
 
 
 ## 张数守恒：牌库（含负数）+ 这一局移除的 + 商店 + 摆出来等着选的 + 手里的（觉醒算 3 张，带的装备也算）等于开局的总数；
@@ -214,8 +219,9 @@ func _conserved(state: RunState, label: String) -> void:
 		if CardDB.has(item.get("card", "")):
 			var base := CardDB.base_id(item.card)
 			count[base] = count.get(base, 0) + (3 if CardDB.is_awakened(item.card) else 1)
-		if item.get("equip", ""):
-			count[item.equip] = count.get(item.equip, 0) + 1
+		var equip := RunState.equip_id(item)
+		if equip:
+			count[equip] = count.get(equip, 0) + 1
 	var full := state.config.full_pool()
 	for id in count.keys() + full.keys():
 		if count.get(id, 0) != full.get(id, 0):
@@ -505,8 +511,8 @@ func _deal(state: RunState, hand: Array, lineup := {}) -> void:
 		if not CardDB.has(item.get("card", "")):
 			continue
 		state.pool.take(CardDB.base_id(item.card), 3 if CardDB.is_awakened(item.card) else 1)
-		if item.equip:
-			state.pool.take(item.equip)
+		if RunState.equip_id(item):
+			state.pool.take(RunState.equip_id(item))
 	state.hand = hand.duplicate(true)
 	for k in lineup:
 		state.lineup_slots[k] = lineup[k].duplicate()
@@ -526,7 +532,7 @@ func _test_drops() -> void:
 	_same([state.lineup_slots[1], state.hand.size()], [_item("tiger", "lionheart"), 3], "上场带着装备")
 	_same(state.first_empty_slot(), 0, "第一个空卡位（中间可以空着）")
 	_same(state.drop([H, 0], [L, state.first_empty_slot()]).events[0].to, [L, 0], "双击上场到第一个空卡位")
-	_same(state.lineup(), [["soldier", ""], ["tiger", "lionheart"]], "交给战斗的阵容")
+	_same(state.lineup(), [["soldier", "", [], []], ["tiger", "lionheart", [], []]], "交给战斗的阵容（[角色, 装备, 角色的标签, 装备的标签]）")
 	# 手牌：venom_sac、tiger_man
 	out = state.drop([H, 1], [L, 1])
 	_same(out.events, [{"type": "move", "card": "tiger_man", "from": [H, 1], "to": [L, 1]}, {"type": "move", "card": "tiger", "from": [L, 1], "to": [H, 1]}], "手牌的角色替换场上的")
@@ -560,16 +566,16 @@ func _test_drops() -> void:
 	_same(state.hand.map(func(i): return i.card), ["tiger_man", "venom_sac", "lionheart", "tiger", "lionheart"], "手牌调整顺序（放到中间）")
 	_same(state.can_drop([H, 4], [H, 4]), "same", "放回原处")
 	# 手牌里带装备的角色拖到手牌里：拆开，装备紧跟在后面；放回原处也拆
-	state.hand[3].equip = state.hand.pop_back().card
+	state.hand[3].equip = state.hand.pop_back()
 	_same(state.can_drop([H, 3], [H, 3]), "", "带装备的角色放回原处不算 same")
 	out = state.drop([H, 3], [H, 3])
 	_same([state.hand.slice(3), out.events], [[_item("tiger"), _item("lionheart")], [{"type": "move", "card": "tiger", "from": [H, 3], "to": [H, 3]},
 		{"type": "unequip", "card": "lionheart", "from": [H, 3], "to": [H, 4]}]], "带装备的角色放回原处：拆开")
-	state.hand[3].equip = state.hand.pop_back().card
+	state.hand[3].equip = state.hand.pop_back()
 	state.drop([H, 3], [H, 0])
-	_same(state.hand.map(func(i): return [i.card, i.equip]), [["tiger", ""], ["lionheart", ""], ["tiger_man", ""], ["venom_sac", ""], ["lionheart", ""]], "带装备的角色挪到最前面：拆开")
+	_same(state.hand.map(func(i): return [i.card, RunState.equip_id(i)]), [["tiger", ""], ["lionheart", ""], ["tiger_man", ""], ["venom_sac", ""], ["lionheart", ""]], "带装备的角色挪到最前面：拆开")
 	_same([state.unequip(1).reason, state.unequip(0).reason, state.unequip(9).reason], ["no_equip", "empty", "empty"], "场上没有装备的、空卡位不能卸下")
-	state.lineup_slots[1].equip = state.hand.pop_back().card
+	state.lineup_slots[1].equip = state.hand.pop_back()
 	out = state.unequip(1)
 	_same([state.lineup_slots[1], state.hand[-1], out.events], [_item("soldier"), _item("lionheart"), [{"type": "unequip", "card": "lionheart", "from": [L, 1], "to": [H, 4]}]],
 		"场上的角色卸下装备：装备回手牌末尾，角色留在场上")
@@ -653,6 +659,65 @@ func _test_merge() -> void:
 	_conserved(state, "带装备合成之后")
 
 
+## 标签跟着牌走（docs/plans/card-tags.md 第 4 节）：上场、互换、回手牌、拆开、卸下、换装备都整项搬，装备带着自己的标签；
+## 原地换留着；觉醒时另外两张的接在落点那张后面，它们的装备带着标签回手牌；卖出、拿走就没了；存读之后一样
+func _test_tags_follow() -> void:
+	_groups += 1
+	var H := RunState.HAND
+	var L := RunState.LINEUP
+	var tag := func(amount: int, source: String) -> Dictionary: return {"kind": "strength", "amount": amount, "source": source}
+	var tagged := func(card: String, tags: Array, equip := "", equip_tags := []) -> Dictionary:
+		var item := _item(card, equip)
+		item.tags = tags
+		if equip:
+			item.equip.tags = equip_tags
+		return item
+	var state := _state()
+	state.level = 4
+	_deal(state, [tagged.call("tiger", [tag.call(1, "a")], "lionheart", [tag.call(2, "b")]), tagged.call("venom_sac", [tag.call(3, "c")]),
+		tagged.call("soldier", [tag.call(4, "d")])])
+	state.drop([H, 0], [L, 0])
+	state.drop([H, 1], [L, 1])
+	_same([state.lineup_slots[0], state.lineup_slots[1]], [tagged.call("tiger", [tag.call(1, "a")], "lionheart", [tag.call(2, "b")]),
+		tagged.call("soldier", [tag.call(4, "d")])], "上场整项搬")
+	_same(state.lineup()[0], ["tiger", "lionheart", [tag.call(1, "a")], [tag.call(2, "b")]], "交给战斗的阵容带着角色、装备各自的标签")
+	state.drop([L, 0], [L, 1])
+	_same(state.lineup_slots[1], tagged.call("tiger", [tag.call(1, "a")], "lionheart", [tag.call(2, "b")]), "互换各带各的")
+	state.drop([H, 0], [L, 1])
+	_same([state.lineup_slots[1].equip, state.hand[-1]], [tagged.call("venom_sac", [tag.call(3, "c")]), tagged.call("lionheart", [tag.call(2, "b")])],
+		"换装备：新的带着标签装上，旧的带着标签回手牌")
+	state.unequip(1)
+	_same(state.hand[-1], tagged.call("venom_sac", [tag.call(3, "c")]), "卸下的装备带着标签")
+	state.drop([L, 0], [H, 0])
+	_same(state.hand[0], tagged.call("soldier", [tag.call(4, "d")]), "回手牌带着标签")
+	state.drop([H, 1], [L, 1])
+	state.drop([L, 1], [H, 0])
+	_same(state.hand.slice(0, 2), [tagged.call("tiger", [tag.call(1, "a")]), tagged.call("lionheart", [tag.call(2, "b")])], "回手牌时拆开，装备带着自己的标签")
+	state.hand[0].equip = state.hand.pop_at(1)
+	state.split(0)
+	_same(state.hand.slice(0, 2), [tagged.call("tiger", [tag.call(1, "a")]), tagged.call("lionheart", [tag.call(2, "b")])], "手牌里拆开")
+	state.replace([H, 0], "tiger_man")
+	_same(state.hand[0], tagged.call("tiger_man", [tag.call(1, "a")]), "原地换（变掉）留着标签")
+	var saved := RunState.from_dict(_json(state.to_dict()), state.config)
+	_same([saved.hand, saved.lineup_slots], [state.hand, state.lineup_slots], "存读之后一样（标签里的数还是整数）")
+	var price := state.sell_price("tiger_man")
+	var gold := state.gold
+	state.hand[0].equip = state.hand.pop_at(1)
+	state.sell([H, 0])
+	_same([state.gold - gold, state.hand[0]], [price, tagged.call("lionheart", [tag.call(2, "b")])], "卖掉：牌的标签没了，装备带着标签留下")
+	_conserved(state, "搬动之后")
+
+	state = _state()
+	state.level = 4
+	_deal(state, [tagged.call("soldier", [tag.call(1, "a")], "lionheart", [tag.call(2, "b")]), tagged.call("soldier", [tag.call(3, "c")], "venom_sac", [tag.call(4, "d")])],
+		{2: tagged.call("soldier", [tag.call(5, "e"), tag.call(6, "f")])})
+	state.replace([H, 0], "soldier")
+	_same(state.lineup_slots[2], tagged.call("soldier_awakened", [tag.call(5, "e"), tag.call(6, "f"), tag.call(1, "a"), tag.call(3, "c")]),
+		"觉醒：落点那张留着自己的标签，另外两张的接在后面")
+	_same(state.hand, [tagged.call("lionheart", [tag.call(2, "b")]), tagged.call("venom_sac", [tag.call(4, "d")])], "另外两张的装备带着标签回手牌")
+	_conserved(state, "带标签合成之后")
+
+
 ## 三个入口：拿到（指定、牌库里没有、觉醒的）、拿走（回牌库、这一局移除）、原地换（普通、觉醒、带装备）
 func _test_entries() -> void:
 	_groups += 1
@@ -713,15 +778,15 @@ func _test_unknown_items() -> void:
 	var L := RunState.LINEUP
 	var state := _state()
 	var scroll := {"item": "xp_scroll", "uses": 1}
-	state.hand = [scroll.duplicate(), {"card": "nothing", "equip": ""}]
+	state.hand = [scroll.duplicate(), {"card": "nothing", "tags": []}]
 	state.gain("tiger")
 	_same([state.can_drop([H, 0], [L, 0]), state.can_drop([H, 1], [L, 0]), state.sell([H, 0]).reason, state.lose([H, 1]).reason, state.replace([H, 0], "tiger").reason, state.split(0).reason], ["unknown", "unknown", "unknown", "unknown", "unknown", "no_equip"], "认不出的牌")
 	state.drop([H, 0], [H, 2])
-	_same(state.hand, [{"card": "nothing", "equip": ""}, _item("tiger"), scroll], "认不出的牌能挪顺序")
+	_same(state.hand, [{"card": "nothing", "tags": []}, _item("tiger"), scroll], "认不出的牌能挪顺序")
 	state.drop([H, 1], [L, 0])
 	state.gain("tiger")
 	state.gain("tiger")
-	_same([state.lineup_slots[0], state.hand], [_item("tiger_awakened"), [{"card": "nothing", "equip": ""}, scroll]], "别的操作照常")
+	_same([state.lineup_slots[0], state.hand], [_item("tiger_awakened"), [{"card": "nothing", "tags": []}, scroll]], "别的操作照常")
 	_same(state.owned("nothing"), 0, "认不出的牌不算张数")
 
 
@@ -784,7 +849,7 @@ func _test_save() -> void:
 	state.rng.randi()
 	var saved := RunState.from_dict(_json(state.to_dict()), state.config)
 	_same(_json(saved.to_dict()), _json(state.to_dict()), "存读往返")
-	_same(saved.hand[-1], {"item": "xp_scroll", "uses": 2.0}, "认不出的手牌存读不丢")
+	_same(saved.hand[-1], {"item": "xp_scroll", "uses": 2}, "认不出的手牌存读不丢")
 	var steps := [
 		func(s: RunState): return s.refresh(),
 		func(s: RunState): return s.refresh(),

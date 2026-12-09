@@ -132,7 +132,7 @@ static func _power(id: String) -> int:
 func bare_unit() -> int:
 	for i in state.slots():
 		var unit: Dictionary = state.lineup_slots[i]
-		if unit and unit.equip == "":
+		if unit and unit.equip.is_empty():
 			return i
 	return -1
 

@@ -644,25 +644,30 @@ func _shop_shots(manager: Node) -> void:
 				state.pool.take(id)
 		state.shop = ids.duplicate()
 		state.shop_stock = ids.map(func(id): return state.stock(id) if id else 0)
+	var make := func(card: String, equip: String) -> Dictionary:
+		var item := RunState.new_item(card)
+		if equip != "":
+			item.equip = RunState.new_item(equip)
+		return item
 	var deal := func(hand: Array, lineup: Array) -> void:
 		for item in state.hand + state.lineup_slots:
 			if item:
 				state.pool.put(CardDB.base_id(item.card), 3 if CardDB.is_awakened(item.card) else 1)
-				if item.equip:
-					state.pool.put(item.equip)
+				if RunState.equip_id(item):
+					state.pool.put(RunState.equip_id(item))
 		state.hand = []
 		for i in RunState.LINEUP_SIZE:
 			state.lineup_slots[i] = {}
 		for i in lineup.size():
 			if lineup[i]:
-				state.lineup_slots[i] = {"card": lineup[i][0], "equip": lineup[i][1]}
+				state.lineup_slots[i] = make.call(lineup[i][0], lineup[i][1])
 		for item in hand:
-			state.hand.append({"card": item[0], "equip": item[1] if item.size() > 1 else ""})
+			state.hand.append(make.call(item[0], item[1] if item.size() > 1 else ""))
 		for item in state.hand + state.lineup_slots:
 			if item:
 				state.pool.take(CardDB.base_id(item.card), 3 if CardDB.is_awakened(item.card) else 1)
-				if item.equip:
-					state.pool.take(item.equip)
+				if RunState.equip_id(item):
+					state.pool.take(RunState.equip_id(item))
 	state.turn = 6
 	state.level = 3
 	state.xp = 14

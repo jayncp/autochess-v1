@@ -238,7 +238,7 @@ func _sync_shop() -> void:
 				card.queue_free()
 			card = null
 		if card == null and id != "":
-			var ids := ids_of({"card": id, "equip": ""})
+			var ids := ids_of({"card": id})
 			card = load_card.generate(ids[0], ids[1])
 			card.set_meta("shop_id", id)
 			card.set_meta("shop", i)
@@ -320,7 +320,7 @@ static func ids_of(item: Dictionary) -> Array:
 	var id: String = item.get("card", "")
 	if CardDB.has(id) and CardDB.card(id).type == "equipment":
 		return ["", id]
-	return [id, item.get("equip", "")]
+	return [id, RunState.equip_id(item)]
 
 
 ## 卡牌节点在 RunState 里的位置 [区域, 下标]；找不到是 []（拖动时卡位已经不记着它，所以按对应的那一项在状态里找）
@@ -395,11 +395,11 @@ func detail_actions(card) -> Array:
 	if ItemDB.has(item.card):
 		return [CardDetail.Action.new(CardFace.item_verb(item.card), func(): page.use_item(card), state.can_use(at[1]) != "", true)]
 	var sell_text := tr("ui.shop.sell_action") % state.sell_price(item.card)
-	var note := tr("ui.shop.equip_back") if item.get("equip", "") else ""
+	var note := tr("ui.shop.equip_back") if RunState.equip_id(item) else ""
 	var sell := CardDetail.Action.new(sell_text, func(): _apply_from(card, state.sell(place_of(card))), state.can_sell(at) != "", false, note)
 	if at[0] == RunState.LINEUP:
 		var actions := [CardDetail.Action.new("ui.level_setup.to_hand", func(): _apply_from(card, state.drop(place_of(card), [RunState.HAND, state.hand.size()]))), sell]
-		if item.get("equip", ""):
+		if RunState.equip_id(item):
 			actions.append(CardDetail.Action.new("ui.sandbox.unequip", func(): _apply_from(card, state.unequip(place_of(card)[1]))))
 		return actions
 	var actions := []
