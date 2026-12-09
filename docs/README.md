@@ -37,7 +37,7 @@
 | [adventure-logic.md](plans/adventure-logic.md) | 冒险模式最小可玩版本的逻辑部分：回合表、对手库、卡包、待选的队列、效果牌、生命、存档、天赋（已确认，#63，开发中；执行记录在第 9 节） |
 | [adventure-mvp-ui.md](plans/adventure-mvp-ui.md) | 冒险模式最小可玩版本的样稿和素材：定下来的交互、按钮位置、各页面的做法（样稿在仓库外） |
 | [adventure-ui-dev.md](plans/adventure-ui-dev.md) | 冒险模式最小可玩版本界面的开发计划：组件、备战和战斗页面的改动、素材、两个 PR（已完成，#64） |
-| [talent-popup.md](plans/talent-popup.md) | 选天赋改成可以收起的弹窗，待选的天赋和牌分开管（已确认，#69，开发完成；执行记录在第 9 节） |
+| [talent-popup.md](plans/talent-popup.md) | 选天赋改成可以收起的弹窗，待选的天赋和牌分开管（已完成，#69，PR #70；执行记录在第 9 节） |
 | [run-record.md](plans/run-record.md) | 冒险模式的对局记录：格式、四种版本号、保存和入口（草稿，等确认） |
 | [shop-build-ui.md](plans/shop-build-ui.md) | 带商店的备战页面的交互规则（现行，页面的样子以 `art-direction.md` 5.11 为准） |
 | [interaction-unify.md](plans/interaction-unify.md) | 各模式统一的查看、点击和摆阵的规则（现行）和执行记录 |
