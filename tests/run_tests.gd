@@ -863,6 +863,9 @@ func _run_smoke() -> void:
 		_failures.append("[smoke-settings] 改了设置应立刻保存，实际 %s×" % GameSettings.speed)
 	if settings.has_method("set_compact"):
 		_failures.append("[smoke-settings] 紧凑模式应只在齿轮菜单里")
+	var version: Label = settings.find_child("Version", true, false)
+	if GameVersion.number() == "" or version == null or not version.text.ends_with(" " + GameVersion.number()):
+		_failures.append("[smoke-settings] 最下面应有一行版本号（项目设置里是 %s）" % GameVersion.number())
 	settings._on_back_button_pressed()
 	await _frames(2)
 

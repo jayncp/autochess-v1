@@ -141,6 +141,7 @@ ui.settings.records,闯关记录
 ui.settings.cleared_count,已通关 %d / %d 关
 ui.settings.clear,清除闯关记录
 ui.settings.clear_text,所有关卡的通关记录都会清除，设置不受影响。
+ui.settings.version,版本 %s
 ui.save.restored,存档读取失败，已用备份恢复。
 ui.save.reset,存档读取失败，进度已重置。
 ui.save.newer,存档来自更新版本的游戏，这次的进度不会保存。
