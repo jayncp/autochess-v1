@@ -41,6 +41,7 @@ func run(manager: Node) -> Array[String]:
 	await _check_odds()
 	await _check_keys()
 	await _check_sell_streak()
+	await _check_target_items()
 	await _check_menu(manager)
 	await _check_battle(manager)
 	var menu: GameMenu = page.open_menu()
@@ -344,17 +345,106 @@ func _check_buttons() -> void:
 		_fail("整理手牌应按序号排，实际 %s" % [_hand_ids()])
 
 
-## 菜单：继续、设置、加 50 金币（调试版才有；测试是调试版）、保存并退出（不确认，最后检查）
+## 对着目标用的效果牌（docs/plans/target-items.md 第 6、9 节）：拖的时候只亮场上能用的目标（写动作名）和手牌那一排，没有整屏的"用"；
+## 拖到场上的老虎上就用（打上标签、飘一个数）；点"使用"进入点选目标：场上、手牌里能用的都亮，Esc、点空白处取消，点手牌里的目标就用；
+## 置换摆出几张、左边写"换掉 X"，选一张原地换掉
+func _check_target_items() -> void:
+	var L := RunState.LINEUP
+	var H := RunState.HAND
+	for i in RunState.LINEUP_SIZE:
+		if state.lineup_slots[i]:
+			state.lose([L, i])
+	while state.hand:
+		if state.lose([H, 0]).reason == "unknown":
+			state.hand.remove_at(0)
+	_give(["tiger", "soldier", "protein"])
+	state.drop([H, 0], [L, 0])
+	page.refresh()
+	await runner._frames(1)
+	var protein = board.card_at([H, 1])
+	board.start_drag(protein)
+	board.drag_to(protein.position + Vector2(0, -200))
+	var got: Array = board.layer.zones.filter(func(z): return z.style != "").map(func(z): return [z.target, z.label])
+	board.cancel_drag()
+	if got != [[[L, 0], "ui.drop.apply"], ["sell", "ui.shop.sell"], ["hand", "ui.drop.hand"]]:
+		_fail("拖蛋白粉应只亮场上的老虎（使用）、卖出和手牌那一排，实际 %s" % [got])
+	_drag(protein, board.slots[0].position)
+	await runner._frames(1)
+	if state.lineup_slots[0].tags.size() != 1 or state.lineup_slots[0].tags[0].source != "protein" or _hand_ids() != ["soldier"]:
+		_fail("拖到场上的老虎上：打上蛋白粉的标签，蛋白粉用掉，实际 %s" % [state.lineup_slots[0]])
+	if board.badges.get_child_count() == 0:
+		_fail("打上标签时牌上应飘一个加成的数")
+	# 效果牌能卖出：细看面板里"卖出 +0"，拖到卖出区丢掉，金币不变
+	_give(["protein"])
+	await runner._frames(1)
+	var spare = board.card_at([H, 1])
+	var texts: Array = board.detail_actions(spare).map(func(a): return a.text)
+	if not tr("ui.shop.sell_action") % 0 in texts:
+		_fail("效果牌的细看面板应有“卖出 +0”，实际 %s" % [texts])
+	var gold := state.gold
+	_drag(spare, board.sell_rect.get_center())
+	await runner._frames(1)
+	if _hand_ids() != ["soldier"] or state.gold != gold:
+		_fail("效果牌拖到卖出区：丢掉，金币不变，实际手牌 %s，金币 %d → %d" % [_hand_ids(), gold, state.gold])
+	_give(["copier_high"])
+	await runner._frames(1)
+	var copier = board.card_at([H, 1])
+	page.use_item(copier)
+	if board.picking != copier or board.layer == null or not board.layer.picking or board.layer.zones.map(func(z): return z.target) != [[L, 0], [H, 0]]:
+		_fail("点“使用”应进入点选目标：场上的老虎、手牌里的士兵都亮")
+	board.cancel_drag()
+	if board.picking != null or board.layer != null:
+		_fail("Esc 应取消点选目标")
+	page.use_item(copier)
+	board.pick_at(Vector2(-500, -500))
+	if board.picking != null or state.hand.size() != 2:
+		_fail("点空白处应取消点选目标，效果牌还在")
+	page.use_item(copier)
+	var zone: Dictionary = board.layer.zones.filter(func(z): return z.target == [H, 0])[0]
+	board.pick_at(zone.rect.get_center())
+	await runner._frames(1)
+	if _hand_ids() != ["soldier", "soldier"] or board.picking != null:
+		_fail("点手牌里的士兵：复制一张，实际手牌 %s" % [_hand_ids()])
+	_give(["swap"])
+	await runner._frames(1)
+	page.use_target(board.card_at([H, 2]), [L, 0])
+	await runner._frames(1)
+	if page.pending_panel.swapping() != "tiger" or board.pending_cards.size() != state.card_offer().cards.size() or board.pending_cards.is_empty():
+		_fail("置换应摆出几张、左边写换掉老虎")
+		return
+	var chosen: String = state.card_offer().cards[0]
+	page.choose_pending(0)
+	await runner._frames(1)
+	if CardDB.base_id(state.lineup_slots[0].card) != chosen or state.lineup_slots[0].tags.size() != 1:
+		_fail("选了第一张：老虎原地换成它（凑齐三张时合成觉醒），标签留着，实际 %s" % [state.lineup_slots[0]])
+
+
+## 菜单：继续、设置、加 50 金币、拿一张效果牌（调试版才有；测试是调试版）、保存并退出（不确认，最后检查）
 func _check_menu(_manager: Node) -> void:
 	var menu: GameMenu = page.open_menu()
 	var items: Array = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
-	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.shop.add_gold", "ui.adventure.save_quit"]:
-		_fail("菜单项应是继续、设置、加 50 金币、保存并退出，实际 %s" % [items])
+	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.shop.add_gold", "ui.adventure.debug_item", "ui.adventure.save_quit"]:
+		_fail("菜单项应是继续、设置、加 50 金币、拿一张效果牌、保存并退出，实际 %s" % [items])
 	var gold := state.gold
 	menu.find_child("AddGold", true, false).pressed.emit()
 	await runner._frames(1)
 	if state.gold != gold + 50:
 		_fail("加 50 金币后应多 50")
+	# 拿一张效果牌：每种一个按钮，点了进手牌、面板关掉
+	menu = page.open_menu()
+	menu.find_child("DebugItem", true, false).pressed.emit()
+	await runner._frames(1)
+	var choosers := page.find_children("*", "ItemChooser", true, false)
+	if choosers.size() != 1 or choosers[0].find_children("*", "UiButton", true, false).size() != ItemDB.all().size():
+		_fail("拿一张效果牌应打开每种一个按钮的面板")
+		return
+	var hand_size := state.hand.size()
+	choosers[0].find_child("protein", true, false).pressed.emit()
+	await runner._frames(1)
+	if state.hand.size() != hand_size + 1 or state.hand[-1].card != "protein" or not page.find_children("*", "ItemChooser", true, false).all(func(c): return c.is_queued_for_deletion()):
+		_fail("点蛋白粉应拿到一张、面板关掉")
+	state.hand.pop_back()
+	page.refresh()
 
 
 ## 开战：双方的阵容交给战斗（对手是这一回合选定的那个）；打完回来进入下一回合（发了金币、商店锁着就不换）

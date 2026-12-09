@@ -107,10 +107,10 @@ static func _plain(name: String) -> String:
 
 
 ## 认得的写法：当前语言的卡名和英文 id -> id（卡名互不重复、不和别的卡的 id 相同，由测试保证）；
-## 觉醒牌的卡名是原卡名加 *，由 _read_unit 拆开认，这里只多认觉醒牌的英文 id（parrot_awakened）
+## 觉醒牌的卡名是原卡名加 *，由 _read_unit 拆开认，这里只多认觉醒牌的英文 id（parrot_awakened）；衍生卡（成长装备）也认
 static func _lookup() -> Dictionary:
 	var lookup := {}
-	for id in CardDB.all():
+	for id in CardDB.all().keys() + CardDB.all_derived().keys():
 		lookup[_name(id)] = id
 		lookup[id] = id
 	for id in CardDB.all_awakened():

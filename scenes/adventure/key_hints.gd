@@ -83,8 +83,7 @@ func _draw_over() -> void:
 		var rect: Rect2 = entry[0].get_global_rect()
 		if entry[0].is_visible_in_tree():
 			_keycap(Vector2(rect.end.x - 6, rect.position.y + 4), entry[1], KEY_COLOR, true)
-	# 效果牌没有快捷键（不能卖、没有觉醒后）
-	if card and is_instance_valid(card) and place and not ItemDB.has(card.card_id):
+	if card and is_instance_valid(card) and place:
 		_card_hints()
 
 
@@ -108,10 +107,10 @@ func _keycap(anchor: Vector2, text: String, color: Color, right := false, font_s
 	return width
 
 
-## 悬停的牌上：它能用的键（商店的牌：购买、觉醒后、细看；手牌、场上的牌：卖出、觉醒后、手牌的角色双击上场）
+## 悬停的牌上：它能用的键（商店的牌：购买、觉醒后、细看；手牌、场上的牌：卖出、觉醒后、手牌的角色双击上场；效果牌只有卖出）
 func _card_hints() -> void:
 	var lines := []
-	var character: bool = card.card_id != ""
+	var character: bool = card.card_id != "" and not ItemDB.has(card.card_id)
 	if place[0] == RunState.SHOP:
 		lines.append([key_name(KEYS.buy), tr("ui.keys.buy"), KEY_COLOR])
 	else:

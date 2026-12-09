@@ -131,7 +131,11 @@ func _event(e: Dictionary) -> String:
 		"use":
 			if e.has("cards"):
 				return "打开%s的 %s，摆出：%s" % [_place(e.from), _name(e.card), "、".join(e.cards.map(_star_name))]
+			if e.has("at"):
+				return "用了%s的 %s，对着%s的 %s" % [_place(e.from), _name(e.card), _place(e.at), _name(run.player.item_at(e.at).get("card", ""))]
 			return "用了%s的 %s" % [_place(e.from), _name(e.card)]
+		"replace":
+			return "%s的 %s 换成 %s" % [_place(e.at), _name(e.old), _name(e.card)]
 		"choose":
 			if e.kind == "talent":
 				return "选了第 %d 个位置的天赋，其余放回天赋池" % (e.index + 1)
@@ -139,6 +143,8 @@ func _event(e: Dictionary) -> String:
 		"offer":
 			if e.kind == "pick":
 				return "天赋摆出：%s，选 1 张" % "、".join(e.cards.map(_star_name))
+			if e.kind == "swap":
+				return "置换摆出：%s，选 1 张换掉它" % "、".join(e.cards.map(_star_name))
 			var lines := ["第 %d 次天赋（%s色），摆出 6 张：" % [e.stage, QUALITY[e.quality]]]
 			for i in e.slots.size():
 				var slot: Array = e.slots[i]
@@ -197,11 +203,12 @@ func _print_board() -> void:
 
 
 func _place(at: Array) -> String:
+	var equip := "身上的装备" if at.size() > 2 else ""
 	match at[0]:
 		RunState.HAND:
-			return "手牌第 %d 张" % (at[1] + 1)
+			return "手牌第 %d 张%s" % [at[1] + 1, equip]
 		RunState.LINEUP:
-			return "卡位第 %d 格" % (at[1] + 1)
+			return "卡位第 %d 格%s" % [at[1] + 1, equip]
 	return "商店第 %d 格" % (at[1] + 1)
 
 

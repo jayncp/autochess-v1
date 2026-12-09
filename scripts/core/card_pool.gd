@@ -34,13 +34,17 @@ func has_any(keep := Callable()) -> bool:
 	return counts.keys().any(func(id): return counts[id] > 0 and (not keep.is_valid() or keep.call(id)))
 
 
-## 拿出 n 张（不够就欠着，记成负数）
+## 拿出 n 张（不够就欠着，记成负数）；n 是 0 时什么都不做（衍生卡、效果牌不进牌库）
 func take(id: String, n := 1) -> void:
+	if n == 0:
+		return
 	counts[id] = counts.get(id, 0) - n
 
 
-## 放回 n 张：先填平欠着的；回牌库就加回去，这一局移除的记在 removed
+## 放回 n 张：先填平欠着的；回牌库就加回去，这一局移除的记在 removed；n 是 0 时什么都不做
 func put(id: String, n := 1, to := RETURN) -> void:
+	if n == 0:
+		return
 	var back: int = n if to == RETURN else clampi(-counts.get(id, 0), 0, n)
 	if back:
 		counts[id] = counts.get(id, 0) + back

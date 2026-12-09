@@ -48,6 +48,8 @@
 {"note":"下两位获得词条，第 2 位的范围","ok":true,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"extra_round":{"scope":"self_and_second","timing":"pre_battle"},"grant":{"timings":["pre_battle"],"target":"next_two","skill":"lethal","amount":null}}}},
 {"note":"只带时机的效果","ok":true,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"execute":{"timings":["on_enter"]},"gain_skill_sum":{"timings":["on_enter"]}}}},
 {"note":"听对方结算的被动","ok":true,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"on_enemy_resolve_gain_all":{"skill":"any","amount":1},"on_resolve_gain":{"skill":"corrode","amount":2}}}},
+{"note":"战斗外的效果（成长装备）：认得，结算里不做事","ok":true,"card":{"id":"t_check","no":0,"type":"equipment","star":3,"strength":0,"special_skills":{"grow_each_round":{"amount":4}}}},
+{"note":"战斗外的效果的数值要是正整数","ok":false,"card":{"id":"t_check","no":0,"type":"equipment","star":3,"special_skills":{"grow_each_round":{"amount":0}}}},
 {"note":"倍数不能写成 null","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"equipment_times":null}}},
 {"note":"倍数要是正整数","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"equipment_times":{"amount":0}}}},
 {"note":"已经删掉的效果","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"double_equipment":null}}},

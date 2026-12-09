@@ -147,15 +147,16 @@ func _detail(card) -> Dictionary:
 	return buttons
 
 
-## 卡包：点一下打开细看面板，里面是"打开"；双击就是打开；打开播动画（逻辑先生效，牌藏着）；跳过后三张露出来，占着商店的位置，
+## 卡包：点一下打开细看面板，里面是"打开"、"卖出 +0"；双击就是打开；打开播动画（逻辑先生效，牌藏着）；跳过后三张露出来，占着商店的位置，
 ## 选对手灰着，对手那一行能点、那一层只能看（"先选完牌"）；没选完再开一包：摆着的淡出，新开的照样飞出来、盖在上面，
 ## 选完露出先开的那包；选一张进手牌
 func _check_pack() -> void:
 	var board: BuildBoard = page.board
 	var card = board.hand_node.player_hand.filter(func(c): return c.card_id == "beast_low")[0]
 	var buttons := _detail(card)
-	if buttons.keys() != ["ui.item.open"] or buttons["ui.item.open"].disabled:
-		_fail("点一下卡包应打开细看面板，里面是“打开”，实际 %s" % [buttons.keys()])
+	var sell := tr("ui.shop.sell_action") % 0
+	if buttons.keys() != ["ui.item.open", sell] or buttons["ui.item.open"].disabled or buttons[sell].disabled:
+		_fail("点一下卡包应打开细看面板，里面是“打开”“卖出 +0”，实际 %s" % [buttons.keys()])
 	for detail in page.find_children("*", "CardDetail", true, false):
 		detail.close()
 	await runner._frames(1)
@@ -224,7 +225,7 @@ func _check_pack() -> void:
 		_fail("选完之后选对手应能按")
 
 
-## 效果牌的拖动：在手牌那一排里是挪位置；拖出这一排是整屏的"松开就使用"，没有卖出那一条；
+## 效果牌的拖动：在手牌那一排里是挪位置；拖出这一排是整屏的"松开就使用"，右下角的卖出区（+0）在它前面；
 ## 不能用时是灰的"现在不能用"，松手弹回手牌
 func _check_item_drag() -> void:
 	var board: BuildBoard = page.board
@@ -241,8 +242,10 @@ func _check_item_drag() -> void:
 	board.start_drag(card)
 	board.drag_to(board.slots[0].global_position)
 	var hot: Dictionary = board.layer.hot if board.layer else {}
-	if hot.get("style") != "use" or hot.get("label") != "ui.drop.use" or board.layer.zones.any(func(z): return z.style == "sell"):
-		_fail("效果牌拖出手牌那一排应是整屏的“松开就使用”、没有卖出，实际 %s" % [hot.get("label")])
+	var zones: Array = board.layer.zones if board.layer else []
+	var sell_zone := zones.filter(func(z): return z.style == "sell")
+	if hot.get("style") != "use" or hot.get("label") != "ui.drop.use" or sell_zone.size() != 1 or sell_zone[0].price != 0 or zones.find(sell_zone[0]) > zones.find(hot):
+		_fail("效果牌拖出手牌那一排应是整屏的“松开就使用”，卖出区（+0）排在它前面，实际 %s" % [hot.get("label")])
 	board.cancel_drag()
 	state.blocked.append("level_up")
 	board.start_drag(card)
@@ -499,7 +502,7 @@ func _check_talent() -> void:
 		_fail("选了应进手牌 2 张，实际 %d → %d" % [held, state.hand.size()])
 
 
-## 快速升级：细看面板里是"使用"（能不能按问 RunState.can_use）；拖出手牌那一排松手就用掉，升 1 级
+## 快速升级：细看面板里是"使用"（能不能按问 RunState.can_use）、"卖出 +0"；拖出手牌那一排松手就用掉，升 1 级
 func _check_level_item() -> void:
 	var board: BuildBoard = page.board
 	var card = board.hand_node.player_hand.filter(func(c): return c.card_id == "level_up")
@@ -508,8 +511,8 @@ func _check_level_item() -> void:
 		return
 	var level := state.level
 	var buttons := _detail(card[0])
-	if buttons.keys() != ["ui.item.use"] or buttons["ui.item.use"].disabled != (state.can_use(board.place_of(card[0])[1]) != ""):
-		_fail("快速升级的细看面板应是“使用”，能不能按问 RunState.can_use")
+	if buttons.keys() != ["ui.item.use", tr("ui.shop.sell_action") % 0] or buttons["ui.item.use"].disabled != (state.can_use(board.place_of(card[0])[1]) != ""):
+		_fail("快速升级的细看面板应是“使用”“卖出 +0”，使用能不能按问 RunState.can_use")
 	for detail in page.find_children("*", "CardDetail", true, false):
 		detail.close()
 	await runner._frames(1)
@@ -591,16 +594,31 @@ func _check_out() -> void:
 
 
 ## 加成的标签（docs/plans/card-tags.md 第 10 节）：场上的二郎神带着战斗力 +5、装备带着基础技能 +1：卡面的战斗力是加过的、紫色（和印的不一样）；
-## 细看面板里有"加成"一栏（角色的、"装备 xx"下面装备的，加在二郎神没有的腐蚀上的标着"没生效"，附加的庇护点一下展开"附加"的说明）；选对手、开战，战斗页面上的牌带着标签，开战时的战斗力是加过的
+## 细看面板里有"加成"一栏（角色的、"装备 xx"下面装备的（只有装备带标签时也在"装备 xx"下面，单独的装备不写），加在二郎神没有的腐蚀上的标着"没生效"，附加的庇护点一下展开"附加"的说明）；选对手、开战，战斗页面上的牌带着标签，开战时的战斗力是加过的
 func _check_bonus() -> void:
 	var unit: Dictionary = state.lineup_slots[0]
 	var plus := {"kind": "strength", "amount": 5, "source": "t001"}
 	var gear := {"kind": "skills", "amount": 1, "source": "t002"}
 	var dead := {"kind": "skills", "skill": "corrode", "amount": 2, "source": "t003"}
 	var shelter := {"kind": "keyword", "keyword": "shelter", "amount": 1, "source": "t004"}
-	unit.tags = [plus, dead, shelter]
+	# 只有装备带标签：角色的细看面板里也在"装备 xx"下面；单独的装备（手牌里）不写"装备 xx"
 	unit.equip = RunState.new_item("lionheart")
 	unit.equip.tags = [gear]
+	var loose := RunState.new_item("lionheart")
+	loose.tags = [gear]
+	state.hand.append(loose)
+	page.refresh()
+	var caption := tr("ui.detail.bonus_equip") % CardDB.card_name("lionheart")
+	for check in [[[RunState.LINEUP, 0], true, "只有装备带标签的角色"], [[RunState.HAND, state.hand.size() - 1], false, "单独的装备"]]:
+		_detail(page.board.card_at(check[0]))
+		var opened := page.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
+		var shown: Array = opened[0].find_children("*", "Label", true, false).map(func(l): return l.text) if opened else []
+		if not CardTags.text(gear) in shown or (caption in shown) != check[1]:
+			_fail("%s的细看面板：“加成”里%s“%s”" % [check[2], "应有" if check[1] else "不应有", caption])
+		for detail in opened:
+			detail.free()
+	state.hand.pop_back()
+	unit.tags = [plus, dead, shelter]
 	page.refresh()
 	var card = page.board.card_at([RunState.LINEUP, 0])
 	var expected := CardDB.combine("erlang", "lionheart", [plus, dead, shelter], [gear])

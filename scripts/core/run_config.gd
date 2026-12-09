@@ -74,7 +74,7 @@ static func load_opponents() -> Array:
 
 ## 一种牌在牌库里一共几张（按类型、星级查经济规则）
 func copies(id: String) -> int:
-	if not CardDB.has(id):
+	if not CardDB.has(id) or CardDB.is_derived(id):
 		return 0
 	var c := CardDB.card(id)
 	return int(economy.copies[c.type][c.star - 1])

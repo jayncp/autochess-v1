@@ -10,6 +10,7 @@ const AdventureTests := preload("res://tests/adventure_tests.gd")
 const RunRecordTests := preload("res://tests/run_record_tests.gd")
 const TalentTests := preload("res://tests/talent_tests.gd")
 const CardTagsTests := preload("res://tests/card_tags_tests.gd")
+const TargetItemsTests := preload("res://tests/target_items_tests.gd")
 const ShopPageTests := preload("res://tests/shop_page_tests.gd")
 const AdventurePageTests := preload("res://tests/adventure_page_tests.gd")
 const RecordsPageTests := preload("res://tests/records_page_tests.gd")
@@ -53,6 +54,7 @@ func _initialize() -> void:
 	_failures.append_array(RunRecordTests.new().run())
 	_failures.append_array(TalentTests.new().run())
 	_failures.append_array(CardTagsTests.new().run())
+	_failures.append_array(TargetItemsTests.new().run())
 	# 测试卡（tests/cases/cards.json）只在规则用例、单元测试、回放检查里用，之后移除，不影响数据检查和冒烟流程
 	Harness.add_test_cards()
 	_run_battle_cases()
@@ -103,6 +105,11 @@ func _check_data() -> void:
 		keys.append_array(["times.%s.1" % skill, "times.%s.2" % skill])
 	for level_id in LevelDB.all():
 		keys.append("level." + level_id)
+	# 衍生卡（data/derived.json）：有名字，不在 all() 里（图鉴不列）
+	for derived_id in CardDB.all_derived():
+		keys.append("card." + derived_id)
+		if CardDB.all().has(derived_id) or not CardDB.is_derived(derived_id):
+			_failures.append("[data] 衍生卡 %s 不该在 all() 里" % derived_id)
 	for item_id in ItemDB.all():
 		keys.append_array(["item." + item_id, "item_desc." + item_id])
 		# 效果牌的卡图：卡包在 assets/items/（仓库外画的），别的在 assets/ui/items/（just art 生成）
@@ -136,7 +143,7 @@ func _check_data() -> void:
 ## 阵容码按卡名认卡：卡名互不重复、不和别的卡的 id 相同，卡名里没有分隔符（+ / 和全角的 ＋ ／）
 func _check_card_names() -> void:
 	var names := {}
-	for id in CardDB.all():
+	for id in CardDB.all().keys() + CardDB.all_derived().keys():
 		var name := tr("card." + id)
 		for mark in ["+", "/", "＋", "／", "*", "＊"]:
 			if mark in name:

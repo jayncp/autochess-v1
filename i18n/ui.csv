@@ -41,6 +41,12 @@ ui.drop.into_hand,放进手牌
 ui.drop.open,松开就打开
 ui.drop.use,松开就使用
 ui.drop.cannot_use,现在不能用
+ui.drop.copy,复制
+ui.drop.evolve,进化
+ui.drop.reroll,重铸
+ui.drop.swap_card,置换
+ui.drop.apply,使用
+ui.pick.target,选一个目标
 ui.level_select.title,闯关模式
 ui.level_select.tutorial,教学关
 ui.level_select.puzzle,解谜关
@@ -162,6 +168,8 @@ ui.shop.sell_action,卖出 +%d
 ui.shop.equip_back,装备回手牌
 ui.shop.no_slot,没有空位
 ui.shop.add_gold,加 50 金币
+ui.adventure.debug_item,拿一张效果牌
+ui.adventure.swap_out,换掉 %s
 ui.shop.odds_title,商店概率
 ui.shop.odds_hint,每个格子出各星级的概率
 ui.shop.odds_level,等级

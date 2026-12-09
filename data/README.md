@@ -122,7 +122,7 @@
 
 ## items.json
 
-效果牌（`ItemDB`）：手牌里角色、装备之外的第三种牌，拿来直接用：卡包（16 种）和天赋给的快速升级、清仓。不进 `cards.json`、不进牌库、不进阵容码；id 不能和卡牌重复（加载时检查）。名字和说明在翻译表 `item.<id>`、`item_desc.<id>`，卡图：卡包是 `assets/items/<id>.png`（512 见方、透明底，仓库外的 `../design-workspace/packs/` 生成，不要手改），别的是 `assets/ui/items/<id>.png`（`just art` 生成，`tools/autochess_tools/art/adventure.py`）；测试的数据检查核对每种都有。一种一行：
+效果牌（`ItemDB`）：手牌里角色、装备之外的第三种牌：直接用的卡包（16 种）和天赋给的快速升级、清仓，还有对着一张牌用的 13 种（`kind` 是 `target`，`docs/plans/target-items.md`）。不进 `cards.json`、不进牌库、不进阵容码；id 不能和卡牌重复（加载时检查）。不想要的可以卖出（丢掉），得 0 金币。名字和说明在翻译表 `item.<id>`、`item_desc.<id>`，卡图：卡包是 `assets/items/<id>.png`（512 见方、透明底，仓库外的 `../design-workspace/packs/` 生成，不要手改），别的是 `assets/ui/items/<id>.png`（`just art` 生成，`tools/autochess_tools/art/adventure.py`）；测试的数据检查核对每种都有。一种一行：
 
 ```json
 {"id": "beast_low", "kind": "pack", "filter": {"type": "character", "races": ["beast"], "star": [1, 3]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]}
@@ -131,15 +131,25 @@
 | 字段 | 含义 |
 |---|---|
 | `id` | 种族包 `<种族>_low`（1–3★）、`<种族>_high`（3–5★），装备包 `equip_low`，星级包 `star_<星级>` |
-| `kind` | 种类：`pack` 卡包（打开时按条件从牌库抽几种摆出来，选一张）；`level` 快速升级（立即升 1 级，经验留着）；`clearance` 清仓（场上的角色和装备都按原价卖出，场上没有角色时不能用） |
+| `kind` | 种类：`pack` 卡包（打开时按条件从牌库抽几种摆出来，选一张）；`level` 快速升级（立即升 1 级，经验留着）；`clearance` 清仓（场上的角色和装备都按原价卖出，场上没有角色时不能用）；`target` 对着一张牌用（见下） |
 | `max_level` | 快速升级：这一级及以下才能用（`level_up` 是 7，`level_up_low` 是 5） |
 | `filter` | 卡包抽哪些牌：`type` 类型、`star` 星级（一个数或 `[最低, 最高]`）、`races` 种族（有一个就算），写法同 `CardPool.card_filter` |
 | `count` | 摆出几种（不够有几种出几种） |
 | `star_weights` | 各星级（1★–5★）的倍数，乘在剩余张数上；现在都是 1 |
+| `target` | 对着一张牌用的：能对谁用，`type`（`character` 角色、`equipment` 装备）、`star`（一个数或 `[最低, 最高]`，不写是都行）。角色可以在场上或手牌里；装备可以单独在手牌里，也可以装在角色身上 |
+| `do` 和参数 | 对着一张牌用的：做什么，是 `TalentEngine` 里"对着一张牌做"的一种（天赋不能直接用，以后的特殊事件也用这几种）：`copy` 获得一张它的普通版（不带标签）；`evolve` 变成高 1 星的随机一张（同类型）；`reroll` 变成同星级的另一张随机的（同类型，这一局的卡池里没有别的时不能用）；`swap` 从牌库抽 `count` 张同星级的别的角色摆出来（占商店的位置），选一张原地换掉它；`tags` 给它打上 `tags` 这几条标签（`CardTags` 的写法，不写 `source`：来源是这张效果牌；每一条都要加得上这张卡自己，不看装备：基础技能的加成要卡上有基础技能，写了 `skill` 的要有那一种，`CardTags.fits`）；`random_timing` 附加一个随机的、自己没有的时机（按角色自己的卡和身上的标签算，不看装备；三个都有的不能用）；`kin` 获得 `count` 张和它有共同种族的随机角色（星级按现在等级的商店概率）。变掉的牌标签、觉醒、身上的装备都留着 |
+
+```json
+{"id": "protein", "kind": "target", "target": {"type": "character"}, "do": "tags", "tags": [{"kind": "strength", "amount": 15}]}
+```
+
+## derived.json
+
+衍生卡（`CardDB.is_derived`）：天赋、效果牌给的、商店里不卖的牌，格式同 `cards.json`，名字在翻译表 `card.<id>`（阵容码认得）。不进牌库（买不到、卖了不回牌库）、图鉴不列（`CardDB.all()` 里没有）；没有卡图时卡面显示图标。现在是两件成长装备：`growth_gear_1`（成长装备 I，3★，不带战斗力）、`growth_gear_2`（成长装备 II，3★，战斗力 12），特殊技能都是 `grow_each_round`（每回合开始时，携带的角色战斗力永久 +6；战斗外的效果，见 `docs/design/battle-rules.md` 6.3）。成长装备就是一件普通装备，复制、重铸、进化照常。同一种的几档在卡名后面加罗马数字（"成长装备 I""成长装备 II"），卡名同样要过阵容码的规则。
 
 ## talents.json
 
-天赋（`TalentDB`，规则见 `docs/plans/adventure-logic.md` 3.9）：一条一行，现在是天赋表 v3 里"第一批"的 138 条（`t001`–`t138`）和"第二批"里战斗力加成、种族和阵容条件的 16 条（`t139`–`t154`，`docs/plans/card-tags.md` 第 9 节）。说明在翻译表 `talent_desc.<id>`（里面的数写成占位符，见下面），名字 `talent.<id>`（还没起），类别的名字 `talent_category.<类别>`。改了要跑 `just talents` 重写实装表 `docs/design/talent-workbook.xlsx`（测试会核对）。
+天赋（`TalentDB`，规则见 `docs/plans/adventure-logic.md` 3.9）：一条一行，现在是天赋表 v3 里"第一批"的 138 条（`t001`–`t138`）、"第二批"里战斗力加成、种族和阵容条件的 16 条（`t139`–`t154`，`docs/plans/card-tags.md` 第 9 节）和给效果牌、成长装备、全场进化、手里的牌每回合变的 24 条（`t155`–`t178`，`docs/plans/target-items.md` 第 7 节）。说明在翻译表 `talent_desc.<id>`（里面的数写成占位符，见下面），名字 `talent.<id>`（还没起），类别的名字 `talent_category.<类别>`。改了要跑 `just talents` 重写实装表 `docs/design/talent-workbook.xlsx`（测试会核对）。
 
 ```json
 {"id": "t011", "draft": 11, "category": "resource", "quality": 1, "stages": [1, 2], "solo": true, "multi": true, "effects": [{"when": "now", "do": "gold", "amount": 3}, {"when": "round_start", "do": "gold", "amount": 2, "limit": 5}]}
@@ -180,6 +190,7 @@
 | `next_quality` | `amount`：下一次天赋的品质升（+1）或降（−1）一档 |
 | `team` | 全队的加成（一直生效，不存在牌上，只算场上的牌）：`tag` 给什么、`to` 给谁、`per` 按数量算、`need` 条件，见下 |
 | `tag` | 给场上的牌打一条标签，存在牌上（"每回合开始时，上场的角色战斗力永久 +1"）：`tag`、`to`；同一条天赋再给就是次数加一 |
+| `each` | 对一片牌各做一次"对着一张牌做"的效果：`zone`（`lineup` 场上的角色；`hand` 手牌里的角色和单独的装备，效果牌、角色身上装着的不算）、`act`（`{"do": "evolve"}` 这样的一项，写法同效果牌的 `do` 和参数）。全场进化（拿到时）、手里的牌每回合变（每回合开始时） |
 
 **全队的加成**（`team`、`tag`，`docs/plans/card-tags.md` 第 5 节）：
 
@@ -202,6 +213,7 @@
 - 小数是比例，写成百分数（`0.45` → `45%`）。
 - 数量的范围 `[4, 18]` 写成 `4–18`；别的列表（`turns`）用顿号隔开（`7、11、15`）。
 - 骰子、`{"of": …}` 整个填不了，写到子参数：`{0.amount.dice}`、`{0.amount.times}`、`{0.amount.step}`、`{0.amount.max}`、`{0.amount.add:abs}`。
+- 给的是指定的卡牌（`card` 写 id）时，可以接着取那张卡的数据：`{0.card.strength}`、`{0.card.special_skills.grow_each_round.amount}`（成长装备的战斗力、每回合加多少），调卡牌数据时说明跟着变。效果牌的数（"战斗力永久 +15"）现在还是手写的。
 - 解释规则用的、数据里没有的数照样手写（"选 1 张"、"最高 7 级"）。测试核对每个占位符都填得上、填完不剩占位符。
 
 例：`t011` 的说明写成 `获得 {0.amount} 金币；之后 {1.limit} 个回合，每回合开始时获得 {1.amount} 金币`。
@@ -213,6 +225,7 @@
 - 顿号连并列的东西（"获得 2 张随机 1★ 角色、5 金币"），不用"和""以及""并"；逗号连一句话里的前后两半；分号隔开相对独立的几部分（现在给的；以后给的；一直生效的）。
 - 随机的牌写"N 张随机 X★ 角色"（装备、觉醒角色同样：`随机 X★ 觉醒角色`）；几张是同一种写"N 张相同的随机……"。数量随机的写"随机获得 4–18 金币"。
 - 用词：手牌里拿来用的那种牌叫"效果牌"；商店里的牌写"角色或装备"；天赋的三次不叫"阶段"。
+- 对着一张牌用的效果牌：说明（`item_desc`）写"对……使用，……"（"对角色使用，战斗力永久 +15"）；天赋给它时在名字后面的括号里带上这一句（"获得 1 张蛋白粉（对角色使用，战斗力永久 +15）"）。
 - 全队的加成写"上场的角色"（只算场上的，手牌里的不算），每张都加的写"各"（"上场的角色战斗力各 +5"）；种族条件写"上场 3 名以上动物时"；开战时的位置写"开战时位于第 1 位的角色"。
 - 加成的两种说法（规则见 `docs/design/battle-rules.md` 第 2 节）：直接写数的（"战斗力 +5""狂暴值 +2"）是加到角色（或装备）本身、合并之前加的；合并之后最后一步给的时机、词条（庇护、唤醒）一律写"附加"（"神族各附加 1 层庇护""第 3 位精灵附加：战前唤醒下一位"），不写"获得"（"获得"是战斗中的效果）。"附加"是一个词条（`keyword.attach`、`keyword_desc.attach`），细看面板的"加成"一栏里附加的那几行能点出它的说明。
 

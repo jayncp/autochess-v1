@@ -85,6 +85,15 @@ static func card_name(card_id: String, n: Variant = null) -> FloatBadge:
 	return badge
 
 
+## 一段文字（宋体，同卡名），n 是数值（count 为真时是白字，不是战斗力的变化）；冒险模式打上加成的标签时用
+static func phrase(words: String, n: Variant = null, count := false) -> FloatBadge:
+	var badge := FloatBadge.new()
+	badge.kind = Kind.NAME
+	badge.text = words
+	badge._set_number(n, Color.WHITE if count else Color())
+	return badge
+
+
 ## 交战伤害：n 是战斗力变化，致命命中传 -INF（显示 −∞）
 static func clash(n: float) -> FloatBadge:
 	var badge := FloatBadge.new()

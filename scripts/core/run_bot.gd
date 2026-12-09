@@ -8,6 +8,10 @@ extends RefCounted
 ## 手牌里的装备装到没带装备的角色身上。
 ## 存钱（reserve 大于 0）：买来上场补空位的角色照买，别的花销（凑合成、装备、刷新、升级）花完都要留下 reserve。
 ## 冒险模式（play，docs/plans/adventure-logic.md 3.10）：天赋一来就选、选第一张、不删；手里的卡包、快速升级拿到就用（清仓不用），
+## 对着目标用的效果牌（docs/plans/target-items.md）也拿到就用：打标签的（蛋白粉、技能书、防御力场、见机行事、全知之眼）给场上战斗力最高的，
+## 别的（复制器、进化、重铸、置换、呼朋引伴）给场上星级最高的，场上没有能用的就给手牌里的第一个；
+## 成长装备（特殊技能是每回合开始时携带的角色战斗力永久 +N，CardDB.GROW）拿到就给场上还没带它的角色带上：先给没有特殊技能的
+## （带上它会盖掉角色自己的特殊技能），一样的先给没带装备的；都带着装备时换下来的回到手牌；
 ## 摆出来的牌选自己已有张数最多的那张（一样多选前面的）；再运营；选对手按 pick_mode：weak 一直选弱的，
 ## strong 打得过（开战前先算一遍）就选强的。不重来。
 
@@ -44,7 +48,7 @@ func play(run: AdventureRun) -> void:
 	_do("选%s对手" % ("强的" if foe == 1 else "弱的"), run.pick_opponent(foe))
 
 
-## 手牌里的卡包、快速升级都用掉（清仓不用），摆出来的接着选
+## 手牌里的卡包、快速升级、对着目标用的都用掉（清仓不用），摆出来的接着选
 func open_items() -> void:
 	var i := 0
 	while i < state.hand.size():
@@ -52,8 +56,35 @@ func open_items() -> void:
 		if not ItemDB.has(id) or ItemDB.item(id).kind == "clearance" or state.can_use(i) != "":
 			i += 1
 			continue
-		_do("用 %s" % ItemDB.item_name(id), state.use(i))
+		if ItemDB.item(id).kind == "target":
+			var at := pick_target(i)
+			_do("用 %s 对 %s" % [ItemDB.item_name(id), CardDB.card_name(state.item_at(at).card)], state.use(i, at))
+		else:
+			_do("用 %s" % ItemDB.item_name(id), state.use(i))
 		resolve()
+
+
+## 手牌第 i 张对着目标用的效果牌给谁：打标签的给场上战斗力最高的，别的给场上星级最高的（一样的取前面的）；场上没有能用的给第一个能用的
+func pick_target(i: int) -> Array:
+	var targets := state.targets(i)
+	var field := targets.filter(func(at): return at[0] == RunState.LINEUP)
+	if field.is_empty():
+		return targets[0]
+	var tagging: bool = ItemDB.item(state.hand[i].card).do in ["tags", "random_timing"]
+	var best: Array = field[0]
+	for at in field:
+		if _score(at, tagging) > _score(best, tagging):
+			best = at
+	return best
+
+
+## 一个目标有多好：打标签的看战斗力（场上的现算，带着标签），别的看星级（觉醒的加 2）
+func _score(at: Array, tagging: bool) -> int:
+	var unit := state.item_at(at.slice(0, 2))
+	if not tagging:
+		return _power(state.item_at(at).card)
+	var tags := state.tags_at(at.slice(0, 2))
+	return CardDB.combine(unit.card, RunState.equip_id(unit), tags.card, tags.equip).strength
 
 
 ## 待选的都选完：天赋先选（第一个位置的），再选待选的牌（最上面的先选，选自己已有张数最多的那张）
@@ -137,15 +168,41 @@ func bare_unit() -> int:
 	return -1
 
 
-## 手牌里的角色能上场的上场，多出来的单张卖掉（只留凑合成的）；装备装到没带装备的角色身上
+## 成长装备给谁：场上还没带着成长的角色里，没有特殊技能的（按角色和现在的装备合并之后算）优先，一样的没带装备的优先，
+## 再一样的取前面的；没有是 -1
+func grow_host() -> int:
+	var found := -1
+	var best := -1
+	for i in state.slots():
+		var unit: Dictionary = state.lineup_slots[i]
+		if unit.is_empty():
+			continue
+		var specials: Dictionary = CardDB.combine(unit.card, RunState.equip_id(unit)).special_skills
+		if specials.has(CardDB.GROW):
+			continue
+		var score := (2 if specials.is_empty() else 0) + (1 if unit.equip.is_empty() else 0)
+		if score > best:
+			found = i
+			best = score
+	return found
+
+
+## 这张牌自己的特殊技能里有成长（CardDB.GROW）
+static func _grows(id: String) -> bool:
+	var specials = CardDB.card(id).get("special_skills")
+	return specials is Dictionary and specials.has(CardDB.GROW)
+
+
+## 手牌里的角色能上场的上场，多出来的单张卖掉（只留凑合成的）；装备装到没带装备的角色身上（成长装备见 grow_host）
 func tidy() -> void:
 	for i in range(state.hand.size() - 1, -1, -1):
 		var item: Dictionary = state.hand[i]
 		if not CardDB.has(item.get("card", "")):
 			continue
 		if CardDB.card(item.card).type == "equipment":
-			if bare_unit() >= 0:
-				_do("装上 %s" % CardDB.card_name(item.card), state.drop([RunState.HAND, i], [RunState.LINEUP, bare_unit()]))
+			var host := grow_host() if _grows(item.card) else bare_unit()
+			if host >= 0:
+				_do("装上 %s" % CardDB.card_name(item.card), state.drop([RunState.HAND, i], [RunState.LINEUP, host]))
 			continue
 		if state.first_empty_slot() >= 0:
 			_do("上场 %s" % CardDB.card_name(item.card), state.drop([RunState.HAND, i], [RunState.LINEUP, state.first_empty_slot()]))

@@ -1115,6 +1115,7 @@ func _adventure_shots(manager: Node) -> void:
 	await _adventure_battle(manager, "draw", [["soldier", ""]], 0, "soldier")
 	await _adventure_battle(manager, "final", [["soldier", ""]], 1)
 	await _bonus_shots(manager)
+	await _target_item_shots(manager)
 	# 结算页
 	for end in ["out", "stop", "clear"]:
 		run = await _adventure_run(manager)
@@ -1230,6 +1231,69 @@ func _record_shots(manager: Node) -> void:
 	await _shot("record_old")
 	manager.load_menu_scene()
 	await _frames(3)
+
+
+## 对着目标用的效果牌（docs/plans/target-items.md 第 6 节）：拖蛋白粉到场上的目标（能用的卡位亮、写"使用"）、点选目标的状态
+## （高级复制器：场上和手牌里能用的都亮，上面一行提示）、用了之后（蛋白粉打上的标签飘一个数）、置换摆出来的几张、
+## 带着成长装备的角色的细看面板、技能书点选目标（没有基础技能的不亮）和它的细看面板（使用、卖出 +0）、效果牌和成长装备的卡面一览
+func _target_item_shots(manager: Node) -> void:
+	var run := await _adventure_run(manager, ["protein", "copier_high", "swap"])
+	var page: Control = manager.current_scene
+	var board = page.board
+	var state := run.player
+	var at := func(id: String) -> Node: return board.card_at([RunState.HAND, state.hand.map(func(i): return i.card).find(id)])
+	var protein = at.call("protein")
+	board.start_drag(protein)
+	board.drag_to(board.slots[1].position)
+	await _frames(4)
+	await _shot("adv_item_drag")
+	board.finish_drag()
+	await create_timer(0.35).timeout
+	await _shot("adv_item_used")
+	page.use_item(at.call("copier_high"))
+	board.layer.point(board.slots[0].position)
+	await _frames(4)
+	await _shot("adv_item_pick")
+	board.end_pick()
+	page.use_target(at.call("swap"), [RunState.LINEUP, 2])
+	await _frames(6)
+	await _shot("adv_item_swap")
+	page.choose_pending(0)
+	# 成长装备 II 装在虎人身上，已经长了 5 回合（虎人身上一条战斗力 +6 ×5，来源是这件装备）：细看面板
+	state.gain("growth_gear_2")
+	state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, 0])
+	var grow: int = CardDB.card("growth_gear_2").special_skills[CardDB.GROW].amount
+	state.lineup_slots[0].tags = [{"kind": "strength", "amount": grow, "source": "growth_gear_2", "count": 5}]
+	page.refresh()
+	await _frames(4)
+	board.open_detail(board.card_at([RunState.LINEUP, 0]))
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("adv_item_growth")
+	for detail in page.find_children("*", "CardDetail", true, false):
+		detail.free()
+	# 技能书只能对有基础技能的角色用：场上圣骑士、带狮心的豪猪不亮，虎人、精灵亮；技能书的细看面板（使用、卖出 +0）
+	run = await _adventure_run(manager, ["skill_book"], [["paladin", ""], ["porcupine", "lionheart"], ["tiger_man", "war_banner"], ["fairy", ""]])
+	page = manager.current_scene
+	state = run.player
+	var book = page.board.card_at([RunState.HAND, state.hand.size() - 1])
+	page.use_item(book)
+	page.board.layer.point(page.board.slots[0].position)
+	await _frames(4)
+	await _shot("adv_item_pick_book")
+	page.board.end_pick()
+	page.board.open_detail(book)
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("adv_item_detail")
+	for detail in page.find_children("*", "CardDetail", true, false):
+		detail.free()
+	AdventureRun.current = null
+	manager.load_menu_scene()
+	await _frames(3)
+	var faces := ItemDB.all().keys().filter(func(id): return ItemDB.item(id).kind == "target").map(func(id): return {"card": id, "scale": 0.55})
+	await _card_page("cards_items", [["对着目标用的效果牌", faces.slice(0, 7)], ["", faces.slice(7)]])
+	var gears := [{"equip": "growth_gear_1"}, {"equip": "growth_gear_2"}, {"card": "holy_lion", "caption": "圣狮"},
+		{"card": "holy_lion", "equip": "growth_gear_2", "caption": "圣狮带成长装备 II：特殊技能被盖掉"}]
+	await _card_page("cards_growth", [["成长装备（衍生卡，没有卡图时显示图标）", gears]])
 
 
 ## 加成的标签（docs/plans/card-tags.md 第 7 节）：全队的加成（上场的角色战斗力各 +5、3 名以上动物时狂暴 +2）和牌上的标签

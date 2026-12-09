@@ -7,6 +7,9 @@ const PATH := "res://data/cards.json"
 ## 是另一张卡，id 是原卡的 id 加 AWAKENED_SUFFIX，序号、卡图沿用原卡，卡名是原卡名加 AWAKENED_MARK。
 ## all()、ids() 只有原卡；判断、换算觉醒只用 is_awakened、base_id、awakened_id，别处不要自己拼后缀
 const AWAKENED_PATH := "res://data/awakened.json"
+## 衍生卡（docs/plans/target-items.md 第 5 节）：天赋、效果牌给的、商店里不卖的牌，格式同 cards.json。
+## 不进牌库、图鉴不列（all()、ids() 里没有），has、card 认得；没有卡图时卡面显示图标。is_derived 判断
+const DERIVED_PATH := "res://data/derived.json"
 const AWAKENED_SUFFIX := "_awakened"
 const AWAKENED_MARK := "*"
 const TYPES := ["character", "equipment"]
@@ -15,18 +18,20 @@ const RACES := ["beast", "human", "elf", "divine", "nature", "treasure"]
 const TIMINGS := ["pre_battle", "on_enter", "on_engage"]
 ## 基础技能，也是结算顺序：作用对象由近及远，先加后减。BattleSim 按它分拍
 const BASE_SKILLS := ["rage", "rally", "support", "inspire", "corrode", "annihilate"]
-## 特殊技能按所属种族排，同族里词条在前；不属于某个种族的描述型效果在最后，按时点里的步骤排（被动在前）
+## 特殊技能按所属种族排，同族里词条在前；不属于某个种族的描述型效果在后面，按时点里的步骤排（被动在前），战斗外的（成长）排最后
 const SPECIAL_SKILLS := ["backlash", "sturdy", "assist", "immune_lethal", "on_trigger_boost", "awaken", "shelter", "bless",
 	"lethal", "on_trigger_gain", "on_resolve_bonus", "halve_pre_battle_damage", "halve_noncombat_damage", "on_trigger_raise",
 	"on_resolve_gain",
 	"on_enemy_resolve_gain_all", "extra_resolve", "extra_round", "double_skills", "equipment_times", "copy_skills", "grant",
-	"clear_skills", "raise_skills", "gain_skill_sum", "gain_all_if_outnumbered", "damage_half_strength", "execute", "wealth"]
-## 描述型特殊技能：一种效果一个 id 加参数，不起词条名，卡面写整句（翻译 key 是 effect.<id>，{参数名} 换成参数）
+	"clear_skills", "raise_skills", "gain_skill_sum", "gain_all_if_outnumbered", "damage_half_strength", "execute", "wealth",
+	"grow_each_round"]
+## 描述型特殊技能：一种效果一个 id 加参数，不起词条名，卡面写整句（翻译 key 是 effect.<id>，{参数名} 换成参数）。
+## grow_each_round（成长装备）是战斗外的效果：每回合开始时 RunState 给场上带着它的角色加战斗力（GROW），BattleSim 认得、不做事
 const DESCRIPTIVE_SPECIALS := ["on_trigger_boost", "on_trigger_gain", "on_resolve_bonus", "halve_pre_battle_damage",
 	"halve_noncombat_damage",
 	"on_trigger_raise", "on_resolve_gain", "on_enemy_resolve_gain_all", "extra_resolve", "extra_round", "double_skills",
 	"equipment_times", "copy_skills", "grant", "clear_skills", "raise_skills", "gain_skill_sum", "gain_all_if_outnumbered",
-	"damage_half_strength", "execute"]
+	"damage_half_strength", "execute", "grow_each_round"]
 ## 写成参数字典的特殊技能和它们的参数；不在这里的写数值（如庇护的层数）或 null（如致命、千机之匣）。
 ## timings：带时机的特殊技能在哪些时机生效（属于特殊技能本身，和卡牌的时机无关）；
 ## skill：基础技能（"any" 是任意 / 所有基础技能；获得的可以是词条）；amount：数值（获得没有数值的词条时是 null）；
@@ -52,7 +57,10 @@ const SPECIAL_PARAMS := {
 	"damage_half_strength": ["timings"],
 	"execute": ["timings"],
 	"wealth": ["timings", "amount"],
+	"grow_each_round": ["amount"],
 }
+## 战斗外的效果：每回合开始时，带着它的角色（合并之后的特殊技能里有它）战斗力永久 +amount（docs/plans/target-items.md 第 5 节）
+const GROW := "grow_each_round"
 ## 按次数算的效果（多结算一次、多触发一轮、额外获得一份）的参数可以多写一个 times：正整数，不写等于 1（觉醒后是 2）
 const COUNTED_SPECIALS := ["extra_resolve", "extra_round", "copy_skills"]
 ## 被动的范围：自身、己方全体、开战时位于己方第 1 位的角色、自身和开战时位于己方第 2 位的角色、
@@ -75,6 +83,7 @@ const CLEAR := "clear"
 
 static var _cards := {}
 static var _awakened := {}
+static var _derived := {}
 
 
 ## 全部卡牌（不含觉醒牌）：id -> 卡牌数据，顺序与文件一致
@@ -90,15 +99,29 @@ static func all_awakened() -> Dictionary:
 	return _awakened
 
 
-## 认不认得这个 id（原卡或觉醒牌）
+## 认不认得这个 id（原卡、觉醒牌或衍生卡）
 static func has(id: String) -> bool:
-	return all().has(id) or _awakened.has(id)
+	return all().has(id) or _awakened.has(id) or _derived.has(id)
 
 
-## 一张卡，原卡和觉醒牌都认得（不认得的 id 报错，先用 has 查）
+## 一张卡，原卡、觉醒牌、衍生卡都认得（不认得的 id 报错，先用 has 查）
 static func card(id: String) -> Dictionary:
 	var cards := all()
-	return cards[id] if cards.has(id) else _awakened[id]
+	if cards.has(id):
+		return cards[id]
+	return _awakened[id] if _awakened.has(id) else _derived[id]
+
+
+## 衍生卡（不进牌库的那种）
+static func is_derived(id: String) -> bool:
+	all()
+	return _derived.has(id)
+
+
+## 全部衍生卡：id -> 卡牌数据
+static func all_derived() -> Dictionary:
+	all()
+	return _derived
 
 
 static func is_awakened(id: String) -> bool:
@@ -218,11 +241,11 @@ static func sorted_skills(skills: Dictionary) -> Array:
 
 
 static func _load() -> void:
-	for path in [PATH, AWAKENED_PATH]:
-		var into: Dictionary = _cards if path == PATH else _awakened
+	for path in [PATH, AWAKENED_PATH, DERIVED_PATH]:
+		var into: Dictionary = {PATH: _cards, AWAKENED_PATH: _awakened, DERIVED_PATH: _derived}[path]
 		for raw in JSON.parse_string(FileAccess.get_file_as_string(path)):
 			var c := _normalize(raw)
-			if _cards.has(c.id) or _awakened.has(c.id):
+			if _cards.has(c.id) or _awakened.has(c.id) or _derived.has(c.id):
 				push_error("%s：id 重复 %s" % [path.get_file(), c.id])
 			_report(c)
 			into[c.id] = c

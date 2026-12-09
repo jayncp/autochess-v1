@@ -134,7 +134,7 @@ func _test_round_marks() -> void:
 	_same(range(1, 21).filter(func(r): return formal.is_finale(r)), [16, 17, 18, 19, 20], "正式回合表的收尾")
 
 
-## 效果牌：进手牌、不能上场、不能当装备、不能卖、不参与合成、不算张数、整理手牌排在最后、能留到后面的回合；
+## 效果牌：进手牌、不能上场、不能当装备、能卖（得 0 金币，target_items_tests.gd 里查）、不参与合成、不算张数、整理手牌排在最后、能留到后面的回合；
 ## 用掉才抽（放在待选的牌的最上面、拿出牌库），抽不出来时不消耗；先买牌再开和先开再买开出来的不同
 func _test_items() -> void:
 	_groups += 1
@@ -145,7 +145,7 @@ func _test_items() -> void:
 	_same(out.events, [{"type": "gain", "card": "beast_low", "to": [H, 0]}], "卡包进手牌")
 	state.gain("tiger")
 	state.gain("tiger")
-	_same([state.can_drop([H, 0], [L, 0]), state.sell([H, 0]).reason, state.lose([H, 0]).reason, state.owned("beast_low")], ["unknown", "unknown", "unknown", 0], "卡包不能上场、不能卖、不算张数")
+	_same([state.can_drop([H, 0], [L, 0]), state.can_sell([H, 0]), state.lose([H, 0]).reason, state.owned("beast_low")], ["unknown", "", "unknown", 0], "卡包不能上场、能卖、不算张数")
 	state.drop([H, 1], [L, 0])
 	_same(state.can_drop([H, 0], [L, 0]), "unknown", "卡包不能当装备")
 	state.drop([H, 0], [H, 1])

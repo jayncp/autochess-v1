@@ -3,7 +3,7 @@ extends Control
 ## 待选的牌占着商店的位置（docs/plans/adventure-mvp-ui.md 4.3，样稿 mockups/adventure/pack_*.png；docs/plans/talent-popup.md 第 2 节）：
 ## 同样大的一块金框，画待选的牌最上面那项（打开的卡包、天赋给的"几张里选 1 张"）。牌是 BuildBoard 的卡牌节点（点一下就是选它、
 ## 细看和商店的牌一样），这里只画底板，给出每张牌的中心（card_xs）；天赋给的一次拿几张（gain 大于 1）时，牌左边的空里写
-## "选 1 张 / 获得 N 张"。天赋在自己的弹窗里（TalentLayer）。
+## "选 1 张 / 获得 N 张"，置换（docs/plans/target-items.md）写"选 1 张 / 换掉 X"。天赋在自己的弹窗里（TalentLayer）。
 
 const GOLD := Color("ffd98a")
 ## 待选的牌之间的空（PC、手机）、整块两边留的空
@@ -75,13 +75,22 @@ func gain() -> int:
 	return int(top.get("gain", 1)) if top.get("kind", "") == "pick" and int(top.get("gain", 1)) > 1 else 0
 
 
-## 牌左边的空里两行："选 1 张"、"获得 N 张"（金色、大一些）
+## 置换的那一项：被换掉的那张的 id；别的是 ""
+func swapping() -> String:
+	if state == null or state.card_offer().get("kind", "") != "swap":
+		return ""
+	var at := state.swapping_at()
+	return state.item_at(at).card if at else ""
+
+
+## 牌左边的空里两行："选 1 张"、"获得 N 张"或"换掉 X"（金色、大一些）
 func _draw_gain() -> void:
 	var n := gain()
-	if n == 0:
+	var target := swapping()
+	if n == 0 and target == "":
 		return
 	var center := Vector2((PAD + cards_left) / 2, size.y / 2)
 	var top := tr("ui.adventure.pick_one")
-	var bottom := tr("ui.adventure.gain_n") % n
+	var bottom: String = tr("ui.adventure.swap_out") % CardDB.card_name(target) if target else tr("ui.adventure.gain_n") % n
 	EconPanel.centered(self, SANS_MEDIUM, top, center - Vector2(0, 24), 26, Color(1, 0.94, 0.84, 0.8), Color(0, 0, 0, 0.7))
 	EconPanel.centered(self, SERIF_HEAVY, bottom, center + Vector2(0, 22), 36, GOLD, Color(0, 0, 0, 0.7))

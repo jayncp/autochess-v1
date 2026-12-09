@@ -7,6 +7,9 @@ class_name TalentEngine
 ## - 加一种"什么时候"：在 WHENS 加一项，写明它听哪种事、怎么判断；
 ## - 加一种"做什么"：在 DOS 加一项，写明参数的校验和执行。两种的函数都写在这个文件里对应的一节。
 ## 引擎直接用 RunState 里面的函数（_gain、_gain_xp、_refill……）改状态，它们不会触发天赋，触发只在 react 里。
+## 对着一张牌做（docs/plans/target-items.md 第 3 节）：对着目标用的效果牌（以后的特殊事件也用）的效果也登记在 DOS 里，
+## 带 target 的那几种：aim(state, e, at) 是能不能对 at 的牌做（"" 是能），act(state, e, at, source) 做一次、返回发生了什么
+## （source 是效果牌的 id，打标签时是标签的来源）。天赋不能直接用这几种。
 ## 全队的加成（team，docs/plans/card-tags.md 第 5 节）不存在牌上：rebuild 只记下有哪几条，问牌的标签时按场上的阵容现算（team_tags）；
 ## "给谁"、条件各是一张登记表（UNIT_FILTERS、NEEDS），加一种只动那一处。
 
@@ -45,6 +48,15 @@ static var DOS := {
 	"next_quality": {"check": _check_amount, "run": _do_next_quality},
 	"team": {"passive": true, "check": _check_team, "apply": _apply_team},
 	"tag": {"check": _check_tag, "run": _do_tag},
+	"each": {"check": _check_each, "run": _do_each},
+	# 对着一张牌做（效果牌、以后的事件）
+	"copy": {"target": true, "aim": _aim_any, "act": _act_copy},
+	"evolve": {"target": true, "aim": _aim_evolve, "act": _act_evolve},
+	"reroll": {"target": true, "aim": _aim_reroll, "act": _act_reroll},
+	"swap": {"target": true, "check": _check_count, "aim": _aim_swap, "act": _act_swap},
+	"tags": {"target": true, "check": _check_tags, "aim": _aim_tags, "act": _act_tags},
+	"random_timing": {"target": true, "aim": _aim_random_timing, "act": _act_random_timing},
+	"kin": {"target": true, "check": _check_count, "aim": _aim_any, "act": _act_kin},
 }
 
 ## 全队的加成、给场上的牌打标签"给谁"（to、per 的写法，几个一起写是都要满足）：每种 {check(值) → 认不认得, keep(场上的一项, 值) → 算不算}。
@@ -152,7 +164,7 @@ static func problems(e: Dictionary) -> Array:
 	if not WHENS.has(when):
 		return ["when %s" % when]
 	var action = e.get("do")
-	if not DOS.has(action) or WHENS[when].get("passive", false) != DOS[action].get("passive", false):
+	if not DOS.has(action) or WHENS[when].get("passive", false) != DOS[action].get("passive", false) or DOS[action].get("target", false):
 		return ["%s 时不能 %s" % [when, action]]
 	var bad := []
 	for key in ["after", "every", "limit", "level", "rounds", "count", "gain"]:
@@ -168,6 +180,24 @@ static func problems(e: Dictionary) -> Array:
 	if DOS[action].has("check"):
 		bad.append_array(DOS[action].check.call(e))
 	return bad
+
+
+## 对着一张牌做的效果（效果牌的 do 和参数，以后的事件也是）的问题，没有则为空：do 认得、是对着一张牌做的那种，参数对
+static func act_problems(e: Dictionary) -> Array:
+	var action = e.get("do")
+	if not DOS.has(action) or not DOS[action].get("target", false):
+		return ["do %s 不是对着一张牌做的效果" % action]
+	return DOS[action].check.call(e) if DOS[action].has("check") else []
+
+
+## 能不能对 at 的牌做 e（类型、星级由调用的地方先查）："" 是能，否则是原因
+static func aim(state: RunState, e: Dictionary, at: Array) -> String:
+	return DOS[e.do].aim.call(state, e, at)
+
+
+## 对 at 的牌做一次 e（source 是效果牌的 id）：返回发生了什么。不检查、不触发天赋（调用的地方做）
+static func act(state: RunState, e: Dictionary, at: Array, source: String) -> Array:
+	return DOS[e.do].act.call(state, e, at, source)
 
 
 ## 数量的写法：整数；[最小, 最大]（均匀随机）；{dice, sides, times}（掷骰子，点数之和乘 times）；
@@ -471,8 +501,7 @@ static func _do_tag(state: RunState, entry: Dictionary, e: Dictionary, _ev: Dict
 	var tag := _tag_at(e.tag, 1, entry.id)
 	var events := []
 	for place in _targets(_field(state), e.get("to", {})):
-		CardTags.add(place[1].tags, tag)
-		events.append({"type": "tag", "at": [RunState.LINEUP, place[0]], "card": place[1].card, "tag": tag.duplicate()})
+		events.append(state._add_tag([RunState.LINEUP, place[0]], tag))
 	return events
 
 
@@ -629,6 +658,161 @@ static func _count_same_race(items: Array, _need: Dictionary) -> int:
 	return 1 if shared else 0
 
 
+## 对一片牌各做一次（docs/plans/target-items.md 第 4 节）：zone 是 lineup（场上的角色，解锁了的卡位）或 hand（手牌里的角色和单独的装备；
+## 效果牌、角色身上装着的不算），act 是"对着一张牌做"的一种（{do, 参数}）。全场进化、手里的牌每回合变
+static func _check_each(e: Dictionary) -> Array:
+	if not e.get("zone") in [RunState.LINEUP, RunState.HAND]:
+		return ["each 的 zone 要是 lineup 或 hand"]
+	return act_problems(e.act) if e.get("act") is Dictionary else ["each 要写 act"]
+
+
+## 按开始时的那几项一项一项做（做完一项可能合成，后面的位置会变，所以按项找它现在的位置；已经合掉的跳过；做不了的跳过）
+static func _do_each(state: RunState, entry: Dictionary, e: Dictionary, _ev: Dictionary) -> Array:
+	var items := []
+	if e.zone == RunState.LINEUP:
+		for k in state.slots():
+			if state._kind(state.lineup_slots[k]) == "character":
+				items.append(state.lineup_slots[k])
+	else:
+		items = state.hand.filter(func(item): return state._kind(item) in CardDB.TYPES)
+	var events := []
+	for item in items:
+		var at := state.position_of(item)
+		if at and aim(state, e.act, at) == "":
+			events.append_array(act(state, e.act, at, entry.id))
+	return events
+
+
+# ---- 做什么：对着一张牌做（docs/plans/target-items.md 第 3 节）----
+
+static func _aim_any(_state: RunState, _e: Dictionary, _at: Array) -> String:
+	return ""
+
+
+## count 是正整数（置换摆几张、呼朋引伴给几张）
+static func _check_count(e: Dictionary) -> Array:
+	return [] if e.get("count") is int and e.count > 0 else ["count 要是正整数"]
+
+
+## 复制：获得一张它的普通版（不带标签；角色是原卡，装备是同一件），凑齐三张照常合成
+static func _act_copy(state: RunState, _e: Dictionary, at: Array, _source: String) -> Array:
+	return state._gain(CardDB.base_id(state.item_at(at).card))
+
+
+## 进化：变成高 1 星的随机一张（同类型；觉醒的还是觉醒的，标签、装备留着）。5★ 不能用
+static func _aim_evolve(state: RunState, _e: Dictionary, at: Array) -> String:
+	return "" if CardDB.card(state.item_at(at).card).star < 5 else "invalid"
+
+
+static func _act_evolve(state: RunState, _e: Dictionary, at: Array, _source: String) -> Array:
+	var card := CardDB.card(state.item_at(at).card)
+	var id := _draw_card(state, {"type": card.type, "star": card.star + 1}, false, -1)
+	return state._replace(at, id) if id != "" else []
+
+
+## 重铸：变成同星级、同类型的另一张随机牌（觉醒的还是觉醒的，标签、装备留着）。这一局的卡池里没有别的同星级的不能用
+static func _aim_reroll(state: RunState, _e: Dictionary, at: Array) -> String:
+	var card := CardDB.card(state.item_at(at).card)
+	var keep := _others(card)
+	return "" if state.config.cards.any(func(id): return keep.call(id)) else "invalid"
+
+
+static func _act_reroll(state: RunState, _e: Dictionary, at: Array, _source: String) -> Array:
+	var card := CardDB.card(state.item_at(at).card)
+	var id := _draw_card(state, {"type": card.type, "star": card.star}, false, -1, CardDB.base_id(card.id))
+	return state._replace(at, id) if id != "" else []
+
+
+## 同类型、同星级、不是这一张的
+static func _others(card: Dictionary) -> Callable:
+	var keep := CardPool.card_filter({"type": card.type, "star": card.star})
+	var base := CardDB.base_id(card.id)
+	return func(id): return keep.call(id) and id != base
+
+
+## 置换：从牌库抽 count 种同星级的别的角色（觉醒的摆觉醒版），拿出牌库，放在待选的牌的最上面；它带上置换的标记，选中的原地换掉它。
+## 已经有一个置换没选完时不能再用
+static func _aim_swap(state: RunState, _e: Dictionary, _at: Array) -> String:
+	return "pending_cards" if state.pending_cards.any(func(offer): return offer.kind == "swap") else ""
+
+
+static func _act_swap(state: RunState, e: Dictionary, at: Array, source: String) -> Array:
+	var item := state.item_at(at)
+	var awakened := CardDB.is_awakened(item.card)
+	var cards := state.pool.draw_distinct(e.count, _others(CardDB.card(item.card)))
+	if cards.is_empty():
+		return []
+	var shown := []
+	for c in cards:
+		var id := CardDB.form(c, awakened)
+		state.pool.take(c, state._pooled(id))
+		shown.append(id)
+	item[RunState.SWAPPING] = true
+	state.pending_cards.append({"kind": "swap", "item": source, "cards": shown})
+	return [{"type": "offer", "kind": "swap", "item": source, "at": at, "cards": shown.duplicate()}]
+
+
+## 打标签：tags 是几条标签（CardTags，不写 source：来源是这张效果牌），加在它自己身上（装备的加在装备上）
+static func _check_tags(e: Dictionary) -> Array:
+	var tags = e.get("tags")
+	if not tags is Array or tags.is_empty() or tags.any(func(t): return not t is Dictionary or t.has("source")):
+		return ["tags 要写几条标签（不写 source）"]
+	var bad := []
+	for tag in tags:
+		bad.append_array(CardTags.problems(_with_source(tag, "item")))
+	return bad
+
+
+## 每一条都要加得上这张卡自己（CardTags.fits，不看装备：装备给的技能本来就不吃这种加成）：比如基础技能的加成要卡上有基础技能
+static func _aim_tags(state: RunState, e: Dictionary, at: Array) -> String:
+	var card := CardDB.card(state.item_at(at).card)
+	return "" if e.tags.all(func(tag): return CardTags.fits(card, tag)) else "invalid"
+
+
+static func _act_tags(state: RunState, e: Dictionary, at: Array, source: String) -> Array:
+	return e.tags.map(func(tag): return state._add_tag(at, _with_source(tag, source)))
+
+
+static func _with_source(tag: Dictionary, source: String) -> Dictionary:
+	var out := tag.duplicate(true)
+	out["source"] = source
+	return out
+
+
+## 见机行事：附加一个随机的、自己没有的时机。"自己有的"按角色自己的卡（两格时机）加上它身上已经带的时机的标签算，不看装备和全队的加成；
+## 三个时机都有的不能用
+static func _aim_random_timing(state: RunState, _e: Dictionary, at: Array) -> String:
+	return "" if _missing_timings(state.item_at(at)) else "invalid"
+
+
+static func _act_random_timing(state: RunState, _e: Dictionary, at: Array, source: String) -> Array:
+	var missing := _missing_timings(state.item_at(at))
+	return [state._add_tag(at, {"kind": "timing", "timing": missing[state.rng.randi_range(0, missing.size() - 1)], "source": source})]
+
+
+static func _missing_timings(item: Dictionary) -> Array:
+	var card := CardDB.card(item.card)
+	var own := []
+	for slot in CardDB.TIMING_SLOTS:
+		if card.get(slot) is Array:
+			own.append_array(card[slot])
+	for tag in item.tags:
+		if tag.kind == "timing":
+			own.append(tag.timing)
+	return CardDB.TIMINGS.filter(func(t): return not t in own)
+
+
+## 呼朋引伴：获得 count 张和它有共同种族的随机角色，星级按现在等级的商店概率（刷不出来的星级不出）
+static func _act_kin(state: RunState, e: Dictionary, at: Array, _source: String) -> Array:
+	var races: Array = CardDB.card(state.item_at(at).card).races
+	var events := []
+	for n in e.count:
+		var id := _draw_card(state, {"type": "character", "races": races}, false, 0)
+		if id != "":
+			events.append_array(state._gain(id))
+	return events
+
+
 # ---- 数量、给牌、能出哪些 ----
 
 ## 数量（写法见 amount_ok）
@@ -683,14 +867,17 @@ static func _card_keep(where: Dictionary, awakened: bool) -> Callable:
 
 
 ## 按条件抽一张（原卡 id，不拿出）：先按牌库的剩余张数抽；odds 不小于 0 时先按高 odds 级的商店概率定星级。
-## 牌库里没有了照样给（不够就欠着）：在这一局卡池里符合的牌中均匀抽。一张都不符合是 ""
-static func _draw_card(state: RunState, where: Dictionary, awakened: bool, odds: int) -> String:
+## 牌库里没有了照样给（不够就欠着）：在这一局卡池里符合的牌中均匀抽。一张都不符合是 ""。exclude 是不要的那一种
+static func _draw_card(state: RunState, where: Dictionary, awakened: bool, odds: int, exclude := "") -> String:
 	var keep := _card_keep(where, awakened)
 	if odds >= 0:
 		var table := state.odds_at(mini(state.level + odds, RunState.MAX_LEVEL))
 		var star := state.pool.draw_table(table, func(s): return state.pool.has_any(_card_keep(_with_star(where, s + 1), awakened))) + 1
 		if star > 0:
 			keep = _card_keep(_with_star(where, star), awakened)
+	if exclude != "":
+		var wanted := keep
+		keep = func(id): return wanted.call(id) and id != exclude
 	var id := state.pool.draw(keep)
 	if id != "":
 		return id

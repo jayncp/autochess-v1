@@ -134,9 +134,9 @@ func _ready() -> void:
 	_auto_open_talent.call_deferred()
 
 
-## 齿轮菜单：继续、设置、（调试版）加 50 金币、保存并退出（不再确认：存档已经是选定对手或回合开始那一刻的，不另存）
+## 齿轮菜单：继续、设置、（调试版）加 50 金币和拿一张效果牌、保存并退出（不再确认：存档已经是选定对手或回合开始那一刻的，不另存）
 func open_menu() -> GameMenu:
-	var extra := [["ui.shop.add_gold", null, add_gold]] if OS.is_debug_build() else []
+	var extra := [["ui.shop.add_gold", null, add_gold], ["ui.adventure.debug_item", null, open_item_chooser]] if OS.is_debug_build() else []
 	var menu := GameMenu.open(self, false, false, extra, "ui.adventure.save_quit", SAVE_ICON)
 	menu.back_pressed.connect(func(): back_to_menu.emit())
 	return menu
@@ -156,6 +156,11 @@ func open_status() -> RunStatus:
 func add_gold() -> void:
 	state.debug_gold(ADD_GOLD)
 	refresh()
+
+
+## 调试版的入口：拿一张效果牌（每种列一个按钮，点了进手牌；同 add_gold，记成调试的操作）
+func open_item_chooser() -> ItemChooser:
+	return ItemChooser.open(self, func(id: String) -> void: apply(state.debug_item(id)))
 
 
 # ---------- 操作的结果 ----------
@@ -194,6 +199,7 @@ func refresh(events: Array = []) -> void:
 		var level := state.unlock_level(i)
 		slots[i].lock_text = tr("ui.shop.unlock_at") % level if level else ""
 	board.sync(events)
+	board.play_effects(events)
 	econ.show_state(state)
 	shop_frame.queue_redraw()
 	for i in minis.size():
@@ -241,7 +247,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if global_var.touch or not (event is InputEventKey and event.pressed and not event.echo):
 		return
-	if Modal.top(get_tree()) or board.card_being_dragged:
+	if Modal.top(get_tree()) or board.card_being_dragged or board.picking:
 		return
 	var card = board.hovered if board.hovered and is_instance_valid(board.hovered) else null
 	var at: Array = board.place_of(card) if card else []
@@ -310,12 +316,15 @@ func _show_pending() -> void:
 
 ## 用手牌里的一张效果牌（细看面板的"打开 / 使用"、双击、拖出手牌那一排）：卡包打开，播打开的动画（逻辑先生效：摆出来的牌由动画带着
 ## 飞过去；商店的牌和底板跟着暗层淡出，待选的那一块淡入；已经摆着待选的牌时，摆着的那几张淡出，新开的盖在上面；
-## 播完牌下面的"已有 N"再淡入）；别的直接按发生了什么重新摆
+## 播完牌下面的"已有 N"再淡入）；对着目标用的进入点选目标的状态；别的直接按发生了什么重新摆
 func use_item(card) -> void:
 	var at := board.place_of(card)
 	if at.is_empty() or at[0] != RunState.HAND:
 		return
 	var id: String = card.card_id
+	if ItemDB.item(id).kind == "target":
+		board.start_pick(card)
+		return
 	var from := Rect2(card.global_position - card.face.get_size() / 2, card.face.get_size())
 	var out := state.use(at[1])
 	if not out.ok():
@@ -337,6 +346,23 @@ func use_item(card) -> void:
 		c.get_meta("offer").modulate.a = 0.0
 	PackFx.play(self, id, from, cards, board.pending_centers.duplicate(), _pack_opened.bind(leaving, cards), fade_out,
 		[] if covered else [pending_panel])
+
+
+## 对着目标用的效果牌用在 target（目标的位置）上：复制出来的牌从目标那里飞进手牌；变掉的、打上标签的表现在 BuildBoard.play_effects；
+## 置换摆出来的几张占商店的位置（同卡包，选一张）
+func use_target(card, target: Array) -> void:
+	var at := board.place_of(card)
+	if at.is_empty() or at[0] != RunState.HAND:
+		return
+	var node = board.card_at(target.slice(0, 2))
+	var out := state.use(at[1], target)
+	if not out.ok():
+		CardDetail.shake(card)
+		board.sync()
+		return
+	board.gain_origin = node.position if node else size / 2
+	apply(out)
+	board.gain_origin = size / 2
 
 
 ## 开卡包的动画播完：淡出的商店牌去掉、底板按状态藏起来，待选的牌下面的"已有 N"淡入
