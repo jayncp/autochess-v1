@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_test_kin()
 	_test_growth()
 	_test_each()
+	_test_formal_items()
 	print("对着目标用的效果牌：%d 组" % _groups)
 	return failures
 
@@ -271,3 +272,29 @@ func _test_each() -> void:
 	_same([after[1], after[2], after[4]], [before[1], before[2], before[4]], "毒囊、虎人（卡池里没有别的同星级的）、身上的狮心、效果牌不变")
 	_check(after[0][0] in ["soldier", "pixie", "angel"] and after[3][0] in ["tiger", "pixie", "angel"], "老虎、士兵各变成别的 1★ 角色：%s" % [after])
 	_conserved(state, "手里的牌变了之后")
+
+
+## 正式数据（天赋表 v3 第二批的 24 条）：说明里的数按数据填，和表里的一样；草稿编号和品质
+func _test_formal_items() -> void:
+	_groups += 1
+	var drafts := {"t155": [154, 1], "t156": [155, 2], "t157": [156, 3], "t158": [157, 3], "t159": [158, 2], "t160": [159, 3], "t161": [162, 1],
+		"t162": [163, 2], "t163": [164, 1], "t164": [165, 3], "t165": [167, 2], "t166": [168, 2], "t167": [169, 1], "t168": [170, 3],
+		"t169": [171, 3], "t170": [172, 3], "t171": [173, 2], "t172": [174, 3], "t173": [175, 1], "t174": [176, 1], "t175": [177, 1],
+		"t176": [178, 1], "t177": [179, 2], "t178": [211, 1]}
+	_same(drafts.keys().map(func(id): return [TalentDB.talent(id).draft, TalentDB.talent(id).quality]), drafts.values(), "草稿编号和品质")
+	var some := {
+		"t157": "获得 1 张高级复制器（对角色使用，获得一张它的普通版）；3 个回合后再获得 1 张",
+		"t158": "获得 1 张高级复制器；第 7、11、15 回合开始时各再获得 1 张低级复制器（对 1★–3★ 角色使用，获得一张它的普通版）",
+		"t168": "获得 3 张蛋白粉（对角色使用，战斗力永久 +15）",
+		"t169": "获得 1 件成长装备：每回合开始时它的战斗力永久 +4（从 0 开始，带不带在角色身上都长）",
+		"t170": "获得 1 件成长装备：战斗力 12，每回合开始时永久 +4（带不带在角色身上都长）",
+		"t174": "获得 3 张装备重铸（对装备使用，变成同星级的另一件随机装备）",
+		"t178": "获得 4 金币；每回合开始时，手牌里的角色、单独的装备各变成同星级的另一张随机牌（觉醒保留）",
+	}
+	_same(some.keys().map(func(id): return TalentDB.desc(id)), some.values(), "说明（数和天赋表 v3 一样）")
+	var items := {}
+	for id in drafts:
+		for e in TalentDB.talent(id).effects:
+			if e.do == "card" and ItemDB.has(e.card):
+				items[e.card] = true
+	_same(items.size(), 13, "13 种对着目标用的效果牌都有天赋给")

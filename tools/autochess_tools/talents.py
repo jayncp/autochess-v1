@@ -71,7 +71,9 @@ GUIDE_ROWS = [
         "gold 金币；xp 经验；free_refreshes 免费刷新；modifier 改数；gold_floor 金币的下限（透支）；"
         "block 不能做的操作；card 给牌；pick 从几张里选 1 张；shop 刷一次商店；shop_card 从商店拿一张；"
         "sell_all 全部按原价卖出；deposit 存入；random_talent 随机另一条天赋的效果；next_quality 下一个天赋的品质；"
-        "team 全队的加成（按场上的阵容现算，不存在牌上）；tag 给场上的牌打一条标签（存在牌上）。",
+        "team 全队的加成（按场上的阵容现算，不存在牌上）；tag 给场上的牌打一条标签（存在牌上）；"
+        "each 对场上的角色或手牌里的牌各做一次（全场进化、手里的牌每回合变）。"
+        "card 写了 tags 时给的牌带着这几条标签（成长装备）。",
     ),
     (
         "全队的加成",

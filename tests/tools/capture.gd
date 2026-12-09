@@ -1234,8 +1234,8 @@ func _record_shots(manager: Node) -> void:
 
 
 ## 对着目标用的效果牌（docs/plans/target-items.md 第 6 节）：拖蛋白粉到场上的目标（能用的卡位亮、写"使用"）、点选目标的状态
-## （高级复制器：场上和手牌里能用的都亮，上面一行提示）、用了之后（蛋白粉打上的标签飘一个数、复制出来的飞进手牌）、置换摆出来的几张、
-## 效果牌的卡面一览
+## （高级复制器：场上和手牌里能用的都亮，上面一行提示）、用了之后（蛋白粉打上的标签飘一个数）、置换摆出来的几张、
+## 成长装备的细看面板、效果牌的卡面一览
 func _target_item_shots(manager: Node) -> void:
 	var run := await _adventure_run(manager, ["protein", "copier_high", "swap"])
 	var page: Control = manager.current_scene
@@ -1258,6 +1258,18 @@ func _target_item_shots(manager: Node) -> void:
 	page.use_target(at.call("swap"), [RunState.LINEUP, 2])
 	await _frames(6)
 	await _shot("adv_item_swap")
+	page.choose_pending(0)
+	# 成长装备（第 7 回合的那条：从 12 开始，已经长了两回合）装在虎人身上：细看面板
+	state.hand.append(RunState.new_item("growth_gear"))
+	state.hand[-1].tags = [{"kind": "grow", "amount": 4, "total": 20, "source": "t170"}]
+	state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, 0])
+	page.refresh()
+	await _frames(4)
+	board.open_detail(board.card_at([RunState.LINEUP, 0]))
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("adv_item_growth")
+	for detail in page.find_children("*", "CardDetail", true, false):
+		detail.free()
 	AdventureRun.current = null
 	manager.load_menu_scene()
 	await _frames(3)

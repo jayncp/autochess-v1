@@ -65,6 +65,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 冒险模式正在打的一局（规则见 [../plans/adventure-logic.md](../plans/adventure-logic.md) 3.7、3.8）。和进度分开，**只有一份**：
 
 - 存档点只有两处：进入回合、选定对手。每个存档点整份覆盖。开战不存档（只把 `attempt` 加一写进去），所以战斗中途退出、"重来"读到的都是选定对手那一刻。
+- 随机的结果不另外存档（`docs/plans/target-items.md` 第 2 节）：用效果牌（进化、重铸、置换、呼朋引伴、见机行事）、开卡包之后退出再进来，回到最近的存档点，换一个操作顺序会得到不一样的随机结果，允许。
 - 一局结束（出局、通关、止步）时删掉。这一局的对局记录另存（第 5 节）。
 
 ```json
@@ -88,7 +89,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `battle_version` | 写的时候的 `BattleSim.VERSION`：战斗规则变了，对手库的强度不再作数 |
 | `attempt` | 这是第几次打这个对手（开战时加一，选定对手时清零）；不在 `run` 里，"重来"不退回 |
 | `run.seed`、`run.difficulty` | 种子（字符串）和难度；读的时候按难度现读回合表、对手库和天赋（`data/adventure.json`、`data/opponents.json`、`data/talents.json`），三次天赋的品质顺序按种子重新抽（和开局时一样） |
-| `run.player` | 玩家的对局状态 `RunState.to_dict()`：回合、金币、经验、等级、按玩家存的经济规则、这个回合是不是负债（回合开始时发完钱金币还小于 0）、牌库（含随机数）、商店、手牌（含效果牌）、队列（手牌、队列里一张牌是一项：角色 `{card, tags, equip}`，`equip` 是装着的装备，自己也是一项 `{card, tags}`，没带是 `{}`；单独的装备、效果牌 `{card, tags}`；`tags` 是跟着这张牌走的加成的标签，见 `docs/plans/card-tags.md`）、生命和上限、待选的天赋 `pending_talents`（排队，先来的先选：摆出来的 6 张天赋，每个位置明的和盖着的）、待选的牌 `pending_cards`（后来的在后面、先选：打开了的卡包摆出来的几张、天赋给的几张）、选了的天赋（每条的回合、第几次、谁给的、每条效果的计数、记住的牌、存入的金币）、天赋池（含随机数、删掉的）、三次天赋的品质（改过的）、玩家的随机数。天赋一直生效的（改数的条目、金币的下限、这个回合不能做的操作、全队的加成）不存，读的时候按 `data/talents.json` 现算；全队的加成给哪些牌按场上的阵容现算，不在牌上（"每回合永久 +1"这种存在牌上的标签除外）。`RunState.VERSION` 现在是 5 |
+| `run.player` | 玩家的对局状态 `RunState.to_dict()`：回合、金币、经验、等级、按玩家存的经济规则、这个回合是不是负债（回合开始时发完钱金币还小于 0）、牌库（含随机数）、商店、手牌（含效果牌）、队列（手牌、队列里一张牌是一项：角色 `{card, tags, equip}`，`equip` 是装着的装备，自己也是一项 `{card, tags}`，没带是 `{}`；单独的装备、效果牌 `{card, tags}`；`tags` 是跟着这张牌走的加成的标签，见 `docs/plans/card-tags.md`；成长装备是衍生卡 `growth_gear`，标签里的成长存着已经长了多少）、生命和上限、待选的天赋 `pending_talents`（排队，先来的先选：摆出来的 6 张天赋，每个位置明的和盖着的）、待选的牌 `pending_cards`（后来的在后面、先选：打开了的卡包摆出来的几张、天赋给的几张、置换摆出来的几张 `{kind: "swap", item, cards}`，被置换的那一项身上带着 `swapping: true`）、选了的天赋（每条的回合、第几次、谁给的、每条效果的计数、记住的牌、存入的金币）、天赋池（含随机数、删掉的）、三次天赋的品质（改过的）、玩家的随机数。天赋一直生效的（改数的条目、金币的下限、这个回合不能做的操作、全队的加成）不存，读的时候按 `data/talents.json` 现算；全队的加成给哪些牌按场上的阵容现算，不在牌上（"每回合永久 +1"这种存在牌上的标签除外）。`RunState.VERSION` 现在是 5 |
 | `run.foes` | 这个回合的两个对手（弱的在前）：阵容码（英文 id）、档、体系、赢了给的卡包、是不是强的 |
 | `run.picked` | 选定了第几个，没选是 -1 |
 | `run.results` | 打过的每个回合的结果：`win`、`draw`、`loss` |
@@ -214,7 +215,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 | 种类 | 操作 |
 |---|---|
-| 备战（`RunState.PLAYER_OPS`） | `refresh`、`set_locked`、`buy`、`buy_level`、`sell`、`drop`（摆阵的每种拖放）、`split`、`unequip`、`sort_hand`、`use`、`choose_card`、`discard_talent`、`choose_talent`、`debug_gold`（调试的加金币） |
+| 备战（`RunState.PLAYER_OPS`） | `refresh`、`set_locked`、`buy`、`buy_level`、`sell`、`drop`（摆阵的每种拖放）、`split`、`unequip`、`sort_hand`、`use`（对着一张牌用的效果牌多一个目标的位置：`[区域, 下标]`，角色身上的装备是 `[区域, 下标, "equip"]`）、`choose_card`、`discard_talent`、`choose_talent`、`debug_gold`（调试的加金币）、`debug_item`（调试的拿一张效果牌） |
 | 流程（`AdventureRun.FLOW_OPS`） | `pick_opponent`、`battle`、`rewind`（调整阵容）、`retry`（重来这回合）、`settle`（结算，之后是下一个回合） |
 | 读档 | `resume`：退出再进来，读回最近的存档点（选定对手那一刻或回合开始）；另记当时的数据指纹 `fingerprint` |
 

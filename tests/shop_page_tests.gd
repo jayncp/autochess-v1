@@ -403,8 +403,8 @@ func _check_target_items() -> void:
 	var chosen: String = state.card_offer().cards[0]
 	page.choose_pending(0)
 	await runner._frames(1)
-	if state.lineup_slots[0].card != chosen or state.lineup_slots[0].tags.size() != 1:
-		_fail("选了第一张：老虎原地换成它，标签留着，实际 %s" % [state.lineup_slots[0]])
+	if CardDB.base_id(state.lineup_slots[0].card) != chosen or state.lineup_slots[0].tags.size() != 1:
+		_fail("选了第一张：老虎原地换成它（凑齐三张时合成觉醒），标签留着，实际 %s" % [state.lineup_slots[0]])
 
 
 ## 菜单：继续、设置、加 50 金币、拿一张效果牌（调试版才有；测试是调试版）、保存并退出（不确认，最后检查）
