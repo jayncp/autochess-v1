@@ -2,7 +2,7 @@ extends SceneTree
 ## 界面截图：把各界面截到指定目录，用来对照样稿、给用户看。需要窗口（不能 --headless）。
 ## 用法：just shots <输出目录> [宽度] [高度] [安全区]，默认 1920 × 1080，手机用 2376（宽度超过 2100 时按手机画）；更高的屏幕比如 1920 × 1200（16:10）、1920 × 1440（4:3）。
 ## 按手机画时按样稿的数模拟安全区（左右 132、底部 50，SafeArea.simulated），第四个参数给 nosafe 不模拟；*_safe 几页把安全区外画成斜纹
-## 截图：主菜单、主题控件、对话框；卡牌一览（cards_*，缩放 1，和样稿 cards.html 的几页对应）；用到卡牌的各界面（含科研模式的阵容码面板）；
+## 截图：主菜单、单人模式的选择框（solo_*）、对局记录（records、record_*）、主题控件、对话框；卡牌一览（cards_*，缩放 1，和样稿 cards.html 的几页对应）；用到卡牌的各界面（含科研模式的阵容码面板）；
 ## 冒险模式备战页面的商店那一半（shop_*，和样稿 mockups/shop/ 的同名图对应）；冒险模式的一局（adv_*，和样稿 mockups/adventure/ 的同名图对应）；设置
 ## 设置、存档和对局记录用截图专用的临时目录（user://capture_<进程号>/），不读写玩家的存档
 
@@ -1140,6 +1140,53 @@ func _adventure_shots(manager: Node) -> void:
 	await _frames(2)
 	RunSave.clear()
 	AdventureRun.current = null
+	manager.load_menu_scene()
+	await _frames(3)
+	await _record_shots(manager)
+
+
+## 对局记录：列表（records）、一局的页面（record，往下滚 record_end）、旧版本的（record_old）；手机另有 records_safe、record_safe。
+## 记录由机器人打出来（输了的回合两种重来各一次）：三局打完、一局第 5 回合放弃，标记一局留着
+func _record_shots(manager: Node) -> void:
+	for seed_value in [21, 22, 23, 24]:
+		var run := AdventureRun.start(seed_value, "easy", true)
+		var bot := RunBot.new(run.player)
+		while run.end == "" and not (seed_value == 24 and run.player.turn == 5):
+			bot.play(run)
+			run.battle()
+			if run.fight.result != "win":
+				run.rewind()
+				run.battle()
+			if run.fight.result != "win":
+				run.retry()
+				run.battle()
+			run.settle()
+	AdventureRun.start(25, "easy", true)
+	AdventureRun.current = null
+	RunSave.clear()
+	RunRecord.set_kept(RunRecord.dir.path_join(RunRecord.files()[2]), true)
+	manager._show_records()
+	while manager.current_scene.loading():
+		await _frames(1)
+	await _frames(4)
+	await _shot("records")
+	if global_var.touch:
+		await _safe_shot(manager.current_scene, "records_safe")
+	manager._show_record(RunRecord.dir.path_join(RunRecord.files()[1]), manager._show_records)
+	await _frames(6)
+	await _shot("record")
+	if global_var.touch:
+		await _safe_shot(manager.current_scene, "record_safe")
+	manager.current_scene._scroll.scroll_vertical = 100000
+	await _frames(4)
+	await _shot("record_end")
+	var old := RunRecord.read(RunRecord.dir.path_join(RunRecord.files()[1]))
+	old.header.battle_version = BattleSim.VERSION - 1
+	var old_path := RunRecord.dir.path_join("20000101-0000-out.json.gz")
+	RunRecord._write(old_path, JSON.stringify(old).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	manager._show_record(old_path, manager._show_records)
+	await _frames(6)
+	await _shot("record_old")
 	manager.load_menu_scene()
 	await _frames(3)
 

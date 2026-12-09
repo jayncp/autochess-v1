@@ -2143,10 +2143,10 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 	# 结算页、入口的对话框
 	run.settle()
 	run.end = "out"
-	var summary := RunSummary.create(run)
+	var summary := RunSummary.create(run, "user://none.json.gz")
 	view.add_child(summary)
 	await _frames(2)
-	var summary_buttons: Array = ["MainMenu", "Again", "LineupCode", "Gear"].map(func(n): return summary.find_child(n, true, false))
+	var summary_buttons: Array = ["MainMenu", "Record", "Again", "LineupCode", "Gear"].map(func(n): return summary.find_child(n, true, false))
 	check_hits.call("结算页的按钮", summary_buttons)
 	for control in summary_buttons:
 		inside.call("结算页的 " + control.name, hit.call(control), safe)
@@ -2165,6 +2165,40 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 	box.free()
 	RunSave.clear()
 	RunSave.path = path
+	# 对局记录的列表、一局的页面：机器人打一局写一个记录
+	var records := RunRecord.dir
+	RunRecord.dir = TestFiles.path("records/safe")
+	var played := AdventureRun.new(RunConfig.for_adventure(51))
+	played.begin()
+	RunRecord.begin(played)
+	var bot := RunBot.new(played.player)
+	while played.end == "":
+		bot.play(played)
+		played.battle()
+		played.settle()
+	var list := RecordList.new()
+	view.add_child(list)
+	while list.loading():
+		await _frames(1)
+	await _frames(1)
+	var row: Node = list._rows.get_child(0)
+	var list_buttons: Array = [list.find_child("Back", true, false), list.get_node("Gear"), row.find_child("Keep", true, false),
+		row.find_child("Delete", true, false)]
+	check_hits.call("对局记录的列表", list_buttons)
+	for control in list_buttons:
+		inside.call("对局记录的列表的 " + control.name, hit.call(control), safe)
+	list.free()
+	var record_page := RecordPage.create(RunRecord.dir.path_join(RunRecord.files()[0]))
+	view.add_child(record_page)
+	await _frames(3)
+	var page_buttons: Array = [record_page.find_child("Back", true, false), record_page.get_node("Gear"),
+		record_page.find_child("Share", true, false), record_page.find_child("Round1", true, false).find_child("Watch", true, false),
+		record_page.find_child("Round2", true, false).find_child("Watch", true, false)]
+	check_hits.call("一局的页面", page_buttons)
+	for control in page_buttons:
+		inside.call("一局的页面的 " + control.name, hit.call(control), safe)
+	record_page.free()
+	RunRecord.dir = records
 
 
 ## 紧凑模式：设置里的值和页面的布局（队列是不是紧凑卡）
