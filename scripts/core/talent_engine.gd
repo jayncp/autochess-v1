@@ -501,8 +501,7 @@ static func _do_tag(state: RunState, entry: Dictionary, e: Dictionary, _ev: Dict
 	var tag := _tag_at(e.tag, 1, entry.id)
 	var events := []
 	for place in _targets(_field(state), e.get("to", {})):
-		CardTags.add(place[1].tags, tag)
-		events.append({"type": "tag", "at": [RunState.LINEUP, place[0]], "card": place[1].card, "tag": tag.duplicate()})
+		events.append(state._add_tag([RunState.LINEUP, place[0]], tag))
 	return events
 
 
@@ -771,13 +770,7 @@ static func _aim_tags(state: RunState, e: Dictionary, at: Array) -> String:
 
 
 static func _act_tags(state: RunState, e: Dictionary, at: Array, source: String) -> Array:
-	var item := state.item_at(at)
-	var events := []
-	for tag in e.tags:
-		var given := _with_source(tag, source)
-		CardTags.add(item.tags, given)
-		events.append({"type": "tag", "at": at, "card": item.card, "tag": given})
-	return events
+	return e.tags.map(func(tag): return state._add_tag(at, _with_source(tag, source)))
 
 
 static func _with_source(tag: Dictionary, source: String) -> Dictionary:
@@ -793,11 +786,8 @@ static func _aim_random_timing(state: RunState, _e: Dictionary, at: Array) -> St
 
 
 static func _act_random_timing(state: RunState, _e: Dictionary, at: Array, source: String) -> Array:
-	var item := state.item_at(at)
-	var missing := _missing_timings(item)
-	var tag := {"kind": "timing", "timing": missing[state.rng.randi_range(0, missing.size() - 1)], "source": source}
-	CardTags.add(item.tags, tag)
-	return [{"type": "tag", "at": at, "card": item.card, "tag": tag.duplicate()}]
+	var missing := _missing_timings(state.item_at(at))
+	return [state._add_tag(at, {"kind": "timing", "timing": missing[state.rng.randi_range(0, missing.size() - 1)], "source": source})]
 
 
 static func _missing_timings(item: Dictionary) -> Array:

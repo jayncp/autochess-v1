@@ -897,7 +897,7 @@ func choose_card(index: int) -> Outcome:
 	else:
 		chosen["talent"] = head.talent
 	var events: Array = [chosen]
-	var marked := _swapping()
+	var marked := swapping_at()
 	if head.kind == "swap" and marked:
 		item_at(marked).erase(SWAPPING)
 		events.append_array(_replace(marked, card))
@@ -907,8 +907,8 @@ func choose_card(index: int) -> Outcome:
 	return _done("choose_card", [index], _finish(events))
 
 
-## 带着置换标记的那一项的位置（场上、手牌），没有是 []
-func _swapping() -> Array:
+## 带着置换标记（被置换、等着选）的那一项的位置（场上、手牌），没有是 []；页面在待选的那一块写"换掉 X"
+func swapping_at() -> Array:
 	for zone in [LINEUP, HAND]:
 		var list := _zone(zone)
 		for k in list.size():
@@ -1231,10 +1231,15 @@ func _grow() -> Array:
 		var tags := tags_at([LINEUP, i])
 		var merged := CardDB.combine(unit.card, equip_id(unit), tags.card, tags.equip)
 		if merged.special_skills.has(CardDB.GROW):
-			var tag := {"kind": "strength", "amount": merged.special_skills[CardDB.GROW].amount, "source": merged.special_source}
-			CardTags.add(unit.tags, tag)
-			events.append({"type": "tag", "at": [LINEUP, i], "card": unit.card, "tag": tag})
+			events.append(_add_tag([LINEUP, i], {"kind": "strength", "amount": merged.special_skills[CardDB.GROW].amount, "source": merged.special_source}))
 	return events
+
+
+## 给 at 的牌打上一条标签（同一来源同样的一条加次数，CardTags.add）：返回这件事 tag（天赋、效果牌、成长共用）
+func _add_tag(at: Array, tag: Dictionary) -> Dictionary:
+	var item := item_at(at)
+	CardTags.add(item.tags, tag)
+	return {"type": "tag", "at": at, "card": item.card, "tag": tag.duplicate()}
 
 
 ## 一项现在在哪（同一个字典，不是一样的内容）：[区域, 下标]；不在场上、手牌里是 []

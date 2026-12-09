@@ -1235,7 +1235,7 @@ func _record_shots(manager: Node) -> void:
 
 ## 对着目标用的效果牌（docs/plans/target-items.md 第 6 节）：拖蛋白粉到场上的目标（能用的卡位亮、写"使用"）、点选目标的状态
 ## （高级复制器：场上和手牌里能用的都亮，上面一行提示）、用了之后（蛋白粉打上的标签飘一个数）、置换摆出来的几张、
-## 带着成长装备的角色的细看面板、效果牌和成长装备的卡面一览
+## 带着成长装备的角色的细看面板、技能书点选目标（没有基础技能的不亮）和它的细看面板（使用、卖出 +0）、效果牌和成长装备的卡面一览
 func _target_item_shots(manager: Node) -> void:
 	var run := await _adventure_run(manager, ["protein", "copier_high", "swap"])
 	var page: Control = manager.current_scene
@@ -1269,6 +1269,21 @@ func _target_item_shots(manager: Node) -> void:
 	board.open_detail(board.card_at([RunState.LINEUP, 0]))
 	await create_timer(CardDetail.open_time() + 0.05).timeout
 	await _shot("adv_item_growth")
+	for detail in page.find_children("*", "CardDetail", true, false):
+		detail.free()
+	# 技能书只能对有基础技能的角色用：场上圣骑士、带狮心的豪猪不亮，虎人、精灵亮；技能书的细看面板（使用、卖出 +0）
+	run = await _adventure_run(manager, ["skill_book"], [["paladin", ""], ["porcupine", "lionheart"], ["tiger_man", "war_banner"], ["fairy", ""]])
+	page = manager.current_scene
+	state = run.player
+	var book = page.board.card_at([RunState.HAND, state.hand.size() - 1])
+	page.use_item(book)
+	page.board.layer.point(page.board.slots[0].position)
+	await _frames(4)
+	await _shot("adv_item_pick_book")
+	page.board.end_pick()
+	page.board.open_detail(book)
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("adv_item_detail")
 	for detail in page.find_children("*", "CardDetail", true, false):
 		detail.free()
 	AdventureRun.current = null

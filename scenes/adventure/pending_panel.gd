@@ -79,7 +79,7 @@ func gain() -> int:
 func swapping() -> String:
 	if state == null or state.card_offer().get("kind", "") != "swap":
 		return ""
-	var at := state._swapping()
+	var at := state.swapping_at()
 	return state.item_at(at).card if at else ""
 
 

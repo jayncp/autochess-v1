@@ -118,18 +118,9 @@ func _build(card_id: String, equip_id: String, tags: Dictionary) -> void:
 	_big = CardFace.new()
 	_caption = Control.new()
 	_follow = CardFace.new()
-	_dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_dim.mouse_filter = MOUSE_FILTER_IGNORE
-	_dim.material = ShaderMaterial.new()
-	_dim.material.shader = DIM_SHADER
-	_dim.material.set_shader_parameter("color", DIM)
-	_dim.material.set_shader_parameter("radius", RADIUS)
-	add_child(_dim)
-	for canvas in [_marks, _caption]:
-		canvas.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		canvas.mouse_filter = MOUSE_FILTER_IGNORE
-	_marks.draw.connect(_draw_zones)
-	add_child(_marks)
+	_add_dim_and_marks()
+	_caption.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_caption.mouse_filter = MOUSE_FILTER_IGNORE
 	_big.show_cards(card_id, equip_id, tags)
 	_big.shadow = true
 	_big.display_scale = minf(BIG_SCALE[global_var.touch], (_bounds.size.y - 2 * EDGE) / BoardLayout.card_height(1, false))
@@ -153,8 +144,8 @@ func _build(card_id: String, equip_id: String, tags: Dictionary) -> void:
 	_place_big(true)
 
 
-## 点选目标的一层：压暗、区域、上面一行提示（效果牌的小图和"选一个目标"）
-func _build_pick(item_id: String) -> void:
+## 压暗的一层（区域那里挖空）和画区域的一层，拖动、点选目标都有
+func _add_dim_and_marks() -> void:
 	_dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_dim.mouse_filter = MOUSE_FILTER_IGNORE
 	_dim.material = ShaderMaterial.new()
@@ -165,8 +156,13 @@ func _build_pick(item_id: String) -> void:
 	_marks.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_marks.mouse_filter = MOUSE_FILTER_IGNORE
 	_marks.draw.connect(_draw_zones)
-	_marks.draw.connect(_draw_pick_hint)
 	add_child(_marks)
+
+
+## 点选目标的一层：压暗、区域、上面一行提示（效果牌的小图和"选一个目标"）
+func _build_pick(item_id: String) -> void:
+	_add_dim_and_marks()
+	_marks.draw.connect(_draw_pick_hint)
 	_hint_card = CardFace.new()
 	_hint_card.show_cards(item_id, "")
 	_hint_card.display_scale = HINT_SCALE
