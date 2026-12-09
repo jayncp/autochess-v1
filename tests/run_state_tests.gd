@@ -568,6 +568,11 @@ func _test_drops() -> void:
 	state.hand[3].equip = state.hand.pop_back().card
 	state.drop([H, 3], [H, 0])
 	_same(state.hand.map(func(i): return [i.card, i.equip]), [["tiger", ""], ["lionheart", ""], ["tiger_man", ""], ["venom_sac", ""], ["lionheart", ""]], "带装备的角色挪到最前面：拆开")
+	_same([state.unequip(1).reason, state.unequip(0).reason, state.unequip(9).reason], ["no_equip", "empty", "empty"], "场上没有装备的、空卡位不能卸下")
+	state.lineup_slots[1].equip = state.hand.pop_back().card
+	out = state.unequip(1)
+	_same([state.lineup_slots[1], state.hand[-1], out.events], [_item("soldier"), _item("lionheart"), [{"type": "unequip", "card": "lionheart", "from": [L, 1], "to": [H, 4]}]],
+		"场上的角色卸下装备：装备回手牌末尾，角色留在场上")
 	state.level = 1  # 只有 2 个卡位：第 3 格的人还在，但不上场
 	state.lineup_slots[2] = state.lineup_slots[1]
 	state.lineup_slots[1] = {}
@@ -824,6 +829,8 @@ func _random_op(state: RunState, pick: RandomNumberGenerator) -> RunState.Outcom
 		5, 6, 7:
 			return state.drop(_random_place(state, pick), _random_place(state, pick))
 		8:
+			if pick.randf() < 0.5:
+				return state.unequip(pick.randi_range(-1, RunState.LINEUP_SIZE))
 			return state.split(pick.randi_range(-1, state.hand.size()))
 		9:
 			return state.sell(_random_place(state, pick))

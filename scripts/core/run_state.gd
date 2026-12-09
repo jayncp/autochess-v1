@@ -42,7 +42,7 @@ extends RefCounted
 ## - locked_slot：卡位没解锁
 ## - no_slot：没有空卡位（双击上场时 first_empty_slot() 是 -1）
 ## - no_target：装备要放在角色身上
-## - no_equip：没有装备可以拆
+## - no_equip：没有装备可以拆、可以卸下
 ## - wrong_type：原地换时角色只能换成角色、装备换成装备
 ## - invalid：不能这样放（比如放到商店）
 ##
@@ -620,6 +620,19 @@ func split(i: int) -> Outcome:
 	item.equip = ""
 	hand.insert(i + 1, {"card": equip, "equip": ""})
 	return Outcome.new("", [{"type": "unequip", "card": equip, "from": [HAND, i], "to": [HAND, i + 1]}])
+
+
+## 场上第 k 格的角色卸下装备：装备放在手牌末尾，角色留在场上
+func unequip(k: int) -> Outcome:
+	var item := item_at([LINEUP, k])
+	if item.is_empty():
+		return Outcome.new("empty")
+	if item.equip == "":
+		return Outcome.new("no_equip")
+	var equip: String = item.equip
+	item.equip = ""
+	hand.append({"card": equip, "equip": ""})
+	return _finish([{"type": "unequip", "card": equip, "from": [LINEUP, k], "to": [HAND, hand.size() - 1]}])
 
 
 ## 整理手牌：按图鉴的默认顺序（卡牌序号，角色在前、装备在后；带装备的角色按角色算），一样的保持原来的先后；

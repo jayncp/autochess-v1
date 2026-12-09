@@ -256,6 +256,24 @@ func _check_detail() -> void:
 		_fail("场上的角色应有回手牌、卖出")
 	if detail:
 		detail.close()
+	await runner._frames(1)
+	# 带装备的场上角色多一个"卸下装备"：装备回手牌末尾，角色留在场上
+	state.gain("lionheart")
+	state.lineup_slots[0].equip = state.hand.pop_back().card
+	page.refresh()
+	board.tap_card(board.slots[0].card_in_slot)
+	detail = open.call()
+	if detail == null or buttons.call(detail) != ["ui.level_setup.to_hand", tr("ui.shop.sell_action") % 1, "ui.sandbox.unequip"]:
+		_fail("带装备的场上角色应有回手牌、卖出、卸下装备，实际 %s" % [buttons.call(detail) if detail else null])
+	else:
+		for button in detail.find_children("*", "UiButton", true, false):
+			if button.text == "ui.sandbox.unequip":
+				button.pressed.emit()
+		await runner._frames(1)
+		if state.lineup_slots[0] != {"card": "soldier", "equip": ""} or _hand_ids() != ["lionheart"] or board.hand_node.player_hand.size() != 1:
+			_fail("卸下装备应装备回手牌末尾、角色留在场上，实际场上 %s、手牌 %s" % [state.lineup_slots[0], state.hand])
+	state.sell([RunState.HAND, 0])
+	page.refresh()
 	board.open_detail(board.shop_cards[3])
 	await runner._frames(1)
 	detail = open.call()

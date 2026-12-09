@@ -456,7 +456,8 @@ func open_detail(card) -> CardDetail:
 	return detail
 
 
-## 手牌：上场（角色；没有空位时灰掉）、卖出 +N（带装备的下面写"装备回手牌"）、拆开（带装备的角色）；场上：回手牌、卖出；
+## 手牌：上场（角色；没有空位时灰掉）、卖出 +N（带装备的下面写"装备回手牌"）、拆开（带装备的角色）；
+## 场上：回手牌、卖出、卸下装备（带装备的角色：装备回手牌末尾，角色留在场上）；
 ## 效果牌：打开 / 使用（不能用时灰掉）；商店的牌、待选的牌没有按钮
 func detail_actions(card) -> Array:
 	var at := place_of(card)
@@ -469,7 +470,10 @@ func detail_actions(card) -> Array:
 	var note := tr("ui.shop.equip_back") if item.get("equip", "") else ""
 	var sell := CardDetail.Action.new(sell_text, func(): _apply_from(card, state.sell(place_of(card))), state.can_sell(at) != "", false, note)
 	if at[0] == RunState.LINEUP:
-		return [CardDetail.Action.new("ui.level_setup.to_hand", func(): _apply_from(card, state.drop(place_of(card), [RunState.HAND, state.hand.size()]))), sell]
+		var actions := [CardDetail.Action.new("ui.level_setup.to_hand", func(): _apply_from(card, state.drop(place_of(card), [RunState.HAND, state.hand.size()]))), sell]
+		if item.get("equip", ""):
+			actions.append(CardDetail.Action.new("ui.sandbox.unequip", func(): _apply_from(card, state.unequip(place_of(card)[1]))))
+		return actions
 	var actions := []
 	if card.card_id:
 		actions.append(CardDetail.Action.new("ui.level_setup.deploy", deploy.bind(card), state.first_empty_slot() < 0, true))
