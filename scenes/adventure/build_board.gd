@@ -5,8 +5,9 @@ extends BoardDrag
 ## 手牌、队列里的卡牌节点和 RunState 里的那一项（字典）一一对应（搬动时整个字典搬，所以节点跟着它走、有移动的动画）。
 ## - 商店的牌：点一下就买（进手牌）；买不起的点了不买、拖不动，抖一下；拖到手牌区进手牌，拖到卡位上场 / 替换 / 装备；
 ##   PC 右键、手机长按出快看后原地松开打开细看面板（没有按钮）。
-## - 手牌、场上的牌：点一下打开细看面板（上场、卖出、拆开 / 回手牌、卖出）；双击手牌的角色上场到第一个空卡位，没有空位抖一下；
+## - 手牌、场上的牌：点一下打开细看面板（上场、卖出、拆开 / 回手牌、卸下装备、卖出）；双击手牌的角色上场到第一个空卡位，没有空位抖一下；
 ##   拖到卡位、手牌区（按松手的位置排进去，等于整理顺序）、右下角的卖出。手牌区和卖出之间的空带算放回手牌。
+##   手牌里带装备的角色拖起来，松手后还在手牌里（手牌区、空带、别处弹回、原位置）就拆成两张，装备紧跟在后面。
 ## - 效果牌（卡包、快速升级、清仓，在手牌最后）：点一下抬起、发光，卡图上出"打开 / 使用"（不能用时灰着，问 RunState.can_use），
 ##   点别处收回；拖动只能在手牌里挪，拖到卡位上那一格变红写"放不了"，松手弹回；不能卖（拖的时候没有卖出那一条）。
 ## - 待选的牌（打开的卡包、天赋给的几张里选 1 张）：占着商店的位置（中心由页面给），下面写"已有 N"；点一下就是选它，
@@ -53,6 +54,8 @@ var hovered = null
 var show_shop := true
 ## 得到的牌从这里亮出来（屏幕中间；卡包里选的是那张牌的位置）
 var gain_origin := Vector2(960, 540)
+## 这一次操作的那张牌在哪（拆开、卖出时卸下来的装备从这里出来）；没有为 null，用手牌那一排的右端
+var _spawn = null
 ## 待选的牌（队首是卡包或天赋给的几张里选 1 张时）：节点、每张的中心（页面给）；打开卡包的动画播着时藏着
 var pending_cards: Array = []
 var pending_centers: Array = []
@@ -243,9 +246,16 @@ func _pair_for(item: Dictionary, from_shop: int) -> Array:
 	return [item, card]
 
 
-## 新出现的牌（拆开的装备、合成后回手牌的装备）从哪里飞过去：手牌那一排的右端
+## 新出现的牌（拆开的装备、合成后回手牌的装备）从哪里飞过去：操作的那张牌所在的地方，没有就是手牌那一排的右端
 func _new_card_position() -> Vector2:
-	return Vector2(hand_zone.end.x, hand_zone.get_center().y)
+	return _spawn if _spawn != null else Vector2(hand_zone.end.x, hand_zone.get_center().y)
+
+
+## 对一张牌做了操作（拖放、细看面板的按钮）：交给页面，卸下来的装备从这张牌的位置出来
+func _apply_from(card, out: RunState.Outcome) -> void:
+	_spawn = card.position
+	page.apply(out, card)
+	_spawn = null
 
 
 ## 商店：每格的牌（买走、刷不出的格子没有牌）；标注问 RunState
@@ -457,15 +467,15 @@ func detail_actions(card) -> Array:
 		return [CardDetail.Action.new(CardFace.item_verb(item.card), func(): page.use_item(card), state.can_use(at[1]) != "", true)]
 	var sell_text := tr("ui.shop.sell_action") % state.sell_price(item.card)
 	var note := tr("ui.shop.equip_back") if item.get("equip", "") else ""
-	var sell := CardDetail.Action.new(sell_text, func(): page.apply(state.sell(place_of(card)), card), state.can_sell(at) != "", false, note)
+	var sell := CardDetail.Action.new(sell_text, func(): _apply_from(card, state.sell(place_of(card))), state.can_sell(at) != "", false, note)
 	if at[0] == RunState.LINEUP:
-		return [CardDetail.Action.new("ui.level_setup.to_hand", func(): page.apply(state.drop(place_of(card), [RunState.HAND, state.hand.size()]), card)), sell]
+		return [CardDetail.Action.new("ui.level_setup.to_hand", func(): _apply_from(card, state.drop(place_of(card), [RunState.HAND, state.hand.size()]))), sell]
 	var actions := []
 	if card.card_id:
 		actions.append(CardDetail.Action.new("ui.level_setup.deploy", deploy.bind(card), state.first_empty_slot() < 0, true))
 	actions.append(sell)
 	if card.card_id and card.equip_id:
-		actions.append(CardDetail.Action.new("ui.level_setup.split", func(): page.apply(state.split(place_of(card)[1]), card)))
+		actions.append(CardDetail.Action.new("ui.level_setup.split", func(): _apply_from(card, state.split(place_of(card)[1]))))
 	return actions
 
 
@@ -567,7 +577,8 @@ func drop_zones(card) -> Array:
 	return zones
 
 
-## 放下：卡位、手牌区（按松手的位置排进去）、卖出；松在别处放回原处
+## 放下：卡位、手牌区（按松手的位置排进去）、卖出；松在别处放回原处。
+## 手牌的牌松在别处也按"放回手牌原来的位置"交给 RunState（带装备的角色拖起来又留在手牌里就拆开）
 func drop_card(target) -> void:
 	var card = card_being_dragged
 	var from := place_of(card)
@@ -580,10 +591,12 @@ func drop_card(target) -> void:
 		out = state.drop(from, [RunState.HAND, _hand_index(pointer.x, card)])
 	elif target is String and target == "sell":
 		out = state.sell(from)
+	elif from[0] == RunState.HAND:
+		out = state.drop(from, from)
 	if out == null or out.reason == "same":
 		return_card(card)
 		return
-	page.apply(out, card)
+	_apply_from(card, out)
 
 
 ## 松在手牌区：排在指针左边的几张后面（不算拖着的这张）

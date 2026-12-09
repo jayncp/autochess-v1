@@ -559,6 +559,15 @@ func _test_drops() -> void:
 	state.drop([H, 4], [H, 1])
 	_same(state.hand.map(func(i): return i.card), ["tiger_man", "venom_sac", "lionheart", "tiger", "lionheart"], "手牌调整顺序（放到中间）")
 	_same(state.can_drop([H, 4], [H, 4]), "same", "放回原处")
+	# 手牌里带装备的角色拖到手牌里：拆开，装备紧跟在后面；放回原处也拆
+	state.hand[3].equip = state.hand.pop_back().card
+	_same(state.can_drop([H, 3], [H, 3]), "", "带装备的角色放回原处不算 same")
+	out = state.drop([H, 3], [H, 3])
+	_same([state.hand.slice(3), out.events], [[_item("tiger"), _item("lionheart")], [{"type": "move", "card": "tiger", "from": [H, 3], "to": [H, 3]},
+		{"type": "unequip", "card": "lionheart", "from": [H, 3], "to": [H, 4]}]], "带装备的角色放回原处：拆开")
+	state.hand[3].equip = state.hand.pop_back().card
+	state.drop([H, 3], [H, 0])
+	_same(state.hand.map(func(i): return [i.card, i.equip]), [["tiger", ""], ["lionheart", ""], ["tiger_man", ""], ["venom_sac", ""], ["lionheart", ""]], "带装备的角色挪到最前面：拆开")
 	state.level = 1  # 只有 2 个卡位：第 3 格的人还在，但不上场
 	state.lineup_slots[2] = state.lineup_slots[1]
 	state.lineup_slots[1] = {}

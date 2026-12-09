@@ -205,6 +205,28 @@ func _check_drags() -> void:
 	await runner._frames(1)
 	if _hand_ids() != ["soldier"]:
 		_fail("松在空白处应放回原处")
+	# 手牌里带装备的角色：点一下不拆（打开细看面板）；拖起来松在手牌区、原位置、别处（弹回）都拆开，装备紧跟在后面
+	var equip := func() -> void:
+		state.gain("lionheart")
+		state.hand[0].equip = state.hand.pop_back().card
+		page.refresh()
+	var split_at := {"手牌区": board.hand_zone.get_center(), "原位置": board.hand_node.player_hand[0].position, "空白处": Vector2(page.size.x / 2, 30)}
+	for where in split_at:
+		equip.call()
+		if where == "手牌区":
+			board.tap_card(board.hand_node.player_hand[0])
+			var details := page.find_children("*", "CardDetail", true, false)
+			if state.hand.size() != 1 or details.size() != 1:
+				_fail("点一下带装备的手牌应打开细看面板、不拆开")
+			for detail in details:
+				detail.close()
+			await runner._frames(1)
+		_drag(board.hand_node.player_hand[0], split_at[where])
+		await runner._frames(1)
+		if state.hand != [{"card": "soldier", "equip": ""}, {"card": "lionheart", "equip": ""}] or board.hand_node.player_hand.size() != 2:
+			_fail("带装备的手牌拖起来松在%s应拆成两张，实际 %s" % [where, state.hand])
+		state.sell([RunState.HAND, 1])
+		page.refresh()
 
 
 ## 细看面板：手牌的角色上场、卖出（带装备的多拆开），场上的回手牌、卖出，商店的牌没有按钮；双击手牌的角色上场
