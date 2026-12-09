@@ -37,7 +37,7 @@
 | 步 | 内容 | 状态 |
 |---|---|---|
 | 1 | 对局状态的纯逻辑、觉醒进游戏 | 已完成（[plans/run-state.md](plans/run-state.md)、[plans/awakening-in-game.md](plans/awakening-in-game.md)） |
-| 2 | 最小可玩版本：带商店的备战页面、20 回合的流程、对手库、两个对手选一个、卡包、生命、存档点和"重来" | 备战页面已完成（[plans/shop-build-dev.md](plans/shop-build-dev.md)）；样稿和素材已出（[plans/adventure-mvp-ui.md](plans/adventure-mvp-ui.md)），逻辑部分（[plans/adventure-logic.md](plans/adventure-logic.md)，#63）已完成（对手、卡包、生命、存档和重来、第一批天赋）；界面（[plans/adventure-ui-dev.md](plans/adventure-ui-dev.md)，#64）分两个 PR：3a（完整的一局，天赋是能用的样子）做完（PR #67），3b（天赋卡、图标、牌子和概况里的天赋、利息金币的变化）在后面 |
+| 2 | 最小可玩版本：带商店的备战页面、20 回合的流程、对手库、两个对手选一个、卡包、生命、存档点和"重来" | 备战页面已完成（[plans/shop-build-dev.md](plans/shop-build-dev.md)）；样稿和素材已出（[plans/adventure-mvp-ui.md](plans/adventure-mvp-ui.md)），逻辑部分（[plans/adventure-logic.md](plans/adventure-logic.md)，#63）已完成（对手、卡包、生命、存档和重来、第一批天赋）；界面（[plans/adventure-ui-dev.md](plans/adventure-ui-dev.md)，#64）分两个 PR：3a（完整的一局，天赋是能用的样子）做完（PR #67），3b（天赋卡、图标、牌子和概况里的天赋、利息金币的变化）在分支 `adventure-ui-3b` 上做完、待审 |
 | 3 | 内容：特殊事件、对手信息的遮挡、第二批天赋 | |
 | 4 | 三档难度和挑战模式 | |
 | 5 | 局外货币、抽奖、解锁 | |

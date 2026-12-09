@@ -23,7 +23,7 @@
 | `balance/` | 数值试验：分阶段的阵容搜索（见下面"数值试验"） |
 | `economy/` | 经济系统的估算：一套阵容的期望花费、第几回合凑齐（见下面"经济系统的估算"） |
 | `awaken.py` | 卡牌觉醒：按方案从原卡生成觉醒的卡（见下面"卡牌觉醒和按金币约束的搜索"） |
-| `art/` | 美术素材生成（依赖组 `art`：fonttools、resvg-py）：`fonts.py` 字体子集，`icons.py` 图标，`ornaments.py` 卡牌边框和法阵，`ui.py` 控件和卡面面板贴图，`fx.py` 战斗飘字的饰板，`adventure.py` 冒险模式的图标（生命、回合进度、王冠）、效果牌的卡面和不是卡包的效果牌的卡图。用 `just fonts`、`just art` 运行，规范见 `docs/design/art-direction.md` |
+| `art/` | 美术素材生成（依赖组 `art`：fonttools、resvg-py）：`fonts.py` 字体子集，`icons.py` 图标，`ornaments.py` 卡牌边框和法阵，`ui.py` 控件和卡面面板贴图，`fx.py` 战斗飘字的饰板，`adventure.py` 冒险模式的图标（生命、回合进度、王冠）、效果牌的卡面和不是卡包的效果牌的卡图，`talents.py` 天赋的图标（13 个类别 × 3 种品质）和天赋卡的正面、背面。用 `just fonts`、`just art` 运行，规范见 `docs/design/art-direction.md` |
 
 ## 实验
 
@@ -56,7 +56,7 @@
 
 - 各角色的觉醒方案在 `data/awaken-templates.json`（游戏数据的来源）：`{角色 id: [战力, 基础技能, 特殊技能]}`，三个倍数各是 1、1.5、2。
 - `just awaken [设计表] [方案]`：按方案写游戏读的 `data/awakened.json` 和给 Godot 测试核对卡面的 `tests/cases/awakened_texts.json`，再把各角色的方案、原版和觉醒后的数值写进设计表（默认 `docs/design/card-workbook.xlsx`）的"觉醒"页，整页重写。改了方案或卡牌数据之后重跑；`tests/test_awaken.py` 核对这两个文件是最新的。
-- `just talents`：按 `data/talents.json` 和翻译表整本重写天赋的实装表 `docs/design/talent-workbook.xlsx`（"天赋"页一条一行：编号、名字、类别、阶段、品质、单人多人、说明、草稿编号、效果的写法；"说明"页解释各列和写法）。说明里的数是占位符，由游戏里的 `TalentDB.desc` 填（跑 `cli/talent_descs.gd`，要有 Godot），表里的和游戏里显示的是同一个函数填的。改了天赋的数据或文字之后重跑；`tests/test_talents.py` 核对表是最新的、每条的说明都填上了（找不到 Godot 时跳过）。
+- `just talents`：按 `data/talents.json` 和翻译表整本重写天赋的实装表 `docs/design/talent-workbook.xlsx`（"天赋"页一条一行：编号、名字、类别、阶段、品质、单人多人、说明、草稿编号、效果的写法；"说明"页解释各列和写法）。说明里的数是占位符，由游戏里的 `TalentDB.desc` 填（跑 `cli/talent_descs.gd`，要有 Godot），表里的和游戏里显示的是同一个函数填的。改了天赋的数据或文字之后重跑；`tests/test_talents.py` 核对表是最新的、每条的说明都填上了（找不到 Godot 时跳过）。改了说明还可以跑 `just talent-fit`，看天赋卡上放不放得下（`cli/talent_fit.gd`）。
 - `just workbook [设计表] [整局模拟的报告]`：重写设计表里由正式数据生成的几页。"角色""装备"两页已实现的行按 `data/cards.json`、翻译表、卡图现算（特殊技能是卡面的写法），手写的"备注""来源角色"按 id 带过去，黄色分隔行下面的新设计原样留着；"出场率"页取报告（默认 `docs/design/lobby-report-2026-11-29.md`）里"每张牌上过场的玩家"那张表。改了卡牌数据、卡名或加了卡图之后重跑，测试会核对表和现算的一样。"说明""词条"两页是手写的。
 - `just balance gold run <回合> [--minutes N] [--threads N] [--out 目录] [--fresh]`：搜一个回合档（5、8、11、14、17、20）。每一轮都存盘（默认 `balance/runs/gold/<回合>.json`），到时间或收到中断信号时跑完当前这一轮就停，再跑会接着来；日志里"最强回应"的得分越接近 0.5 越收敛，出现"搜索完成"才算收敛。`--templates` 换一份方案，`--uniform 2 2 1` 全部角色用同样的三个倍数；换方案时要换 `--out`。
 - `just balance gold report <回合> [--forced] [--out 目录] > 目录/<回合>.md`：从存盘出报告，搜索没跑完也能出；`--forced` 加上每张卡必须带时的最好得分（慢）。
