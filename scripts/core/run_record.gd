@@ -113,8 +113,8 @@ static func parse(text: String) -> Dictionary:
 	return _ints(parsed)
 
 
-## 能不能重看一个回合的战斗（这个回合最后一次开战的那一场，按记录里的双方阵容重算）：""（能）、none（没开战）、
-## battle（战斗规则的版本不一样）、cards（双方的阵容里有现在认不得的卡）。数据的指纹不看：只是数值变了照样能重算，
+## 能不能重看一个回合的战斗（这个回合最后一次开战的那一场，按记录里的双方阵容和标签重算）：""（能）、none（没开战）、
+## battle（战斗规则的版本不一样）、cards（双方的阵容里有现在认不得的卡或标签）。数据的指纹不看：只是数值变了照样能重算，
 ## 重算的结果和记录里的不一样时由页面提示、不播（same_fight）
 static func watchable(record: Dictionary, round: Dictionary) -> String:
 	if round.battles.is_empty():
@@ -124,6 +124,8 @@ static func watchable(record: Dictionary, round: Dictionary) -> String:
 	var fight: Dictionary = round.battles[-1]
 	for unit in lineup_of(fight.enemy) + lineup_of(fight.mine):
 		if not CardDB.has(unit[0]) or unit[1] != "" and not CardDB.has(unit[1]):
+			return "cards"
+		if unit.slice(2).any(func(tags): return not tags.all(func(tag): return CardTags.known(tag))):
 			return "cards"
 	return ""
 

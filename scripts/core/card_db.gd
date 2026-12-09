@@ -148,8 +148,9 @@ static func ids(type: String) -> Array:
 
 
 ## 角色带上装备（可为空）之后的战斗属性：战斗力、时机、基础技能、特殊技能，以及特殊技能来自哪张卡。
-static func combine(card_id: String, equip_id: String) -> Dictionary:
-	return combine_data(card(card_id), card(equip_id) if equip_id else {})
+## tags、equip_tags 是角色、装备各自的加成的标签（CardTags，docs/plans/card-tags.md 第 3 节），不带时就是 combine_data
+static func combine(card_id: String, equip_id: String, tags := [], equip_tags := []) -> Dictionary:
+	return CardTags.combine(card(card_id), card(equip_id) if equip_id else {}, tags, equip_tags)
 
 
 ## 装备像一张卡盖在角色卡上（docs/design/battle-rules.md 第 2 节）：

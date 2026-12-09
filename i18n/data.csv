@@ -220,6 +220,9 @@ target.next_four,下四位
 target.enemy_first_four,对方前四位
 keyword.any,基础技能
 keyword.any_value,基础技能数值
+tag.strength,战斗力 %s
+tag.skills,%s %s
+tag.timing,多一个时机：%s
 times.extra_resolve.1,一次
 times.extra_resolve.2,两次
 times.extra_round.1,一轮

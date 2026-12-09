@@ -2,7 +2,9 @@ class_name BattleSim
 extends RefCounted
 ## 纯逻辑战斗核心：给定双方阵容，一次算完整场战斗，返回结果和事件日志。不依赖场景节点。
 ## 规则见 docs/design/battle-rules.md。
-## 用法：BattleSim.simulate([[角色 id, 装备 id], ...], [...])，结果里的 wealth 是双方各得的财富
+## 用法：BattleSim.simulate([[角色 id, 装备 id], ...], [...])，结果里的 wealth 是双方各得的财富。
+## 每个单位后面还可以给角色、装备各自的加成的标签：[角色 id, 装备 id, 角色的标签, 装备的标签]（CardTags，冒险模式的阵容带着），
+## 建单位时照 CardDB.combine 算好；规则和事件日志不变，不带标签的和原来一样（Rust 版不认标签）
 ##
 ## 事件日志（单位用"座位-初始序号"标识，如 "1-0"）：
 ## - start：version，p1/p2 为双方单位的初始属性（uid、card_id、equip_id、strength、timings、base_skills、special_skills、
@@ -79,13 +81,13 @@ class Unit:
 	var done_pre_battle := false
 	var done_entering := false
 
-	func _init(side_: int, index_: int, card_id_: String, equip_id_: String) -> void:
+	func _init(side_: int, index_: int, card_id_: String, equip_id_: String, tags: Array, equip_tags: Array) -> void:
 		uid = "%d-%d" % [side_, index_]
 		side = side_
 		index = index_
 		card_id = card_id_
 		equip_id = equip_id_
-		var stats := CardDB.combine(card_id, equip_id)
+		var stats := CardDB.combine(card_id, equip_id, tags, equip_tags)
 		strength = stats.strength
 		timings = stats.timings
 		base_skills = stats.base_skills
@@ -128,7 +130,8 @@ func _init(p1: Array, p2: Array) -> void:
 	for side in [1, 2]:
 		var lineup: Array = p1 if side == 1 else p2
 		for i in lineup.size():
-			fields[side].append(Unit.new(side, i, lineup[i][0], lineup[i][1]))
+			var unit: Array = lineup[i]
+			fields[side].append(Unit.new(side, i, unit[0], unit[1], unit[2] if unit.size() > 2 else [], unit[3] if unit.size() > 3 else []))
 		_index_holders(side)
 
 

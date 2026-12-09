@@ -515,13 +515,27 @@ static func equip_id(item: Dictionary) -> String:
 	return item.get("equip", {}).get("card", "")
 
 
-## 交给战斗：BattleSim 要的 [[角色 id, 装备 id, 角色的标签, 装备的标签], ...]，只算解锁了的卡位，空格去掉、后面的往前补
+## 一个位置上的牌现在的全部标签（卡面、细看面板、战斗都按它算）：{card: 角色的, equip: 装备的}，
+## 单独的装备是 {card: [], equip: 它自己的}（同卡牌节点的 [角色 id, 装备 id]）；没有牌、效果牌是两个空的
+func tags_at(at: Array) -> Dictionary:
+	var item := item_at(at)
+	match _kind(item):
+		"character":
+			return {"card": item.tags.duplicate(true), "equip": item.equip.get("tags", []).duplicate(true)}
+		"equipment":
+			return {"card": [], "equip": item.tags.duplicate(true)}
+	return {"card": [], "equip": []}
+
+
+## 交给战斗：BattleSim 要的 [[角色 id, 装备 id, 角色的标签, 装备的标签], ...]（标签见 tags_at），只算解锁了的卡位，
+## 空格去掉、后面的往前补
 func lineup() -> Array:
 	var units := []
 	for i in slots():
 		var unit: Dictionary = lineup_slots[i]
 		if not unit.is_empty():
-			units.append([unit.card, equip_id(unit), unit.tags.duplicate(true), unit.equip.get("tags", []).duplicate(true)])
+			var tags := tags_at([LINEUP, i])
+			units.append([unit.card, equip_id(unit), tags.card, tags.equip])
 	return units
 
 
@@ -986,11 +1000,13 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 
 
 ## 存档（to_dict 的结果）里认不得的 id：牌库、商店、手牌、队列、待选的牌里的卡和效果牌，记住的牌，
-## 选了的、待选的、天赋池里的天赋（talents 是现在的天赋定义，单人的是 TalentDB.solo()）。读档的宽松规则：有认不得的这一局作废
+## 选了的、待选的、天赋池里的天赋（talents 是现在的天赋定义，单人的是 TalentDB.solo()），牌上认不得的标签（写它的 kind）。
+## 读档的宽松规则：有认不得的这一局作废
 static func unknown(data: Dictionary, talents: Dictionary) -> Array:
 	var cards: Array = data.pool.counts.keys() + data.pool.removed.keys() + data.shop.filter(func(id): return id != "")
 	var talent_ids: Array = data.talent_pool.counts.keys() + data.talent_pool.removed.keys()
 	var found := []
+	var tags := []
 	for item in data.hand:
 		if not CardDB.has(item.card) and not ItemDB.has(item.card):
 			found.append(item.card)
@@ -999,6 +1015,10 @@ static func unknown(data: Dictionary, talents: Dictionary) -> Array:
 	for unit in data.lineup:
 		if unit:
 			cards.append_array([unit.card] + ([equip_id(unit)] if equip_id(unit) != "" else []))
+	for item in data.hand + data.lineup:
+		if item:
+			tags.append_array(item.get("tags", []) + item.get("equip", {}).get("tags", []))
+	found.append_array(tags.filter(func(tag): return not CardTags.known(tag)).map(func(tag): return str(tag.get("kind", "")) if tag is Dictionary else str(tag)))
 	for offer in data.pending_cards:
 		cards.append_array(offer.cards)
 		if offer.kind == "pack" and not ItemDB.has(offer.item):
