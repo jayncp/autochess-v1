@@ -51,7 +51,7 @@ var show_shop := true
 var gain_origin := Vector2(960, 540)
 ## 这一次操作的那张牌在哪（拆开、卖出时卸下来的装备从这里出来）；没有为 null，用手牌那一排的右端
 var _spawn = null
-## 待选的牌（队首是卡包或天赋给的几张里选 1 张时）：节点、每张的中心（页面给）；打开卡包时由动画（PackFx）带着飞过去
+## 待选的牌（最上面那项摆出来的几张）：节点、每张的中心（页面给）；打开卡包时由动画（PackFx）带着飞过去
 var pending_cards: Array = []
 var pending_centers: Array = []
 
@@ -257,11 +257,10 @@ func _sync_shop() -> void:
 			_label_offer(card, i)
 
 
-## 待选的牌：队首是卡包或天赋给的几张里选 1 张时，在商店的位置摆出来（同商店的牌一样大），下面写"已有 N"；
+## 待选的牌：最上面那项（卡包或天赋给的几张里选 1 张）在商店的位置摆出来（同商店的牌一样大），下面写"已有 N"；
 ## 角色已有 2 张（选它就合成）的带一圈金光。换了一批就重新生成
 func _sync_pending() -> void:
-	var head: Dictionary = state.pending[0] if state.pending else {}
-	var ids: Array = head.cards if head.get("kind", "") in ["pack", "pick"] else []
+	var ids: Array = state.card_offer().get("cards", [])
 	var shown := pending_cards.map(func(c): return c.get_meta("pending_id") if is_instance_valid(c) else "")
 	if shown != ids or pending_cards.size() != pending_centers.size():
 		for card in pending_cards:
@@ -298,6 +297,15 @@ func release_shop() -> Array:
 	for card in cards:
 		card.remove_meta("shop")
 	shop_cards = []
+	return cards
+
+
+## 已经摆着待选的牌时又打开一个卡包：摆着的那几张交给动画跟着暗层淡出（新开的盖在上面），同 release_shop
+func release_pending() -> Array:
+	var cards := pending_cards.filter(func(c): return is_instance_valid(c))
+	for card in cards:
+		card.remove_meta("pending")
+	pending_cards = []
 	return cards
 
 

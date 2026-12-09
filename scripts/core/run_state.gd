@@ -1,6 +1,6 @@
 class_name RunState
 extends RefCounted
-## 对局状态（docs/plans/run-state.md）：一局里"备战"那一半的状态和规则：金币、经验、等级、牌库、商店、手牌、队列、待选的队列、生命。
+## 对局状态（docs/plans/run-state.md）：一局里"备战"那一半的状态和规则：金币、经验、等级、牌库、商店、手牌、队列、待选的天赋和牌、生命。
 ## 纯逻辑，不依赖场景；界面只读它、向它发操作，不直接改里面的数组。规则见 docs/design/economy.md。
 ##
 ## 操作（refresh、buy、buy_level、sell、drop……）先检查能不能做：不能做什么都不改，返回的 Outcome 带原因；
@@ -15,11 +15,12 @@ extends RefCounted
 ## 只能待在手牌里挪顺序，不能上场、不能当装备、不参与合成、不能卖，整理手牌时排在最后；use 用掉它。
 ## 位置写成 [区域, 下标]，区域是 HAND、LINEUP、SHOP。放进手牌时下标是放好之后的位置，超出范围就放在末尾。
 ##
-## 待选的队列 pending（3.5）：等玩家决定的事，排在前面的先处理。三种：
-## - pack：打开了的卡包摆出来的几张，choose 选一张；
-## - pick：天赋给的"从几张里选 1 张"，choose 选一张（拿 gain 张）；
-## - talent：天赋，3 个位置，每个位置上面一张明的、下面盖着的；discard 删掉最上面那张，choose 选最上面那张。
-## 摆出来的牌、天赋算已经从牌库、天赋池拿出，没选的放回。队列不空时商店用不了（刷新、买、锁定），摆阵、卖、升级照常。
+## 待选的东西（docs/plans/talent-popup.md 第 2、3 节）：等玩家决定的事，分两样存，互不影响：
+## - 待选的天赋 pending_talents：排队，先来的先选（单人里同一时间最多一个）。3 个位置，每个位置上面一张明的、下面盖着的；
+##   discard_talent 删掉最上面那张，choose_talent 选最上面那张。没选时别的操作照常（商店也能用），只是不能选对手、开战；
+## - 待选的牌 pending_cards：后来的在上面，先选最上面的（choose_card）。两种：pack 打开了的卡包摆出来的几张，
+##   pick 天赋给的"从几张里选 1 张"（拿 gain 张）。没选完时商店用不了（刷新、买、锁定），摆阵、卖、升级、用效果牌照常。
+## 摆出来的牌、天赋算已经从牌库、天赋池拿出，没选的放回。两样都会挡住选对手、开战（waiting 给原因，天赋在前）。
 ## 生命（life、max_life）的上限和每次扣多少由流程（AdventureRun）给，打完一场之后的事在 after_battle 里。
 ##
 ## 天赋（3.9，定义和写法的校验在 TalentDB，效果在 TalentEngine）：每个玩家一个天赋池；流程在天赋的回合调 offer_talents
@@ -32,9 +33,10 @@ extends RefCounted
 ## - no_gold：金币不够（花完会低于金币的下限）
 ## - blocked：这个操作现在不能做（在 blocked 里）
 ## - max_level：已经满级（快速升级：超过了能用的等级）
-## - empty：这个位置没有牌；待选的队列是空的（或者队首不是天赋，不能删）
+## - empty：这个位置没有牌；没有待选的牌、天赋
 ## - unknown：效果牌或认不出的牌（只能在手牌里挪顺序），或者不是卡牌的 id
-## - pending：待选的队列里有没选完的，商店用不了
+## - pending_talent：有天赋没选（不能选对手、开战）
+## - pending_cards：有待选的牌没选完（商店用不了；不能选对手、开战）
 ## - no_cards：卡包的条件在牌库里一张都抽不出（牌不消耗）；天赋池里没有这一次能出的
 ## - no_units：场上没有角色（清仓）
 ## - last：天赋只剩 1 张，不能删
@@ -66,13 +68,13 @@ extends RefCounted
 ## - replace {at, old, card}：原地换了一张牌（位置和装备不变）
 ## - awaken {card, at, from}：三张合成了觉醒的 card，落在 at；from 是另外两张合成前的位置（空出来了）
 ## - sort：整理了手牌
-## - use {card, from, cards}：用掉手牌 from 的效果牌 card；卡包是打开，cards 是摆出来的几张（进了待选的队列），
+## - use {card, from, cards}：用掉手牌 from 的效果牌 card；卡包是打开，cards 是摆出来的几张（放在待选的牌的最上面），
 ##   别的效果牌没有 cards，之后是它做的事（升级、卖出）
-## - choose {kind, index, card, item | talent}：选了队首那一项的第 index 个。卡包（pack）：item 是哪个卡包，card 是选中的牌，
+## - choose {kind, index, card, item | talent}：选了待选的第 index 个。卡包（pack）：item 是哪个卡包，card 是选中的牌，
 ##   之后是它的 gain，其余放回牌库；天赋给的（pick）：talent 是哪条天赋，之后是 gain（几张）；
 ##   天赋（talent）：talent 是选中的天赋，之后是它的 talent 和拿到时的效果，其余放回天赋池
-## - offer {kind, …}：往待选的队列加了一项。天赋 {kind: talent, stage, quality, slots}（slots 每个位置 [明的, 盖着的]，
-##   界面只能给玩家看明的）；天赋给的 {kind: pick, talent, cards}
+## - offer {kind, …}：来了一项待选的。天赋 {kind: talent, stage, quality, slots}（排进待选的天赋；slots 每个位置 [明的, 盖着的]，
+##   界面只能给玩家看明的）；天赋给的 {kind: pick, talent, cards}（放在待选的牌的最上面）
 ## - discard {index, talent, next}：删掉第 index 个位置最上面的天赋（这一局移除），next 是露出来的那张（没有是 ""）
 ## - talent {talent, from}：拿到一条天赋（from 是给它的那条天赋，自己选的是 ""）
 ## - trigger {talent, effect}：一条天赋的第 effect 条效果触发了（拿到时立刻做的不记），之后是它做的事
@@ -83,7 +85,7 @@ extends RefCounted
 ## - fortune {gold}：财富的金币
 ## - life {change, life}：生命变了多少、变成几点
 
-const VERSION := 3
+const VERSION := 4
 const MAX_LEVEL := 7
 ## 队列固定 7 格，按等级解锁前几格
 const LINEUP_SIZE := 7
@@ -160,10 +162,11 @@ var lineup_slots: Array = []
 ## 生命和上限（由流程给；不是冒险模式时都是 0）
 var life := 0
 var max_life := 0
-## 待选的队列：每项一件等玩家决定的事（见文件开头）：
-## 卡包 {kind: "pack", item: 卡包 id, cards: 摆出来的几张}；天赋给的 {kind: "pick", talent, cards, gain: 选中的拿几张}；
-## 天赋 {kind: "talent", stage: 第几次, quality, slots: 3 个位置，每个 [最上面的, 下面的]}
-var pending: Array = []
+## 待选的天赋（见文件开头）：排队，第一项是现在要选的；每项 {stage: 第几次, quality, slots: 3 个位置，每个 [最上面的, 下面的]}
+var pending_talents: Array = []
+## 待选的牌（见文件开头）：后来的在后面，最后一项是现在要选的；
+## 卡包 {kind: "pack", item: 卡包 id, cards: 摆出来的几张}；天赋给的 {kind: "pick", talent, cards, gain: 选中的拿几张}
+var pending_cards: Array = []
 ## 选了的天赋（按选的先后），每项 {id, turn: 第几回合选的, stage: 第几次天赋, from: 别的天赋给的是那条的 id、自己选的是 "",
 ## counts: 每条效果遇到了几次（every 用）, fired: 每条效果触发了几次（limit 用）, kept: 记住的牌, stored: 存入的金币}
 var talents: Array = []
@@ -391,9 +394,27 @@ func stock(id: String) -> int:
 	return pool.left(base) + shop.count(base)
 
 
+## 现在要选的天赋（待选的天赋的第一项），没有是 {}
+func talent_offer() -> Dictionary:
+	return pending_talents[0] if pending_talents else {}
+
+
+## 现在要选的牌（待选的牌最上面那项），没有是 {}
+func card_offer() -> Dictionary:
+	return pending_cards[-1] if pending_cards else {}
+
+
+## 有没有等着选的：天赋没选是 pending_talent，牌没选完是 pending_cards（两样都有时给天赋），都没有是 ""。
+## 选对手、开战看它（界面按它写"先选天赋"还是"先选完牌"）
+func waiting() -> String:
+	if pending_talents:
+		return "pending_talent"
+	return "pending_cards" if pending_cards else ""
+
+
 func can_refresh() -> String:
-	if pending:
-		return "pending"
+	if pending_cards:
+		return "pending_cards"
 	if "refresh" in blocked:
 		return "blocked"
 	return "" if can_afford(refresh_cost()) else "no_gold"
@@ -402,8 +423,8 @@ func can_refresh() -> String:
 func can_buy(slot: int) -> String:
 	if slot < 0 or slot >= shop.size() or shop[slot] == "":
 		return "empty"
-	if pending:
-		return "pending"
+	if pending_cards:
+		return "pending_cards"
 	if "buy" in blocked:
 		return "blocked"
 	return "" if can_afford(buy_cost(shop[slot])) else "no_gold"
@@ -542,8 +563,8 @@ func refresh() -> Outcome:
 
 ## 锁定、解锁商店：锁定后下一回合不换
 func set_locked(on: bool) -> Outcome:
-	if pending:
-		return Outcome.new("pending")
+	if pending_cards:
+		return Outcome.new("pending_cards")
 	if locked == on:
 		return Outcome.new("same")
 	locked = on
@@ -715,7 +736,7 @@ func can_use(i: int) -> String:
 
 
 ## 用掉手牌第 i 张效果牌。卡包是打开：按条件从牌库抽几种不同的（按剩余张数和星级的倍数加权，不够有几张出几张），
-## 拿出牌库，摆进待选的队列末尾。快速升级：立即升 1 级（经验留着）。清仓：场上的角色和装备都按原价卖出
+## 拿出牌库，放在待选的牌的最上面（已经有没选完的也能开）。快速升级：立即升 1 级（经验留着）。清仓：场上的角色和装备都按原价卖出
 func use(i: int) -> Outcome:
 	var why := can_use(i)
 	if why:
@@ -731,7 +752,7 @@ func use(i: int) -> Outcome:
 			var cards := pool.draw_distinct(def.count, CardPool.card_filter(def.filter), func(c): return float(stars[CardDB.card(c).star - 1]))
 			for c in cards:
 				pool.take(c)
-			pending.append({"kind": "pack", "item": id, "cards": cards})
+			pending_cards.append({"kind": "pack", "item": id, "cards": cards})
 			used["cards"] = cards.duplicate()
 		"level":
 			level += 1
@@ -742,17 +763,15 @@ func use(i: int) -> Outcome:
 	return _finish(events)
 
 
-## 选队首那一项的第 index 个。卡包、天赋给的：选中的那张走"拿到一张牌"的入口（检查合成；天赋给的拿 gain 张），
-## 其余放回牌库。天赋：选第 index 个位置最上面那张，拿到时的效果立刻做，其余放回天赋池
-func choose(index: int) -> Outcome:
-	if pending.is_empty():
+## 选待选的牌最上面那项（卡包、天赋给的）的第 index 张：选中的那张走"拿到一张牌"的入口（检查合成；天赋给的拿 gain 张），
+## 其余放回牌库；下面那项露出来
+func choose_card(index: int) -> Outcome:
+	var head := card_offer()
+	if head.is_empty():
 		return Outcome.new("empty")
-	var head: Dictionary = pending[0]
-	if head.kind == "talent":
-		return _choose_talent(index)
 	if index < 0 or index >= head.cards.size():
 		return Outcome.new("invalid")
-	pending.pop_front()
+	pending_cards.pop_back()
 	for c in head.cards:
 		pool.put(CardDB.base_id(c), _copies(c))
 	var card: String = head.cards[index]
@@ -768,7 +787,7 @@ func choose(index: int) -> Outcome:
 
 
 ## 天赋的回合（第 stage 次）摆出 6 张：从天赋池里这一次能出、这个品质（talent_order）的天赋里抽 6 种不同的，
-## 前 3 张是 3 个位置上明的，后 3 张各盖在下面；不够 6 张时先保证明的。摆进待选的队列末尾
+## 前 3 张是 3 个位置上明的，后 3 张各盖在下面；不够 6 张时先保证明的。排进待选的天赋
 func offer_talents(stage: int) -> Outcome:
 	if stage < 1 or stage > talent_order.size():
 		return Outcome.new("invalid")
@@ -782,15 +801,16 @@ func offer_talents(stage: int) -> Outcome:
 	for k in ids.size():
 		talent_pool.take(ids[k])
 		slots[k % TALENT_SLOTS].append(ids[k])
-	pending.append({"kind": "talent", "stage": stage, "quality": quality, "slots": slots})
+	pending_talents.append({"stage": stage, "quality": quality, "slots": slots})
 	return Outcome.new("", [{"type": "offer", "kind": "talent", "stage": stage, "quality": quality, "slots": slots.duplicate(true)}])
 
 
-## 能不能删队首天赋第 pos 个位置最上面那张：连盖着的一共只剩 1 张时不能删
-func can_discard(pos: int) -> String:
-	if pending.is_empty() or pending[0].kind != "talent":
+## 能不能删现在要选的天赋第 pos 个位置最上面那张：连盖着的一共只剩 1 张时不能删
+func can_discard_talent(pos: int) -> String:
+	var offer := talent_offer()
+	if offer.is_empty():
 		return "empty"
-	var slots: Array = pending[0].slots
+	var slots: Array = offer.slots
 	if pos < 0 or pos >= slots.size() or slots[pos].is_empty():
 		return "invalid"
 	var left := 0
@@ -800,15 +820,32 @@ func can_discard(pos: int) -> String:
 
 
 ## 删掉第 pos 个位置最上面的天赋：这一局移除，下面那张露出来
-func discard(pos: int) -> Outcome:
-	var why := can_discard(pos)
+func discard_talent(pos: int) -> Outcome:
+	var why := can_discard_talent(pos)
 	if why:
 		return Outcome.new(why)
-	var slot: Array = pending[0].slots[pos]
+	var slot: Array = talent_offer().slots[pos]
 	var id: String = slot.pop_front()
 	talent_pool.put(id, 1, CardPool.REMOVE)
 	return Outcome.new("", [{"type": "discard", "index": pos, "talent": id, "next": slot[0] if slot else ""}])
 
+
+## 选现在要选的天赋第 index 个位置最上面那张：其余放回天赋池，拿到它（拿到时的效果立刻做，按选的那一刻的状态算）
+func choose_talent(index: int) -> Outcome:
+	var head := talent_offer()
+	if head.is_empty():
+		return Outcome.new("empty")
+	if index < 0 or index >= head.slots.size() or head.slots[index].is_empty():
+		return Outcome.new("invalid")
+	var id: String = head.slots[index][0]
+	pending_talents.pop_front()
+	for slot in head.slots:
+		for other in slot:
+			if other != id:
+				talent_pool.put(other)
+	var events: Array = [{"type": "choose", "kind": "talent", "index": index, "talent": id}]
+	events.append_array(TalentEngine.take(self, id, head.stage, ""))
+	return _finish(events)
 
 ## 选了的天赋一共几颗星（银 1、金 2、彩 3；别的天赋给的不算），对手的补偿用
 func talent_stars() -> int:
@@ -859,7 +896,8 @@ func to_dict() -> Dictionary:
 		"lineup": lineup_slots.duplicate(true),
 		"life": life,
 		"max_life": max_life,
-		"pending": pending.duplicate(true),
+		"pending_talents": pending_talents.duplicate(true),
+		"pending_cards": pending_cards.duplicate(true),
 		"talents": talents.duplicate(true),
 		"talent_pool": talent_pool.to_dict(),
 		"talent_order": talent_order.duplicate(),
@@ -885,11 +923,14 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 	state.lineup_slots = data.lineup.duplicate(true)
 	state.life = int(data.life)
 	state.max_life = int(data.max_life)
-	state.pending = data.pending.duplicate(true)
-	for entry in state.pending:
-		for key in ["stage", "quality", "gain"]:
-			if entry.has(key):
-				entry[key] = int(entry[key])
+	state.pending_talents = data.pending_talents.duplicate(true)
+	for entry in state.pending_talents:
+		for key in ["stage", "quality"]:
+			entry[key] = int(entry[key])
+	state.pending_cards = data.pending_cards.duplicate(true)
+	for entry in state.pending_cards:
+		if entry.has("gain"):
+			entry.gain = int(entry.gain)
 	for raw in data.talents:
 		var entry: Dictionary = raw.duplicate(true)
 		for key in ["turn", "stage", "stored"]:
@@ -1126,18 +1167,3 @@ func _sell_at_cost(zones: Array) -> Array:
 func _finish(events: Array) -> Outcome:
 	return Outcome.new("", TalentEngine.react(self, events))
 
-
-## 选了队首天赋第 index 个位置最上面那张：其余放回天赋池，拿到它
-func _choose_talent(index: int) -> Outcome:
-	var head: Dictionary = pending[0]
-	if index < 0 or index >= head.slots.size() or head.slots[index].is_empty():
-		return Outcome.new("invalid")
-	var id: String = head.slots[index][0]
-	pending.pop_front()
-	for slot in head.slots:
-		for other in slot:
-			if other != id:
-				talent_pool.put(other)
-	var events: Array = [{"type": "choose", "kind": "talent", "index": index, "talent": id}]
-	events.append_array(TalentEngine.take(self, id, head.stage, ""))
-	return _finish(events)

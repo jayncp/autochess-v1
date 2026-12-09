@@ -806,7 +806,8 @@ func _adventure_run(manager: Node, items: Array = [], lineup: Array = []) -> Adv
 	state.level = 3
 	state.xp = 14
 	state.gold = 21
-	state.pending.clear()
+	state.pending_talents.clear()
+	state.pending_cards.clear()
 	for id in ["tiger", "holy_water", "porcupine", "wooden_sword", "shield_guard"] + items:
 		state.gain(id)
 	for unit in lineup if lineup else [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]]:
@@ -836,13 +837,13 @@ func _talent_sheet() -> Control:
 	sheet.color = Color(0.05, 0.06, 0.16)
 	sheet.size = _view.size
 	sheet.z_index = 3000
-	var card_size := Vector2(387, 270)
-	var left := (sheet.size.x - 3 * card_size.x - 2 * 70) / 2
+	var card_size := Vector2(TalentCard.ASPECT, 1) * 300
+	var left := (sheet.size.x - 6 * card_size.x - 5 * 40) / 2
 	for quality in [1, 2, 3]:
 		var id: String = TalentDB.all().keys().filter(func(t): return int(TalentDB.talent(t).quality) == quality)[0]
 		for card in [TalentCard.make(id), TalentCard.back(quality)]:
 			card.size = card_size
-			card.position = Vector2(left + (quality - 1) * (card_size.x + 70), 40 if card.talent else 340)
+			card.position = Vector2(left + (2 * (quality - 1) + (0 if card.talent else 1)) * (card_size.x + 40), 120)
 			sheet.add_child(card)
 	var gap := sheet.size.x / (TalentDB.CATEGORIES.size() + 1)
 	for i in TalentDB.CATEGORIES.size():
@@ -860,7 +861,8 @@ func _talent_sheet() -> Control:
 
 
 ## 冒险模式的一局：备战页面（没选对手、选了强敌、手牌里的卡包、点一下、拖到场上、概况、收起、菜单），选对手（两个、7 个都带装备、查看），
-## 打开卡包（三帧、摆好、只开出两张、细看），选天赋（6 张、删了露出、删空、只剩 1 张），战斗之后（战斗中、赢、输、只剩 1 点生命、
+## 打开卡包（三帧、摆好、只开出两张、细看），选天赋的弹窗（6 张、删了露出、删空、只剩 1 张、收起后的备战页面、选对手只能看、
+## 选中飞到一半、落到牌子上），战斗之后（战斗中、赢、输、只剩 1 点生命、
 ## 确认、平、最后一个回合、确认），结算页（出局、止步、通关），入口（主菜单、继续还是新的一局、放弃的确认）；手机另有安全区
 func _adventure_shots(manager: Node) -> void:
 	var run := await _adventure_run(manager)
@@ -970,9 +972,9 @@ func _adventure_shots(manager: Node) -> void:
 	var fx: PackFx = page.find_children("*", "PackFx", true, false)[0]
 	fx._tween.pause()
 	var shown := ["tiger", "porcupine", "alpha_wolf"]
-	for c in run.player.pending[0].cards:
+	for c in run.player.card_offer().cards:
 		run.player.pool.put(c)
-	run.player.pending[0].cards = shown.duplicate()
+	run.player.card_offer().cards = shown.duplicate()
 	for i in shown.size():
 		run.player.pool.take(shown[i])
 		var node = board.pending_cards[i]
@@ -998,42 +1000,64 @@ func _adventure_shots(manager: Node) -> void:
 	await create_timer(CardDetail.open_time() + 0.05).timeout
 	await _shot("adv_pack_detail")
 	detail.free()
-	run.player.pending[0].cards = ["tiger", "porcupine"]
+	run.player.card_offer().cards = ["tiger", "porcupine"]
 	run.player.pool.put("alpha_wolf")
 	page.refresh()
 	await _frames(4)
 	await _shot("adv_pack_two")
 	# 天赋给的"几张里选 1 张"一次拿 2 张
-	run.player.pending[0] = {"kind": "pick", "talent": "t085", "cards": ["tiger", "porcupine", "alpha_wolf"], "gain": 2}
+	run.player.pending_cards[-1] = {"kind": "pick", "talent": "t085", "cards": ["tiger", "porcupine", "alpha_wolf"], "gain": 2}
 	run.player.pool.take("alpha_wolf")
 	page.refresh()
 	await _frames(4)
 	await _shot("adv_pick_gain")
 	if global_var.touch:
 		await _safe_shot(page, "adv_safe_pick_gain")
-	# 选天赋：6 张、删了第 1 张（烧到一半、露出下面那张刚翻开发白光）、再删就空了、一共只剩 1 张；天赋卡和图标一览
-	run.player.pending.clear()
+	# 选天赋的弹窗：6 张、删了第 1 张（烧到一半、露出下面那张刚翻开发白光）、再删就空了、一共只剩 1 张；收起后的备战页面、
+	# 选对手那一层只能看；再打开选中，飞到牌子上的座（飞到一半）；天赋卡和图标一览
+	run.player.pending_cards.clear()
+	run.picked = -1
 	run.player.talent_order = [2, 2, 2]
 	run.player.offer_talents(2)
 	page.refresh()
+	page.open_talent()
 	await _frames(4)
 	await _shot("adv_talent_six")
 	if global_var.touch:
 		await _safe_shot(page, "adv_safe_talent")
-	page.apply(run.player.discard(0))
-	await create_timer(PendingPanel.BURN * 0.45).timeout
+	page.apply(run.player.discard_talent(0))
+	await create_timer(TalentLayer.BURN * 0.45).timeout
 	await _shot("adv_talent_burn")
-	await create_timer(PendingPanel.RISE_DELAY + PendingPanel.RISE + 2 * PendingPanel.FLIP - PendingPanel.BURN * 0.45 + 0.02).timeout
+	await create_timer(TalentLayer.RISE_DELAY + TalentLayer.RISE + 2 * TalentLayer.FLIP - TalentLayer.BURN * 0.45 + 0.02).timeout
 	await _shot("adv_talent_revealed")
-	await create_timer(PendingPanel.SHINE + 0.2).timeout
-	page.apply(run.player.discard(0))
-	await create_timer(PendingPanel.BURN + 0.1).timeout
+	await create_timer(TalentLayer.SHINE + 0.2).timeout
+	page.apply(run.player.discard_talent(0))
+	await create_timer(TalentLayer.BURN + 0.1).timeout
 	await _shot("adv_talent_empty")
 	for i in [1, 1, 2]:
-		if run.player.can_discard(i) == "":
-			page.apply(run.player.discard(i))
-	await create_timer(PendingPanel.BURN + 0.1).timeout
+		if run.player.can_discard_talent(i) == "":
+			page.apply(run.player.discard_talent(i))
+	await create_timer(TalentLayer.BURN + 0.1).timeout
 	await _shot("adv_talent_last")
+	page.talent_layer.fold_button.pressed.emit()
+	await _frames(4)
+	await _shot("adv_talent_folded")
+	if global_var.touch:
+		await _safe_shot(page, "adv_safe_talent_folded")
+	var waiting: PickLayer = page.open_pick()
+	await _frames(4)
+	await _shot("adv_pick_wait")
+	waiting.free()
+	var talents: TalentLayer = page.open_talent()
+	await _frames(4)
+	page._choose_talent(talents.slots.find_custom(func(slot): return slot.has("card")))
+	talents._tween.pause()
+	talents._tween.custom_step(TalentLayer.CHOSEN * 0.55)
+	await _frames(2)
+	await _shot("adv_talent_chosen")
+	talents._tween.custom_step(TalentLayer.CHOSEN)
+	await _frames(4)
+	await _shot("adv_talent_landed")
 	var sheet := _talent_sheet()
 	_view.add_child(sheet)
 	await _frames(4)

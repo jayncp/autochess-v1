@@ -178,6 +178,10 @@ ui.adventure.round_n,第 %d 回合
 ui.adventure.pick_this,选这个
 ui.adventure.picked,已选定
 ui.adventure.pick_one,选 1 张
+ui.adventure.choose_talent,选择天赋
+ui.adventure.fold,收起
+ui.adventure.talent_first,先选天赋
+ui.adventure.cards_first,先选完牌
 ui.adventure.gain_n,获得 %d 张
 ui.adventure.continue,继续
 ui.adventure.rewind,调整阵容

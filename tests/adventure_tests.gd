@@ -1,5 +1,5 @@
 extends "res://tests/run_state_tests.gd"
-## 冒险模式的流程的测试（docs/plans/adventure-logic.md 第 5 节）：效果牌和待选的队列、对手的抽法、一个回合的结算、
+## 冒险模式的流程的测试（docs/plans/adventure-logic.md 第 5 节）：效果牌和待选的牌、对手的抽法、一个回合的结算、
 ## 存档点和重来、存档文件，正式数据对得上，机器人用正式数据打完几局。
 ## 由 run_tests.gd 调用。规则的检查用 run_state_tests.gd 的小经济规则和小卡池，加一张小回合表和小对手库（数得清）；
 ## 正式数据只查"读得进来、互相对得上"。存档文件用测试专用的 user://test_run.json。
@@ -134,7 +134,7 @@ func _test_round_marks() -> void:
 
 
 ## 效果牌：进手牌、不能上场、不能当装备、不能卖、不参与合成、不算张数、整理手牌排在最后、能留到后面的回合；
-## 用掉才抽（摆进待选的队列、拿出牌库），抽不出来时不消耗；先买牌再开和先开再买开出来的不同
+## 用掉才抽（放在待选的牌的最上面、拿出牌库），抽不出来时不消耗；先买牌再开和先开再买开出来的不同
 func _test_items() -> void:
 	_groups += 1
 	var H := RunState.HAND
@@ -167,7 +167,7 @@ func _test_items() -> void:
 	state.gain("beast_low")
 	var before := state.pool.counts.duplicate()
 	out = state.use(0)
-	var cards: Array = state.pending[0].cards
+	var cards: Array = state.card_offer().cards
 	_same(_types(out.events), ["use"], "打开卡包记一条")
 	_same([out.events[0].card, out.events[0].from, out.events[0].cards], ["beast_low", [H, 0], cards], "打开的是哪张、摆出哪几张")
 	var sorted := cards.duplicate()
@@ -176,10 +176,10 @@ func _test_items() -> void:
 	_check(state.hand.is_empty(), "用掉的卡包离开手牌")
 	_check(cards.all(func(c): return state.pool.counts[c] == before[c] - 1), "摆出来的牌拿出牌库")
 	_conserved(state, "打开卡包之后")
-	state.choose(0)
+	state.choose_card(0)
 	state.gain("equip_low")
 	state.use(state.hand.size() - 1)
-	_same(state.pending[0].cards.size(), 2, "装备包只有 2 种装备时出 2 张")
+	_same(state.card_offer().cards.size(), 2, "装备包只有 2 种装备时出 2 张")
 
 	# 先买牌再开、先开再买：同一个种子，开出来的不同（打开时才抽，用的是牌库的随机数）
 	var seen := []
@@ -190,12 +190,12 @@ func _test_items() -> void:
 		if buy_first:
 			s.refresh()
 		s.use(s.hand.size() - 1)
-		seen.append(s.pending[0].cards)
+		seen.append(s.card_offer().cards)
 	_check(seen[0] != seen[1], "先刷新再开、先开再刷新，开出来的应不同：%s" % [seen])
 
 
-## 待选的队列：不空时商店用不了（刷新、买、锁定），摆阵、卖、升级照常；新的排在后面；选一张进手牌（检查合成）、其余回牌库；
-## 张数守恒；存读不丢
+## 待选的牌：没选完时商店用不了（刷新、买、锁定），摆阵、卖、升级、开卡包照常；后来的在上面、先选；选一张进手牌（检查合成）、
+## 其余回牌库，露出下面那项；张数守恒；存读不丢
 func _test_pending() -> void:
 	_groups += 1
 	var H := RunState.HAND
@@ -205,31 +205,34 @@ func _test_pending() -> void:
 	state.gain("beast_low")
 	state.gain("human_low")
 	state.use(0)
-	state.use(0)
-	_same(state.pending.map(func(p): return p.item), ["beast_low", "human_low"], "新的一项排在后面")
+	_same([state.waiting(), state.card_offer().item], ["pending_cards", "beast_low"], "开了没选完")
+	_same(state.use(0).reason, "", "没选完也能再开一包")
+	_same([state.pending_cards.map(func(p): return p.item), state.card_offer().item], [["beast_low", "human_low"], "human_low"],
+		"后开的在上面")
 	var slot: int = range(state.shop.size()).filter(func(i): return state.shop[i] != "")[0]
 	_same([state.can_refresh(), state.refresh().reason, state.can_buy(slot), state.buy(slot).reason, state.set_locked(true).reason, state.can_drop([RunState.SHOP, slot], [H, 0])],
-		["pending", "pending", "pending", "pending", "pending", "pending"], "队列不空时商店用不了")
+		["pending_cards", "pending_cards", "pending_cards", "pending_cards", "pending_cards", "pending_cards"], "没选完时商店用不了")
 	state.gain("soldier")
-	_check(state.drop([H, 0], [L, 0]).ok() and state.can_buy_level() == "" and state.sell([L, 0]).ok(), "队列不空时摆阵、升级、卖照常")
-	var cards: Array = state.pending[0].cards
-	state.gain(cards[0])
-	state.gain(cards[0])
+	_check(state.drop([H, 0], [L, 0]).ok() and state.can_buy_level() == "" and state.sell([L, 0]).ok(), "没选完时摆阵、升级、卖照常")
+	var top: Array = state.card_offer().cards
+	var below: Array = state.pending_cards[0].cards
+	state.gain(top[0])
+	state.gain(top[0])
 	_conserved(state, "摆着两包")
 	var copy := RunState.from_dict(_json(state.to_dict()), state.config)
-	_same(_json(copy.to_dict()), _json(state.to_dict()), "待选的队列存读往返")
-	_same([state.choose(-1).reason, state.choose(3).reason], ["invalid", "invalid"], "选的位置不对")
+	_same(_json(copy.to_dict()), _json(state.to_dict()), "待选的牌存读往返")
+	_same([state.choose_card(-1).reason, state.choose_card(3).reason], ["invalid", "invalid"], "选的位置不对")
 	var counts := state.pool.counts.duplicate()
-	var out := state.choose(0)
+	var out := state.choose_card(0)
 	_same(_types(out.events), ["choose", "gain", "awaken"], "选了第三张接着合成")
-	_same(out.events[0], {"type": "choose", "kind": "pack", "item": "beast_low", "index": 0, "card": cards[0]}, "选的是哪一张")
-	for c in cards:
-		_same(state.pool.counts[c], counts[c] + (0 if c == cards[0] else 1), "选完 %s 的牌库" % c)
-	_same(state.pending.map(func(p): return p.item), ["human_low"], "选完一项轮到下一项")
+	_same(out.events[0], {"type": "choose", "kind": "pack", "item": "human_low", "index": 0, "card": top[0]}, "先选的是后开的那包")
+	for c in top:
+		_same(state.pool.counts[c], counts[c] + (0 if c == top[0] else 1), "选完 %s 的牌库" % c)
+	_same([state.pending_cards.map(func(p): return p.item), state.card_offer().cards], [["beast_low"], below], "选完露出先开的那包")
 	_conserved(state, "选了一张之后")
-	state.choose(0)
-	_check(state.pending.is_empty() and state.can_refresh() == "" and state.can_buy(slot) == "", "选完商店能用了")
-	_same(state.choose(0).reason, "empty", "队列空了")
+	state.choose_card(0)
+	_check(state.waiting() == "" and state.can_refresh() == "" and state.can_buy(slot) == "", "选完商店能用了")
+	_same([state.card_offer(), state.choose_card(0).reason], [{}, "empty"], "没有待选的牌")
 	_conserved(state, "都选完之后")
 
 
@@ -283,7 +286,7 @@ func _test_draw_foes() -> void:
 	_same(run.used, seen, "出现过的都记下")
 
 
-## 能不能：选对手（已经选了、队列不空、没有这个）、开战（没选、队列不空、场上没人、打完了）、重来（没打、赢了）、结算（没打）
+## 能不能：选对手（已经选了、牌没选完、没有这个）、开战（没选、牌没选完、场上没人、打完了）、重来（没打、赢了）、结算（没打）
 func _test_flow_checks() -> void:
 	_groups += 1
 	var run := _run(2)
@@ -292,8 +295,8 @@ func _test_flow_checks() -> void:
 	_same([run.can_pick(-1), run.can_pick(2)], ["invalid", "invalid"], "没有这个对手")
 	state.gain("star_1")
 	state.use(state.hand.size() - 1)
-	_same([run.can_pick(0), run.pick_opponent(0).reason], ["pending", "pending"], "队列不空时不能选对手")
-	state.choose(0)
+	_same([run.can_pick(0), run.pick_opponent(0).reason], ["pending_cards", "pending_cards"], "牌没选完不能选对手")
+	state.choose_card(0)
 	_field(state, [])
 	_same(_types(run.pick_opponent(1).events), ["pick"], "选定")
 	_same([run.can_pick(0), run.picked], ["picked", 1], "选定了不能改")
@@ -302,8 +305,8 @@ func _test_flow_checks() -> void:
 	state.gain("star_1")
 	_same(run.can_battle(), "", "手里没开的卡包不妨碍开战")
 	state.use(state.hand.size() - 1)
-	_same(run.can_battle(), "pending", "开了没选完不能开战")
-	state.choose(0)
+	_same([run.can_battle(), run.battle().reason], ["pending_cards", "pending_cards"], "开了没选完不能开战")
+	state.choose_card(0)
 	var out := run.battle()
 	_same(_types(out.events), ["battle"], "开战记一条")
 	_same([out.events[0].result, run.fight.result, run.fight.sim.winner], ["loss", "loss", 1], "老虎打不过二郎神（对手是第 1 方）")
@@ -388,8 +391,8 @@ func _test_retry() -> void:
 		shops.append(s.shop.duplicate())
 		s.buy(0)
 		s.use(s.hand.map(func(i): return i.card).find("star_1"))
-		shops.append(s.pending[0].cards.duplicate())
-		s.choose(0)
+		shops.append(s.card_offer().cards.duplicate())
+		s.choose_card(0)
 		s.refresh()
 		shops.append(s.shop.duplicate())
 		return shops
@@ -439,8 +442,8 @@ func _test_rewind() -> void:
 		s.refresh()
 		var shop := s.shop.duplicate()
 		s.use(s.hand.map(func(i): return i.card).find("star_1"))
-		var cards: Array = s.pending[0].cards.duplicate()
-		s.choose(0)
+		var cards: Array = s.card_offer().cards.duplicate()
+		s.choose_card(0)
 		return [shop, cards]
 	_same(after.call(run), after.call(AdventureRun.from_dict(at_battle, run.config)), "调整阵容之后同样的操作，刷出来、开出来的一样")
 	run.battle()

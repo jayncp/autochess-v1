@@ -338,7 +338,7 @@ static func _check_pick(e: Dictionary) -> Array:
 	return bad
 
 
-## 按条件抽 count 种不同的摆进待选的队列（拿出牌库，觉醒的 3 张），选中的拿 gain 张
+## 按条件抽 count 种不同的，放在待选的牌的最上面（拿出牌库，觉醒的 3 张），选中的拿 gain 张
 static func _do_pick(state: RunState, entry: Dictionary, e: Dictionary, _ev: Dictionary) -> Array:
 	var awakened: bool = e.get("awakened", false)
 	var cards := state.pool.draw_distinct(e.count, _card_keep(e.filter, awakened))
@@ -349,7 +349,7 @@ static func _do_pick(state: RunState, entry: Dictionary, e: Dictionary, _ev: Dic
 		var id: String = CardDB.awakened_id(c) if awakened else c
 		state.pool.take(c, state._copies(id))
 		shown.append(id)
-	state.pending.append({"kind": "pick", "talent": entry.id, "cards": shown, "gain": e.get("gain", DEFAULTS.gain)})
+	state.pending_cards.append({"kind": "pick", "talent": entry.id, "cards": shown, "gain": e.get("gain", DEFAULTS.gain)})
 	return [{"type": "offer", "kind": "pick", "talent": entry.id, "cards": shown.duplicate()}]
 
 
