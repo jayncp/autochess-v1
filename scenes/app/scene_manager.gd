@@ -1,5 +1,5 @@
 extends Node
-## 场景切换：主菜单 → 科研模式 / 闯关（关卡选择 → 布阵）/ 冒险（试玩：带商店的备战页面）/ 图鉴 / 设置。启动时读设置和进度存档。
+## 场景切换：主菜单 → 科研模式 / 闯关（关卡选择 → 布阵）/ 冒险（备战页面）/ 图鉴 / 设置。启动时读设置和进度存档。
 ## Esc 和手机的返回手势也在这里（back）。
 ## 开战时战斗场景盖在当前场景上面，当前场景隐藏并停用（停用后它的卡牌不参与物理拾取），战斗结束后回到它。
 
@@ -53,6 +53,8 @@ func back(gesture := false) -> void:
 
 
 func load_menu_scene() -> void:
+	if has_node("main"):
+		get_node("main").queue_free()
 	if current_scene:
 		current_scene.queue_free()
 		current_scene = null
@@ -97,14 +99,44 @@ func _on_select_level(level_id: String) -> void:
 	_switch(setup)
 
 
-## 冒险（试玩）：开一局新的，进备战页面
+## 冒险：没有存着的一局就直接开始；有就弹入口的对话框（继续、新的一局；不能继续时只有新的一局）
 func _on_to_adventure() -> void:
-	TrialRun.start()
+	if RunSave.check() == "none":
+		_new_run()
+		return
+	var entry := AdventureEntry.open(get_node("MenuScene"))
+	entry.continued.connect(func():
+		AdventureRun.current = RunSave.load_run()
+		_open_adventure())
+	entry.started.connect(_new_run)
+
+
+## 新的一局（这一版直接开始，以后先选难度）：存着的那一局删掉
+func _new_run() -> void:
+	RunSave.clear()
+	AdventureRun.start()
+	_open_adventure()
+
+
+## 备战页面（这一局在 AdventureRun.current）；保存并退出回主菜单
+func _open_adventure() -> void:
 	var page := ADVENTURE.instantiate()
 	page.start_battle.connect(_on_start_battle)
 	page.back_to_menu.connect(func():
-		TrialRun.current = null
+		AdventureRun.current = null
 		load_menu_scene())
+	page.run_over.connect(func():
+		var run := AdventureRun.current
+		AdventureRun.current = null
+		_show_summary(run))
+	_switch(page)
+
+
+## 一局结束的结算页（出局、止步、通关）：主菜单，或者再来一局（这一版直接开始，以后进选难度）
+func _show_summary(run: AdventureRun) -> void:
+	var page := RunSummary.create(run)
+	page.to_menu.connect(load_menu_scene)
+	page.again.connect(_new_run)
 	_switch(page)
 
 
@@ -120,8 +152,10 @@ func _on_to_settings() -> void:
 	_switch(settings)
 
 
-func _on_start_battle() -> void:
+## 开战：options 是开战的一方给战斗页面的选项（见 battle.gd 的 options），闯关、科研模式不给
+func _on_start_battle(options := {}) -> void:
 	var battle := BATTLE.instantiate()
+	battle.options = options
 	battle.get_node("battle_manager").back_to_last_scene.connect(_on_back_to_last_scene)
 	current_scene.visible = false
 	current_scene.process_mode = Node.PROCESS_MODE_DISABLED

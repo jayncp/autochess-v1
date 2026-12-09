@@ -1,0 +1,407 @@
+extends RefCounted
+## 冒险模式一局的界面的冒烟检查（docs/plans/adventure-ui-dev.md 第 4 节），由 run_tests.gd 的冒烟流程调用：
+## 新的一局 → 点对手那一行选对手 → 开战 → 赢了拿到卡包 → 双击打开（动画落定没有跳变）、选一张 → 效果牌的拖动（挪位置、整屏的"用"、
+## 不能用时弹回）→ 输了调整阵容（回到开战前）→ 重来这回合（回到选定那一刻）→ 输了继续（生命少 1）
+## → 选一次天赋（删一张、选一张）、天赋给的拿 2 张 → 拖出手牌那一排用一张快速升级 → 保存并退出 → 继续（和退出前一样）→ 出局到结算页 → 再来一局、打到通关到结算页。
+## 每一步查页面上的数和状态一致、该灰的按钮是灰的。用正式的回合表（easy）；对手直接换成数得清的（士兵、三个二郎神），
+## 结果因此是定的。存档用测试专用的文件。
+
+const SAVE_PATH := "user://test_adventure_run.json"
+## 弱的打得过（士兵），强的打不过（三个二郎神）
+const WEAK := {"code": "soldier", "tier": 1, "system": "a", "pack": "beast_low", "strong": false}
+const STRONG := {"code": "erlang / erlang / erlang", "tier": 4, "system": "b", "pack": "star_3", "strong": true}
+
+var runner
+var failures: Array[String] = []
+var manager: Node
+var page: Control
+var run: AdventureRun
+var state: RunState:
+	get:
+		return run.player
+
+
+func _init(test_runner) -> void:
+	runner = test_runner
+
+
+func run_all(manager_: Node) -> Array[String]:
+	manager = manager_
+	RunSave.path = SAVE_PATH
+	RunSave.clear()
+	manager.get_node("MenuScene")._on_adventure_pressed()
+	await runner._frames(3)
+	page = manager.current_scene
+	run = AdventureRun.current
+	if run == null or not page.has_method("apply") or run.player.turn != 1:
+		_fail("没有存着的一局时，主菜单的“冒险”应直接开始第 1 回合")
+		return failures
+	await _check_win()
+	await _check_pack()
+	await _check_item_drag()
+	await _check_retry_and_continue()
+	await _check_talent()
+	await _check_level_item()
+	await _check_save_quit()
+	await _check_out()
+	await _check_clear()
+	RunSave.clear()
+	return failures
+
+
+func _fail(text: String) -> void:
+	failures.append("[smoke-adventure] " + text)
+
+
+## 这个回合的两个对手换成数得清的（存进存档点，重来、读档都是它们）
+func _set_foes() -> void:
+	run.foes = [WEAK.duplicate(), STRONG.duplicate()]
+	run._save()
+	page.refresh()
+
+
+## 场上只放这几个角色（从牌库拿）
+func _field(ids: Array) -> void:
+	for i in RunState.LINEUP_SIZE:
+		if state.lineup_slots[i]:
+			state.lose([RunState.LINEUP, i])
+	for id in ids:
+		state.gain(id)
+		state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, state.first_empty_slot()])
+	page.refresh()
+
+
+## 选对手的一层里点"选这个"
+func _pick(i: int) -> void:
+	page._on_start_pressed()
+	await runner._frames(1)
+	var layers := page.find_children("*", "PickLayer", true, false)
+	if layers.size() != 1:
+		_fail("点“选对手”应打开选对手的一层")
+		return
+	layers[0].find_child("Pick%d" % i, true, false).pressed.emit()
+	await runner._frames(1)
+	if run.picked != i:
+		_fail("选第 %d 个对手没选上：%s，待选 %s" % [i, run.can_pick(i), state.pending])
+
+
+## 开战，打完点结束时的一个按钮
+func _battle(button: String) -> int:
+	if page.start_button.disabled:
+		_fail("选了对手、场上有角色时“开始战斗”应能按")
+	page._on_start_pressed()
+	return await runner._finish_battle(manager, button)
+
+
+## 第 1 回合：主按钮是"选对手"、对手那一行是两个卡包；选弱的，按钮变成"开始战斗"；打赢点"继续"：第 2 回合、卡包进手牌
+func _check_win() -> void:
+	_set_foes()
+	if page.start_button.text != "ui.adventure.pick" or page.foe_row.get_child_count() != 4 or page.plaque.run != run:
+		_fail("还没选对手：主按钮应是“选对手”、对手那一行是“赢了给 A 或 B”")
+	# 没选时点对手那一行等于点"选对手"
+	page.foe_row.pressed.emit()
+	await runner._frames(1)
+	var opened := page.find_children("*", "PickLayer", true, false)
+	if opened.size() != 1 or opened[0].view:
+		_fail("没选对手时点对手那一行应打开选对手的一层")
+	for layer in opened:
+		layer.free()
+	_field(["erlang"])
+	await _pick(0)
+	if run.picked != 0 or page.start_button.text != "ui.battle.start" or page.view_button.disabled or page.foe_row.disabled:
+		_fail("选了对手：主按钮应是“开始战斗”、查看对手和对手那一行能按")
+	# 选了之后点对手那一行是查看对手（只有选定的那一排）
+	page.foe_row.pressed.emit()
+	await runner._frames(1)
+	opened = page.find_children("*", "PickLayer", true, false)
+	if opened.size() != 1 or not opened[0].view:
+		_fail("选了对手之后点对手那一行应打开查看对手")
+	for layer in opened:
+		layer.free()
+	var winner := await _battle("Continue")
+	run = AdventureRun.current
+	page = manager.current_scene
+	if winner != 2 or state.turn != 2 or run.results != ["win"]:
+		_fail("打赢点继续应进入第 2 回合，实际胜负 %d、第 %d 回合、结果 %s" % [winner, state.turn, run.results])
+	if not state.hand.any(func(item): return item.card == "beast_low") or not page.board.hand_node.player_hand.any(func(c): return c.card_id == "beast_low"):
+		_fail("赢到的卡包应进手牌")
+
+
+## 点一下手牌的牌打开的细看面板和它的按钮（文字 -> 按钮）；没打开是 null
+func _detail(card) -> Dictionary:
+	page.board.tap_card(card)
+	var found := page.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
+	if found.size() != 1:
+		return {}
+	var buttons := {}
+	for button in found[0].find_children("*", "UiButton", true, false):
+		buttons[button.text] = button
+	return buttons
+
+
+## 卡包：点一下打开细看面板，里面是"打开"；双击就是打开；打开播动画（逻辑先生效，牌藏着）；跳过后三张露出来，占着商店的位置，
+## 选对手灰着；选一张进手牌
+func _check_pack() -> void:
+	var board: BuildBoard = page.board
+	var card = board.hand_node.player_hand.filter(func(c): return c.card_id == "beast_low")[0]
+	var buttons := _detail(card)
+	if buttons.keys() != ["ui.item.open"] or buttons["ui.item.open"].disabled:
+		_fail("点一下卡包应打开细看面板，里面是“打开”，实际 %s" % [buttons.keys()])
+	for detail in page.find_children("*", "CardDetail", true, false):
+		detail.close()
+	await runner._frames(1)
+	var double: Callable = board.default_action(card)
+	if double.get_method() != "use_item":
+		_fail("双击效果牌应是用掉它")
+	var shop_before: Array = board.shop_cards.filter(func(c): return c != null and is_instance_valid(c))
+	double.call()
+	await runner._frames(1)
+	var fx := page.find_children("*", "PackFx", true, false)
+	if fx.size() != 1 or state.pending.size() != 1 or board.pending_cards.size() != 3 or board.pending_cards.any(func(c): return c.visible):
+		_fail("打开卡包应播动画，摆出来的三张先藏着")
+		return
+	if shop_before.is_empty() or shop_before.any(func(c): return not is_instance_valid(c) or c.is_queued_for_deletion()) or not page.shop_frame.visible:
+		_fail("点了打开商店的牌和底板应跟着暗层淡出，不先消失")
+	# 落定的一刻：飞的就是待选的牌，和平时同样大小、同一位置、不歪，下面的"已有 N"还没出来
+	var anim: PackFx = fx[0]
+	anim._tween.pause()
+	anim._tween.custom_step(PackFx.FALL + PackFx.SHAKE + PackFx.FLY + 0.01)
+	var sizes := board.pending_cards.map(func(c): return c.face.get_size() * c.scale)
+	var at_land := board.pending_cards.map(func(c): return [c.position, c.rotation, c.visible])
+	if not anim.landed() or at_land != board.pending_centers.map(func(p): return [p, 0.0, true]) \
+			or sizes != board.pending_cards.map(func(_c): return Vector2(CardFace.WIDTH, BoardLayout.card_height(1, false)) * board.shop_scale) \
+			or board.pending_cards.any(func(c): return c.get_meta("offer").modulate.a > 0):
+		_fail("落定时应和平时同样大小、同一位置，“已有 N”随后才出来，实际 %s、大小 %s，应为 %s" % [at_land, sizes, board.pending_centers])
+	anim._tween.custom_step(PackFx.END)
+	await runner._frames(1)
+	if is_instance_valid(anim) and not anim.is_queued_for_deletion():
+		_fail("收尾淡出之后动画应结束")
+	if board.pending_cards.map(func(c): return [c.position, c.z_index, c.z_as_relative]) != board.pending_centers.map(func(p): return [p, 0, true]):
+		_fail("播完牌应留在原处、放回原来的图层")
+	if not page.pending_panel.visible or page.pending_panel.modulate.a < 1 or shop_before.any(func(c): return is_instance_valid(c) and not c.is_queued_for_deletion()) \
+			or page.shop_frame.visible or page.shop_frame.modulate.a < 1:
+		_fail("播完待选的那一块占着商店的位置，商店的牌去掉")
+	if not page.start_button.disabled or not page.econ.refresh_button.disabled or not page.fold_button.disabled or not page.foe_row.disabled:
+		_fail("没选完时选对手（主按钮和对手那一行）、刷新、收起商店应灰着")
+	var chosen: String = state.pending[0].cards[1]
+	var count := state.hand.size()
+	page.choose_pending(1)
+	await runner._frames(1)
+	if state.pending or not state.hand.any(func(item): return item.card == chosen or CardDB.base_id(item.card) == chosen) or board.pending_cards:
+		_fail("选一张应进手牌、商店回来，手牌 %d → %d" % [count, state.hand.size()])
+	if page.pending_panel.visible or page.start_button.disabled:
+		_fail("选完之后选对手应能按")
+
+
+## 效果牌的拖动：在手牌那一排里是挪位置；拖出这一排是整屏的"松开就使用"，没有卖出那一条；
+## 不能用时是灰的"现在不能用"，松手弹回手牌
+func _check_item_drag() -> void:
+	var board: BuildBoard = page.board
+	state.gain("level_up")
+	page.refresh()
+	var card = board.hand_node.player_hand.filter(func(c): return c.card_id == "level_up")[0]
+	board.start_drag(card)
+	board.drag_to(Vector2(board.hand_zone.position.x + 2, board.hand_zone.get_center().y))
+	board.finish_drag()
+	await runner._frames(1)
+	if state.hand[0].card != "level_up":
+		_fail("效果牌拖到手牌那一排最左边应排到第一张，实际 %s" % [state.hand])
+	card = board.hand_node.player_hand[0]
+	board.start_drag(card)
+	board.drag_to(board.slots[0].global_position)
+	var hot: Dictionary = board.layer.hot if board.layer else {}
+	if hot.get("style") != "use" or hot.get("label") != "ui.drop.use" or board.layer.zones.any(func(z): return z.style == "sell"):
+		_fail("效果牌拖出手牌那一排应是整屏的“松开就使用”、没有卖出，实际 %s" % [hot.get("label")])
+	board.cancel_drag()
+	state.blocked.append("level_up")
+	board.start_drag(card)
+	board.drag_to(board.slots[0].global_position)
+	hot = board.layer.hot if board.layer else {}
+	if hot.get("style") != "use_off" or hot.get("label") != "ui.drop.cannot_use":
+		_fail("不能用的效果牌拖出手牌那一排应写“现在不能用”，实际 %s" % [hot.get("label")])
+	var hand := state.hand.duplicate(true)
+	board.finish_drag()
+	await runner._frames(1)
+	if state.hand != hand or board.layer != null:
+		_fail("不能用的效果牌松手应弹回手牌")
+	state.blocked.erase("level_up")
+
+
+## 第 2 回合：选强的；输了有三个按钮（调整阵容、重来这回合、继续）；点"调整阵容"：回到开战前（阵容、手牌、金币、商店和开战时一样，
+## 卡牌重新摆），再开战结果相同；点"重来这回合"：回到选定那一刻（之后的操作退回）；再输点"继续 ♥−1"：第 3 回合、生命少 1
+func _check_retry_and_continue() -> void:
+	_set_foes()
+	await _pick(1)
+	var at_pick: String = JSON.stringify(run.to_dict())
+	state.gold += 7
+	state.sort_hand()
+	page.refresh()
+	var at_battle: String = JSON.stringify(run.to_dict())
+	var winner := await _battle("Rewind")
+	run = AdventureRun.current
+	page = manager.current_scene
+	if winner != 1 or JSON.stringify(run.to_dict()) != at_battle or page.board.hand_node.player_hand.size() != state.hand.size():
+		_fail("输了调整阵容应回到开战前那一刻、卡牌按新的状态摆")
+	if run.picked != 1 or page.start_button.text != "ui.battle.start" or JSON.stringify(run.snapshot) != at_pick:
+		_fail("调整阵容之后还是选定的那个对手，存档点不动")
+	var buttons: Array = []
+	page._on_start_pressed()
+	await runner._frames(2)
+	var battle_manager: Node = manager.get_node("main/battle_manager")
+	battle_manager._on_start_battle_pressed_battle()
+	await runner._frames(2)
+	battle_manager._on_skip_button_pressed()
+	while battle_manager.winner == 0:
+		await runner.process_frame
+	buttons = manager.get_node("main")._buttons.get_children().map(func(b): return String(b.name))
+	if battle_manager.winner != winner or buttons != ["Rewind", "Retry", "Continue"]:
+		_fail("调整阵容之后再开战结果应相同，按钮是调整阵容、重来这回合、继续，实际 %s" % [buttons])
+	var found: Node = manager.get_node("main")._buttons.find_child("Retry", false, false)
+	found.pressed.emit()
+	await runner._frames(4)
+	run = AdventureRun.current
+	page = manager.current_scene
+	if winner != 1 or JSON.stringify(run.to_dict()) != at_pick or page.board.hand_node.player_hand.size() != state.hand.size():
+		_fail("输了重来应回到选定对手那一刻、卡牌按新的状态摆")
+	if run.picked != 1 or page.start_button.text != "ui.battle.start":
+		_fail("重来之后还是选定的那个对手")
+	var life := state.life
+	await _battle("Continue")
+	run = AdventureRun.current
+	page = manager.current_scene
+	if state.turn != 3 or state.life != life - 1 or run.results != ["win", "loss"] or page.plaque.run.player.life != state.life:
+		_fail("输了继续应进入第 3 回合、生命少 1，实际第 %d 回合、生命 %d" % [state.turn, state.life])
+
+
+## 第 3 回合是天赋的回合：占着商店的位置，3 个位置；删掉第 1 个位置的（露出下面那张），选第 2 个位置的
+func _check_talent() -> void:
+	var panel: PendingPanel = page.pending_panel
+	if not panel.visible or not panel.is_talent() or panel.slots.size() != RunState.TALENT_SLOTS or not page.start_button.disabled:
+		_fail("第 3 回合应摆出天赋、占着商店的位置，选对手灰着")
+		return
+	var first: String = state.pending[0].slots[0][0]
+	var under: String = state.pending[0].slots[0][1] if state.pending[0].slots[0].size() > 1 else ""
+	var card: Button = panel.slots[0].card
+	if card.get_meta("talent") != first or not TalentDB.desc(first) in card.find_children("*", "Label", true, false).map(func(l): return l.text):
+		_fail("天赋的牌应写 TalentDB.desc 的说明")
+	panel.find_child("Discard0", true, false).pressed.emit()
+	await runner._frames(1)
+	panel = page.pending_panel
+	if state.pending[0].slots[0].has(first) or (under and panel.slots[0].card.get_meta("talent") != under):
+		_fail("删掉之后应露出下面那张")
+	var chosen: String = state.pending[0].slots[1][0]
+	panel.find_child("Talent1", true, false).pressed.emit()
+	await runner._frames(1)
+	if state.talents.is_empty() or state.talents[0].id != chosen:
+		_fail("点一张明的天赋就是选它")
+	# 天赋给的"几张里选 1 张"和卡包同一个面板
+	while state.pending and state.pending[0].kind != "talent":
+		page.choose_pending(0)
+		await runner._frames(1)
+	if state.pending:
+		_fail("选完天赋之后待选的应都处理完")
+	# 天赋给的"几张里选 1 张"一次拿 2 张：面板上写"获得 2 张"，选了进手牌 2 张
+	var cards := ["soldier", "pixie", "tiger"]
+	for c in cards:
+		state.pool.take(c)
+	state.pending.append({"kind": "pick", "talent": "t123", "cards": cards, "gain": 2})
+	page.refresh()
+	await runner._frames(1)
+	if page.pending_panel.gain() != 2:
+		_fail("天赋给的一次拿 2 张时面板上应写“获得 2 张”")
+	var count := state.hand.size()
+	page.choose_pending(2)
+	await runner._frames(1)
+	if page.pending_panel.gain() != 0 or state.hand.size() != count + 2:
+		_fail("选了应进手牌 2 张，实际 %d → %d" % [count, state.hand.size()])
+
+
+## 快速升级：细看面板里是"使用"（能不能按问 RunState.can_use）；拖出手牌那一排松手就用掉，升 1 级
+func _check_level_item() -> void:
+	var board: BuildBoard = page.board
+	var card = board.hand_node.player_hand.filter(func(c): return c.card_id == "level_up")
+	if card.is_empty():
+		_fail("快速升级应在手牌里")
+		return
+	var level := state.level
+	var buttons := _detail(card[0])
+	if buttons.keys() != ["ui.item.use"] or buttons["ui.item.use"].disabled != (state.can_use(board.place_of(card[0])[1]) != ""):
+		_fail("快速升级的细看面板应是“使用”，能不能按问 RunState.can_use")
+	for detail in page.find_children("*", "CardDetail", true, false):
+		detail.close()
+	await runner._frames(1)
+	if state.can_use(board.place_of(card[0])[1]) != "":
+		return
+	board.start_drag(card[0])
+	board.drag_to(board.slots[0].global_position)
+	board.finish_drag()
+	await runner._frames(1)
+	if state.level != level + 1 or state.hand.any(func(item): return item.card == "level_up"):
+		_fail("用了快速升级应升 1 级，实际 %d → %d" % [level, state.level])
+
+
+## 选了对手（存档点）之后保存并退出：回主菜单、存档留着；再点"冒险"弹入口的对话框，继续：和退出前一样
+func _check_save_quit() -> void:
+	_set_foes()
+	await _pick(1)
+	var before := [state.turn, state.life, state.gold, run.picked, state.hand.map(func(item): return item.card), run.results.duplicate()]
+	var menu: GameMenu = page.open_menu()
+	menu.find_child("SaveQuit", true, false).pressed.emit()
+	await runner._frames(2)
+	if AdventureRun.current != null or manager.current_scene != null or RunSave.check() != "":
+		_fail("保存并退出应回主菜单、存档留着")
+		return
+	manager.get_node("MenuScene")._on_adventure_pressed()
+	await runner._frames(2)
+	var entries := manager.find_children("*", "AdventureEntry", true, false)
+	if entries.size() != 1 or entries[0].find_child("Continue", true, false) == null:
+		_fail("有存着的一局时应弹入口的对话框（继续、新的一局）")
+		return
+	entries[0].find_child("Continue", true, false).pressed.emit()
+	await runner._frames(3)
+	run = AdventureRun.current
+	page = manager.current_scene
+	var after := [state.turn, state.life, state.gold, run.picked, state.hand.map(func(item): return item.card), run.results]
+	if run == null or after != before or page.start_button.text != "ui.battle.start":
+		_fail("继续应和退出前一样：%s，实际 %s" % [before, after])
+
+
+## 只剩 1 点生命时输了："结束这一局"（确认一次）→ 出局的结算页，存档删掉
+func _check_out() -> void:
+	_field(["soldier"])
+	state.life = 1
+	var winner := await _battle("End")
+	await runner._frames(2)
+	var summary = manager.current_scene
+	if winner != 1 or not summary is RunSummary or summary.info.end != "out" or RunSave.exists() or AdventureRun.current != null:
+		_fail("只剩 1 点生命时输了点结束这一局，应进出局的结算页、存档删掉")
+
+
+## 结算页"再来一局"：新的一局；打到最后一个回合赢了 → 通关的结算页；"主菜单"回主菜单
+func _check_clear() -> void:
+	var summary = manager.current_scene
+	if not summary is RunSummary:
+		return
+	summary.find_child("Again", true, false).pressed.emit()
+	await runner._frames(3)
+	run = AdventureRun.current
+	page = manager.current_scene
+	if run == null or state.turn != 1 or not page.has_method("apply"):
+		_fail("再来一局应开始新的一局")
+		return
+	state.turn = run.rounds() - 1
+	run._start_round()
+	state.pending.clear()
+	_set_foes()
+	_field(["erlang"])
+	await _pick(0)
+	await _battle("Continue")
+	await runner._frames(2)
+	summary = manager.current_scene
+	if not summary is RunSummary or summary.info.end != "clear" or summary.info.turn != run.rounds():
+		_fail("打赢最后一个回合应进通关的结算页")
+		return
+	summary.find_child("MainMenu", true, false).pressed.emit()
+	await runner._frames(2)
+	if manager.current_scene != null or not manager.has_node("MenuScene"):
+		_fail("结算页的主菜单应回主菜单")

@@ -3,7 +3,7 @@ extends Control
 ## 经济区（商店页面右上，和商店同高；样稿 mockups/shop/default_*.png、states_*.png、econ/states.png）：三行，多用图标。
 ## 1. 金币数；右边一排利息金币（到了一档就亮，下一枚按离下一档的进度从下往上涂金色），下面小字"利息 +N"；
 ## 2. 等级菱形 + 经验条（一整块，蓝色填的长度就是现在的经验；点它弹出概率表 OddsTable）、升级按钮（箭头 + 价格；钱不够灰、价格红；满级写"满级"）；
-## 3. 刷新（价格；有免费次数时写"免费"）、锁定（锁上是蓝色）。
+## 3. 刷新（价格；有免费次数时写"免费"，右上角一个绿色的小圆写剩几次）、锁定（锁上是蓝色）。
 ## 数都问 RunState（show_state），按钮按下发信号，由页面调操作。手机上第 2、3 行高 110（点击范围），PC 84。
 ## 商店收起时（bar）同样的按钮排成一行放进细栏：刷新、锁定 | 金币和利息 | 等级和经验条、升级（样稿 collapsed_*.png），不画底板。
 
@@ -40,6 +40,8 @@ const BAR_GAP := {false: 11.0, true: 14.0}
 const BAR_REFRESH := 150.0
 const BAR_GOLD := 230.0
 const BAR_XP := {false: 96.0, true: 120.0}
+## 免费刷新剩几次：刷新按钮右上角的小圆的半径（PC、手机）
+const FREE_BADGE := {false: 15.0, true: 18.0}
 ## 细栏里两段之间的竖线（x）
 var _separators: Array = []
 
@@ -120,7 +122,12 @@ func _init() -> void:
 func show_state(run_state: RunState) -> void:
 	state = run_state
 	upgrade.style = {"": "gold", "no_gold": "off", "blocked": "off", "max_level": "max"}[state.can_buy_level()]
-	lock_button.style = "lock_on" if state.locked else "plate"
+	# 待选的东西占着商店时刷新、锁定灰着；天赋禁止的操作也灰着
+	var no_refresh := state.can_refresh() in ["pending", "blocked"]
+	refresh_button.style = "off" if no_refresh else "blue"
+	refresh_button.disabled = no_refresh
+	lock_button.style = "off" if state.pending else ("lock_on" if state.locked else "plate")
+	lock_button.disabled = not state.pending.is_empty()
 	queue_redraw()
 	for button in [level_block, upgrade, refresh_button, lock_button]:
 		button.queue_redraw()
@@ -201,7 +208,7 @@ func _draw() -> void:
 	var center_y := top + line / 2
 	var r := 26.0
 	Coin.draw(self, Vector2(PAD.x + r, center_y), r)
-	var amount := str(state.gold)
+	var amount := gold_text(state.gold)
 	var baseline := center_y + (SANS.get_ascent(56) - SANS.get_descent(56)) / 2
 	draw_string_outline(SANS, Vector2(PAD.x + 2 * r + 14, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 56, 6, Color.BLACK)
 	draw_string(SANS, Vector2(PAD.x + 2 * r + 14, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 56, Color.WHITE)
@@ -218,11 +225,16 @@ func _draw_bar() -> void:
 	var center_y := size.y / 2
 	var r := 21.0
 	Coin.draw(self, Vector2(left + r, center_y), r)
-	var amount := str(state.gold)
+	var amount := gold_text(state.gold)
 	var baseline := center_y + (SANS.get_ascent(46) - SANS.get_descent(46)) / 2
 	draw_string_outline(SANS, Vector2(left + 2 * r + 10, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, 5, Color.BLACK)
 	draw_string(SANS, Vector2(left + 2 * r + 10, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, Color.WHITE)
 	_draw_interest(Vector2(_separators[1] - BAR_GAP[global_var.touch], center_y), 14.0, 16)
+
+
+## 金币数：负数（透支的天赋）写"−"
+static func gold_text(gold: int) -> String:
+	return "−%d" % -gold if gold < 0 else str(gold)
 
 
 ## 利息：一排金币（上限几档就几枚），到了的亮，下一枚按进度从下往上涂；下面小字"利息 +N"（right_center 是右边缘的中点）
@@ -266,7 +278,7 @@ func _paint_level(button: Control) -> void:
 	diamond.append(diamond[0])
 	button.draw_polyline(diamond, Color.BLACK, 4, true)
 	button.draw_polyline(diamond, GOLD, 2, true)
-	_centered(button, SERIF, str(state.level), c + Vector2(0, -4), 32, Color("fff3d0"))
+	centered(button, SERIF, str(state.level), c + Vector2(0, -4), 32, Color("fff3d0"))
 	var tag := Rect2(c.x - 14, c.y + d - 10, 28, 20)
 	var tag_box := StyleBoxFlat.new()
 	tag_box.bg_color = Color("2a1b04")
@@ -274,7 +286,7 @@ func _paint_level(button: Control) -> void:
 	tag_box.set_border_width_all(1)
 	tag_box.set_corner_radius_all(3)
 	button.draw_style_box(tag_box, tag)
-	_centered(button, SERIF, tr("ui.shop.level"), tag.get_center(), 14, Color("fff3d0"))
+	centered(button, SERIF, tr("ui.shop.level"), tag.get_center(), 14, Color("fff3d0"))
 	# 经验条
 	var bar := Rect2(6 + badge + 10, h / 2 - 16, button.size.x - badge - 32, 32)
 	var back := StyleBoxFlat.new()
@@ -296,7 +308,7 @@ func _paint_level(button: Control) -> void:
 	if full:
 		return
 	var text := "%d/%d" % [state.xp, need]
-	_centered(button, SANS, text, bar.get_center(), 19, Color.WHITE, Color("061430"))
+	centered(button, SANS, text, bar.get_center(), 19, Color.WHITE, Color("061430"))
 
 
 ## 升级：箭头在上、价格在下；满级写"满级"
@@ -305,7 +317,7 @@ func _paint_upgrade(button: Control) -> void:
 		return
 	var center := button.size / 2
 	if state.level >= RunState.MAX_LEVEL:
-		_centered(button, SERIF, tr("ui.shop.max_level"), center, 24, Color(1, 0.91, 0.67, 0.8))
+		centered(button, SERIF, tr("ui.shop.max_level"), center, 24, Color(1, 0.91, 0.67, 0.8))
 		return
 	var off := state.can_buy_level() != ""
 	var icon := 32.0
@@ -313,7 +325,7 @@ func _paint_upgrade(button: Control) -> void:
 	_price(button, Vector2(center.x, center.y + 18), state.level_cost(), 28, off)
 
 
-## 刷新：图标 + 价格；有免费次数时写"免费"
+## 刷新：图标 + 价格；有免费次数时写"免费"，右上角的小圆写剩几次
 func _paint_refresh(button: Control) -> void:
 	if state == null:
 		return
@@ -329,8 +341,20 @@ func _paint_refresh(button: Control) -> void:
 	x += icon + 12
 	if free:
 		button.draw_string(SERIF, Vector2(x, cy + (SERIF.get_ascent(28) - SERIF.get_descent(28)) / 2), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("9cf08a"))
+		_free_badge(button, state.free_refreshes)
 	else:
 		Coin.draw_amount(button, Vector2(x, cy), 15, str(cost), 30, Coin.POOR_TEXT if poor else GOLD_TEXT, poor)
+
+
+## 免费刷新剩几次：按钮右上角压一个绿色的小圆（一半伸出按钮），写次数；按钮灰着时跟着变淡
+static func _free_badge(button: Button, count: int) -> void:
+	var r: float = FREE_BADGE[global_var.touch]
+	var c := Vector2(button.size.x - r * 0.45, r * 0.45)
+	var alpha := 0.4 if button.disabled else 1.0
+	button.draw_circle(c, r + 2, Color(0, 0, 0, 0.6 * alpha), true, -1, true)
+	button.draw_circle(c, r, Color(Color("9cf08a"), alpha), true, -1, true)
+	button.draw_circle(c, r - 2, Color(Color("1f5a2a"), alpha), true, -1, true)
+	centered(button, SANS, str(count), c, roundi(r * 1.25), Color(Color("eaffe0"), alpha))
 
 
 func _paint_lock(button: Control) -> void:
@@ -338,6 +362,8 @@ func _paint_lock(button: Control) -> void:
 		return
 	var icon := 38.0
 	var color := Color("e6f3ff") if state.locked else Color("ffe7a8")
+	if button.disabled:
+		color = Color(color, 0.3)
 	button.draw_texture_rect(ICONS.lock if state.locked else ICONS.unlock, Rect2((button.size - Vector2.ONE * icon) / 2, Vector2.ONE * icon), false, color)
 
 
@@ -348,7 +374,8 @@ func _price(canvas: CanvasItem, center: Vector2, value: int, font_size: int, poo
 	Coin.draw_amount(canvas, Vector2(center.x - width / 2, center.y), r, str(value), font_size, Coin.POOR_TEXT if poor else GOLD_TEXT, poor)
 
 
-static func _centered(canvas: CanvasItem, font: Font, text: String, center: Vector2, font_size: int, color: Color, outline := Color(0, 0, 0, 0)) -> void:
+## 一行字的中心放在 center（可以带描边）；待选的那一块也用
+static func centered(canvas: CanvasItem, font: Font, text: String, center: Vector2, font_size: int, color: Color, outline := Color(0, 0, 0, 0)) -> void:
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var pos := Vector2(center.x - width / 2, center.y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2)
 	if outline.a > 0:

@@ -9,6 +9,7 @@ from autochess_tools.art.render import svg_to_png
 from autochess_tools.data import REPO
 
 GOLD = "#ffd98a"
+RED = "#ff9a86"
 CARD_LINE = {1: "#b4bcc6", 2: "#dcab6a", 3: "#eef4ff", 4: "#ffd866", 5: "#e6d4ff"}  # 卡面面板的线色随星级
 EQUIP_BG = {1: "#4b525e", 2: "#7c5a32", 3: "#4d6a90", 4: "#8c6a12", 5: "#5a3d93"}  # 装备底色随星级
 
@@ -76,6 +77,9 @@ def theme_textures() -> dict[str, str]:
     gold_fill, gold_defs = "url(#bg)", vgrad("bg", "#5c4012", "#281a06", 0.96, 0.96)
     gold_hover, gold_hover_defs = "url(#bg)", vgrad("bg", "#74531a", "#33220a", 0.97, 0.97)
     gold_pressed, gold_pressed_defs = "url(#bg)", vgrad("bg", "#2a1b05", "#4a3310", 0.97, 0.97)
+    red_fill, red_defs = "url(#bg)", vgrad("bg", "#8e1c28", "#4a0a12", 0.97, 0.97)
+    red_hover, red_hover_defs = "url(#bg)", vgrad("bg", "#a8283a", "#5a0e18", 0.97, 0.97)
+    red_pressed, red_pressed_defs = "url(#bg)", vgrad("bg", "#4a0a12", "#7a1622", 0.97, 0.97)
     dialog_defs = (
         '<radialGradient id="bg" cx=".5" cy="0" r="1.1"><stop offset="0" stop-color="#28305f" stop-opacity=".97"/>'
         '<stop offset=".7" stop-color="#0a0d22" stop-opacity=".98"/></radialGradient>'
@@ -96,6 +100,13 @@ def theme_textures() -> dict[str, str]:
             64, 4, gold_pressed, GOLD, 1, 0.3, pad=8, defs=gold_pressed_defs, line_width=1.5
         ),
         "button_primary_disabled": plate(64, 4, gold_fill, GOLD, 0.35, 0.1, pad=8, defs=gold_defs, line_width=1.5),
+        # 要紧的确定（结束这一局、放弃存着的一局）：红色
+        "button_danger": plate(64, 4, red_fill, RED, 1, 0.35, pad=8, defs=red_defs, line_width=1.5, glow=RED),
+        "button_danger_hover": plate(
+            64, 4, red_hover, "#ffd0c4", 1, 0.45, pad=8, defs=red_hover_defs, line_width=1.5, glow=RED
+        ),
+        "button_danger_pressed": plate(64, 4, red_pressed, RED, 1, 0.3, pad=8, defs=red_pressed_defs, line_width=1.5),
+        "button_danger_disabled": plate(64, 4, red_fill, RED, 0.35, 0.1, pad=8, defs=red_defs, line_width=1.5),
         # 输入框、下拉
         "input": plate(48, 4, "#04060f", GOLD, 0.4, 0.0, defs=""),
         "input_focus": plate(48, 4, "#04060f", GOLD, 0.85, 0.2, defs=""),

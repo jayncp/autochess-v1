@@ -23,7 +23,7 @@
 | `balance/` | 数值试验：分阶段的阵容搜索（见下面"数值试验"） |
 | `economy/` | 经济系统的估算：一套阵容的期望花费、第几回合凑齐（见下面"经济系统的估算"） |
 | `awaken.py` | 卡牌觉醒：按方案从原卡生成觉醒的卡（见下面"卡牌觉醒和按金币约束的搜索"） |
-| `art/` | 美术素材生成（依赖组 `art`：fonttools、resvg-py）：`fonts.py` 字体子集，`icons.py` 图标，`ornaments.py` 卡牌边框和法阵，`ui.py` 控件和卡面面板贴图，`fx.py` 战斗飘字的饰板。用 `just fonts`、`just art` 运行，规范见 `docs/design/art-direction.md` |
+| `art/` | 美术素材生成（依赖组 `art`：fonttools、resvg-py）：`fonts.py` 字体子集，`icons.py` 图标，`ornaments.py` 卡牌边框和法阵，`ui.py` 控件和卡面面板贴图，`fx.py` 战斗飘字的饰板，`adventure.py` 冒险模式的图标（生命、回合进度、王冠）、效果牌的卡面和不是卡包的效果牌的卡图。用 `just fonts`、`just art` 运行，规范见 `docs/design/art-direction.md` |
 
 ## 实验
 

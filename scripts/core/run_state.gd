@@ -42,7 +42,7 @@ extends RefCounted
 ## - locked_slot：卡位没解锁
 ## - no_slot：没有空卡位（双击上场时 first_empty_slot() 是 -1）
 ## - no_target：装备要放在角色身上
-## - no_equip：没有装备可以拆
+## - no_equip：没有装备可以拆、可以卸下
 ## - wrong_type：原地换时角色只能换成角色、装备换成装备
 ## - invalid：不能这样放（比如放到商店）
 ##
@@ -432,7 +432,7 @@ func can_drop(from: Array, to: Array) -> String:
 	var item := item_at(from)
 	match to[0]:
 		HAND:
-			if from[0] == HAND and _hand_slot(to[1], hand.size() - 1) == from[1]:
+			if from[0] == HAND and _hand_slot(to[1], hand.size() - 1) == from[1] and item.get("equip", "") == "":
 				return "same"
 			return "" if from[0] == HAND or _kind(item) != "" else "unknown"
 		LINEUP:
@@ -579,7 +579,8 @@ func sell(at: Array) -> Outcome:
 ## - 手牌的角色 → 卡位：空的上场（带着装备）；有人的替换，原来的人带着装备回到手牌里这张牌原来的位置；
 ## - 手牌的装备 → 有人的卡位：装备上，原来的装备回到手牌里这张牌原来的位置；
 ## - 场上的角色 → 另一个卡位：空的移过去，有人的互换（各带各的装备）；
-## - 场上的角色 → 手牌：角色和装备拆成两张手牌；手牌 → 手牌：调整顺序；
+## - 场上的角色 → 手牌、手牌里带装备的角色 → 手牌（放回原处也算）：角色和装备拆成两张手牌，装备紧跟在角色后面；
+##   别的手牌 → 手牌：调整顺序；
 ## - 商店的牌 → 手牌、卡位：先买，再按上面对应的一条（被换下来的放在手牌末尾）；买不起整个操作不发生。
 func drop(from: Array, to: Array) -> Outcome:
 	var why := can_drop(from, to)
@@ -619,6 +620,19 @@ func split(i: int) -> Outcome:
 	item.equip = ""
 	hand.insert(i + 1, {"card": equip, "equip": ""})
 	return Outcome.new("", [{"type": "unequip", "card": equip, "from": [HAND, i], "to": [HAND, i + 1]}])
+
+
+## 场上第 k 格的角色卸下装备：装备放在手牌末尾，角色留在场上
+func unequip(k: int) -> Outcome:
+	var item := item_at([LINEUP, k])
+	if item.is_empty():
+		return Outcome.new("empty")
+	if item.equip == "":
+		return Outcome.new("no_equip")
+	var equip: String = item.equip
+	item.equip = ""
+	hand.append({"card": equip, "equip": ""})
+	return _finish([{"type": "unequip", "card": equip, "from": [LINEUP, k], "to": [HAND, hand.size() - 1]}])
 
 
 ## 整理手牌：按图鉴的默认顺序（卡牌序号，角色在前、装备在后；带装备的角色按角色算），一样的保持原来的先后；
@@ -991,7 +1005,7 @@ func _place(item: Dictionary, from: Array, to: Array, back: int) -> Array:
 	var events := []
 	if to[0] == HAND:
 		var at := _hand_slot(to[1], hand.size())
-		var equip: String = item.get("equip", "") if from[0] == LINEUP else ""
+		var equip: String = item.get("equip", "") if from[0] != SHOP else ""
 		if equip:
 			item.equip = ""
 		hand.insert(at, item)

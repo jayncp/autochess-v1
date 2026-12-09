@@ -3,7 +3,8 @@ extends Control
 ## 快看：PC 悬停约 0.15 秒、手机长按约 0.4 秒，在卡旁放大显示，移开或松开就消失。所有页面的卡都用它（图鉴、选卡区、布阵、战斗、关卡选择的头像）。
 ## 位置：在卡的上方，水平居中对着这张卡，不出屏幕；上方放不下（队列里的卡）就从这张卡的下边往上展开（盖住它自己），顶到屏幕上边为止。
 ## 从不放在下方和左右：最下面一排（手牌、选卡区）和同一排的其他卡都不会被挡住。
-## 大小是被查看的卡的 1.3 倍，在 1.15 到 1.3 之间。盖住整个界面，不接收输入；有盖着的一层（Modal）时不出现，打开那一层时消失。
+## 大小是被查看的卡的 1.3 倍，在 1.15 到 1.3 之间。盖住整个界面，不接收输入；有盖着的一层（Modal）时不出现，打开那一层时消失
+## （最上面那一层允许快看时照常，allow_peek：冒险模式的选对手）。
 ## 未知的牌没有快看（和细看面板一样按 CardDetail.can_open；角色已知、装备未知的照常）。
 ## behind：手牌里带装备的角色，放大的卡后面也叠着那件装备的牌、露出边框（和手牌里一样）。
 ## PC 上按住 Shift：角色临时显示另一种形态（原版的显示觉醒后，觉醒的显示原版），松开换回来；战斗中的实时状态不换。
@@ -115,7 +116,7 @@ func watch_with(control: Control, ids: Callable, on_tap := Callable(), on_second
 
 ## 立刻显示；anchor 是被查看的卡在画布上的范围，source、behind 见上
 func show_card(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null, behind := false) -> void:
-	if Modal.top(get_tree()) != null or not CardDetail.can_open(card_id, equip_id):
+	if Modal.blocks_peek(get_tree()) or not CardDetail.can_open(card_id, equip_id):
 		return
 	_shown = [card_id, equip_id, anchor, source, behind]
 	var live := source != null and not source.live.is_empty()

@@ -27,8 +27,10 @@ func run() -> Array[String]:
 	_test_pending()
 	_test_draw_foes()
 	_test_flow_checks()
+	_test_round_marks()
 	_test_settle()
 	_test_retry()
+	_test_rewind()
 	_test_save_points()
 	_test_save_file()
 	_test_whole_runs()
@@ -108,6 +110,22 @@ func _test_formal_data() -> void:
 		if item.kind == "pack":
 			_check(pool.draw_distinct(item.count, CardPool.card_filter(item.filter)).size() == item.count, "卡包 %s 在满牌库里抽不出 %d 种" % [id, item.count])
 	_same(ItemDB.all().values().filter(func(i): return i.kind == "pack").size(), 16, "卡包的种数")
+
+
+## 界面用的回合标记：最后一个回合是 final，天赋的回合、事件的回合；收尾是最后 FINALE_ROUNDS 个回合；有天赋的回合；生命的上限。
+## 正式数据：第 3、7、11 回合是天赋，第 20 回合是最终对手，第 16–20 回合是收尾
+func _test_round_marks() -> void:
+	_groups += 1
+	var rules := _rules(8)
+	rules.rounds[1].talent = true
+	rules.rounds[2].event = "x"
+	var run := _run(1, rules)
+	_same(range(1, 9).map(func(r): return run.round_mark(r)), ["", "talent", "event", "", "", "", "", "final"], "回合标记")
+	_same(range(1, 9).filter(func(r): return run.is_finale(r)), [4, 5, 6, 7, 8], "收尾的回合")
+	_same([run.talent_rounds(), run.life_cap()], [[2], 2], "有天赋的回合、生命的上限")
+	var formal := AdventureRun.new(RunConfig.for_adventure(1))
+	_same(range(1, 21).filter(func(r): return formal.round_mark(r) != ""), [3, 7, 11, 20], "正式回合表里有标记的回合")
+	_same(range(1, 21).filter(func(r): return formal.is_finale(r)), [16, 17, 18, 19, 20], "正式回合表的收尾")
 
 
 ## 效果牌：进手牌、不能上场、不能当装备、不能卖、不参与合成、不算张数、整理手牌排在最后、能留到后面的回合；
@@ -283,7 +301,7 @@ func _test_flow_checks() -> void:
 	state.choose(0)
 	var out := run.battle()
 	_same(_types(out.events), ["battle"], "开战记一条")
-	_same([out.events[0].result, run.fight.result, run.fight.sim.winner], ["loss", "loss", 2], "老虎打不过二郎神")
+	_same([out.events[0].result, run.fight.result, run.fight.sim.winner], ["loss", "loss", 1], "老虎打不过二郎神（对手是第 1 方）")
 	_check(run.fight.sim.events.size() > 0, "战斗的事件日志给界面回放")
 	_same([run.can_battle(), run.can_retry(), run.can_settle()], ["fought", "", ""], "打完了等结算")
 
@@ -303,7 +321,7 @@ func _test_settle() -> void:
 	var hand := state.hand.size()
 	run.battle()
 	_check(run.fight.result == "win" and run.fight.fortune > 0, "宝箱怪带着二郎神打第 1 档要赢、有财富：%s" % [run.fight])
-	_same([run.retry().reason, state.gold], ["won", gold], "赢了不能重来，开战不给金币")
+	_same([run.retry().reason, run.rewind().reason, state.gold], ["won", "won", gold], "赢了不能重来、调整阵容，开战不给金币")
 	var fortune: int = run.fight.fortune
 	var pack: String = run.foes[0].pack
 	var out := run.settle()
@@ -385,6 +403,52 @@ func _test_retry() -> void:
 	_same(run.settle().reason, "not_fought", "重来之后要再打一次才能结算")
 
 
+## 调整阵容：回到开战那一刻（阵容、手牌、金币、商店、随机数都和开战时一样），存档点不动、不写存档文件；再开战结果相同，
+## 之后同样的操作结果一样；和重来这回合可以交替用
+func _test_rewind() -> void:
+	_groups += 1
+	var run := _run(11, _rules(4, 3))
+	var state := run.player
+	state.gold = 30
+	_field(state, ["tiger"])
+	state.gain("star_1")
+	run.pick_opponent(1)
+	var picked: Variant = _json(run.to_dict())
+	state.refresh()
+	state.buy(0)
+	var at_battle: Variant = _json(run.to_dict())
+	_same(run.rewind().reason, "not_fought", "没开战不能调整阵容")
+	run.battle()
+	var first: Dictionary = run.fight.duplicate()
+	var out := run.rewind()
+	_same(_types(out.events), ["rewind"], "调整阵容记一条")
+	_same(_json(run.to_dict()), at_battle, "调整阵容回到开战那一刻")
+	_same(_json(run.snapshot), picked, "调整阵容不动存档点")
+	_same([run.fight, run.settle().reason], [{}, "not_fought"], "调整阵容之后要再打一次才能结算")
+	run.battle()
+	_same([run.fight.result, run.fight.fortune, run.attempt], [first.result, first.fortune, 2], "同样的阵容再开战结果相同，第几次接着数")
+	run.rewind()
+	_same(_json(run.to_dict()), at_battle, "再调整阵容又回到开战那一刻")
+	var after := func(r: AdventureRun) -> Array:
+		var s := r.player
+		s.refresh()
+		var shop := s.shop.duplicate()
+		s.use(s.hand.map(func(i): return i.card).find("star_1"))
+		var cards: Array = s.pending[0].cards.duplicate()
+		s.choose(0)
+		return [shop, cards]
+	_same(after.call(run), after.call(AdventureRun.from_dict(at_battle, run.config)), "调整阵容之后同样的操作，刷出来、开出来的一样")
+	run.battle()
+	run.retry()
+	_same([_json(run.to_dict()), run.before_fight], [picked, {}], "接着重来这回合回到选定对手那一刻")
+	run.battle()
+	run.rewind()
+	_same(_json(run.to_dict()), picked, "再调整阵容回到这次开战那一刻（选定之后没动过）")
+	run.battle()
+	run.settle()
+	_same(run.before_fight, {}, "结算之后没有开战那一刻")
+
+
 ## 存档点：进入回合、选定对手各存一次（snapshot），经过 JSON 读回来接着打，结果逐项相同；开战、开卡包不存
 func _test_save_points() -> void:
 	_groups += 1
@@ -433,7 +497,7 @@ func _test_save_file() -> void:
 	_same(_json(RunSave.load_run().to_dict()), at_pick, "开战不存档：读到的是选定对手那一刻")
 	_same(RunSave.load_run().attempt, 1, "第几次写在文件里")
 	var info := RunSave.summary()
-	_same([info.turn, info.life, info.max_life, info.lineup, info.results, info.attempt], [1, 5, 5, [["erlang", ""]], [], 1], "概要")
+	_same([info.turn, info.life, info.max_life, info.life_cap, info.lineup, info.results, info.attempt], [1, 5, 5, 5, [["erlang", ""]], [], 1], "概要")
 	# 正式文件坏了读备份（上一次写的：选定对手时，第 0 次）
 	var good: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(RunSave.path))
 	FileAccess.open(RunSave.path, FileAccess.WRITE).store_string("{\"version\": 1, \"run\": ")

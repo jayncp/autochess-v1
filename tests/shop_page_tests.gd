@@ -1,9 +1,10 @@
 extends RefCounted
-## 冒险（试玩）备战页面的冒烟检查（docs/plans/shop-build-dev.md 第 4、6 节），由 run_tests.gd 的冒烟流程调用：
+## 冒险模式备战页面的商店那一半的冒烟检查（docs/plans/shop-build-dev.md 第 4、6 节），由 run_tests.gd 的冒烟流程调用：
 ## 从主菜单进入；页面上的数和 RunState 一致；点商店的牌买、买不起不买；每一种拖放（商店到手牌、空卡位、有人的卡位、角色身上；
 ## 手牌到卡位、手牌里换位置、卖出；场上互换、回手牌）亮哪些区域、写什么；细看面板的按钮（上场、卖出、拆开、回手牌）和双击上场；
-## 三张合成；刷新、锁定、升级、整理手牌；菜单（加 50 金币、返回主菜单先确认）；开战再回来进入下一回合。
-## 用正式数据，开局的牌库和商店由固定种子定；需要的牌直接摆进状态（从牌库拿，张数守恒）。
+## 三张合成；刷新、锁定、升级、整理手牌；菜单（调试版的加 50 金币、保存并退出）；开战再回来进入下一回合。
+## 一局的流程（选对手、卡包、重来、结算页、入口）在 adventure_page_tests.gd。
+## 用正式数据，开局的牌库和商店由固定种子定；需要的牌直接摆进状态（从牌库拿，张数守恒）。存档用测试专用的文件。
 
 var runner
 var failures: Array[String] = []
@@ -16,12 +17,17 @@ func _init(test_runner) -> void:
 	runner = test_runner
 
 
+const SAVE_PATH := "user://test_shop_run.json"
+
+
 func run(manager: Node) -> Array[String]:
+	RunSave.path = SAVE_PATH
+	RunSave.clear()
 	manager.get_node("MenuScene")._on_adventure_pressed()
 	await runner._frames(3)
 	page = manager.current_scene
-	if not page.has_method("apply") or TrialRun.current == null:
-		failures.append("[smoke-shop] 主菜单的“冒险（试玩）”应进入备战页面")
+	if not page.has_method("apply") or AdventureRun.current == null:
+		failures.append("[smoke-shop] 主菜单的“冒险”应进入备战页面")
 		return failures
 	board = page.board
 	state = page.state
@@ -35,12 +41,15 @@ func run(manager: Node) -> Array[String]:
 	await _check_collapsed()
 	await _check_odds()
 	await _check_keys()
+	await _check_sell_streak()
 	await _check_menu(manager)
 	await _check_battle(manager)
-	page.back_to_menu.emit()
+	var menu: GameMenu = page.open_menu()
+	menu.find_child("SaveQuit", true, false).pressed.emit()
 	await runner._frames(2)
-	if TrialRun.current != null or manager.current_scene != null:
-		failures.append("[smoke-shop] 返回主菜单后应离开这一页、这一局丢掉")
+	if AdventureRun.current != null or manager.current_scene != null or not RunSave.exists():
+		failures.append("[smoke-shop] 保存并退出后应回主菜单、存档留着")
+	RunSave.clear()
 	return failures
 
 
@@ -197,6 +206,28 @@ func _check_drags() -> void:
 	await runner._frames(1)
 	if _hand_ids() != ["soldier"]:
 		_fail("松在空白处应放回原处")
+	# 手牌里带装备的角色：点一下不拆（打开细看面板）；拖起来松在手牌区、原位置、别处（弹回）都拆开，装备紧跟在后面
+	var equip := func() -> void:
+		state.gain("lionheart")
+		state.hand[0].equip = state.hand.pop_back().card
+		page.refresh()
+	var split_at := {"手牌区": board.hand_zone.get_center(), "原位置": board.hand_node.player_hand[0].position, "空白处": Vector2(page.size.x / 2, 30)}
+	for where in split_at:
+		equip.call()
+		if where == "手牌区":
+			board.tap_card(board.hand_node.player_hand[0])
+			var details := page.find_children("*", "CardDetail", true, false)
+			if state.hand.size() != 1 or details.size() != 1:
+				_fail("点一下带装备的手牌应打开细看面板、不拆开")
+			for detail in details:
+				detail.close()
+			await runner._frames(1)
+		_drag(board.hand_node.player_hand[0], split_at[where])
+		await runner._frames(1)
+		if state.hand != [{"card": "soldier", "equip": ""}, {"card": "lionheart", "equip": ""}] or board.hand_node.player_hand.size() != 2:
+			_fail("带装备的手牌拖起来松在%s应拆成两张，实际 %s" % [where, state.hand])
+		state.sell([RunState.HAND, 1])
+		page.refresh()
 
 
 ## 细看面板：手牌的角色上场、卖出（带装备的多拆开），场上的回手牌、卖出，商店的牌没有按钮；双击手牌的角色上场
@@ -226,6 +257,24 @@ func _check_detail() -> void:
 		_fail("场上的角色应有回手牌、卖出")
 	if detail:
 		detail.close()
+	await runner._frames(1)
+	# 带装备的场上角色多一个"卸下装备"：装备回手牌末尾，角色留在场上
+	state.gain("lionheart")
+	state.lineup_slots[0].equip = state.hand.pop_back().card
+	page.refresh()
+	board.tap_card(board.slots[0].card_in_slot)
+	detail = open.call()
+	if detail == null or buttons.call(detail) != ["ui.level_setup.to_hand", tr("ui.shop.sell_action") % 1, "ui.sandbox.unequip"]:
+		_fail("带装备的场上角色应有回手牌、卖出、卸下装备，实际 %s" % [buttons.call(detail) if detail else null])
+	else:
+		for button in detail.find_children("*", "UiButton", true, false):
+			if button.text == "ui.sandbox.unequip":
+				button.pressed.emit()
+		await runner._frames(1)
+		if state.lineup_slots[0] != {"card": "soldier", "equip": ""} or _hand_ids() != ["lionheart"] or board.hand_node.player_hand.size() != 1:
+			_fail("卸下装备应装备回手牌末尾、角色留在场上，实际场上 %s、手牌 %s" % [state.lineup_slots[0], state.hand])
+	state.sell([RunState.HAND, 0])
+	page.refresh()
 	board.open_detail(board.shop_cards[3])
 	await runner._frames(1)
 	detail = open.call()
@@ -296,57 +345,53 @@ func _check_buttons() -> void:
 		_fail("整理手牌应按序号排，实际 %s" % [_hand_ids()])
 
 
-## 菜单：继续、设置、加 50 金币、返回主菜单；返回主菜单先确认，取消就不走
-func _check_menu(manager: Node) -> void:
+## 菜单：继续、设置、加 50 金币（调试版才有；测试是调试版）、保存并退出（不确认，最后检查）
+func _check_menu(_manager: Node) -> void:
 	var menu: GameMenu = page.open_menu()
 	var items: Array = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
-	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.shop.add_gold", "ui.shop.quit"]:
-		_fail("菜单项应是继续、设置、加 50 金币、返回主菜单，实际 %s" % [items])
+	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.shop.add_gold", "ui.adventure.save_quit"]:
+		_fail("菜单项应是继续、设置、加 50 金币、保存并退出，实际 %s" % [items])
 	var gold := state.gold
 	menu.find_child("AddGold", true, false).pressed.emit()
 	await runner._frames(1)
 	if state.gold != gold + 50:
 		_fail("加 50 金币后应多 50")
-	menu = page.open_menu()
-	menu.find_child("Quit", true, false).pressed.emit()
-	await runner._frames(1)
-	var dialogs := page.find_children("*", "Dialog", true, false)
-	if dialogs.size() != 1:
-		_fail("返回主菜单应先确认")
-		return
-	dialogs[0]._close(false)
-	await runner._frames(1)
-	if manager.current_scene != page or TrialRun.current == null:
-		_fail("取消后应留在这一页")
 
 
-## 开战：对手运营到同一回合，双方的阵容交给战斗；打完回来进入下一回合（发了金币、商店锁着就不换）
+## 开战：双方的阵容交给战斗（对手是这一回合选定的那个）；打完回来进入下一回合（发了金币、商店锁着就不换）
 func _check_battle(manager: Node) -> void:
+	var run: AdventureRun = page.run
 	var turn := state.turn
 	var gold := state.gold
 	var shop := state.shop.duplicate()
+	var foe := run.foe_lineup(run.picked)
 	page._on_start_pressed()
-	if global_var.battle_card_list_2 != state.lineup().map(func(u): return u[0]) or global_var.battle_card_list_1.is_empty():
+	if global_var.battle_card_list_2 != state.lineup().map(func(u): return u[0]) or global_var.battle_card_list_1 != foe.map(func(u): return u[0]):
 		_fail("开战时双方的阵容应交给战斗，实际我方 %s、对方 %s" % [global_var.battle_card_list_2, global_var.battle_card_list_1])
-	await runner._play_battle_and_return(manager)
+	if await runner._finish_battle(manager, "Continue") < 0:
+		_fail("打完应有“继续”")
 	await runner._frames(2)
+	state = page.state
 	if state.turn != turn + 1 or state.gold <= gold:
 		_fail("打完回来应进入第 %d 回合、发金币，实际第 %d 回合、金币 %d → %d" % [turn + 1, state.turn, gold, state.gold])
 	if state.shop != shop or state.locked:
 		_fail("锁着的商店下一回合不换，然后解锁")
-	if page.round_label.text != str(state.turn):
-		_fail("回合数应跟着变")
 
 
-## 队列是空的也能开战（直接算输），回来是第 2 回合
-func _check_empty_battle(manager: Node) -> void:
+## 还没选对手时主按钮是"选对手"；选了之后是"开始战斗"，队列空着时灰着
+func _check_empty_battle(_manager: Node) -> void:
+	if page.start_button.text != "ui.adventure.pick" or page.view_button.disabled == false:
+		_fail("还没选对手时主按钮应是“选对手”、查看对手灰着")
 	page._on_start_pressed()
-	if not global_var.battle_card_list_2.is_empty():
-		_fail("队列空着开战，我方应没有角色")
-	var winner: int = await runner._play_battle_and_return(manager)
-	await runner._frames(2)
-	if winner != 1 or state.turn != 2:
-		_fail("队列空着开战应算输、回来是第 2 回合，实际胜负 %d、第 %d 回合" % [winner, state.turn])
+	await runner._frames(1)
+	var layers := page.find_children("*", "PickLayer", true, false)
+	if layers.size() != 1:
+		_fail("点“选对手”应打开选对手的一层")
+		return
+	layers[0].find_child("Pick0", true, false).pressed.emit()
+	await runner._frames(1)
+	if page.run.picked != 0 or page.start_button.text != "ui.battle.start" or not page.start_button.disabled:
+		_fail("选了对手、队列空着时主按钮应是灰着的“开始战斗”")
 
 
 ## 商店收起成细栏：商店牌的节点去掉，细栏里六张简写（买走的只留虚线框），点简写就买；经济区排成一行，刷新照常；展开回来
@@ -434,14 +479,17 @@ func _check_keys() -> void:
 			_fail("R 应升级")
 	_stock(["tiger", "soldier", "pixie", "angel", "lionheart", "venom_sac"])
 	var shop_card = board.shop_cards[1]
+	board.hovered = shop_card
 	board.on_hovered_over_card(shop_card)
 	page._unhandled_key_input(_key(KEY_F))
 	await runner._frames(1)
 	if state.shop[1] != "" or not state.hand.any(func(item): return item.card == "soldier"):
 		_fail("F 应买下悬停的商店牌")
+	board.hovered = null
 	board.on_hovered_off_card(shop_card)
 	var hand_card = board.hand_node.player_hand[-1]
 	var count := state.hand.size()
+	board.hovered = hand_card
 	board.on_hovered_over_card(hand_card)
 	page._input(_key(KEY_TAB))
 	if not page.keys.visible or page.econ.refresh_button.z_index <= KeyHints.Z or page.keys.card != hand_card:
@@ -457,3 +505,59 @@ func _check_keys() -> void:
 	if state.locked != locked:  # 刷新会解锁；后面开战要检查锁着的商店不换
 		state.set_locked(locked)
 		page.refresh()
+
+
+## 指针移到画布上的 p（无头运行时窗口和画布的大小不同：按屏幕变换换算成 Input 的坐标），等一个物理帧
+func _point(p: Vector2) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = board.get_viewport().get_screen_transform() * board.get_canvas_transform() * p
+	motion.global_position = motion.position
+	Input.parse_input_event(motion)
+	await runner.physics_frame
+
+
+## 连续按 E 卖手牌，指针不动：卖掉一张后手牌先不重新居中，下一张挪到指针下，悬停和快看跟着换（快看按落点放）；
+## 卖掉这一排最后一张，指针下没有牌了，快看收起；指针离开这一排，手牌重新居中
+func _check_sell_streak() -> void:
+	for i in range(state.hand.size() - 1, -1, -1):
+		state.sell([RunState.HAND, i])
+	_give(["tiger", "soldier", "pixie", "angel", "lionheart"])
+	if state.hand.size() != 5:
+		_fail("连续按 E：手牌应只有给的 5 张，实际 %s" % [_hand_ids()])
+		return
+	var hand = board.hand_node
+	for card in hand.player_hand:
+		card.stop_moving()
+		card.position = card.starting_position
+	var wait := BuildBoard.SETTLE_TIME + BoardDrag.HOVER_SETTLE + 0.1
+	var k := 1
+	var spot: Vector2 = hand.player_hand[k].position
+	var size: Vector2 = hand.player_hand[k].face.get_size()
+	await _point(spot - Vector2(size.x * 0.2, 0))  # 叠压时右边那张压住这张的右边，指针放在露出来的部分
+	board._update_hover()
+	if board.hovered != hand.player_hand[k]:
+		_fail("连续按 E：指针下应悬停第 %d 张" % k)
+	for n in 2:
+		var next = hand.player_hand[k + 1]
+		page._unhandled_key_input(_key(KEY_E))
+		await runner.create_timer(wait).timeout
+		var anchor: Rect2 = page.peek._shown[2] if page.peek.visible else Rect2()
+		if state.hand.size() != 4 - n or not next.position.is_equal_approx(spot):
+			_fail("第 %d 次按 E：应卖掉一张，下一张挪到指针下 %s（实际 %s）" % [n + 1, spot, next.position])
+		elif board.hovered != next:
+			_fail("第 %d 次按 E：应悬停挪过来的 %s，实际 %s" % [n + 1, next.card_id, board.hovered.card_id if board.hovered else "没有"])
+		elif not page.peek.visible or page.peek._shown[0] != next.card_id or absf(anchor.get_center().x - board.to_global(spot).x) > 1:
+			_fail("第 %d 次按 E：快看应换成挪过来的 %s，按它的落点放" % [n + 1, next.card_id])
+	var last = hand.player_hand[-1]
+	await _point(last.position)
+	board._update_hover()
+	page._unhandled_key_input(_key(KEY_E))
+	await runner.create_timer(wait).timeout
+	if state.hand.size() != 2 or board.hovered != null or page.peek.visible:
+		_fail("卖掉这一排最后一张：指针下没有牌，不应悬停、快看应收起（悬停 %s）" % [board.hovered.card_id if board.hovered else "没有"])
+	await _point(Vector2(spot.x, hand.row_rect().position.y - 60))
+	await runner.create_timer(hand.SORT_TIME + 0.05).timeout
+	var left: float = hand.player_hand[0].position.x - hand.player_hand[0].face.get_size().x / 2 - hand._left
+	var right: float = hand._right - (hand.player_hand[-1].position.x + hand.player_hand[-1].face.get_size().x / 2)
+	if absf(left - right) > 1:
+		_fail("指针离开手牌那一排，手牌应重新居中（左边空 %.0f，右边空 %.0f）" % [left, right])

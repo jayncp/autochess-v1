@@ -122,6 +122,17 @@ func build() -> Theme:
 	t.set_stylebox("hover_pressed", "PrimaryButton", _box("button_primary_pressed", 18, 44, 8))
 	t.set_stylebox("disabled", "PrimaryButton", _box("button_primary_disabled", 18, 44, 8))
 
+	# 要紧的确定（结束这一局、放弃存着的一局）：红底，两端的菱形是浅红（UiButton）
+	t.set_type_variation("DangerButton", "Button")
+	t.set_font("font", "DangerButton", fonts.serif_heavy)
+	t.set_font_size("font_size", "DangerButton", 32)
+	_button_colors(t, "DangerButton", Color("ffe6e0"), Color.WHITE, Color("ffd0c4"), Color(1, 0.9, 0.88, 0.4))
+	t.set_stylebox("normal", "DangerButton", _box("button_danger", 18, 44, 8))
+	t.set_stylebox("hover", "DangerButton", _box("button_danger_hover", 18, 44, 8))
+	t.set_stylebox("pressed", "DangerButton", _box("button_danger_pressed", 18, 44, 8))
+	t.set_stylebox("hover_pressed", "DangerButton", _box("button_danger_pressed", 18, 44, 8))
+	t.set_stylebox("disabled", "DangerButton", _box("button_danger_disabled", 18, 44, 8))
+
 	# 自己画外观的按钮（关卡格、标签页）：没有底板
 	t.set_type_variation("PlainButton", "Button")
 	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:

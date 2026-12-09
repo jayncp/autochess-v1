@@ -4,6 +4,7 @@ extends Modal
 ## 外框同对话框（Dialog.frame），右上角的叉或点框外关闭。打开时文本框里是这一方现在的阵容，可以直接复制，也可以改了或贴上别的再导入。
 ## importable 为假时只能导出：文本框只读，只有"复制"。
 ## 导入：一个角色都认不出就不导入；这一方已有角色时先确认；导入后文本框换成标准写法，有问题就列在文本框下面，没有就关掉。
+## 只给一方的阵容时（冒险模式的结算页只有我方）没有顶部的切换。
 ## 用法：LineupCodePanel.open(self, 双方阵容, 打开哪一方, 能不能导入).imported.connect(...)
 
 ## 导入：side 这一方换成 slots（7 个卡位），由调用方放上去
@@ -48,6 +49,7 @@ func _build() -> void:
 	sides.alignment = BoxContainer.ALIGNMENT_CENTER
 	sides.add_theme_constant_override("separation", 16)
 	var group := ButtonGroup.new()
+	sides.visible = _lineups.size() > 1
 	for s in [1, 2]:
 		var button := SideButton.new(tr("ui.board.enemy" if s == 1 else "ui.board.ally"), s == 1)
 		button.button_group = group

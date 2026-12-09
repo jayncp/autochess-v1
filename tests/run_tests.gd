@@ -9,6 +9,7 @@ const RunStateTests := preload("res://tests/run_state_tests.gd")
 const AdventureTests := preload("res://tests/adventure_tests.gd")
 const TalentTests := preload("res://tests/talent_tests.gd")
 const ShopPageTests := preload("res://tests/shop_page_tests.gd")
+const AdventurePageTests := preload("res://tests/adventure_page_tests.gd")
 ## 回放开头的停顿（battle_manager.PACE.start），不属于任何时点
 const PACE_START := 0.4
 const TIMEOUT_SEC := 300.0
@@ -98,6 +99,9 @@ func _check_data() -> void:
 		keys.append("level." + level_id)
 	for item_id in ItemDB.all():
 		keys.append_array(["item." + item_id, "item_desc." + item_id])
+		# 效果牌的卡图：卡包在 assets/items/（仓库外画的），别的在 assets/ui/items/（just art 生成）
+		if CardFace.item_art(item_id) == null:
+			_failures.append("[data] 效果牌 %s 没有卡图" % item_id)
 	for talent_id in TalentDB.all():
 		keys.append("talent_desc." + talent_id)
 	for category in TalentDB.CATEGORIES:
@@ -892,6 +896,7 @@ func _run_smoke() -> void:
 	await _check_lineup_rules(manager)
 	await _check_setup_detail(manager.current_scene)
 	_check_hand(manager.current_scene)
+	await _check_hover(manager.current_scene)
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
 	# 紧凑模式是记住的值；在布阵的菜单里切换，打完回来还是切过的；赢了才记通关（WINNING 里的关用能赢的摆法）
@@ -966,8 +971,10 @@ func _run_smoke() -> void:
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
 
-	# 冒险（试玩）的备战页面
+	# 冒险模式：备战页面的商店那一半、一局的流程
 	_failures.append_array(await ShopPageTests.new(self).run(manager))
+	await _frames(2)
+	_failures.append_array(await AdventurePageTests.new(self).run_all(manager))
 	await _frames(2)
 
 	await _check_safe_area()
@@ -1846,6 +1853,33 @@ func _check_hand(setup: Node) -> void:
 		fail.call("场上的卡不应叠着装备牌")
 
 
+## 悬停一律是指针下最上面那张（12 张叠压的手牌）：两张重叠的地方是上面那张，只露出下面那张的地方是下面那张，移开是没有
+func _check_hover(setup: Node) -> void:
+	var fail := func(text: String) -> void: _failures.append("[smoke-hover] " + text)
+	var board: BoardDrag = setup.get_node("advanced_card_manager")
+	var cards: Array = setup.get_node("player_hand").player_hand
+	for card in cards:
+		card.stop_moving()
+		card.position = card.starting_position
+	await physics_frame
+	var lower = cards[4]
+	var upper = cards[5]
+	var half: Vector2 = upper.face.get_size() / 2
+	var at := {"重叠的地方": [Vector2(upper.position.x - half.x + 4, upper.position.y), upper],
+		"只露出下面那张的地方": [Vector2(lower.position.x - half.x + 4, lower.position.y), lower], "牌外": [Vector2(4, 4), null]}
+	for where in at:
+		# 无头运行时窗口和画布的大小不同：按屏幕变换换算成 Input 的坐标
+		var motion := InputEventMouseMotion.new()
+		motion.position = board.get_viewport().get_screen_transform() * board.get_canvas_transform() * at[where][0]
+		motion.global_position = motion.position
+		Input.parse_input_event(motion)
+		await physics_frame
+		board._update_hover()
+		if board.hovered != at[where][1]:
+			fail.call("指针在%s应悬停 %s，实际 %s（指针 %s）" % [where, at[where][1].card_id if at[where][1] else "没有",
+				board.hovered.card_id if board.hovered else "没有", board.get_global_mouse_position()])
+
+
 ## 手机上的安全区和点击范围（按样稿的数模拟安全区，页面画在 2376 × 1080 的视口里）：科研模式、闯关布阵的齿轮、按钮、卡位、手牌、选卡区都在安全区里面；
 ## 右列按钮、选卡区顶栏的点击范围不小于 110、相邻的不重叠，勾选块排在顶栏里（屏幕窄时收进"筛选"按钮和面板，觉醒、我方 / 对方留在顶栏）；
 ## 右列不压住齿轮和选卡区（安全区上下多留一些也是）
@@ -1962,9 +1996,9 @@ func _check_safe_area() -> void:
 	inside.call("手牌那一排", setup.get_node("player_hand").row_rect().grow_individual(0, -12, 0, -12), safe)
 	setup.free()
 
-	# 冒险（试玩）的备战页面：齿轮、经济区的按钮、战斗区的按钮点击范围不小于 110、不重叠，都在安全区里面；
-	# 商店的牌、卡位、手牌那一排、卖出的判定范围也在里面（卖出的底色铺到屏幕边）
-	TrialRun.start(3)
+	# 冒险模式的备战页面：齿轮、经济区的按钮、战斗区的按钮点击范围不小于 110、不重叠，都在安全区里面；
+	# 商店的牌、卡位、手牌那一排、卖出的判定范围、左下角的牌子也在里面（卖出的底色铺到屏幕边）
+	AdventureRun.start(3, "easy", false)
 	var build: Control = load("res://scenes/adventure/build.tscn").instantiate()
 	view.add_child(build)
 	await _frames(2)
@@ -1982,6 +2016,28 @@ func _check_safe_area() -> void:
 		inside.call("备战页面的卡位", Rect2(slot.global_position - slot.size / 2, slot.size), safe)
 	inside.call("备战页面的手牌那一排", build.hand.row_rect().grow_individual(0, -12, 0, -12), safe)
 	inside.call("卖出的判定范围", build.board.sell_rect, safe)
+	inside.call("左下角的牌子", hit.call(build.plaque), safe)
+	# 对手那一行（没选、选了两种样子）：点击范围不小于 110 宽、100 高（夹在卡位和图标按钮之间，扩到碰上为止），
+	# 在安全区里，不碰战斗区的按钮和卡位
+	for picked in [-1, 0]:
+		build.run.picked = picked
+		build.refresh()
+		await _frames(2)
+		var row: FoeRow = build.foe_row
+		var row_hit := Rect2(row.global_position + row.hit_rect().position, row.hit_rect().size)
+		if row_hit.size.x < HitButton.HIT - 0.5 or row_hit.size.y < 100:
+			fail.call("对手那一行的点击范围应不小于 110 宽、100 高，实际 %s" % [row_hit.size])
+		inside.call("对手那一行", row_hit, safe)
+		for control in battle_buttons:
+			if row_hit.intersects(hit.call(control)):
+				fail.call("对手那一行的点击范围不应碰到 %s" % control.name)
+		for slot in build.slots:
+			if row_hit.intersects(Rect2(slot.global_position - slot.size / 2, slot.size)):
+				fail.call("对手那一行的点击范围不应伸进卡位")
+	build.run.picked = -1
+	build.refresh()
+	if hit.call(build.plaque).intersects(build.hand.row_rect().grow_individual(0, -12, 0, -12)):
+		fail.call("左下角的牌子不应压住手牌那一排")
 	if not build.board.sell_paint.encloses(build.board.sell_rect) or build.board.sell_paint.end.x < view.size.x - 0.5:
 		fail.call("卖出的底色应铺到屏幕边")
 	# 收起成细栏：细栏里的简写和经济区的按钮、齿轮、收起按钮，点击范围不小于 110、不重叠，都在安全区里面；队列让开齿轮那一竖条
@@ -2005,10 +2061,87 @@ func _check_safe_area() -> void:
 	if hit.call(build.fold_button).intersects(Rect2(last_slot.global_position - last_slot.size / 2, last_slot.size).grow(-1)):
 		fail.call("收起后队列应让开收起按钮")
 	build.set_collapsed(false)
-	TrialRun.current = null
+	await _check_adventure_safe(build, view, safe, fail, hit, inside, check_hits)
+	AdventureRun.current = null
 	view.free()
 	global_var.touch = touch
 	SafeArea.simulated = {}
+
+
+## 冒险模式新加的（手机）：选对手的一层、选天赋的叉、战斗结束的按钮、结算页、入口的对话框：
+## 点击范围不小于 110、不重叠，都在安全区里面；天赋的叉不压住旁边的牌
+func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail: Callable, hit: Callable, inside: Callable, check_hits: Callable) -> void:
+	var run: AdventureRun = build.run
+	var state := run.player
+	var pick: PickLayer = build.open_pick()
+	await _frames(2)
+	var pick_buttons: Array = ["Back", "Pick0", "Pick1"].map(func(n): return pick.find_child(n, true, false))
+	check_hits.call("选对手的按钮", pick_buttons)
+	for control in pick_buttons:
+		inside.call("选对手的 " + control.name, hit.call(control), safe)
+	pick.free()
+	# 选天赋：叉不压住旁边的牌和别的叉
+	state.offer_talents(1)
+	build.refresh()
+	await _frames(2)
+	var slots: Array = build.pending_panel.slots
+	var closes: Array = slots.filter(func(s): return s.has("close")).map(func(s): return s.close)
+	if closes.size() != RunState.TALENT_SLOTS:
+		fail.call("选天赋时每个位置应有叉")
+	check_hits.call("选天赋的叉", closes)
+	for i in slots.size():
+		inside.call("天赋的牌", slots[i].card.get_global_rect(), safe)
+		if not slots[i].has("close"):
+			continue
+		inside.call("天赋的叉", hit.call(slots[i].close), safe)
+		for j in slots.size():
+			if j != i and hit.call(slots[i].close).intersects(slots[j].card.get_global_rect()):
+				fail.call("第 %d 个天赋的叉压住了第 %d 张牌" % [i + 1, j + 1])
+	state.pending.clear()
+	# 战斗结束的按钮（输了：重来、继续）
+	state.gain("soldier")
+	state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, 0])
+	run.foes[1].code = "erlang / erlang / erlang"
+	run.pick_opponent(1)
+	run.battle()
+	var battle: Control = load("res://scenes/battle/battle.tscn").instantiate()
+	battle.options = {"sim": run.fight.sim, "ending": build.battle_ending}
+	view.add_child(battle)
+	await _frames(2)
+	battle.show_result(run.fight.sim.winner, "")
+	await _frames(2)
+	var ending: Array = battle._buttons.get_children()
+	if ending.map(func(b): return String(b.name)) != ["Rewind", "Retry", "Continue"]:
+		fail.call("输了应有调整阵容、重来这回合、继续三个按钮，实际 %s" % [ending.map(func(b): return b.name)])
+	check_hits.call("战斗结束的按钮", ending + [battle.get_node("Gear")])
+	for control in ending:
+		inside.call("战斗结束的 " + control.name, hit.call(control), safe)
+	battle.free()
+	# 结算页、入口的对话框
+	run.settle()
+	run.end = "out"
+	var summary := RunSummary.create(run)
+	view.add_child(summary)
+	await _frames(2)
+	var summary_buttons: Array = ["MainMenu", "Again", "LineupCode", "Gear"].map(func(n): return summary.find_child(n, true, false))
+	check_hits.call("结算页的按钮", summary_buttons)
+	for control in summary_buttons:
+		inside.call("结算页的 " + control.name, hit.call(control), safe)
+	summary.free()
+	var path := RunSave.path
+	RunSave.path = "user://test_safe_run.json"
+	run.end = ""
+	run.persist = true
+	run._save()
+	var entry := AdventureEntry.open(view)
+	await _frames(2)
+	var entry_buttons: Array = ["NewRun", "Continue", "Close"].map(func(n): return entry.find_child(n, true, false))
+	check_hits.call("入口的按钮", entry_buttons)
+	for control in entry_buttons:
+		inside.call("入口的 " + control.name, hit.call(control), safe)
+	entry.free()
+	RunSave.clear()
+	RunSave.path = path
 
 
 ## 紧凑模式：设置里的值和页面的布局（队列是不是紧凑卡）
@@ -2102,6 +2235,30 @@ func _play_battle_and_return(manager: Node) -> int:
 	var winner: int = battle_manager.winner
 	battle_manager._on_start_battle_pressed_battle()
 	await _frames(2)
+	return winner
+
+
+## 冒险模式的战斗：开始、跳过，打完点结束时的一个按钮（名字是翻译 key 的最后一段：Continue、Rewind、Retry、End；
+## End 的确认框点确定）；返回胜负，找不到这个按钮是 -1
+func _finish_battle(manager: Node, button: String) -> int:
+	await _frames(2)
+	var battle_manager: Node = manager.get_node("main/battle_manager")
+	battle_manager._on_start_battle_pressed_battle()
+	await _frames(2)
+	battle_manager._on_skip_button_pressed()
+	while battle_manager.winner == 0:
+		await process_frame
+	var winner: int = battle_manager.winner
+	var ui: Node = manager.get_node("main")
+	var found: Node = ui._buttons.find_child(button, false, false)
+	if found == null:
+		return -1
+	found.pressed.emit()
+	await _frames(1)
+	if is_instance_valid(ui):
+		for dialog in ui.find_children("*", "Dialog", true, false):
+			dialog._close(true)
+	await _frames(3)
 	return winner
 
 

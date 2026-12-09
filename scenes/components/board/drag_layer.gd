@@ -9,9 +9,11 @@ extends Control
 ## - 跟手的小卡：手机在手指上方 FINGER_GAP（手指从下面伸过来，挡不住上面），PC 在光标处；不出安全区。
 ## 区域是字典：rect（画布坐标）、label（动作名的翻译 key）、target（松手时交给 BoardDrag.drop_card 的东西）、
 ## empty（空卡位：动作名写在位置号下面，不压住数字）、
-## style（slot 卡位、hand 手牌那一排、remove 移除、sell 屏幕右下角的卖出；空字符串是不画的区域，比如原来的卡位：松在那里是放回原处）。
+## style（slot 卡位、hand 手牌那一排、remove 移除、sell 屏幕右下角的卖出、use / use_off 整屏的"用"（冒险模式的效果牌拖出手牌那一排：
+## 平时不画，指针在上面时整屏铺一层淡青、在 label_at 写"松开就打开 / 使用"；不能用时是灰色的"现在不能用"）；
+## 空字符串是不画的区域，比如原来的卡位：松在那里是放回原处）。区域按先后找，整屏的"用"排在最后。
 ## 卖出（商店页面，样稿 mockups/shop/drag_sell_*.png）是右下角的一条红色窄条：rect 是判定范围（安全区里面），
-## paint 是底色的范围（手机上铺到屏幕边），price 是卖出得几金币，写在"卖出"下面。以后的"使用"是左下角的另一种 style。
+## paint 是底色的范围（手机上铺到屏幕边），price 是卖出得几金币，写在"卖出"下面。
 ## 从商店拖的牌：follow_price 不为 0 时跟手的小卡左上角带着价格金币（压住星级）。
 ## 盖住整个界面、接收点击（拖动时页面上的按钮不响应）；图层在盖着的一层（Modal）下面。
 
@@ -28,12 +30,16 @@ const STYLES := {
 		"text": Color("dbe8ff"), "edge": Color(0.784, 0.863, 1, 0.55), "hot": Color("c4d6f6"), "hot_text": Color("0d1830")},
 	"remove": {"line": Color(1, 0.52, 0.44, 0.8), "glow": Color(1, 0.4, 0.3), "fill": Color(1, 0.4, 0.3, 0.06),
 		"text": Color("ffd2c8"), "edge": Color(1, 0.52, 0.44, 0.7), "hot": Color("f08a6e"), "hot_text": Color("2a0800")},
+	"use": {"fill": Color(0.45, 0.95, 1, 0.2), "edge": Color(0.6, 1, 1, 0.8), "hot": Color("8ee6ee"), "hot_text": Color("06262a")},
+	"use_off": {"fill": Color(0.62, 0.64, 0.7, 0.12), "edge": Color(0.75, 0.77, 0.82, 0.6), "hot": Color(0.17, 0.18, 0.22, 0.94), "hot_text": Color("b9bdc8")},
 }
 ## 右下角卖出那一条：底色（平时、指针在上面时）、里侧上角的圆角
 const SELL := {"fill": Color(0.5, 0.1, 0.09, 0.94), "hot": Color(0.78, 0.16, 0.12, 0.97), "edge": Color(1, 0.55, 0.45, 0.8)}
 const SELL_RADIUS := 44.0
 const LABEL_SIZE := 26
 const HOT_LABEL_SIZE := 34
+## 整屏的"用"写的字号
+const USE_LABEL_SIZE := 44
 ## 跟手的小卡：缩放（PC、手机）、手机上离手指的距离、倾斜
 const FOLLOW_SCALE := {false: 0.42, true: 0.46}
 const FINGER_GAP := 20.0
@@ -177,7 +183,7 @@ func _place_big(left: bool) -> void:
 func _update_dim() -> void:
 	var holes := PackedVector4Array()
 	for zone in zones:
-		if zone["style"] != "" and holes.size() < MAX_HOLES:
+		if not zone["style"] in ["", "use", "use_off"] and holes.size() < MAX_HOLES:
 			var rect: Rect2 = zone.get("paint", zone.rect)
 			holes.append(Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
 	_dim.material.set_shader_parameter("size", size)
@@ -186,8 +192,10 @@ func _update_dim() -> void:
 
 
 func _draw_zones() -> void:
+	if hot.get("style", "") in ["use", "use_off"]:
+		_draw_use(hot)
 	for zone in zones:
-		if zone["style"] == "":
+		if zone["style"] in ["", "use", "use_off"]:
 			continue
 		if zone["style"] == "sell":
 			_draw_sell(zone, zone == hot)
@@ -264,6 +272,18 @@ func _draw_sell(zone: Dictionary, on: bool) -> void:
 	var r := 18.0
 	var price_w := Coin.amount_width(r, price, 40)
 	Coin.draw_amount(_marks, Vector2(center.x - price_w / 2, center.y + font_size * 1.3), r, price, 40, Color("fff3d0"))
+
+
+## 整屏的"用"：铺一层淡青（不能用时是灰的），label_at 处写"松开就打开 / 使用"（"现在不能用"）
+func _draw_use(zone: Dictionary) -> void:
+	var on: bool = zone["style"] == "use"
+	var style: Dictionary = STYLES[zone["style"]]
+	_marks.draw_rect(Rect2(Vector2.ZERO, size), style.fill)
+	var text := tr(zone.label)
+	var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, USE_LABEL_SIZE).x
+	var pill := Vector2(width + 80, USE_LABEL_SIZE * 1.25 + 24)
+	var center: Vector2 = zone.get("label_at", size / 2)
+	_pill(_marks, Rect2(center - pill / 2, pill), text, USE_LABEL_SIZE, style.hot, style.hot_text, Color.BLACK if on else style.edge, on)
 
 
 ## 大图下沿的"当前卡牌"

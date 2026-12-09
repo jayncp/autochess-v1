@@ -1,0 +1,214 @@
+class_name RunSummary
+extends Control
+## 一局结束的整页（docs/plans/adventure-mvp-ui.md 4.5，样稿 mockups/adventure/result_out_*.png、result_stop_*.png、result_clear_*.png），
+## 一个页面三种样子：出局（裂开的心）、止步（最后一个回合没打赢、结束了这一局：灰的王冠、银灰的字）、通关（王冠、金色的大字、
+## 后面一圈光芒、各块金框）。内容：几块数（回合、胜场、生命；天赋是 3b 的事）、每个回合的结果一条（RoundTrack，没打到的淡）、
+## 最后的阵容（头像）和"阵容码"（只能导出）、"主菜单""再来一局"。局外货币那一行这一版不画。右上角齿轮（设置、返回主菜单）。
+## 数都来自结束时的 AdventureRun（它的 summary 和回合表）。
+
+signal to_menu
+signal again
+
+const GOLD := Color("ffd98a")
+const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
+const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
+const HOME := preload("res://assets/ui/icons/home.png")
+const CODE := preload("res://assets/ui/icons/code.png")
+## 三种样子：标题、上面的图标、字的渐变（上中下）、块的边
+const LOOKS := {
+	"out": {"title": "ui.adventure.out", "icon": "life_sealed", "colors": [Color.WHITE, Color("e6e2ee"), Color("9a94a8")], "line": Color(1, 1, 1, 0.35)},
+	"stop": {"title": "ui.adventure.stop", "icon": "crown_gray", "colors": [Color.WHITE, Color("dfe4ee"), Color("8e96a8")], "line": Color(1, 1, 1, 0.35)},
+	"clear": {"title": "ui.adventure.clear", "icon": "round_final", "colors": [Color.WHITE, Color(1, 0.914, 0.69), Color(0.851, 0.659, 0.29)], "line": GOLD},
+}
+
+var run: AdventureRun
+var info := {}
+var _column := VBoxContainer.new()
+var _rays := Control.new()
+var _again: UiButton
+var _menu_button: UiButton
+
+
+static func create(run_: AdventureRun) -> RunSummary:
+	var page := RunSummary.new()
+	page.run = run_
+	page.info = run_.summary()
+	return page
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var background := TextureRect.new()
+	background.texture = preload("res://assets/backgrounds/battle.png")
+	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	background.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	background.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(background)
+	var shade := ColorRect.new()
+	shade.color = Color(0.016, 0.02, 0.05, 0.78)
+	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	shade.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(shade)
+	var look: Dictionary = LOOKS[info.end]
+	_rays.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_rays.mouse_filter = MOUSE_FILTER_IGNORE
+	_rays.visible = info.end == "clear"
+	_rays.draw.connect(_draw_rays)
+	add_child(_rays)
+	_column.alignment = BoxContainer.ALIGNMENT_CENTER
+	_column.add_theme_constant_override("separation", 22)
+	_column.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_column.mouse_filter = MOUSE_FILTER_IGNORE
+	_column.sort_children.connect(_rays.queue_redraw)
+	add_child(_column)
+	var icon := TextureRect.new()
+	icon.texture = RunPlaque.icon_of(look.icon)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.custom_minimum_size = Vector2(96, 96)
+	icon.size_flags_horizontal = SIZE_SHRINK_CENTER
+	_column.add_child(icon)
+	var title := Label.new()
+	title.name = "Title"
+	title.text = look.title
+	title.theme_type_variation = &"TitleLabel"
+	title.add_theme_font_size_override("font_size", 104)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var shader := ShaderMaterial.new()
+	shader.shader = Dialog.GOLD_TEXT_SHADER
+	shader.set_shader_parameter("height", 130.0)
+	for i in 3:
+		shader.set_shader_parameter(["top_color", "mid_color", "bottom_color"][i], look.colors[i])
+	title.material = shader
+	_column.add_child(title)
+	_column.add_child(_stats(look.line))
+	var track_box := _block(look.line)
+	var track := RoundTrack.new()
+	track.icon = 40.0
+	track.show_run(run, true)
+	track.custom_minimum_size.x = 1200
+	track_box.add_child(track)
+	_column.add_child(track_box)
+	_column.add_child(_lineup_row(look.line))
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 48)
+	_menu_button = _button("ui.adventure.main_menu", HOME, false)
+	_menu_button.name = "MainMenu"
+	_menu_button.pressed.connect(func(): to_menu.emit())
+	buttons.add_child(_menu_button)
+	_again = _button("ui.adventure.again", null, true)
+	_again.name = "Again"
+	_again.pressed.connect(func(): again.emit())
+	buttons.add_child(_again)
+	_column.add_child(buttons)
+	GameMenu.add_gear(self, open_menu)
+
+
+## 齿轮菜单：继续、设置、返回主菜单
+func open_menu() -> GameMenu:
+	var menu := GameMenu.open(self, false, false, [], "ui.adventure.main_menu", HOME)
+	menu.back_pressed.connect(func(): to_menu.emit())
+	return menu
+
+
+## 几块数：回合（打到第几回合 / 一共几回合）、胜场、生命（几颗心，上限被扣掉的是裂开的灰心）
+func _stats(line: Color) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 20)
+	row.mouse_filter = MOUSE_FILTER_IGNORE
+	row.add_child(_stat("ui.adventure.round", RunPlaque.round_value(info.turn, info.rounds, 52), line))
+	row.add_child(_stat("ui.adventure.wins", UiLabel.make(str(info.wins), SANS_BOLD, 52, Color.WHITE), line))
+	var hearts := HBoxContainer.new()
+	hearts.alignment = BoxContainer.ALIGNMENT_CENTER
+	hearts.add_theme_constant_override("separation", 4)
+	for kind in RunPlaque.hearts_of(run):
+		var heart := TextureRect.new()
+		heart.texture = RunPlaque.icon_of(kind)
+		heart.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		heart.custom_minimum_size = Vector2(32, 32)
+		hearts.add_child(heart)
+	row.add_child(_stat("ui.adventure.life", hearts, line))
+	return row
+
+
+func _stat(key: String, value: Control, line: Color) -> PanelContainer:
+	var block := _block(line)
+	block.custom_minimum_size = Vector2(180, 116)
+	var column := VBoxContainer.new()
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation", 2)
+	var caption := UiLabel.make(tr(key), SERIF_HEAVY, 20, Color(1, 0.94, 0.84, 0.75))
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(caption)
+	value.size_flags_horizontal = SIZE_SHRINK_CENTER
+	column.add_child(value)
+	block.add_child(column)
+	return block
+
+
+## 最后的阵容：头像，右边"阵容码"（只能导出）
+func _lineup_row(line: Color) -> PanelContainer:
+	var block := _block(line)
+	block.size_flags_horizontal = SIZE_SHRINK_CENTER
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.add_child(UiLabel.ally_tag(tr("ui.adventure.lineup")))
+	for unit in info.lineup:
+		row.add_child(UnitPortrait.small(unit[0], unit[1], 76))
+	var code := _button("ui.adventure.lineup_code", CODE, false)
+	code.name = "LineupCode"
+	code.custom_minimum_size = Vector2(220, HitButton.PHONE_BUTTON if global_var.touch else 66.0)
+	code.add_theme_font_size_override("font_size", 26)
+	code.size_flags_vertical = SIZE_SHRINK_CENTER
+	code.pressed.connect(func(): LineupCodePanel.open(self, {2: info.lineup}, 2, false))
+	row.add_child(code)
+	block.add_child(row)
+	return block
+
+
+func _block(line: Color) -> PanelContainer:
+	var block := PanelContainer.new()
+	block.size_flags_horizontal = SIZE_SHRINK_CENTER
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.03, 0.04, 0.1, 0.85)
+	box.set_corner_radius_all(6)
+	box.border_color = line
+	box.set_border_width_all(2 if line == GOLD else 1)
+	box.content_margin_left = 22
+	box.content_margin_right = 22
+	box.content_margin_top = 14
+	box.content_margin_bottom = 14
+	if line == GOLD:
+		box.shadow_color = Color(1, 0.84, 0.47, 0.25)
+		box.shadow_size = 14
+	block.add_theme_stylebox_override("panel", box)
+	return block
+
+
+func _button(key: String, icon: Texture2D, primary: bool) -> UiButton:
+	var button := UiButton.new()
+	button.text = key
+	button.icon = icon
+	button.custom_minimum_size = Vector2(300, HitButton.PHONE_PRIMARY if global_var.touch else 84.0)
+	button.add_theme_font_size_override("font_size", 34)
+	button.touch_hit = true
+	button.focus_mode = FOCUS_NONE
+	if primary:
+		button.theme_type_variation = &"PrimaryButton"
+	return button
+
+
+## 通关：王冠后面一圈光芒
+func _draw_rays() -> void:
+	var title: Control = _column.get_child(0)
+	var center := title.get_global_rect().get_center() - global_position
+	var r := 760.0
+	for i in 28:
+		var a := deg_to_rad(i * 360.0 / 28)
+		var w := deg_to_rad(2.2)
+		_rays.draw_polygon(PackedVector2Array([center, center + Vector2.from_angle(a - w) * r, center + Vector2.from_angle(a + w) * r]),
+			PackedColorArray([Color(1, 0.86, 0.5, 0.22), Color(1, 0.8, 0.45, 0), Color(1, 0.8, 0.45, 0)]))
+	for i in 5:
+		_rays.draw_circle(center, 60 + i * 50, Color(1, 0.86, 0.5, 0.05))

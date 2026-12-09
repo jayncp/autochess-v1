@@ -1,7 +1,7 @@
 class_name RunBot
 extends RefCounted
 ## 自动运营的机器人：按一套简单的打法替一个 RunState 花钱。纯逻辑，只调 RunState（和 AdventureRun）的操作。
-## 冒险（试玩）的临时对手（docs/plans/shop-build-dev.md 3.3）、just run-demo、just adventure-stats 都用它。
+## just run-demo、just adventure-stats 都用它。
 ## 打法（act，进入回合之后调用）：商店里的角色，已有一两张的（凑合成）或者场上还有空位的就买，能上场就直接放到第一个空卡位；
 ## 场上满了时，星级比场上最弱的高就买下换掉它（觉醒的按星级加 2 算）；场上有没带装备的角色就买装备直接装上；
 ## 钱多就刷新（每回合最多 2 次）；偶数回合钱够就升级；手牌里的角色能上场的上场，多出来的单张卖掉（只留凑合成的），

@@ -1,8 +1,10 @@
 class_name Dialog
 extends Modal
 ## 对话框：通知（一个"知道了"）或确认（"取消" + "确定"）。盖住整个屏幕，点按钮关闭；Esc 等于"取消"。
+## 点框外关闭（等于"取消"）；确认框不放叉。
 ## 通知：Dialog.notice(self, 标题, 正文)
-## 确认：var ok: bool = await Dialog.confirm(self, 标题, 正文).closed
+## 确认：var ok: bool = await Dialog.confirm(self, 标题, 正文).closed；要紧的确认（结束这一局、放弃存着的一局）给 danger（确定是红色的），
+## emblem 是顶上菱形里的图标；正文可以是空的（只有标题）
 ## 外框和标题由 frame() 搭，右上角的叉由 add_close_button() 加，别的面板（阵容码、细看面板、菜单）也用
 
 signal closed(confirmed: bool)
@@ -21,26 +23,32 @@ static func notice(parent: Node, title: String, text: String) -> Dialog:
 
 
 ## ok_key 是确认那个按钮写什么（默认"确定"）
-static func confirm(parent: Node, title: String, text: String, ok_key := "ui.dialog.confirm") -> Dialog:
-	return _open(parent, title, text, true, ok_key)
+static func confirm(parent: Node, title: String, text: String, ok_key := "ui.dialog.confirm", danger := false, emblem: Texture2D = null) -> Dialog:
+	return _open(parent, title, text, true, ok_key, danger, emblem)
 
 
-static func _open(parent: Node, title: String, text: String, ask: bool, ok_key := "ui.dialog.confirm") -> Dialog:
+static func _open(parent: Node, title: String, text: String, ask: bool, ok_key := "ui.dialog.confirm", danger := false,
+		emblem: Texture2D = null) -> Dialog:
 	var dialog := Dialog.new()
-	dialog._build(title, text, ask, ok_key)
+	dialog._build(title, text, ask, ok_key, danger, emblem)
 	parent.add_child(dialog)
 	return dialog
 
 
-func _build(title: String, text: String, ask: bool, ok_key: String) -> void:
+func _build(title: String, text: String, ask: bool, ok_key: String, danger: bool, emblem: Texture2D) -> void:
 	var column := frame(self, title, WIDTH)
-	var body := Label.new()
-	body.text = text
-	body.add_theme_font_size_override("font_size", 30)
-	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(body)
-	column.add_child(gap(36))
+	if emblem:
+		var box: Box = column.get_parent().get_parent()
+		box.emblem_icon = emblem
+		box.emblem_tint = Color.WHITE
+	if text:
+		var body := Label.new()
+		body.text = text
+		body.add_theme_font_size_override("font_size", 30)
+		body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		column.add_child(body)
+	column.add_child(gap(36 if text else 10))
 
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -48,7 +56,10 @@ func _build(title: String, text: String, ask: bool, ok_key: String) -> void:
 	column.add_child(buttons)
 	if ask:
 		buttons.add_child(_button("ui.dialog.cancel", false, false))
-		buttons.add_child(_button(ok_key, true, true))
+		var ok := _button(ok_key, true, true)
+		if danger:
+			ok.theme_type_variation = &"DangerButton"
+		buttons.add_child(ok)
 	else:
 		buttons.add_child(_button("ui.dialog.ok", true, true))
 
@@ -119,6 +130,12 @@ func close() -> void:
 	_close(false)
 
 
+## 点框外是取消（确认框不放叉）
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		close()
+
+
 ## 右上角的叉：盖在框上的一层（不挡点击），叉贴右上角；手机上点击范围扩到 HitButton.HIT
 static func add_close_button(box: Control, on_press: Callable) -> Button:
 	var corner := Control.new()
@@ -161,6 +178,8 @@ class Box extends PanelContainer:
 
 	var emblem := true
 	var emblem_icon: Texture2D
+	## 徽记里图标的颜色（单色的图标染成浅金；彩色的图标给白色）
+	var emblem_tint := Color("ffe7a8")
 
 	func _draw() -> void:
 		var y := size.y / 2
@@ -175,7 +194,7 @@ class Box extends PanelContainer:
 		_diamond(top, d - 4, GOLD)
 		_diamond(top, d - 8, Color("3d2a0b"))
 		if emblem_icon:
-			draw_texture_rect(emblem_icon, Rect2(top - Vector2(13, 13), Vector2(26, 26)), false, Color("ffe7a8"))
+			draw_texture_rect(emblem_icon, Rect2(top - Vector2(13, 13), Vector2(26, 26)), false, emblem_tint)
 		else:
 			_diamond(top, 12, Color("ffe7a8"))
 
