@@ -59,7 +59,7 @@
 | 搜索框、多选下拉 | 同输入框；搜索框左边放大镜 | `LineEdit`，`SearchEdit`；`Button`，`SelectButton` |
 | 标签页 | 标题加一行小字（数量或"即将开放"），选中的金色下划线 | `TabButton`（`scenes/components/ui/tab_button.gd`），同一组用 `ButtonGroup` |
 | 滚动条 | 细金条，没有箭头 | `VScrollBar`、`HScrollBar` |
-| 对话框 | 居中，深蓝渐变底加金框，顶部一枚菱形徽记；标题、分隔线、正文、按钮；Esc 等于"取消" | `Dialog.notice()` 一个"知道了"；`Dialog.confirm()` "取消"+"确定"；外框和标题由 `Dialog.frame()` 搭，右上角的叉由 `Dialog.add_close_button()` 加，别的面板也用 |
+| 对话框 | 居中，深蓝渐变底加金框，顶部一枚菱形徽记；标题、分隔线、正文、按钮；Esc 等于"取消" | `Dialog.notice()` 一个"知道了"；`Dialog.confirm()` "取消"+"确定"；外框和标题由 `Dialog.frame()` 搭，右上角的叉由 `Dialog.add_close_button()` 加（54 见方，离框的上边、右边各 22，按框的边量、不按内容的边距），别的面板也用 |
 | 盖在页面上的一层 | 对话框、阵容码面板、细看面板、菜单、盖着的设置的共同基础：盖住整个屏幕，挡住下面的点击、拖动和快看；Esc / 返回手势关最上面的一层 | `Modal`（`scenes/components/ui/modal.gd`），见 5.10 |
 | 齿轮菜单 | 外框同对话框，顶上菱形里是齿轮，标题"菜单"，一列大按钮（图标加文字），右上角叉 | `GameMenu`（`scenes/components/ui/game_menu.gd`），见 5.10 |
 | 阵容码面板 | 外框同对话框，宽 1000；顶部选一方（单选块，字前一面小旗，红、蓝同阵营旗帜），多行输入框，下面是金色的说明，按钮"复制""粘贴""导入"（主按钮）；右上角一个关闭的图标按钮，点框外也关闭 | `LineupCodePanel`（`scenes/components/ui/lineup_code_panel.gd`），行为见 [lineup-code.md](lineup-code.md) 第 3 节 |

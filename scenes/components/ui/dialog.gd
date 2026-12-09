@@ -142,12 +142,16 @@ static func add_close_button(box: Control, on_press: Callable) -> Button:
 	corner.mouse_filter = MOUSE_FILTER_IGNORE
 	corner.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	box.add_child(corner)
+	# 面板是 PanelContainer 时，铺满的这一层只到内容的边（去掉它的边距）：叉按面板的边量，把边距补回来
+	var style: StyleBox = box.get_theme_stylebox("panel") if box is PanelContainer else null
+	var right := style.get_margin(SIDE_RIGHT) if style else 0.0
+	var top := style.get_margin(SIDE_TOP) if style else 0.0
 	var button := HitButton.make(CLOSE_ICON, CLOSE_SIZE)
 	button.set_anchors_preset(PRESET_TOP_RIGHT)
-	button.offset_left = -CLOSE_INSET - CLOSE_SIZE
-	button.offset_right = -CLOSE_INSET
-	button.offset_top = CLOSE_INSET
-	button.offset_bottom = CLOSE_INSET + CLOSE_SIZE
+	button.offset_left = right - CLOSE_INSET - CLOSE_SIZE
+	button.offset_right = right - CLOSE_INSET
+	button.offset_top = CLOSE_INSET - top
+	button.offset_bottom = CLOSE_INSET - top + CLOSE_SIZE
 	button.pressed.connect(on_press)
 	corner.add_child(button)
 	return button
