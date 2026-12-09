@@ -896,6 +896,7 @@ func _run_smoke() -> void:
 	await _check_lineup_rules(manager)
 	await _check_setup_detail(manager.current_scene)
 	_check_hand(manager.current_scene)
+	await _check_hover(manager.current_scene)
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
 	# 紧凑模式是记住的值；在布阵的菜单里切换，打完回来还是切过的；赢了才记通关（WINNING 里的关用能赢的摆法）
@@ -1850,6 +1851,33 @@ func _check_hand(setup: Node) -> void:
 				fail.call("12 张：不小于 0.68 倍、每张露出 %d 以上，实际 %.2f 倍、露出 %d" % [need, plan.scale / s0, plan.step])
 	if cards.get_parent().get_node("player_card_slots").get_children().any(func(slot): return slot.card_in_slot and slot.card_in_slot.behind):
 		fail.call("场上的卡不应叠着装备牌")
+
+
+## 悬停一律是指针下最上面那张（12 张叠压的手牌）：两张重叠的地方是上面那张，只露出下面那张的地方是下面那张，移开是没有
+func _check_hover(setup: Node) -> void:
+	var fail := func(text: String) -> void: _failures.append("[smoke-hover] " + text)
+	var board: BoardDrag = setup.get_node("advanced_card_manager")
+	var cards: Array = setup.get_node("player_hand").player_hand
+	for card in cards:
+		card.stop_moving()
+		card.position = card.starting_position
+	await physics_frame
+	var lower = cards[4]
+	var upper = cards[5]
+	var half: Vector2 = upper.face.get_size() / 2
+	var at := {"重叠的地方": [Vector2(upper.position.x - half.x + 4, upper.position.y), upper],
+		"只露出下面那张的地方": [Vector2(lower.position.x - half.x + 4, lower.position.y), lower], "牌外": [Vector2(4, 4), null]}
+	for where in at:
+		# 无头运行时窗口和画布的大小不同：按屏幕变换换算成 Input 的坐标
+		var motion := InputEventMouseMotion.new()
+		motion.position = board.get_viewport().get_screen_transform() * board.get_canvas_transform() * at[where][0]
+		motion.global_position = motion.position
+		Input.parse_input_event(motion)
+		await physics_frame
+		board._update_hover()
+		if board.hovered != at[where][1]:
+			fail.call("指针在%s应悬停 %s，实际 %s（指针 %s）" % [where, at[where][1].card_id if at[where][1] else "没有",
+				board.hovered.card_id if board.hovered else "没有", board.get_global_mouse_position()])
 
 
 ## 手机上的安全区和点击范围（按样稿的数模拟安全区，页面画在 2376 × 1080 的视口里）：科研模式、闯关布阵的齿轮、按钮、卡位、手牌、选卡区都在安全区里面；

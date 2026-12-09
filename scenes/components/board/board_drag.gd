@@ -9,6 +9,8 @@ extends Node2D
 ## - 按下后几乎没动就松开算"点一下"（tap_card），不改变布阵，打开细看面板；紧接着再点一下是双击（default_action）；
 ##   长按看过再松开不算点一下（long_press_release，默认放回原处）；
 ## - 不能拖的卡（敌方）只能点一下、长按；PC 右键直接打开细看面板（open_detail）。
+## - 悬停（PC）：一律是指针下最上面那张（raycast_check_for_card），叠压的牌下面那张露出来的边不算；进出哪张牌的范围都重新找一次，
+##   换了才调 on_hovered_off_card（旧的）、on_hovered_over_card（新的）。
 ## 卡牌和卡位用物理拾取：卡牌的 Area2D 在层 1，卡位在层 2。界面上的按钮先拿到输入，所以按下用 _unhandled_input；
 ## 移动和松开用 _input（从选卡区拖出时按下的是界面上的卡，移动和松开事件不会到 _unhandled_input）。
 
@@ -37,6 +39,8 @@ var _pointer := Vector2.ZERO
 var _ghost := true
 ## 按住的不能拖的卡（敌方）：只能点一下、长按快看
 var _held = null
+## 悬停着的牌：指针下最上面那张；没有为 null
+var hovered = null
 
 
 func _init() -> void:
@@ -276,26 +280,34 @@ func slot_rect(slot) -> Rect2:
 
 # ---------- 快看 ----------
 
-## card.gd 进入场景树时调用
+## card.gd 进入场景树时调用：进出哪张牌的范围都重新找指针下最上面那张
 func connect_card_signals(card) -> void:
-	card.hovered.connect(on_hovered_over_card)
-	card.hovered_off.connect(on_hovered_off_card)
+	card.hovered.connect(_update_hover.unbind(1))
+	card.hovered_off.connect(_update_hover.unbind(1))
 
 
-## PC 悬停快看；手机靠长按（触摸会模拟鼠标经过，CardPeek 在手机上不理悬停）
+## 指针下最上面那张换了：旧的离开、新的进入
+func _update_hover() -> void:
+	var top = raycast_check_for_card()
+	if is_instance_valid(hovered) and top == hovered:
+		return
+	var old = hovered
+	hovered = top
+	if is_instance_valid(old):
+		on_hovered_off_card(old)
+	if top:
+		on_hovered_over_card(top)
+
+
+## 悬停到一张牌上（指针下最上面那张）：PC 快看；手机靠长按（触摸会模拟鼠标经过，CardPeek 在手机上不理悬停）
 func on_hovered_over_card(card) -> void:
 	if card_being_dragged == null and peek:
 		peek.hover_on(card.card_id, card.equip_id, _rect(card), null, card.behind != null)
 
 
-## 离开一张卡：叠压的手牌下面还有别的卡，就换成那一张
-func on_hovered_off_card(card) -> void:
-	if card_being_dragged or peek == null:
-		return
-	var other = raycast_check_for_card()
-	if other and other != card:
-		on_hovered_over_card(other)
-	else:
+## 离开一张牌（指针下最上面的换了）：下面没有别的牌就收起快看
+func on_hovered_off_card(_card) -> void:
+	if card_being_dragged == null and peek and hovered == null:
 		peek.hover_off()
 
 

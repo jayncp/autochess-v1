@@ -478,14 +478,17 @@ func _check_keys() -> void:
 			_fail("R 应升级")
 	_stock(["tiger", "soldier", "pixie", "angel", "lionheart", "venom_sac"])
 	var shop_card = board.shop_cards[1]
+	board.hovered = shop_card
 	board.on_hovered_over_card(shop_card)
 	page._unhandled_key_input(_key(KEY_F))
 	await runner._frames(1)
 	if state.shop[1] != "" or not state.hand.any(func(item): return item.card == "soldier"):
 		_fail("F 应买下悬停的商店牌")
+	board.hovered = null
 	board.on_hovered_off_card(shop_card)
 	var hand_card = board.hand_node.player_hand[-1]
 	var count := state.hand.size()
+	board.hovered = hand_card
 	board.on_hovered_over_card(hand_card)
 	page._input(_key(KEY_TAB))
 	if not page.keys.visible or page.econ.refresh_button.z_index <= KeyHints.Z or page.keys.card != hand_card:
