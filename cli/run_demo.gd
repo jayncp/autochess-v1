@@ -157,6 +157,8 @@ func _event(e: Dictionary) -> String:
 			return "从商店第 %d 格拿走 %s（不花钱）" % [e.slot + 1, _name(e.card)]
 		"talent_quality":
 			return "第 %d 次天赋的品质变成%s色" % [e.stage, QUALITY[e.quality]]
+		"tag":
+			return "%s的 %s：%s" % [_place(e.at), _name(e.card), CardTags.text(e.tag)]
 		"foes":
 			return "抽了两个对手和各自的卡包"
 		"pick":
@@ -215,7 +217,7 @@ func _star_name(id: String) -> String:
 
 func _item(item: Dictionary) -> String:
 	var text := _name(item.card)
-	return text + "+" + _name(item.equip) if item.get("equip", "") else text
+	return text + "+" + _name(RunState.equip_id(item)) if RunState.equip_id(item) else text
 
 
 func _json(data: Variant) -> Variant:

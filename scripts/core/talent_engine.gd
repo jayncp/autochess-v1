@@ -7,6 +7,8 @@ class_name TalentEngine
 ## - 加一种"什么时候"：在 WHENS 加一项，写明它听哪种事、怎么判断；
 ## - 加一种"做什么"：在 DOS 加一项，写明参数的校验和执行。两种的函数都写在这个文件里对应的一节。
 ## 引擎直接用 RunState 里面的函数（_gain、_gain_xp、_refill……）改状态，它们不会触发天赋，触发只在 react 里。
+## 全队的加成（team，docs/plans/card-tags.md 第 5 节）不存在牌上：rebuild 只记下有哪几条，问牌的标签时按场上的阵容现算（team_tags）；
+## "给谁"、条件各是一张登记表（UNIT_FILTERS、NEEDS），加一种只动那一处。
 
 ## 什么时候：每种一项。
 ## - event：听"发生了什么"里的哪种事（RunState 文件开头的列表）；hit(state, entry, j, e, ev)：这件事算不算，没写就是种类对上就算；
@@ -41,6 +43,24 @@ static var DOS := {
 	"deposit": {"run": _do_deposit},
 	"random_talent": {"check": _check_random_talent, "run": _do_random_talent},
 	"next_quality": {"check": _check_amount, "run": _do_next_quality},
+	"team": {"passive": true, "check": _check_team, "apply": _apply_team},
+	"tag": {"check": _check_tag, "run": _do_tag},
+}
+
+## 全队的加成、给场上的牌打标签"给谁"（to、per 的写法，几个一起写是都要满足）：每种 {check(值) → 认不认得, keep(场上的一项, 值) → 算不算}。
+## to 还可以写 nth：符合的里面开战时的第几位（最后算）；什么都不写是场上全体
+static var UNIT_FILTERS := {
+	"race": {"check": _is_race, "keep": _keep_race},
+	"bare": {"check": _is_true, "keep": _keep_bare},
+	"awakened": {"check": _is_true, "keep": _keep_awakened},
+	"star": {"check": _is_star, "keep": _keep_star},
+}
+## 全队的加成的条件（need，写一种，kind 是哪种）：每种 {params：要写的参数，check(need) → 参数认不认得，count(场上的项, need) → 和 at_least 比的数}。
+## at_least 写一个数或几档（从小到大，不写是 1）：满足了几档就是第几档，tag 里写成几个数的按档取
+static var NEEDS := {
+	"race": {"params": ["race"], "check": _need_race_ok, "count": _count_race},
+	"races": {"params": [], "check": _need_ok, "count": _count_races},
+	"same_race": {"params": [], "check": _need_ok, "count": _count_same_race},
 }
 
 ## 参数没写时的值（效果的和数量的）；说明的占位符也按它填（TalentDB.fill）
@@ -107,12 +127,13 @@ static func take(state: RunState, id: String, stage: int, from: String) -> Array
 	return events
 
 
-## 重算一直生效的效果：改数的条目、金币的下限、这个回合不能做的操作，都从选了的天赋和每条的状态现算，不存档。
+## 重算一直生效的效果：改数的条目、金币的下限、这个回合不能做的操作、全队的加成有哪几条，都从选了的天赋和每条的状态现算，不存档。
 ## 选了天赋、读档、进入回合（限时的到期）时调
 static func rebuild(state: RunState) -> void:
 	state.modifiers = []
 	state.gold_floor = 0
 	state.blocked = []
+	state.team = []
 	for entry in state.talents:
 		for e in state.config.talents[entry.id].effects:
 			if WHENS[e.when].get("passive", false):
@@ -371,7 +392,7 @@ static func _do_shop_card(state: RunState, _entry: Dictionary, _e: Dictionary, _
 	var slot: int = full[state.rng.randi_range(0, full.size() - 1)]
 	var id: String = state.shop[slot]
 	state.shop[slot] = ""
-	state.hand.append({"card": id, "equip": ""})
+	state.hand.append(RunState.new_item(id))
 	var events: Array = [{"type": "take", "slot": slot, "card": id}, {"type": "gain", "card": id, "to": [RunState.HAND, state.hand.size() - 1]}]
 	events.append_array(state._merge())
 	return events
@@ -411,6 +432,201 @@ static func _do_next_quality(state: RunState, entry: Dictionary, e: Dictionary, 
 		return []
 	state.talent_order[next] = clampi(state.talent_order[next] + e.amount, 1, 3)
 	return [{"type": "talent_quality", "stage": next + 1, "quality": state.talent_order[next]}]
+
+
+# ---- 做什么：全队的加成、给场上的牌打标签（docs/plans/card-tags.md 第 5 节）----
+
+## 全队的加成：{to, tag, per, need}。tag 是一条标签（CardTags，不写 source：来源是这条天赋）；to 给谁（不写是场上全体）；
+## per 按数量算（场上每有 1 名符合的，tag 的次数加一份，一名都没有就不给）；need 条件（几档时 tag 里的数写成一样多的几个）
+static func _check_team(e: Dictionary) -> Array:
+	var bad := _filter_errors(e.get("to", {}), true) + _filter_errors(e.get("per", {}), false)
+	if e.has("per") and (not e.per is Dictionary or e.per.is_empty()):
+		bad.append("per 要写按哪种算")
+	var tiers := 1
+	if e.has("need"):
+		var need = e.need
+		var kind = need.get("kind") if need is Dictionary else null
+		if not NEEDS.has(kind) or need.keys().any(func(k): return not k in ["kind", "at_least"] + NEEDS[kind].params) \
+				or not NEEDS[kind].check.call(need):
+			return bad + ["need 的写法不认得：%s" % [need]]
+		var steps = need.get("at_least", 1)
+		if steps is Array:
+			tiers = steps.size()
+		if not _ascending(steps if steps is Array else [steps]):
+			bad.append("need 的 at_least 要是正整数或从小到大的几个")
+	return bad + _tag_errors(e, tiers)
+
+
+## 给场上的牌打一条标签（存在牌上，例："每回合开始时，场上的角色战斗力永久 +1"）：{to, tag}
+static func _check_tag(e: Dictionary) -> Array:
+	return _filter_errors(e.get("to", {}), true) + _tag_errors(e, 1)
+
+
+static func _apply_team(state: RunState, entry: Dictionary, e: Dictionary) -> void:
+	state.team.append({"talent": entry.id, "effect": e})
+
+
+## 符合 to 的场上的牌各加一条（同一来源同样的一条加次数）
+static func _do_tag(state: RunState, entry: Dictionary, e: Dictionary, _ev: Dictionary) -> Array:
+	var tag := _tag_at(e.tag, 1, entry.id)
+	var events := []
+	for place in _targets(_field(state), e.get("to", {})):
+		CardTags.add(place[1].tags, tag)
+		events.append({"type": "tag", "at": [RunState.LINEUP, place[0]], "card": place[1].card, "tag": tag.duplicate()})
+	return events
+
+
+## 全队的加成现在给场上每张牌的标签：{卡位: [标签]}（只算解锁了的卡位上的角色）。按 rebuild 记下的几条，用现在的阵容现算，不存档
+static func team_tags(state: RunState) -> Dictionary:
+	var out := {}
+	if state.team.is_empty():
+		return out
+	var places := _field(state)
+	var items := places.map(func(place): return place[1])
+	for rule in state.team:
+		var e: Dictionary = rule.effect
+		var tier := _tier(items, e.get("need", {}))
+		var times: int = _targets(places, e.per).size() if e.has("per") else 1
+		if tier == 0 or times == 0:
+			continue
+		var tag := _tag_at(e.tag, tier, rule.talent)
+		if times > 1:
+			tag["count"] = times
+		for place in _targets(places, e.get("to", {})):
+			if not out.has(place[0]):
+				out[place[0]] = []
+			CardTags.add(out[place[0]], tag)
+	return out
+
+
+## 场上的牌（解锁了的卡位，按开战时的先后）：[[卡位, 那一项], ...]
+static func _field(state: RunState) -> Array:
+	var places := []
+	for k in state.slots():
+		if not state.lineup_slots[k].is_empty():
+			places.append([k, state.lineup_slots[k]])
+	return places
+
+
+## 符合 to 的：每种都要满足；写了 nth 的是这些里面的第 nth 位（没有这么多就没有）
+static func _targets(places: Array, to: Dictionary) -> Array:
+	var found := places.filter(func(place): return to.keys().all(func(key): return key == "nth" or UNIT_FILTERS[key].keep.call(place[1], to[key])))
+	if to.has("nth"):
+		return [found[to.nth - 1]] if to.nth <= found.size() else []
+	return found
+
+
+## 条件满足了几档（没写条件是 1，不满足是 0）
+static func _tier(items: Array, need: Dictionary) -> int:
+	if need.is_empty():
+		return 1
+	var n: int = NEEDS[need.kind].count.call(items, need)
+	var steps: Array = need.at_least if need.get("at_least") is Array else [need.get("at_least", 1)]
+	return steps.filter(func(step): return n >= step).size()
+
+
+## 第 tier 档的标签：写成几个数的参数取第 tier 个，来源是 source
+static func _tag_at(tag: Dictionary, tier: int, source: String) -> Dictionary:
+	var out := {}
+	for key in tag:
+		out[key] = tag[key][tier - 1] if tag[key] is Array else tag[key]
+	out["source"] = source
+	return out
+
+
+## to、per 的问题（per 不能写 nth）
+static func _filter_errors(filter: Variant, nth: bool) -> Array:
+	if not filter is Dictionary:
+		return ["to、per 要写成字典"]
+	var bad := []
+	for key in filter:
+		if key == "nth" and nth:
+			if not (filter.nth is int and filter.nth > 0):
+				bad.append("nth 要是正整数")
+		elif not UNIT_FILTERS.has(key) or not UNIT_FILTERS[key].check.call(filter[key]):
+			bad.append("给谁的写法不认得：%s" % key)
+	return bad
+
+
+## tag 的问题：每一档取出来都是认得的标签（写成几个数的参数要正好 tiers 个）；不写 source
+static func _tag_errors(e: Dictionary, tiers: int) -> Array:
+	var tag = e.get("tag")
+	if not tag is Dictionary or tag.has("source") or tag.has("count"):
+		return ["tag 要写一条标签（不写 source、count）"]
+	if tag.values().any(func(v): return v is Array and v.size() != tiers):
+		return ["tag 里写成几个数的要和 need 的档一样多"]
+	var bad := []
+	for tier in range(1, tiers + 1):
+		bad.append_array(CardTags.problems(_tag_at(tag, tier, "talent")))
+	return bad
+
+
+static func _ascending(steps: Array) -> bool:
+	for i in steps.size():
+		if not steps[i] is int or steps[i] < 1 or i > 0 and steps[i] <= steps[i - 1]:
+			return false
+	return true
+
+
+static func _is_race(v: Variant) -> bool:
+	return v in CardDB.RACES
+
+
+static func _is_true(v: Variant) -> bool:
+	return v is bool and v
+
+
+static func _is_star(v: Variant) -> bool:
+	return v in [1, 2, 3, 4, 5]
+
+
+static func _keep_race(item: Dictionary, race: String) -> bool:
+	return race in CardDB.card(item.card).races
+
+
+## 没有装备的
+static func _keep_bare(item: Dictionary, _v: bool) -> bool:
+	return item.equip.is_empty()
+
+
+static func _keep_awakened(item: Dictionary, _v: bool) -> bool:
+	return CardDB.is_awakened(item.card)
+
+
+static func _keep_star(item: Dictionary, star: int) -> bool:
+	return CardDB.card(item.card).star == star
+
+
+static func _need_ok(_need: Dictionary) -> bool:
+	return true
+
+
+static func _need_race_ok(need: Dictionary) -> bool:
+	return need.get("race") in CardDB.RACES
+
+
+## 场上有几名这个种族的
+static func _count_race(items: Array, need: Dictionary) -> int:
+	return items.filter(func(item): return need.race in CardDB.card(item.card).races).size()
+
+
+## 场上的角色一共有几个不同的种族
+static func _count_races(items: Array, _need: Dictionary) -> int:
+	var races := {}
+	for item in items:
+		for race in CardDB.card(item.card).races:
+			races[race] = true
+	return races.size()
+
+
+## 场上的角色都有同一个种族：是 1，不是（或场上没有角色）是 0
+static func _count_same_race(items: Array, _need: Dictionary) -> int:
+	if items.is_empty():
+		return 0
+	var shared: Array = CardDB.card(items[0].card).races
+	for item in items:
+		shared = shared.filter(func(race): return race in CardDB.card(item.card).races)
+	return 1 if shared else 0
 
 
 # ---- 数量、给牌、能出哪些 ----

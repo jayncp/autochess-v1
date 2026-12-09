@@ -52,7 +52,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func open_detail(card) -> CardDetail:
-	var detail := CardDetail.open(get_parent(), card.card_id, card.equip_id, {"live": card.face})
+	var detail := CardDetail.open(get_parent(), card.card_id, card.equip_id, {"live": card.face, "tags": card.tags})
 	if detail == null:
 		CardDetail.shake(card.face)
 	return detail

@@ -590,6 +590,50 @@ func _check_out() -> void:
 		_fail("这一局的页面的返回应回到结算页")
 
 
+## 加成的标签（docs/plans/card-tags.md 第 10 节）：场上的二郎神带着战斗力 +5、装备带着基础技能 +1：卡面的战斗力是加过的、紫色（和印的不一样）；
+## 细看面板里有"加成"一栏（角色的、"装备 xx"下面装备的，加在二郎神没有的腐蚀上的标着"没生效"，附加的庇护点一下展开"附加"的说明）；选对手、开战，战斗页面上的牌带着标签，开战时的战斗力是加过的
+func _check_bonus() -> void:
+	var unit: Dictionary = state.lineup_slots[0]
+	var plus := {"kind": "strength", "amount": 5, "source": "t001"}
+	var gear := {"kind": "skills", "amount": 1, "source": "t002"}
+	var dead := {"kind": "skills", "skill": "corrode", "amount": 2, "source": "t003"}
+	var shelter := {"kind": "keyword", "keyword": "shelter", "amount": 1, "source": "t004"}
+	unit.tags = [plus, dead, shelter]
+	unit.equip = RunState.new_item("lionheart")
+	unit.equip.tags = [gear]
+	page.refresh()
+	var card = page.board.card_at([RunState.LINEUP, 0])
+	var expected := CardDB.combine("erlang", "lionheart", [plus, dead, shelter], [gear])
+	if card.tags != {"card": [plus, dead, shelter], "equip": [gear]} or card.face.strength_label() != [str(expected.strength), CardFace.CHANGED_SPECIAL]:
+		_fail("带标签的牌：卡面的战斗力应是加过的 %d、紫色，实际 %s" % [expected.strength, card.face.strength_label()])
+	_detail(card)
+	var details := page.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
+	var texts: Array = details[0].find_children("*", "Label", true, false).map(func(l): return l.text) if details else []
+	var want := [tr("ui.detail.bonus"), CardTags.text(plus), tr("ui.detail.bonus_equip") % CardDB.card_name("lionheart"), CardTags.text(gear)]
+	if not want.all(func(t): return t in texts):
+		_fail("细看面板应有“加成”一栏：%s" % [want])
+	var inactive: Array = details[0].find_children("Inactive", "Label", true, false) if details else []
+	if inactive.size() != 1 or not tr("ui.detail.bonus_inactive") in inactive[0].text:
+		_fail("没生效的加成（二郎神没有腐蚀）应标着“没生效”")
+	var attach: Array = details[0].find_children("Attach", "Button", true, false) if details else []
+	var note: Array = details[0].find_children("AttachDesc", "Label", true, false) if details else []
+	if attach.size() != 1 or note.size() != 1 or note[0].visible or attach[0].text != CardTags.text(shelter):
+		_fail("附加的庇护应是能点的一行，说明先收着")
+	else:
+		attach[0].pressed.emit()
+		if not note[0].visible or not tr("keyword_desc.attach") in note[0].text:
+			_fail("点附加的那一行应展开“附加”的说明")
+	for detail in details:
+		detail.free()
+	await _pick(0)
+	page._on_start_pressed()
+	await runner._frames(2)
+	var battle_manager: Node = manager.get_node_or_null("main/battle_manager")
+	var fighter = battle_manager._cards.get("2-0") if battle_manager else null
+	if fighter == null or fighter.tags != {"card": [plus, dead, shelter], "equip": [gear]} or fighter.face.live.strength != expected.strength:
+		_fail("战斗页面上的牌应带着标签，开战时的战斗力是加过的 %d" % expected.strength)
+
+
 ## 结算页"再来一局"：新的一局；打到最后一个回合赢了 → 通关的结算页；"主菜单"回主菜单
 func _check_clear() -> void:
 	var summary = manager.current_scene
@@ -607,13 +651,20 @@ func _check_clear() -> void:
 	state.pending_talents.clear()
 	_set_foes()
 	_field(["erlang"])
-	await _pick(0)
-	await _battle("Continue")
+	await _check_bonus()
+	await runner._finish_battle(manager, "Continue")
 	await runner._frames(2)
 	summary = manager.current_scene
 	if not summary is RunSummary or summary.info.end != "clear" or summary.info.turn != run.rounds():
 		_fail("打赢最后一个回合应进通关的结算页")
 		return
+	summary.find_child("LineupCode", true, false).pressed.emit()
+	await runner._frames(1)
+	var panels: Array = summary.find_children("*", "LineupCodePanel", true, false)
+	if panels.size() != 1 or panels[0]._notes.text != tr("ui.lineup_code.no_bonus"):
+		_fail("阵容里有带加成的牌时，结算页的阵容码下面应提示“阵容码不含加成”")
+	for panel in panels:
+		panel.free()
 	summary.find_child("MainMenu", true, false).pressed.emit()
 	await runner._frames(2)
 	if manager.current_scene != null or not manager.has_node("MenuScene"):

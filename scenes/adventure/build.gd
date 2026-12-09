@@ -388,7 +388,8 @@ func _on_start_pressed() -> void:
 	global_var.battle_level = ""
 	_in_battle = true
 	_after_battle = null
-	start_battle.emit({"sim": run.fight.sim, "ending": battle_ending, "menu_back": ["ui.adventure.save_quit", SAVE_ICON, func(): back_to_menu.emit()]})
+	start_battle.emit({"sim": run.fight.sim, "lineups": {1: enemy, 2: mine}, "ending": battle_ending,
+		"menu_back": ["ui.adventure.save_quit", SAVE_ICON, func(): back_to_menu.emit()]})
 
 
 ## 战斗结束时战斗页面放什么（battle.gd 的 options.ending，docs/plans/adventure-mvp-ui.md 4.5）：

@@ -154,7 +154,7 @@ func _check_drags() -> void:
 		_fail("从商店拖装备应只亮有人的卡位，实际 %s" % [got])
 	_drag(board.shop_cards[4], board.slots[1].position)
 	await runner._frames(1)
-	if state.lineup_slots[1].get("equip") != "lionheart":
+	if RunState.equip_id(state.lineup_slots[1]) != "lionheart":
 		_fail("商店的装备拖到场上的角色应装上")
 	# 手牌的角色：空卡位上场、有人的替换、卖出、手牌区
 	var tiger = board.hand_node.player_hand[0]
@@ -164,7 +164,7 @@ func _check_drags() -> void:
 		_fail("拖手牌的角色：期望 %s，实际 %s" % [expect, got])
 	_drag(tiger, board.slots[1].position)
 	await runner._frames(1)
-	if state.lineup_slots[1].get("card") != "tiger" or state.hand.size() != 1 or state.hand[0] != {"card": "soldier", "equip": "lionheart"}:
+	if state.lineup_slots[1].get("card") != "tiger" or state.hand.size() != 1 or state.hand[0] != {"card": "soldier", "tags": [], "equip": {"card": "lionheart", "tags": []}}:
 		_fail("手牌的角色替换场上的，换下来的应带着装备回手牌，实际场上 %s、手牌 %s" % [state.lineup_slots[1], state.hand])
 	# 场上的角色：别的卡位移过去 / 互换、回手牌（拆开）、卖出
 	_give(["pixie"])
@@ -208,7 +208,7 @@ func _check_drags() -> void:
 	# 手牌里带装备的角色：点一下不拆（打开细看面板）；拖起来松在手牌区、原位置、别处（弹回）都拆开，装备紧跟在后面
 	var equip := func() -> void:
 		state.gain("lionheart")
-		state.hand[0].equip = state.hand.pop_back().card
+		state.hand[0].equip = state.hand.pop_back()
 		page.refresh()
 	var split_at := {"手牌区": board.hand_zone.get_center(), "原位置": board.hand_node.player_hand[0].position, "空白处": Vector2(page.size.x / 2, 30)}
 	for where in split_at:
@@ -223,7 +223,7 @@ func _check_drags() -> void:
 			await runner._frames(1)
 		_drag(board.hand_node.player_hand[0], split_at[where])
 		await runner._frames(1)
-		if state.hand != [{"card": "soldier", "equip": ""}, {"card": "lionheart", "equip": ""}] or board.hand_node.player_hand.size() != 2:
+		if state.hand != [RunState.new_item("soldier"), RunState.new_item("lionheart")] or board.hand_node.player_hand.size() != 2:
 			_fail("带装备的手牌拖起来松在%s应拆成两张，实际 %s" % [where, state.hand])
 		state.sell([RunState.HAND, 1])
 		page.refresh()
@@ -259,7 +259,7 @@ func _check_detail() -> void:
 	await runner._frames(1)
 	# 带装备的场上角色多一个"卸下装备"：装备回手牌末尾，角色留在场上
 	state.gain("lionheart")
-	state.lineup_slots[0].equip = state.hand.pop_back().card
+	state.lineup_slots[0].equip = state.hand.pop_back()
 	page.refresh()
 	board.tap_card(board.slots[0].card_in_slot)
 	detail = open.call()
@@ -270,7 +270,7 @@ func _check_detail() -> void:
 			if button.text == "ui.sandbox.unequip":
 				button.pressed.emit()
 		await runner._frames(1)
-		if state.lineup_slots[0] != {"card": "soldier", "equip": ""} or _hand_ids() != ["lionheart"] or board.hand_node.player_hand.size() != 1:
+		if state.lineup_slots[0] != RunState.new_item("soldier") or _hand_ids() != ["lionheart"] or board.hand_node.player_hand.size() != 1:
 			_fail("卸下装备应装备回手牌末尾、角色留在场上，实际场上 %s、手牌 %s" % [state.lineup_slots[0], state.hand])
 	state.sell([RunState.HAND, 0])
 	page.refresh()

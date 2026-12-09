@@ -220,6 +220,16 @@ target.next_four,下四位
 target.enemy_first_four,对方前四位
 keyword.any,基础技能
 keyword.any_value,基础技能数值
+keyword.attach,附加
+keyword_desc.attach,加在角色和装备之外（合并之后最后一步给），不会被装备换掉或清空；附加的庇护每场战斗开始时都有，开战之后和普通的庇护一样会被消耗
+tag.strength,战斗力 %s
+tag.skills,%s %s
+tag.timing,附加时机：%s
+tag.attach,附加：%s
+tag.attach_awaken,附加：%s唤醒下一位
+tag.talent,天赋·%s
+tag.double_skills,基础技能、战斗力 ×2
+tag.equipment_times,装备的战斗力、基础技能 ×%d
 times.extra_resolve.1,一次
 times.extra_resolve.2,两次
 times.extra_round.1,一轮
@@ -417,3 +427,19 @@ talent_desc.t135,下一个天赋品质升一档
 talent_desc.t136,接下来 {0.rounds} 个回合不能购买、刷新、升级，之后获得 {1.amount} 金币
 talent_desc.t137,每回合开始时额外获得 {0.value} 经验
 talent_desc.t138,每回合开始时，获得商店里随机 1 张角色或装备
+talent_desc.t139,上场的角色战斗力各 +{0.tag.amount}
+talent_desc.t140,上场的角色战斗力各 +{0.tag.amount}
+talent_desc.t141,上场的角色里，没有装备的战斗力各 +{0.tag.amount}
+talent_desc.t142,开战时位于第 {0.to.nth} 位的角色战斗力 +{0.tag.amount}
+talent_desc.t143,上场的觉醒角色战斗力各 +{0.tag.amount}
+talent_desc.t144,每上场 1 名觉醒角色，上场的角色战斗力各 +{0.tag.amount}
+talent_desc.t145,每上场 1 名 {0.per.star}★ 角色，上场的角色战斗力各 +{0.tag.amount}
+talent_desc.t146,每回合开始时，上场的角色战斗力各永久 +{0.tag.amount}
+talent_desc.t147,上场的角色每个基础技能数值 +{0.tag.amount}
+talent_desc.t148,上场 {0.need.at_least.0} 名以上动物时，动物的狂暴值 +{0.tag.amount.0}；{0.need.at_least.1} 名以上时改为 +{0.tag.amount.1}
+talent_desc.t149,上场 {0.need.at_least.0} 名以上人族时，人族的集结值 +{0.tag.amount.0}；{0.need.at_least.1} 名以上时改为 +{0.tag.amount.1}
+talent_desc.t150,上场 {0.need.at_least} 名以上精灵时，精灵的支援值 +{0.tag.amount}；{1.need.at_least} 名以上时，第 {1.to.nth} 位精灵附加：战前唤醒下一位
+talent_desc.t151,上场 {0.need.at_least} 名以上神族时，神族的振奋值 +{0.tag.amount}；{1.need.at_least} 名以上时，神族各附加 {1.tag.amount} 层庇护
+talent_desc.t152,上场 {0.need.at_least.0} 名以上自然时，自然的腐蚀值 +{0.tag.amount.0}；{0.need.at_least.1} 名以上时改为 +{0.tag.amount.1}
+talent_desc.t153,上场的角色有 {0.need.at_least} 个以上不同的种族时，战斗力各 +{0.tag.amount}
+talent_desc.t154,上场的角色都有同一个种族时，战斗力各 +{0.tag.amount}

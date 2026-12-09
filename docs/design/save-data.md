@@ -74,7 +74,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
   "attempt": 0,
   "run": {
     "seed": "123", "difficulty": "easy",
-    "player": {"version": 4, "turn": 3, "gold": 14, "life": 5, "max_life": 5, "pending_talents": [], "pending_cards": [], "hand": [...], ...},
+    "player": {"version": 5, "turn": 3, "gold": 14, "life": 5, "max_life": 5, "pending_talents": [], "pending_cards": [], "hand": [...], ...},
     "foes": [{"code": "soldier / angel", "tier": 1, "system": "mixed", "pack": "star_2", "strong": false}, {...}],
     "picked": -1, "results": ["win", "loss"], "used": ["..."],
     "rng": {"seed": "...", "state": "..."}
@@ -88,7 +88,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `battle_version` | 写的时候的 `BattleSim.VERSION`：战斗规则变了，对手库的强度不再作数 |
 | `attempt` | 这是第几次打这个对手（开战时加一，选定对手时清零）；不在 `run` 里，"重来"不退回 |
 | `run.seed`、`run.difficulty` | 种子（字符串）和难度；读的时候按难度现读回合表、对手库和天赋（`data/adventure.json`、`data/opponents.json`、`data/talents.json`），三次天赋的品质顺序按种子重新抽（和开局时一样） |
-| `run.player` | 玩家的对局状态 `RunState.to_dict()`：回合、金币、经验、等级、按玩家存的经济规则、这个回合是不是负债（回合开始时发完钱金币还小于 0）、牌库（含随机数）、商店、手牌（含效果牌）、队列、生命和上限、待选的天赋 `pending_talents`（排队，先来的先选：摆出来的 6 张天赋，每个位置明的和盖着的）、待选的牌 `pending_cards`（后来的在后面、先选：打开了的卡包摆出来的几张、天赋给的几张）、选了的天赋（每条的回合、第几次、谁给的、每条效果的计数、记住的牌、存入的金币）、天赋池（含随机数、删掉的）、三次天赋的品质（改过的）、玩家的随机数。天赋一直生效的（改数的条目、金币的下限、这个回合不能做的操作）不存，读的时候按 `data/talents.json` 现算。`RunState.VERSION` 现在是 4 |
+| `run.player` | 玩家的对局状态 `RunState.to_dict()`：回合、金币、经验、等级、按玩家存的经济规则、这个回合是不是负债（回合开始时发完钱金币还小于 0）、牌库（含随机数）、商店、手牌（含效果牌）、队列（手牌、队列里一张牌是一项：角色 `{card, tags, equip}`，`equip` 是装着的装备，自己也是一项 `{card, tags}`，没带是 `{}`；单独的装备、效果牌 `{card, tags}`；`tags` 是跟着这张牌走的加成的标签，见 `docs/plans/card-tags.md`）、生命和上限、待选的天赋 `pending_talents`（排队，先来的先选：摆出来的 6 张天赋，每个位置明的和盖着的）、待选的牌 `pending_cards`（后来的在后面、先选：打开了的卡包摆出来的几张、天赋给的几张）、选了的天赋（每条的回合、第几次、谁给的、每条效果的计数、记住的牌、存入的金币）、天赋池（含随机数、删掉的）、三次天赋的品质（改过的）、玩家的随机数。天赋一直生效的（改数的条目、金币的下限、这个回合不能做的操作、全队的加成）不存，读的时候按 `data/talents.json` 现算；全队的加成给哪些牌按场上的阵容现算，不在牌上（"每回合永久 +1"这种存在牌上的标签除外）。`RunState.VERSION` 现在是 5 |
 | `run.foes` | 这个回合的两个对手（弱的在前）：阵容码（英文 id）、档、体系、赢了给的卡包、是不是强的 |
 | `run.picked` | 选定了第几个，没选是 -1 |
 | `run.results` | 打过的每个回合的结果：`win`、`draw`、`loss` |
@@ -110,7 +110,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 后四种这一局不能继续，由界面提示之后 `RunSave.clear()` 删掉。写法和 `save.json` 一样（先写 `.tmp`、留 `.bak`）。一局的存档不做升级：`RunState` 的格式改了（`RunState.VERSION` 加一），旧的直接作废（`old`）。
 
-**数据用宽松的规则**：卡、天赋、效果牌、对手库、回合表、经济规则的数值变了，存着的一局照样接着打（数值按现在的数据算；经济规则是开局时复制进 `run.player.economy` 的那份）。只有这一局里用到的 id 认不得时作废：牌库、商店、手牌、队列、待选的牌里的卡和效果牌，记住的牌，选了的、待选的、天赋池里的天赋（单人的），两个对手的阵容和卡包，难度。天赋的效果条数变了时，它的计数（`counts`、`fired`）按现在的条数补 0 或截掉。中途换过数据的一局在对局记录里看得出来（第 5 节）。
+**数据用宽松的规则**：卡、天赋、效果牌、对手库、回合表、经济规则的数值变了，存着的一局照样接着打（数值按现在的数据算；经济规则是开局时复制进 `run.player.economy` 的那份）。只有这一局里用到的 id 认不得时作废：牌库、商店、手牌、队列、待选的牌里的卡和效果牌，记住的牌，选了的、待选的、天赋池里的天赋（单人的），两个对手的阵容和卡包，难度，牌上认不得的标签（以后版本的种类）。标签里存的是打上去时的数，调了数值也不变。天赋的效果条数变了时，它的计数（`counts`、`fired`）按现在的条数补 0 或截掉。中途换过数据的一局在对局记录里看得出来（第 5 节）。
 
 ## 3. 写入和读取
 
@@ -153,7 +153,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 ```json
 {
   "header": {
-    "format": 2, "game_version": "0.2.0", "battle_version": 12, "state_version": 4,
+    "format": 3, "game_version": "0.2.0", "battle_version": 12, "state_version": 5,
     "content": [{"name": "base", "version": "0.2.0", "fingerprint": "31c57d96f3604fdc"}],
     "mode": "adventure", "started": "2026-12-10T21:02:11", "ended": "2026-12-10T21:35:40",
     "seed": "123", "difficulty": "easy", "end": "clear", "platform": "pc", "debug": false
@@ -164,14 +164,14 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
       "foes": [{"code": "soldier / tiger", "tier": 1, "system": "mixed", "pack": "star_2", "strong": false}, {"...": "..."}],
       "picked": 0, "result": "win", "rewinds": 0, "retries": 0,
       "at_start": {"gold": 4, "level": 1, "xp": 0, "life": 5}, "at_battle": {"gold": 0, "level": 1, "xp": 0, "life": 5},
-      "lineup": [{"card": "tiger", "equip": ""}, {"card": "soldier", "equip": "wooden_sword"}], "talents": [], "packs": [{"item": "star_2", "card": "porcupine"}],
+      "lineup": [{"card": "tiger", "equip": "", "tags": [{"kind": "strength", "amount": 5, "source": "t139"}], "equip_tags": []}, {"...": "..."}], "talents": [], "packs": [{"item": "star_2", "card": "porcupine"}],
       "start": {"seed": "123", "difficulty": "easy", "player": {"...": "..."}, "foes": ["..."], "picked": -1, "results": [], "used": [], "rng": {}},
       "ops": [
         {"op": "buy", "args": [1], "card": "tiger"},
         {"op": "drop", "args": [["hand", 0], ["lineup", 0]], "card": "tiger"},
         {"op": "pick_opponent", "args": [0]}, {"op": "battle", "args": []}, {"op": "settle", "args": []}
       ],
-      "battles": [{"foe": 0, "enemy": [{"card": "soldier", "equip": ""}], "mine": [{"card": "tiger", "equip": ""}, {"...": "..."}], "result": "win", "fortune": 0}]
+      "battles": [{"foe": 0, "enemy": [{"card": "soldier", "equip": "", "tags": [], "equip_tags": []}], "mine": [{"...": "..."}], "result": "win", "fortune": 0}]
     }
   ]
 }
@@ -181,7 +181,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 | 字段 | 说明 |
 |---|---|
-| `format` | 记录格式的版本，现在是 2（1 的阵容是 `[角色, 装备]` 的数组、"留着"在文件头里，照样能看概要，不能重演） |
+| `format` | 记录格式的版本，现在是 3（2 的单位没有标签、对局状态里的牌是 `{card, equip}`；1 的阵容是 `[角色, 装备]` 的数组、"留着"在文件头里；旧的照样能看概要、看战斗，不能重演） |
 | `game_version` | 开始记的时候游戏的版本（项目设置里的 `application/config/version`） |
 | `battle_version`、`state_version` | `BattleSim.VERSION`、`RunState.VERSION`。一局中途不会变（变了 `run.json` 读不了） |
 | `content` | 内容来源，一项一个：名字、版本、数据的指纹。现在只有 `base`（游戏自带的数据）；以后有模组就多几项 |
@@ -203,12 +203,12 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `result` | 结算了的结果 `win`、`draw`、`loss`，没结算是 `""` |
 | `rewinds`、`retries` | 调整阵容、重来这回合各几次 |
 | `at_start`、`at_battle` | 回合开始、最后一次开战时的金币、等级、经验、生命（没开战是 `{}`） |
-| `lineup` | 最后一次开战时我方的阵容：每个单位一项 `{card, equip}`（没带装备是 `""`；以后加成的标签加在这一项里） |
+| `lineup` | 最后一次开战时我方的阵容：每个单位一项 `{card, equip, tags, equip_tags}`（没带装备是 `""`；`tags` 是开战时角色身上的全部标签：牌自己的和全队的加成现算的，`equip_tags` 是装备的） |
 | `talents` | 这个回合拿到的天赋（含别的天赋给的） |
 | `packs` | 这个回合开的卡包和选的牌 `{item, card}`（被重来退回去的不算） |
 | `start` | 这个回合开始时的完整状态（`AdventureRun.to_dict()`，同 `run.json` 的 `run`） |
 | `ops` | 这个回合做成了的每一步操作，按先后（见下） |
-| `battles` | 每次开战：选的第几个对手、双方的阵容（`enemy` 对手、`mine` 我方，单位同 `lineup`）、结果、财富的金币。战斗的过程不存，按阵容重算 |
+| `battles` | 每次开战：选的第几个对手、双方的阵容（`enemy` 对手、`mine` 我方，单位同 `lineup`）、结果、财富的金币。战斗的过程不存，按阵容和标签重算（看战斗、重演） |
 
 **操作** `ops[]`：`op` 是方法名，`args` 是调用时的参数原样（位置是 `[区域, 下标]`，区域是 `hand`、`lineup`、`shop`）；操作针对的牌或天赋另记 id：`card`（买、卖、摆的牌，用掉的效果牌，选的牌）、`item`（选的牌来自哪个卡包）、`talent`（选的、删的天赋，天赋给的选牌）。没做成的操作不记。
 
@@ -230,6 +230,6 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | 数据的指纹（`fingerprint`） | 七个数据文件任何一个的内容变了：`cards`、`awakened`、`talents`、`items`、`economy`、`adventure`、`opponents`。文字、卡图、界面不算 | 自动：SHA-256 的前 16 位十六进制，第一次用到时算一次（`GameVersion.fingerprint()`） |
 
 - **能不能重演**（`RunRecord.replayable`）：记录格式、战斗规则、对局状态的版本和现在的游戏一样，内容来源只有 `base`，每个回合（和每次读档）的数据指纹都和现在的一样。不一样时概况和每回合的内容照样能看，只是不能重演。
-- **能不能重看一个回合的战斗**（`RunRecord.watchable`，对局记录的页面的"看战斗"）：按记录里最后一次开战的双方阵容重算，只要战斗规则的版本一样、双方的卡现在都认得就能看；数据的指纹不看。重算出来的结果或财富和记录里的不一样（`RunRecord.same_fight`，数值变了）时提示"数据变了，这场战斗和当时不一样"，不播。
+- **能不能重看一个回合的战斗**（`RunRecord.watchable`，对局记录的页面的"看战斗"）：按记录里最后一次开战的双方阵容和标签重算，只要战斗规则的版本一样、双方的卡和标签现在都认得就能看；数据的指纹不看。重算出来的结果或财富和记录里的不一样（`RunRecord.same_fight`，数值变了）时提示"数据变了，这场战斗和当时不一样"，不播。
 - **中途换过数据**（`RunRecord.mixed`）：回合开始、读档时的指纹不止一种（数据变了之后接着打的一局），不能重演，分析难度时单独放。
 - **重演**（`RunRecord.replay`，命令 `just run-record <文件>`）：从记录的第一个回合打起，每一步照原样调同一个操作（`resume` 和读档一样读回最近的存档点），每回合核对开始时的状态、每次开战核对双方的阵容、结果和财富，最后核对怎么结束的；对不上就停下来报是第几回合。

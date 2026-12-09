@@ -24,6 +24,7 @@ func run() -> Array[String]:
 	_test_refuse()
 	_test_abandon()
 	_test_resume_fresh()
+	_test_tagged_record()
 	_test_limit()
 	_clean()
 	RunRecord.dir = _dir_before
@@ -123,9 +124,9 @@ func _test_whole_run() -> void:
 		var battles := ops.filter(func(e): return e.op == "battle").size()
 		_check(r.fingerprint == GameVersion.fingerprint() and r.start.player.turn == r.turn and r.picked in [0, 1] and r.foes.size() == 2,
 			"第 %d 回合：指纹、开始时的状态、选的对手" % r.turn)
-		_check(r.lineup.all(func(u): return u is Dictionary and u.keys() == ["card", "equip"])
+		_check(r.lineup.all(func(u): return u is Dictionary and u.has_all(["card", "equip", "tags", "equip_tags"]) and u.size() == 4)
 			and r.battles.all(func(b): return (b.enemy + b.mine).all(func(u): return u is Dictionary)),
-			"第 %d 回合：阵容的每个单位是一项 {card, equip}" % r.turn)
+			"第 %d 回合：阵容的每个单位是一项 {card, equip, tags, equip_tags}" % r.turn)
 		_check(battles == r.battles.size() and r.lineup == r.battles[-1].mine and r.battles[-1].result == r.result
 			and r.at_battle.has_all(["gold", "level", "xp", "life"]), "第 %d 回合：每次开战一项，最后一次的阵容和结果" % r.turn)
 		_same([r.rewinds, r.retries], [ops.filter(func(e): return e.op == "rewind").size(), ops.filter(func(e): return e.op == "retry").size()],
@@ -235,6 +236,37 @@ func _test_resume_fresh() -> void:
 	var record := RunRecord.read(RunRecord.current_path())
 	_same(record.rounds.map(func(r): return r.turn), [4, 5, 6], "从下一回合记起")
 	_same(RunRecord.replay(record).ok, true, "从第 4 回合记起的也能重演")
+	AdventureRun.current = null
+	_clean()
+
+
+## 带加成的一局（docs/plans/card-tags.md 第 8 节）：场上的牌带着标签、有全队的加成的天赋，从这一回合记起；每次开战的单位记下全部标签，
+## 重演都对上；看战斗按记录里的阵容和标签重算，和记的一样
+func _test_tagged_record() -> void:
+	_groups += 1
+	_clean()
+	var run := AdventureRun.start(47)
+	_play(run, 3)
+	var tag := {"kind": "strength", "amount": 5, "source": "t001"}
+	for unit in run.player.lineup_slots:
+		if unit:
+			unit.tags = [tag]
+	TalentEngine.take(run.player, "t139", 1, "")  # 全队的加成：上场的角色战斗力各 +5
+	run._save()
+	DirAccess.remove_absolute(RunRecord.current_path())
+	run = AdventureRun.resume()
+	_play(run, 6)
+	var record := RunRecord.read(RunRecord.current_path())
+	var fights := []
+	for r in record.rounds:
+		fights.append_array(r.battles)
+	var team := {"kind": "strength", "amount": 5, "source": "t139"}
+	_check(fights.any(func(f): return f.mine.any(func(u): return tag in u.tags)), "开战时的单位记着牌自己的标签")
+	_check(fights.all(func(f): return f.mine.all(func(u): return team in u.tags)), "开战时的单位记着全队的加成")
+	_same(RunRecord.replay(record).ok, true, "带标签的一局能重演")
+	var watched: Array = record.rounds.filter(func(r): return r.battles).map(func(r): return [RunRecord.watchable(record, r),
+		RunRecord.same_fight(r.battles[-1], BattleSim.simulate(RunRecord.lineup_of(r.battles[-1].enemy), RunRecord.lineup_of(r.battles[-1].mine)))])
+	_check(watched.size() == 3 and watched.all(func(w): return w == ["", true]), "看战斗按标签重算，和记的一样：%s" % [watched])
 	AdventureRun.current = null
 	_clean()
 

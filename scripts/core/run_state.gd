@@ -9,9 +9,10 @@ extends RefCounted
 ## 摆阵的每种拖放都是 drop(从哪, 到哪)（docs/plans/run-state.md 3.3 的表）；以后卡包、天赋、事件给牌、收牌、
 ## 换牌走 gain、lose、replace 这三个入口（3.8），买、卖也走它们里面的同一套。手里的牌变多之后都检查三张合成。
 ##
-## 一张牌：手牌和队列里的一项是字典 {card, equip}（没带装备时 equip 是 ""；单独的装备牌是 {card: 装备 id, equip: ""}）。
-## 搬动时整个字典搬（以后的永久加成是另一个键）。觉醒的牌存的就是 xxx_awakened 这个 id。
-## 效果牌（ItemDB：卡包、快速升级、清仓；docs/plans/adventure-logic.md 3.6）也是手牌里的一项 {card: 效果牌 id, equip: ""}：
+## 一张牌（docs/plans/card-tags.md 第 4 节）：手牌和队列里的一项是字典。角色是 {card, tags, equip}，equip 是装着的那件装备，
+## 自己也是一项 {card, tags}，没带装备是 {}；单独的装备、效果牌是 {card, tags}。tags 是跟着这张牌走的加成的标签（CardTags）。
+## 搬动时整项搬，装备带着自己的标签走（new_item 生成一张新的，equip_id 取装备的 id）。觉醒的牌存的就是 xxx_awakened 这个 id。
+## 效果牌（ItemDB：卡包、快速升级、清仓；docs/plans/adventure-logic.md 3.6）也是手牌里的一项 {card: 效果牌 id, tags: []}：
 ## 只能待在手牌里挪顺序，不能上场、不能当装备、不参与合成、不能卖，整理手牌时排在最后；use 用掉它。
 ## 位置写成 [区域, 下标]，区域是 HAND、LINEUP、SHOP。放进手牌时下标是放好之后的位置，超出范围就放在末尾。
 ##
@@ -27,8 +28,9 @@ extends RefCounted
 ## 天赋（3.9，定义和写法的校验在 TalentDB，效果在 TalentEngine）：每个玩家一个天赋池；流程在天赋的回合调 offer_talents
 ## 摆出 6 张。这里只存天赋的状态（talents、talent_pool、talent_order），效果都在 TalentEngine：每个操作做完之后，
 ## 天赋看这个操作"发生了什么"（_finish → TalentEngine.react），该触发的做掉，做出来的事也接着看。
-## 一直生效的（改数的条目、金币的下限、不能做的操作）不存档，由 TalentEngine.rebuild 从选了的天赋现算：
-## 选了天赋、读档、进入回合时重算。
+## 一直生效的（改数的条目、金币的下限、不能做的操作、全队的加成有哪几条）不存档，由 TalentEngine.rebuild 从选了的天赋现算：
+## 选了天赋、读档、进入回合时重算。全队的加成给场上每张牌的标签按现在的阵容现算（tags_at、lineup，docs/plans/card-tags.md 第 5 节），
+## 换了站位、上下场、合成之后马上跟着变；手牌里的牌只有自己的标签。
 ##
 ## 原因（Outcome.reason）：
 ## - no_gold：金币不够（花完会低于金币的下限）
@@ -85,8 +87,9 @@ extends RefCounted
 ## - result {result}：打完一场，win、draw、loss
 ## - fortune {gold}：财富的金币
 ## - life {change, life}：生命变了多少、变成几点
+## - tag {at, card, tag}：天赋给场上 at 的牌打上一条标签（存在牌上，"每回合开始时永久 +1"这种）
 
-const VERSION := 4
+const VERSION := 5
 const MAX_LEVEL := 7
 ## 队列固定 7 格，按等级解锁前几格
 const LINEUP_SIZE := 7
@@ -149,6 +152,8 @@ var gold_floor := 0
 var modifiers: Array = []
 ## 这个回合不能做的操作：refresh、buy、level_up、sell（平时是空的）
 var blocked: Array = []
+## 全队的加成有哪几条：每条 {talent, effect}（天赋的 id、那一条效果），给场上的牌的标签由 TalentEngine.team_tags 按阵容现算
+var team: Array = []
 ## 负债：这个回合开始时（发完钱、回合开始时的天赋做完）金币小于 0。透支的天赋按它禁止操作
 var debt := false
 var pool: CardPool
@@ -384,7 +389,7 @@ func owned(id: String) -> int:
 	for item in hand + lineup_slots:
 		if _kind(item) != "" and CardDB.base_id(item.card) == base:
 			count += _copies(item.card)
-		if item.get("equip", "") == base:
+		if equip_id(item) == base:
 			count += 1
 	return count
 
@@ -464,7 +469,7 @@ func can_drop(from: Array, to: Array) -> String:
 	var item := item_at(from)
 	match to[0]:
 		HAND:
-			if from[0] == HAND and _hand_slot(to[1], hand.size() - 1) == from[1] and item.get("equip", "") == "":
+			if from[0] == HAND and _hand_slot(to[1], hand.size() - 1) == from[1] and equip_id(item) == "":
 				return "same"
 			return "" if from[0] == HAND or _kind(item) != "" else "unknown"
 		LINEUP:
@@ -490,25 +495,57 @@ func first_empty_slot() -> int:
 	return -1
 
 
-## 一个位置上的牌（没有是 {}；商店的是 {card, equip: ""}）
+## 一个位置上的牌（没有是 {}；商店的是一张新的牌 new_item）
 func item_at(at: Array) -> Dictionary:
 	var list := _zone(at[0])
 	var i: int = at[1]
 	if i < 0 or i >= list.size():
 		return {}
 	if at[0] == SHOP:
-		return {"card": list[i], "equip": ""} if list[i] != "" else {}
+		return new_item(list[i]) if list[i] != "" else {}
 	return list[i]
 
 
-## 交给战斗：BattleSim 要的 [[角色 id, 装备 id], ...]，只算解锁了的卡位，空格去掉、后面的往前补
+## 一张新的牌（买来的、拿到的）：角色 {card, tags: [], equip: {}}，装备、效果牌 {card, tags: []}
+static func new_item(id: String) -> Dictionary:
+	var item := {"card": id, "tags": []}
+	if CardDB.has(id) and CardDB.card(id).type == "character":
+		item["equip"] = {}
+	return item
+
+
+## 一项带着的装备的 id，没带是 ""
+static func equip_id(item: Dictionary) -> String:
+	return item.get("equip", {}).get("card", "")
+
+
+## 一个位置上的牌现在的全部标签（卡面、细看面板、战斗都按它算）：{card: 角色的, equip: 装备的}。角色的是牌自己的，
+## 场上的再接上全队的加成现算的；单独的装备是 {card: [], equip: 它自己的}（同卡牌节点的 [角色 id, 装备 id]）；没有牌、效果牌是两个空的
+func tags_at(at: Array) -> Dictionary:
+	var team := TalentEngine.team_tags(self) if at[0] == LINEUP else {}
+	return _tags_of(item_at(at), team.get(at[1], []))
+
+
+## 交给战斗：BattleSim 要的 [[角色 id, 装备 id, 角色的标签, 装备的标签], ...]（标签见 tags_at），只算解锁了的卡位，
+## 空格去掉、后面的往前补
 func lineup() -> Array:
+	var team := TalentEngine.team_tags(self)
 	var units := []
 	for i in slots():
 		var unit: Dictionary = lineup_slots[i]
 		if not unit.is_empty():
-			units.append([unit.card, unit.equip])
+			var tags := _tags_of(unit, team.get(i, []))
+			units.append([unit.card, equip_id(unit), tags.card, tags.equip])
 	return units
+
+
+func _tags_of(item: Dictionary, team_tags: Array) -> Dictionary:
+	match _kind(item):
+		"character":
+			return {"card": item.tags.duplicate(true) + team_tags, "equip": item.equip.get("tags", []).duplicate(true)}
+		"equipment":
+			return {"card": [], "equip": item.tags.duplicate(true)}
+	return {"card": [], "equip": []}
 
 
 # ---- 操作 ----
@@ -633,7 +670,7 @@ func _drop(from: Array, to: Array) -> Outcome:
 			gold -= cost
 			shop[from[1]] = ""
 			events.append({"type": "buy", "slot": from[1], "card": id, "cost": cost})
-			item = {"card": id, "equip": ""}
+			item = new_item(id)
 		HAND:
 			item = hand[from[1]]
 			hand.remove_at(from[1])
@@ -646,17 +683,17 @@ func _drop(from: Array, to: Array) -> Outcome:
 	return _finish(events)
 
 
-## 手牌里带装备的角色拆开：角色留在原处，装备放在它后面
+## 手牌里带装备的角色拆开：角色留在原处，装备（带着自己的标签）放在它后面
 func split(i: int) -> Outcome:
 	var item := item_at([HAND, i])
 	if item.is_empty():
 		return Outcome.new("empty")
-	if _kind(item) != "character" or item.equip == "":
+	if _kind(item) != "character" or item.equip.is_empty():
 		return Outcome.new("no_equip")
-	var equip: String = item.equip
-	item.equip = ""
-	hand.insert(i + 1, {"card": equip, "equip": ""})
-	return _done("split", [i], Outcome.new("", [{"type": "unequip", "card": equip, "from": [HAND, i], "to": [HAND, i + 1]}]))
+	var equip: Dictionary = item.equip
+	item.equip = {}
+	hand.insert(i + 1, equip)
+	return _done("split", [i], Outcome.new("", [{"type": "unequip", "card": equip.card, "from": [HAND, i], "to": [HAND, i + 1]}]))
 
 
 ## 场上第 k 格的角色卸下装备：装备放在手牌末尾，角色留在场上
@@ -664,12 +701,12 @@ func unequip(k: int) -> Outcome:
 	var item := item_at([LINEUP, k])
 	if item.is_empty():
 		return Outcome.new("empty")
-	if item.equip == "":
+	if item.equip.is_empty():
 		return Outcome.new("no_equip")
-	var equip: String = item.equip
-	item.equip = ""
-	hand.append({"card": equip, "equip": ""})
-	return _done("unequip", [k], _finish([{"type": "unequip", "card": equip, "from": [LINEUP, k], "to": [HAND, hand.size() - 1]}]))
+	var equip: Dictionary = item.equip
+	item.equip = {}
+	hand.append(equip)
+	return _done("unequip", [k], _finish([{"type": "unequip", "card": equip.card, "from": [LINEUP, k], "to": [HAND, hand.size() - 1]}]))
 
 
 ## 整理手牌：按图鉴的默认顺序（卡牌序号，角色在前、装备在后；带装备的角色按角色算），一样的保持原来的先后；
@@ -938,8 +975,8 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 	state.shop_stock = data.shop_stock.map(func(n): return int(n))
 	state.locked = data.locked
 	state.free_refreshes = int(data.free_refreshes)
-	state.hand = data.hand.duplicate(true)
-	state.lineup_slots = data.lineup.duplicate(true)
+	state.hand = _ints(data.hand)
+	state.lineup_slots = _ints(data.lineup)
 	state.life = int(data.life)
 	state.max_life = int(data.max_life)
 	state.pending_talents = data.pending_talents.duplicate(true)
@@ -972,19 +1009,25 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 
 
 ## 存档（to_dict 的结果）里认不得的 id：牌库、商店、手牌、队列、待选的牌里的卡和效果牌，记住的牌，
-## 选了的、待选的、天赋池里的天赋（talents 是现在的天赋定义，单人的是 TalentDB.solo()）。读档的宽松规则：有认不得的这一局作废
+## 选了的、待选的、天赋池里的天赋（talents 是现在的天赋定义，单人的是 TalentDB.solo()），牌上认不得的标签（写它的 kind）。
+## 读档的宽松规则：有认不得的这一局作废
 static func unknown(data: Dictionary, talents: Dictionary) -> Array:
 	var cards: Array = data.pool.counts.keys() + data.pool.removed.keys() + data.shop.filter(func(id): return id != "")
 	var talent_ids: Array = data.talent_pool.counts.keys() + data.talent_pool.removed.keys()
 	var found := []
+	var tags := []
 	for item in data.hand:
 		if not CardDB.has(item.card) and not ItemDB.has(item.card):
 			found.append(item.card)
-		if item.equip != "":
-			cards.append(item.equip)
+		if equip_id(item) != "":
+			cards.append(equip_id(item))
 	for unit in data.lineup:
 		if unit:
-			cards.append_array([unit.card] + ([unit.equip] if unit.equip != "" else []))
+			cards.append_array([unit.card] + ([equip_id(unit)] if equip_id(unit) != "" else []))
+	for item in data.hand + data.lineup:
+		if item:
+			tags.append_array(item.get("tags", []) + item.get("equip", {}).get("tags", []))
+	found.append_array(tags.filter(func(tag): return not CardTags.known(tag)).map(func(tag): return str(tag.get("kind", "")) if tag is Dictionary else str(tag)))
 	for offer in data.pending_cards:
 		cards.append_array(offer.cards)
 		if offer.kind == "pack" and not ItemDB.has(offer.item):
@@ -1006,6 +1049,20 @@ static func unknown(data: Dictionary, talents: Dictionary) -> Array:
 
 
 # ---- 内部 ----
+
+## 经过 JSON 的整数（读回来是小数）变回整数：牌的标签里的数
+static func _ints(value: Variant) -> Variant:
+	if value is float and value == floorf(value):
+		return int(value)
+	if value is Array:
+		return value.map(_ints)
+	if value is Dictionary:
+		var out := {}
+		for key in value:
+			out[key] = _ints(value[key])
+		return out
+	return value
+
 
 func _zone(zone: String) -> Array:
 	match zone:
@@ -1069,24 +1126,24 @@ func _xp_levels() -> Array:
 ## 拿到一张牌（gain 的里面，不触发天赋）：效果牌直接放进手牌末尾；卡牌从牌库拿出（觉醒 3 张），放进手牌末尾，检查合成
 func _gain(id: String) -> Array:
 	if ItemDB.has(id):
-		hand.append({"card": id, "equip": ""})
+		hand.append(new_item(id))
 		return [{"type": "gain", "card": id, "to": [HAND, hand.size() - 1]}]
 	if not CardDB.has(id):
 		return []
 	pool.take(CardDB.base_id(id), _copies(id))
-	hand.append({"card": id, "equip": ""})
+	hand.append(new_item(id))
 	var events: Array = [{"type": "gain", "card": id, "to": [HAND, hand.size() - 1]}]
 	events.append_array(_merge())
 	return events
 
 
-## 把一张牌从手牌或场上拿走，按去向放回牌库或这一局移除（觉醒的 3 张）；带着的装备留在手牌：
+## 把一张牌从手牌或场上拿走（标签跟着没了），按去向放回牌库或这一局移除（觉醒的 3 张）；带着的装备（带着自己的标签）留在手牌：
 ## 原来在手牌的放在原处，在场上的放在手牌末尾
 func _lose(at: Array, to: String) -> Array:
 	var item := item_at(at)
 	var events: Array = [{"type": "lose", "card": item.card, "from": at, "to": to}]
 	pool.put(CardDB.base_id(item.card), _copies(item.card), to)
-	var spare: Dictionary = {"card": item.equip, "equip": ""} if item.get("equip", "") != "" else {}
+	var spare: Dictionary = item.get("equip", {})
 	if at[0] == LINEUP:
 		lineup_slots[at[1]] = {}
 		if spare:
@@ -1110,29 +1167,29 @@ func _place(item: Dictionary, from: Array, to: Array, back: int) -> Array:
 	var events := []
 	if to[0] == HAND:
 		var at := _hand_slot(to[1], hand.size())
-		var equip: String = item.get("equip", "") if from[0] != SHOP else ""
+		var equip: Dictionary = item.get("equip", {})
 		if equip:
-			item.equip = ""
+			item.equip = {}
 		hand.insert(at, item)
 		if from[0] == SHOP:
 			events.append({"type": "gain", "card": item.card, "to": [HAND, at]})
 		else:
 			events.append({"type": "move", "card": item.get("card", ""), "from": from, "to": [HAND, at]})
 		if equip:
-			hand.insert(at + 1, {"card": equip, "equip": ""})
-			events.append({"type": "unequip", "card": equip, "from": from, "to": [HAND, at + 1]})
+			hand.insert(at + 1, equip)
+			events.append({"type": "unequip", "card": equip.card, "from": from, "to": [HAND, at + 1]})
 		return events
 	var k: int = to[1]
 	var target: Dictionary = lineup_slots[k]
 	if from[0] == SHOP:
 		events.append({"type": "gain", "card": item.card, "to": to})
 	if _kind(item) == "equipment":
-		var old: String = target.equip
-		target.equip = item.card
+		var old: Dictionary = target.equip
+		target.equip = item
 		events.append({"type": "equip", "card": item.card, "from": from, "at": to})
 		if old:
-			hand.insert(back, {"card": old, "equip": ""})
-			events.append({"type": "unequip", "card": old, "from": to, "to": [HAND, back]})
+			hand.insert(back, old)
+			events.append({"type": "unequip", "card": old.card, "from": to, "to": [HAND, back]})
 		return events
 	lineup_slots[k] = item
 	if from[0] != SHOP:
@@ -1149,8 +1206,8 @@ func _place(item: Dictionary, from: Array, to: Array, back: int) -> Array:
 
 
 ## 三张合成（docs/plans/shop-build-ui.md 5.1）：场上加手牌有三张相同的普通角色（带不带装备都算）就合成一张觉醒的，
-## 落在场上最靠前那张的位置，场上没有就在手牌里最靠前那张的位置；保留落点那张的装备，另外两张的装备回手牌末尾；
-## 另外两张原来的位置空出来（场上的不往前补，手牌的去掉）。觉醒的牌、装备不合成；不动牌库
+## 落在场上最靠前那张的位置，场上没有就在手牌里最靠前那张的位置；保留落点那张的装备，另外两张的装备（带着自己的标签）回手牌末尾；
+## 落点那张留着自己的标签，另外两张的接在后面；另外两张原来的位置空出来（场上的不往前补，手牌的去掉）。觉醒的牌、装备不合成；不动牌库
 func _merge() -> Array:
 	var events := []
 	var places := _triple()
@@ -1159,9 +1216,12 @@ func _merge() -> Array:
 		var others: Array = places.slice(1)
 		var id: String = item_at(landing).card
 		var spares := []
+		var tags := []
 		for at in others:
-			if item_at(at).equip:
-				spares.append([item_at(at).equip, at])
+			var other := item_at(at)
+			tags.append_array(other.tags)
+			if other.equip:
+				spares.append([other.equip, at])
 		var from_hand: Array = others.filter(func(at): return at[0] == HAND).map(func(at): return at[1])
 		from_hand.sort()
 		from_hand.reverse()
@@ -1172,10 +1232,11 @@ func _merge() -> Array:
 				lineup_slots[at[1]] = {}
 		var merged: Dictionary = item_at(landing)  # 手牌里的落点在另外两张前面，去掉它们不影响下标
 		merged.card = CardDB.awakened_id(id)
+		merged.tags.append_array(tags)
 		events.append({"type": "awaken", "card": merged.card, "at": landing, "from": others})
 		for spare in spares:
-			hand.append({"card": spare[0], "equip": ""})
-			events.append({"type": "unequip", "card": spare[0], "from": spare[1], "to": [HAND, hand.size() - 1]})
+			hand.append(spare[0])
+			events.append({"type": "unequip", "card": spare[0].card, "from": spare[1], "to": [HAND, hand.size() - 1]})
 		places = _triple()
 	return events
 
@@ -1206,7 +1267,7 @@ func _sell_at_cost(zones: Array) -> Array:
 			var item: Dictionary = list[i]
 			if _kind(item) == "":
 				continue
-			for id in [item.card, item.equip]:
+			for id in [item.card, equip_id(item)]:
 				if id == "":
 					continue
 				var price := cost_price(id)

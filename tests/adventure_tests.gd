@@ -372,7 +372,7 @@ func _test_settle() -> void:
 		run.pick_opponent(0)
 		run.battle()
 		out = run.settle()
-	_same([run.end, run.results, run.summary().lineup, _types(out.events)], ["clear", ["win", "win"], [["erlang", ""]], ["result", "end"]], "打赢最后一个回合通关，不再给卡包")
+	_same([run.end, run.results, run.summary().lineup, _types(out.events)], ["clear", ["win", "win"], [["erlang", "", [], []]], ["result", "end"]], "打赢最后一个回合通关，不再给卡包")
 
 
 ## 重来：回到选定对手那一刻（阵容、金币、商店、随机数、手牌里没开的卡包都是那时的，之后的操作都没了）；
@@ -506,7 +506,7 @@ func _test_save_file() -> void:
 	_same(_json(RunSave.load_run().to_dict()), at_pick, "开战不存档：读到的是选定对手那一刻")
 	_same(RunSave.load_run().attempt, 1, "第几次写在文件里")
 	var info := RunSave.summary()
-	_same([info.turn, info.life, info.max_life, info.life_cap, info.lineup, info.results, info.attempt], [1, 5, 5, 5, [["erlang", ""]], [], 1], "概要")
+	_same([info.turn, info.life, info.max_life, info.life_cap, info.lineup, info.results, info.attempt], [1, 5, 5, 5, [["erlang", "", [], []]], [], 1], "概要")
 	# 正式文件坏了读备份（上一次写的：选定对手时，第 0 次）
 	var good: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(RunSave.path))
 	FileAccess.open(RunSave.path, FileAccess.WRITE).store_string("{\"version\": 1, \"run\": ")
@@ -549,7 +549,7 @@ func _test_lenient_load() -> void:
 	_same([RunSave.check(), AdventureRun.unknown(good.run)], ["", []], "正式数据的存档都认得")
 	var cases := [
 		["牌库里的卡", func(d): d.run.player.pool.counts["ghost"] = 1],
-		["手牌", func(d): d.run.player.hand.append({"card": "ghost", "equip": ""})],
+		["手牌", func(d): d.run.player.hand.append({"card": "ghost", "tags": []})],
 		["对手的阵容", func(d): d.run.foes[0].code = "ghost / soldier"],
 		["对手的卡包", func(d): d.run.foes[1].pack = "ghost"],
 		["选了的天赋", func(d): d.run.player.talents[0].id = "ghost"],

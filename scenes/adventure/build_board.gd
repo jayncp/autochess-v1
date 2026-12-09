@@ -82,7 +82,7 @@ func sync(events: Array = [], speed := SETTLE_TIME) -> void:
 	var new_pairs := []
 	var hand_cards := []
 	for i in state.hand.size():
-		var pair := _pair_for(state.hand[i], bought.get(str([RunState.HAND, i]), -1))
+		var pair := _pair_for(state.hand[i], bought.get(str([RunState.HAND, i]), -1), state.tags_at([RunState.HAND, i]))
 		new_pairs.append(pair)
 		hand_cards.append(pair[1])
 		if gains > 0 and not _has_node(state.hand[i]) and gain_order.has(str([RunState.HAND, i])):
@@ -93,7 +93,7 @@ func sync(events: Array = [], speed := SETTLE_TIME) -> void:
 		var item: Dictionary = state.lineup_slots[k]
 		if item.is_empty():
 			continue
-		var pair := _pair_for(item, bought.get(str([RunState.LINEUP, k]), -1))
+		var pair := _pair_for(item, bought.get(str([RunState.LINEUP, k]), -1), state.tags_at([RunState.LINEUP, k]))
 		new_pairs.append(pair)
 		var card = pair[1]
 		card.face.shadow = false
@@ -191,18 +191,18 @@ func _has_node(item: Dictionary) -> bool:
 	return false
 
 
-## 一项对应的卡牌节点：有就沿用（卡面跟着这一项换），没有就生成（from_shop 是从商店第几格买来的，-1 是别处来的）
-func _pair_for(item: Dictionary, from_shop: int) -> Array:
+## 一项对应的卡牌节点：有就沿用（卡面跟着这一项、它现在的标签 tags 换），没有就生成（from_shop 是从商店第几格买来的，-1 是别处来的）
+func _pair_for(item: Dictionary, from_shop: int, tags: Dictionary) -> Array:
 	var ids := ids_of(item)
 	for pair in _pairs:
 		if is_same(pair[0], item):
 			var card = pair[1]
-			if card.card_id != ids[0] or card.equip_id != ids[1]:
-				load_card.show_cards(card, ids[0], ids[1])
+			if card.card_id != ids[0] or card.equip_id != ids[1] or card.tags != tags:
+				load_card.show_cards(card, ids[0], ids[1], tags)
 				if card.behind:
 					card.set_behind(true)
 			return [item, card]
-	var card = load_card.generate(ids[0], ids[1])
+	var card = load_card.generate(ids[0], ids[1], tags)
 	if from_shop >= 0 and shop_cards[from_shop]:
 		card.position = shop_cards[from_shop].position
 		card.set_look(shop_scale, false)
@@ -238,7 +238,7 @@ func _sync_shop() -> void:
 				card.queue_free()
 			card = null
 		if card == null and id != "":
-			var ids := ids_of({"card": id, "equip": ""})
+			var ids := ids_of({"card": id})
 			card = load_card.generate(ids[0], ids[1])
 			card.set_meta("shop_id", id)
 			card.set_meta("shop", i)
@@ -320,7 +320,7 @@ static func ids_of(item: Dictionary) -> Array:
 	var id: String = item.get("card", "")
 	if CardDB.has(id) and CardDB.card(id).type == "equipment":
 		return ["", id]
-	return [id, item.get("equip", "")]
+	return [id, RunState.equip_id(item)]
 
 
 ## 卡牌节点在 RunState 里的位置 [区域, 下标]；找不到是 []（拖动时卡位已经不记着它，所以按对应的那一项在状态里找）
@@ -377,7 +377,7 @@ func long_press_release(card) -> void:
 
 
 func open_detail(card) -> CardDetail:
-	var detail := CardDetail.open(page, card.card_id, card.equip_id, {"actions": detail_actions(card), "default": default_action(card),
+	var detail := CardDetail.open(page, card.card_id, card.equip_id, {"actions": detail_actions(card), "default": default_action(card), "tags": card.tags,
 		"status": func(id: String) -> Dictionary: return {"owned": state.owned(id), "stock": state.stock(id), "total": state.total_copies(id)}})
 	if detail == null:
 		CardDetail.shake(card)
@@ -395,11 +395,11 @@ func detail_actions(card) -> Array:
 	if ItemDB.has(item.card):
 		return [CardDetail.Action.new(CardFace.item_verb(item.card), func(): page.use_item(card), state.can_use(at[1]) != "", true)]
 	var sell_text := tr("ui.shop.sell_action") % state.sell_price(item.card)
-	var note := tr("ui.shop.equip_back") if item.get("equip", "") else ""
+	var note := tr("ui.shop.equip_back") if RunState.equip_id(item) else ""
 	var sell := CardDetail.Action.new(sell_text, func(): _apply_from(card, state.sell(place_of(card))), state.can_sell(at) != "", false, note)
 	if at[0] == RunState.LINEUP:
 		var actions := [CardDetail.Action.new("ui.level_setup.to_hand", func(): _apply_from(card, state.drop(place_of(card), [RunState.HAND, state.hand.size()]))), sell]
-		if item.get("equip", ""):
+		if RunState.equip_id(item):
 			actions.append(CardDetail.Action.new("ui.sandbox.unequip", func(): _apply_from(card, state.unequip(place_of(card)[1]))))
 		return actions
 	var actions := []

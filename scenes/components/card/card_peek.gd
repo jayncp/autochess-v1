@@ -51,10 +51,10 @@ func _init() -> void:
 
 ## PC 悬停：停 HOVER_DELAY 秒再显示；快看已经开着时（从一张卡移到旁边一张）立刻换。
 ## source 是战斗中的卡面：快看显示它的实时状态
-func hover_on(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null, behind := false) -> void:
+func hover_on(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null, behind := false, tags := {}) -> void:
 	if global_var.touch:
 		return
-	_schedule(card_id, equip_id, anchor, 0.0 if visible else HOVER_DELAY, false, source, behind)
+	_schedule(card_id, equip_id, anchor, 0.0 if visible else HOVER_DELAY, false, source, behind, tags)
 
 
 func hover_off() -> void:
@@ -62,10 +62,10 @@ func hover_off() -> void:
 
 
 ## 按住一张卡：按住 LONG_PRESS 秒不动就显示（手机的快看；PC 上也可以）
-func press_on(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null, behind := false) -> void:
+func press_on(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null, behind := false, tags := {}) -> void:
 	long_pressed = false
 	hide_card()
-	_schedule(card_id, equip_id, anchor, LONG_PRESS, true, source, behind)
+	_schedule(card_id, equip_id, anchor, LONG_PRESS, true, source, behind, tags)
 
 
 ## 松开：快看消失；返回这次是不是长按（是的话调用方不当成点一下）
@@ -114,14 +114,17 @@ func watch_with(control: Control, ids: Callable, on_tap := Callable(), on_second
 			cancel())
 
 
-## 立刻显示；anchor 是被查看的卡在画布上的范围，source、behind 见上
-func show_card(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null, behind := false) -> void:
+## 立刻显示；anchor 是被查看的卡在画布上的范围，source、behind 见上；tags 是加成的标签（战斗中的卡按 source 的）
+func show_card(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null, behind := false, tags := {}) -> void:
 	if Modal.blocks_peek(get_tree()) or not CardDetail.can_open(card_id, equip_id):
 		return
-	_shown = [card_id, equip_id, anchor, source, behind]
+	_shown = [card_id, equip_id, anchor, source, behind, tags]
 	var live := source != null and not source.live.is_empty()
 	var shifted := not global_var.touch and not live and card_id != "" and Input.is_key_pressed(KEY_SHIFT)
-	_face.show_cards(CardDB.form(card_id, not CardDB.is_awakened(card_id)) if shifted else card_id, equip_id)
+	if source:
+		tags = source.tags
+	# 按住 Shift 看另一个形态（觉醒前后）时不带标签：只是预览这张卡
+	_face.show_cards(CardDB.form(card_id, not CardDB.is_awakened(card_id)) if shifted else card_id, equip_id, {} if shifted else tags)
 	if live:
 		_face.copy_live(source)
 	var full := BoardLayout.card_height(1, false)
@@ -138,7 +141,7 @@ func show_card(card_id: String, equip_id: String, anchor: Rect2, source: CardFac
 	_face.position = Vector2(x, top + height / 2)
 	_behind.visible = behind and card_id != "" and equip_id != ""
 	if _behind.visible:
-		_behind.show_cards("", equip_id)
+		_behind.show_cards("", equip_id, {"equip": tags.get("equip", [])})
 		_behind.display_scale = _face.display_scale
 		_behind.position = _face.position + Vector2(BEHIND, -BEHIND)
 	visible = true
@@ -153,11 +156,11 @@ func hide_card() -> void:
 func _input(event: InputEvent) -> void:
 	if visible and event is InputEventKey and event.keycode == KEY_SHIFT and not event.echo and not _shown.is_empty():
 		var source = _shown[3]
-		show_card(_shown[0], _shown[1], _shown[2], source if is_instance_valid(source) else null, _shown[4])
+		show_card(_shown[0], _shown[1], _shown[2], source if is_instance_valid(source) else null, _shown[4], _shown[5])
 
 
-func _schedule(card_id: String, equip_id: String, anchor: Rect2, delay: float, press: bool, source: CardFace, behind: bool) -> void:
-	_pending = {"card_id": card_id, "equip_id": equip_id, "anchor": anchor, "source": source, "behind": behind,
+func _schedule(card_id: String, equip_id: String, anchor: Rect2, delay: float, press: bool, source: CardFace, behind: bool, tags: Dictionary) -> void:
+	_pending = {"card_id": card_id, "equip_id": equip_id, "anchor": anchor, "source": source, "behind": behind, "tags": tags,
 		"due": Time.get_ticks_msec() + delay * 1000, "press": press}
 	set_process(true)
 	if delay <= 0:
@@ -168,7 +171,7 @@ func _process(_delta: float) -> void:
 	if _pending.is_empty() or Time.get_ticks_msec() < _pending.due:
 		return
 	var source = _pending.source
-	show_card(_pending.card_id, _pending.equip_id, _pending.anchor, source if is_instance_valid(source) else null, _pending.behind)
+	show_card(_pending.card_id, _pending.equip_id, _pending.anchor, source if is_instance_valid(source) else null, _pending.behind, _pending.tags)
 	long_pressed = visible and _pending.press
 	_pending = {}
 	set_process(false)

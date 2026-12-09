@@ -49,7 +49,7 @@ func _run(landing: Node2D, flyers: Array, awakened: String, delay: float) -> voi
 	# 落点那张先显示原来的卡面，到第 4 段再换成觉醒的
 	var base := CardDB.base_id(awakened)
 	if landing.card_id == awakened:
-		load_card.show_cards(landing, base, landing.equip_id)
+		load_card.show_cards(landing, base, landing.equip_id, landing.tags)
 	for flyer in flyers:
 		flyer.z_index = 800
 		flyer.face.glow = true
@@ -80,7 +80,7 @@ func _run(landing: Node2D, flyers: Array, awakened: String, delay: float) -> voi
 				flyer.queue_free()
 		if is_instance_valid(landing):
 			if landing.card_id == base:
-				load_card.show_cards(landing, awakened, landing.equip_id)
+				load_card.show_cards(landing, awakened, landing.equip_id, landing.tags)
 			landing.scale = Vector2.ONE * POP_SCALE
 			landing.create_tween().tween_property(landing, "scale", Vector2.ONE, POP).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		ring = true)

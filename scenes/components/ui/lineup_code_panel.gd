@@ -5,6 +5,7 @@ extends Modal
 ## importable 为假时只能导出：文本框只读，只有"复制"。
 ## 导入：一个角色都认不出就不导入；这一方已有角色时先确认；导入后文本框换成标准写法，有问题就列在文本框下面，没有就关掉。
 ## 只给一方的阵容时（冒险模式的结算页只有我方）没有顶部的切换。
+## 阵容码不认加成的标签：给的阵容里有带标签的单位（[角色, 装备, 角色的标签, 装备的标签]，冒险模式）时，文本框下面提示"阵容码不含加成"。
 ## 用法：LineupCodePanel.open(self, 双方阵容, 打开哪一方, 能不能导入).imported.connect(...)
 
 ## 导入：side 这一方换成 slots（7 个卡位），由调用方放上去
@@ -95,7 +96,8 @@ func set_side(s: int) -> void:
 	side = s
 	_sides[s].button_pressed = true
 	code = LineupCode.write(_lineups[s])
-	_show_notes([])
+	var tagged: bool = _lineups[s].any(func(u): return u.size() > 2 and (not u[2].is_empty() or u.size() > 3 and not u[3].is_empty()))
+	_show_notes([tr("ui.lineup_code.no_bonus")] if tagged else [])
 
 
 func copy_code() -> void:

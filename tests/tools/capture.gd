@@ -206,6 +206,40 @@ func _card_pages() -> void:
 	var awakened := awakened_rows()
 	await _card_page("cards_awakened", awakened.slice(0, 3))
 	await _card_page("cards_awakened_more", awakened.slice(3))
+	await _card_page("cards_bonus", bonus_rows())
+
+
+## 加成的标签（docs/plans/card-tags.md 第 7 节）：和印的不一样的数都是紫色（标签加的、千机之匣乘的）；
+## 附加的时机、词条、唤醒（合并之后加的）；紧凑卡、战斗中、单独的装备
+static func bonus_rows() -> Array:
+	var tag := func(kind: String, params: Dictionary) -> Dictionary: return {"kind": kind, "source": "t139"}.merged(params)
+	var plus5: Dictionary = tag.call("strength", {"amount": 5})
+	var skills1: Dictionary = tag.call("skills", {"amount": 1})
+	var rage2: Dictionary = tag.call("skills", {"amount": 2, "skill": "rage"})
+	var build := [
+		{"card": "tiger_man", "tags": {"card": [plus5]}, "scale": 0.8, "caption": "战斗力 +5"},
+		{"card": "tiger_man", "tags": {"card": [skills1]}, "scale": 0.8, "caption": "每个基础技能 +1"},
+		{"card": "tiger_man", "equip": "war_banner", "tags": {"card": [rage2], "equip": [tag.call("strength", {"amount": 2})]}, "scale": 0.8,
+			"caption": "角色狂暴 +2、装备战斗力 +2"},
+		{"card": "tiger_man", "equip": "clockwork_box", "tags": {"card": [plus5, skills1]}, "scale": 0.8, "caption": "千机之匣：先加再乘"},
+		{"card": "tiger_man", "equip": "clockwork_box", "scale": 0.8, "caption": "千机之匣（对照，不带标签）"},
+		{"card": "paladin", "tags": {"card": [tag.call("keyword", {"keyword": "shelter", "amount": 1}), tag.call("awaken", {"timing": "pre_battle"})]},
+			"scale": 0.8, "caption": "附加庇护1、战前唤醒"},
+		{"card": "tiger", "equip": "berserker_axe", "tags": {"card": [tag.call("timing", {"timing": "pre_battle"})]}, "scale": 0.8,
+			"caption": "附加的时机（装备换了时机）"},
+	]
+	var other := [
+		{"card": "tiger_man", "equip": "war_banner", "tags": {"card": [rage2, plus5]}, "compact": true, "scale": 0.8, "caption": "紧凑卡"},
+		{"card": "tiger", "equip": "berserker_axe", "tags": {"card": [tag.call("timing", {"timing": "pre_battle"})]}, "compact": true, "scale": 0.8,
+			"caption": "紧凑卡：附加的时机"},
+		{"card": "tiger_man", "equip": "war_banner", "tags": {"card": [rage2, plus5]}, "live": {"firing": "on_engage"}, "scale": 0.8, "caption": "战斗中（开战时）"},
+		{"card": "tiger_man", "equip": "war_banner", "tags": {"card": [rage2, plus5]}, "live": {"firing": "on_engage", "strength": 20, "base_skills": {"rally": 6}},
+			"scale": 0.8, "caption": "战斗中又变了的"},
+		{"card": "paladin", "tags": {"card": [tag.call("keyword", {"keyword": "shelter", "amount": 1})]}, "live": {}, "compact": true, "scale": 0.8,
+			"caption": "战斗中：附加庇护1"},
+		{"equip": "war_banner", "tags": {"equip": [tag.call("strength", {"amount": 3}), skills1]}, "scale": 0.8, "caption": "单独的装备"},
+	]
+	return [["加成：构筑阶段", build], ["紧凑卡、战斗中、单独的装备", other]]
 
 
 ## 觉醒牌（和样稿 awaken.html 对照）：1★–5★ 原版、觉醒版各一排（3★ 以上还没有卡图，借 1★/2★ 的卡图、只换星级），
@@ -288,9 +322,10 @@ func _card_cell(spec: Dictionary) -> Control:
 		face.show_cards(spec.get("card", ""), spec.get("equip", ""))
 		CardDB.add_cards([original])
 	else:
-		face.show_cards(spec.get("card", ""), spec.get("equip", ""))
+		face.show_cards(spec.get("card", ""), spec.get("equip", ""), spec.get("tags", {}))
 	if spec.has("live"):
-		face.start_live(CardDB.combine(spec.card, spec.get("equip", "")))
+		var tags: Dictionary = spec.get("tags", {})
+		face.start_live(CardDB.combine(spec.card, spec.get("equip", ""), tags.get("card", []), tags.get("equip", [])))
 		var state: Dictionary = spec.live
 		face.set_firing(state.get("firing", ""))
 		face.set_strength(state.get("strength", face.live.strength))
@@ -644,25 +679,30 @@ func _shop_shots(manager: Node) -> void:
 				state.pool.take(id)
 		state.shop = ids.duplicate()
 		state.shop_stock = ids.map(func(id): return state.stock(id) if id else 0)
+	var make := func(card: String, equip: String) -> Dictionary:
+		var item := RunState.new_item(card)
+		if equip != "":
+			item.equip = RunState.new_item(equip)
+		return item
 	var deal := func(hand: Array, lineup: Array) -> void:
 		for item in state.hand + state.lineup_slots:
 			if item:
 				state.pool.put(CardDB.base_id(item.card), 3 if CardDB.is_awakened(item.card) else 1)
-				if item.equip:
-					state.pool.put(item.equip)
+				if RunState.equip_id(item):
+					state.pool.put(RunState.equip_id(item))
 		state.hand = []
 		for i in RunState.LINEUP_SIZE:
 			state.lineup_slots[i] = {}
 		for i in lineup.size():
 			if lineup[i]:
-				state.lineup_slots[i] = {"card": lineup[i][0], "equip": lineup[i][1]}
+				state.lineup_slots[i] = make.call(lineup[i][0], lineup[i][1])
 		for item in hand:
-			state.hand.append({"card": item[0], "equip": item[1] if item.size() > 1 else ""})
+			state.hand.append(make.call(item[0], item[1] if item.size() > 1 else ""))
 		for item in state.hand + state.lineup_slots:
 			if item:
 				state.pool.take(CardDB.base_id(item.card), 3 if CardDB.is_awakened(item.card) else 1)
-				if item.equip:
-					state.pool.take(item.equip)
+				if RunState.equip_id(item):
+					state.pool.take(RunState.equip_id(item))
 	state.turn = 6
 	state.level = 3
 	state.xp = 14
@@ -1074,6 +1114,7 @@ func _adventure_shots(manager: Node) -> void:
 	await _adventure_battle(manager, "last", [["soldier", ""]], 1)
 	await _adventure_battle(manager, "draw", [["soldier", ""]], 0, "soldier")
 	await _adventure_battle(manager, "final", [["soldier", ""]], 1)
+	await _bonus_shots(manager)
 	# 结算页
 	for end in ["out", "stop", "clear"]:
 		run = await _adventure_run(manager)
@@ -1187,6 +1228,56 @@ func _record_shots(manager: Node) -> void:
 	manager._show_record(old_path, manager._show_records)
 	await _frames(6)
 	await _shot("record_old")
+	manager.load_menu_scene()
+	await _frames(3)
+
+
+## 加成的标签（docs/plans/card-tags.md 第 7 节）：全队的加成（上场的角色战斗力各 +5、3 名以上动物时狂暴 +2）和牌上的标签
+## （每回合永久 +1，3 次）：备战页面上紫色的数；细看面板的"加成"：虎人带着空心（基础技能-1 清空，狂暴 +2 没生效），
+## 牛头人带着千机之匣（倍数）；战斗开始时；5 名神族时圣骑士附加的庇护（点开"附加"的说明）
+func _bonus_shots(manager: Node) -> void:
+	var run := await _adventure_run(manager, [], [["tiger_man", "hollow"], ["tiger", ""], ["minotaur", "clockwork_box"], ["fairy", ""]])
+	var page: Control = manager.current_scene
+	var state := run.player
+	for id in ["t139", "t148", "t151"]:
+		TalentEngine.take(state, id, 2, "")
+	state.lineup_slots[0].tags = [{"kind": "strength", "amount": 1, "source": "t146", "count": 3}]
+	page.refresh()
+	await _frames(4)
+	await _shot("adv_bonus_build")
+	for shot in [[0, "adv_bonus_detail"], [2, "adv_bonus_detail_times"]]:
+		page.board.open_detail(page.board.card_at([RunState.LINEUP, shot[0]]))
+		await create_timer(CardDetail.open_time() + 0.05).timeout
+		await _shot(shot[1])
+		for detail in page.find_children("*", "CardDetail", true, false):
+			detail.free()
+	run.pick_opponent(0)
+	page.refresh()
+	page._on_start_pressed()
+	await _frames(6)
+	await _shot("adv_bonus_battle")
+	AdventureRun.current = null
+	manager.load_menu_scene()
+	await _frames(3)
+	# 5 名神族时各附加 1 层庇护：圣骑士的细看面板，点附加的那一行展开"附加"的说明
+	run = await _adventure_run(manager, [], [["paladin", ""], ["angel", ""], ["fairy", ""], ["holy_elf", ""]])
+	page = manager.current_scene
+	state = run.player
+	state.level = 5
+	state.gain("elf_priestess")
+	state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, state.first_empty_slot()])
+	TalentEngine.take(state, "t151", 2, "")
+	page.refresh()
+	await _frames(4)
+	page.board.open_detail(page.board.card_at([RunState.LINEUP, 0]))
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	for button in page.find_children("Attach", "Button", true, false):
+		button.pressed.emit()
+	await _frames(3)
+	await _shot("adv_bonus_detail_attach")
+	for detail in page.find_children("*", "CardDetail", true, false):
+		detail.free()
+	AdventureRun.current = null
 	manager.load_menu_scene()
 	await _frames(3)
 
