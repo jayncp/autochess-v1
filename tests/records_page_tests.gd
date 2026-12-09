@@ -3,7 +3,8 @@ extends RefCounted
 ## 主菜单五项；单人模式的选择框（三种情况：没有、能继续、不能继续；闯关、对局记录的数）；
 ## 对局记录的列表（新的在上面、几局、留着是改文件名、删除先确认、点框外不删、删完空着写一句、返回回到选择框）；
 ## 一局的页面（点列表的一行进去：标题是怎么结束的、回合进度、每个回合一行；看战斗：重算的结果和记录的一样、播完只有返回、回到这一页；
-## 旧版本的写一句不能重看战斗、看战斗灰着；返回回到列表）。
+## 战斗规则变了的写一句不能重看战斗、看战斗都灰着；只是数值变了的照样能看，重算的结果和记录的不一样时提示一句、不播；
+## 有认不得的卡的那个回合灰着、写一句"灰着的战斗不能重看"；返回回到列表）。
 ## 记录用机器人打出来（这个进程的临时目录里单独一个子目录），存档也用自己的文件。
 
 const TestFiles := preload("res://tests/test_files.gd")
@@ -28,6 +29,7 @@ func run_all(manager_: Node) -> Array[String]:
 	await _check_solo_states()
 	_make_records()
 	await _check_record_page()
+	await _check_watch_rules()
 	await _check_list()
 	RunSave.clear()
 	RunRecord.dir = _dir_before
@@ -151,11 +153,66 @@ func _check_record_page() -> void:
 	list._rows.get_children()[-1].pressed.emit()
 	await runner._frames(2)
 	page = manager.current_scene
-	if not page is RecordPage or page.path != old_path or page.find_child("OldNote", true, false) == null:
-		_fail("旧版本的记录：概况里写一句“来自旧版本，不能重看战斗”")
+	var old_note: Label = page.find_child("OldNote", true, false) if page is RecordPage else null
+	if not page is RecordPage or page.path != old_path or old_note == null or old_note.text != tr("ui.records.old"):
+		_fail("战斗规则变了的记录：概况里写一句“来自旧版本，不能重看战斗”")
 	elif page.find_children("Watch", "Button", true, false).any(func(b): return not b.disabled):
 		_fail("旧版本的记录：看战斗都灰着")
 	DirAccess.remove_absolute(old_path)
+	manager.load_menu_scene()
+	await runner._frames(2)
+
+
+## 看战斗放宽的规则（RunRecord.watchable）：数据的指纹变了照样能看；重算的结果和记录的不一样时提示、不播；
+## 有认不得的卡的那个回合灰着
+func _check_watch_rules() -> void:
+	var source := RunRecord.read(RunRecord.dir.path_join(RunRecord.files()[-1]))
+	var fought: Array = source.rounds.filter(func(r): return not r.battles.is_empty())
+	var changed := source.duplicate(true)
+	for round in changed.rounds:
+		round.fingerprint = "0000"
+	var tampered: Dictionary = changed.rounds.filter(func(r): return not r.battles.is_empty())[0]
+	tampered.battles[-1].fortune += 1
+	var path := RunRecord.dir.path_join("20000102-0000-out.json.gz")
+	RunRecord._write(path, JSON.stringify(changed).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	manager._show_record(path, manager.load_menu_scene)
+	await runner._frames(2)
+	var page: RecordPage = manager.current_scene
+	var buttons: Array = page.find_children("Watch", "Button", true, false)
+	if page.find_child("OldNote", true, false) != null or buttons.filter(func(b): return not b.disabled).size() != fought.size():
+		_fail("只是数据变了：不写“来自旧版本”，开战过的回合都能看")
+	page.find_child("Round%d" % tampered.turn, true, false).find_child("Watch", true, false).pressed.emit()
+	await runner._frames(2)
+	var notices: Array = page.find_children("*", "Dialog", true, false)
+	if manager.has_node("main") or notices.size() != 1:
+		_fail("重算的结果和记录的不一样：提示一句、不播")
+	for notice in notices:
+		notice.close()
+	await runner._frames(1)
+	var other: Dictionary = fought[-1] if fought.size() > 1 else fought[0]
+	if other.turn != tampered.turn:
+		page.find_child("Round%d" % other.turn, true, false).find_child("Watch", true, false).pressed.emit()
+		await runner._frames(2)
+		if not manager.has_node("main"):
+			_fail("只是数据变了、重算的结果一样的：照样播")
+		else:
+			manager._on_back_to_last_scene()
+			await runner._frames(2)
+	# 有认不得的卡：那个回合灰着，别的照样能看，写一句"灰着的战斗不能重看"
+	var unknown := source.duplicate(true)
+	var ghost: Dictionary = unknown.rounds.filter(func(r): return not r.battles.is_empty())[0]
+	ghost.battles[-1].mine[0].card = "ghost"
+	RunRecord._write(path, JSON.stringify(unknown).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	manager._show_record(path, manager.load_menu_scene)
+	await runner._frames(2)
+	page = manager.current_scene
+	var note: Label = page.find_child("OldNote", true, false)
+	var disabled: Array = page.find_children("Watch", "Button", true, false).filter(func(b): return b.disabled)
+	var ghost_button: Button = page.find_child("Round%d" % ghost.turn, true, false).find_child("Watch", true, false)
+	var unfought: int = source.rounds.size() - fought.size()
+	if note == null or note.text != tr("ui.records.old_some") or not ghost_button.disabled or disabled.size() != unfought + 1:
+		_fail("有认不得的卡：那个回合灰着、别的能看，写一句“灰着的战斗不能重看”")
+	DirAccess.remove_absolute(path)
 	manager.load_menu_scene()
 	await runner._frames(2)
 

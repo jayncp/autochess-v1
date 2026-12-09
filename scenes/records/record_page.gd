@@ -3,12 +3,14 @@ extends Control
 ## 一局的对局记录（docs/plans/run-record.md 第 6 节）：整屏的页面，左上角返回（回到打开它的那一页：列表或结算页），右上角齿轮。
 ## 标题是怎么结束的（通关、出局、止步、未完成），旁边结束的时间和难度。
 ## 上面一块概况：打到第几回合、胜场、回合进度（RoundTrack）、"分享"（PC 打开文件夹并选中这个文件，Android 调系统的分享）；
-## 下面拿到的天赋（徽章和说明）；记录的版本或数据和现在的游戏不一样时一句"来自旧版本，不能重看战斗"。
+## 下面拿到的天赋（徽章和说明）；有不能重看的战斗时一句：战斗规则变了是"来自旧版本，不能重看战斗"，
+## 有的回合里有现在没有的卡是"来自旧版本，灰着的战斗不能重看"。
 ## 下面每个回合一行：回合数；选的对手（强弱的牌子、阵容的头像）和赢了给的卡包（没赢的淡）；我方开战时的阵容；结果；
 ## 调整阵容、重来这回合各几次（有才画）；这一回合拿到的天赋（有才画）；开战时的金币、等级、生命；"看战斗"。
 ## 不展示买卖、摆阵这些操作。
-## "看战斗"播这个回合最后一次开战的那一场（按记录里的双方阵容重算），速度、跳过照常，播完只有"返回"，回到这一页；
-## 记录的版本或数据和现在的不一样（RunRecord.replayable）、这个回合没开战时灰着。
+## "看战斗"播这个回合最后一次开战的那一场（按记录里的双方阵容重算），速度、跳过照常，播完只有"返回"，回到这一页。
+## 战斗规则的版本不一样、双方有认不得的卡、这个回合没开战时灰着（RunRecord.watchable）；只是数值变了的照样能点，
+## 重算出来的结果和记录里的不一样时提示一句"数据变了，这场战斗和当时不一样"，不播。
 
 signal back
 ## 看战斗：options 交给战斗页面（只有算好的结算，播完是"返回"）
@@ -33,10 +35,9 @@ const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 
 ## 记录文件的路径
 var path := ""
-## 读出来的记录（读不了是 {}）、它的概况（RunRecord.overview）、能不能重看战斗（RunRecord.replayable 的原因，能是 ""）
+## 读出来的记录（读不了是 {}）、它的概况（RunRecord.overview）
 var record := {}
 var info := {}
-var why := ""
 var _head := HBoxContainer.new()
 ## 概况、每个回合一行的滚动列表（读不了记录时都没有）
 var _summary: TilePanel
@@ -50,7 +51,6 @@ static func create(path_: String) -> RecordPage:
 	page.record = RunRecord.read(path_)
 	if page.record:
 		page.info = RunRecord.overview(page.record)
-		page.why = RunRecord.replayable(page.record)
 	return page
 
 
@@ -89,12 +89,16 @@ func watch(round: Dictionary) -> void:
 	var fight: Dictionary = round.battles[-1]
 	var enemy := RunRecord.lineup_of(fight.enemy)
 	var mine := RunRecord.lineup_of(fight.mine)
+	var sim := BattleSim.simulate(enemy, mine)
+	if not RunRecord.same_fight(fight, sim):
+		Dialog.notice(self, tr("ui.dialog.hint"), tr("ui.records.changed"))
+		return
 	global_var.battle_card_list_1 = enemy.map(func(u): return u[0])
 	global_var.battle_equip_list_1 = enemy.map(func(u): return u[1])
 	global_var.battle_card_list_2 = mine.map(func(u): return u[0])
 	global_var.battle_equip_list_2 = mine.map(func(u): return u[1])
 	global_var.battle_level = ""
-	start_battle.emit({"sim": BattleSim.simulate(enemy, mine)})
+	start_battle.emit({"sim": sim})
 
 
 ## 分享这个文件：Android 调系统的分享，别的平台打开文件夹并选中它；分享不了时说一句
@@ -222,8 +226,10 @@ func _build_summary() -> TilePanel:
 		talents.add_child(item)
 	if info.talents:
 		column.add_child(talents)
-	if why:
-		var note := UiLabel.make(tr("ui.records.old"), SERIF, 24, RED)
+	# 不能重看的战斗：战斗规则变了是全部，有认不得的卡是那几个回合
+	var reasons: Array = record.rounds.map(func(r): return RunRecord.watchable(record, r))
+	if "battle" in reasons or "cards" in reasons:
+		var note := UiLabel.make(tr("ui.records.old" if "battle" in reasons else "ui.records.old_some"), SERIF, 24, RED)
 		note.name = "OldNote"
 		column.add_child(note)
 	panel.add_child(column)
@@ -329,7 +335,7 @@ func _row(round: Dictionary) -> TilePanel:
 	watch_button.touch_hit = true
 	watch_button.focus_mode = FOCUS_NONE
 	watch_button.size_flags_vertical = SIZE_SHRINK_CENTER
-	watch_button.disabled = why != "" or battles.is_empty()
+	watch_button.disabled = RunRecord.watchable(record, round) != ""
 	watch_button.pressed.connect(watch.bind(round))
 	line.add_child(watch_button)
 	row.add_child(line)
