@@ -51,15 +51,9 @@ var show_shop := true
 var gain_origin := Vector2(960, 540)
 ## 这一次操作的那张牌在哪（拆开、卖出时卸下来的装备从这里出来）；没有为 null，用手牌那一排的右端
 var _spawn = null
-## 待选的牌（队首是卡包或天赋给的几张里选 1 张时）：节点、每张的中心（页面给）；打开卡包的动画播着时藏着
+## 待选的牌（队首是卡包或天赋给的几张里选 1 张时）：节点、每张的中心（页面给）；打开卡包时由动画（PackFx）带着飞过去
 var pending_cards: Array = []
 var pending_centers: Array = []
-var pending_hidden := false:
-	set(value):
-		pending_hidden = value
-		for card in pending_cards:
-			if is_instance_valid(card):
-				card.visible = not value
 
 
 # ---------- 按状态摆卡 ----------
@@ -281,7 +275,6 @@ func _sync_pending() -> void:
 			card.set_meta("offer", offer)
 			card.add_child(offer)
 			add_child(card)
-			card.visible = not pending_hidden
 			pending_cards.append(card)
 	for i in pending_cards.size():
 		var card = pending_cards[i]
@@ -296,6 +289,15 @@ func _sync_pending() -> void:
 		card.set_meta("near", near)
 		card.face.glow = near
 		card.get_meta("offer").set_owned(state.owned(id), near)
+
+
+## 打开卡包时商店的牌交给动画跟着暗层淡出：返回还在的商店牌节点，之后不再按状态管它们（动画播完由页面去掉）
+func release_shop() -> Array:
+	var cards := shop_cards.filter(func(c): return c != null and is_instance_valid(c))
+	for card in cards:
+		card.remove_meta("shop")
+	shop_cards = []
+	return cards
 
 
 ## 卡包里选的那张牌在画布上的范围（选了之后新的手牌从这里飞过去）

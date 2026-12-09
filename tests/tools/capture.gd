@@ -903,26 +903,36 @@ func _adventure_shots(manager: Node) -> void:
 	await _shot("adv_build_pack_drag")
 	board.cancel_drag()
 	await _frames(3)
-	# 打开卡包：三帧，摆好；手里有两张老虎（卡包里的老虎"已有 2 + 觉醒"）
+	# 打开卡包：样稿的三帧（落下、一晃、一闪），再加飞出的中途、落定的一刻，播完摆好（和落定的一刻对比，牌不能有位移）；
+	# 手里有两张老虎（卡包里的老虎"已有 2 + 觉醒"）。摆出来的牌换成样稿的三张：直接换卡牌节点的卡面（换了状态再重摆会打断动画）
 	run.player.gain("tiger")
 	page.refresh()
 	run.player.pool.take("tiger")
+	await create_timer(0.5).timeout
 	pack = board.hand_node.player_hand.filter(func(c): return c.card_id == "beast_low")[0]
 	page.use_item(pack)
-	var cards: Array = run.player.pending[0].cards
-	for c in cards:
-		run.player.pool.put(c)
-	run.player.pending[0].cards = ["tiger", "porcupine", "alpha_wolf"]
-	for c in run.player.pending[0].cards:
-		run.player.pool.take(c)
-	page.refresh()
 	var fx: PackFx = page.find_children("*", "PackFx", true, false)[0]
-	# 约 0.1 秒（落下）、0.42 秒（一晃、圆章发光）、0.68 秒（一闪、牌飞出去）
-	for frame in [[0.1, 1], [0.32, 2], [0.26, 3]]:
-		await create_timer(frame[0]).timeout
-		await _shot("adv_pack_open_%d" % frame[1])
-	if is_instance_valid(fx):
-		fx.finish()
+	fx._tween.pause()
+	var shown := ["tiger", "porcupine", "alpha_wolf"]
+	for c in run.player.pending[0].cards:
+		run.player.pool.put(c)
+	run.player.pending[0].cards = shown.duplicate()
+	for i in shown.size():
+		run.player.pool.take(shown[i])
+		var node = board.pending_cards[i]
+		load_card.show_cards(node, shown[i], "")
+		node.set_meta("pending_id", shown[i])
+		node.set_meta("near", shown[i] == "tiger")
+		node.face.glow = shown[i] == "tiger"
+	var at := 0.0
+	for frame in [[0.15, "1"], [0.47, "2"], [0.72, "3"], [0.85, "fly"], [PackFx.FALL + PackFx.SHAKE + PackFx.FLY + 0.001, "land"]]:
+		fx._tween.custom_step(frame[0] - at)
+		at = frame[0]
+		await _frames(2)
+		await _shot("adv_pack_open_" + frame[1])
+	fx._tween.play()
+	await create_timer(PackFx.END * 2 + 0.15).timeout
+	page.refresh()
 	await _frames(4)
 	await _shot("adv_pack_three")
 	if global_var.touch:

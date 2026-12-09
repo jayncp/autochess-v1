@@ -286,8 +286,8 @@ func _show_pending() -> void:
 	board.pending_centers = pending_panel.card_xs(count, card_w).map(func(x): return Vector2(x, y))
 
 
-## 用手牌里的一张效果牌（"打开 / 使用"、细看面板的按钮）：卡包打开，播打开的动画（逻辑先生效，摆出来的牌动画播完才露出来）；
-## 别的直接按发生了什么重新摆
+## 用手牌里的一张效果牌（细看面板的"打开 / 使用"、双击、拖出手牌那一排）：卡包打开，播打开的动画（逻辑先生效：摆出来的牌由动画带着
+## 飞过去；商店的牌和底板跟着暗层淡出，待选的那一块淡入；播完牌下面的"已有 N"再淡入）；别的直接按发生了什么重新摆
 func use_item(card) -> void:
 	var at := board.place_of(card)
 	if at.is_empty() or at[0] != RunState.HAND:
@@ -302,11 +302,30 @@ func use_item(card) -> void:
 		apply(out)
 		return
 	var head_is_pack: bool = state.pending.size() == 1
-	board.pending_hidden = head_is_pack
+	var leaving: Array = board.release_shop() if head_is_pack else []
+	var frame_shown := shop_frame.visible
 	apply(out)
-	var cards: Array = state.pending[0].cards if head_is_pack else []
-	var targets: Array = board.pending_centers if head_is_pack else []
-	PackFx.play(self, id, from, cards, targets, board.shop_scale, func(): board.pending_hidden = false)
+	var cards: Array = board.pending_cards.duplicate() if head_is_pack else []
+	var fade_out := leaving.duplicate()
+	if head_is_pack and frame_shown:
+		shop_frame.visible = true
+		fade_out.append(shop_frame)
+	for c in cards:
+		c.get_meta("offer").modulate.a = 0.0
+	PackFx.play(self, id, from, cards, board.pending_centers.duplicate() if head_is_pack else [], _pack_opened.bind(leaving, cards), fade_out,
+		[pending_panel] if head_is_pack else [])
+
+
+## 开卡包的动画播完：淡出的商店牌去掉、底板按状态藏起来，待选的牌下面的"已有 N"淡入
+func _pack_opened(leaving: Array, cards: Array) -> void:
+	for c in leaving:
+		if is_instance_valid(c):
+			c.queue_free()
+	shop_frame.modulate.a = 1.0
+	shop_frame.visible = not collapsed and state.pending.is_empty()
+	for c in cards:
+		if is_instance_valid(c):
+			c.get_meta("offer").create_tween().tween_property(c.get_meta("offer"), "modulate:a", 1.0, PackFx.END)
 
 
 ## 选待选的牌里的第 i 张（卡包、天赋给的）：进手牌（从这张牌的位置飞过去），凑够三张接着播合成

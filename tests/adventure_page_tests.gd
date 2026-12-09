@@ -152,15 +152,34 @@ func _check_pack() -> void:
 	var double: Callable = board.default_action(card)
 	if double.get_method() != "use_item":
 		_fail("双击效果牌应是用掉它")
+	var shop_before: Array = board.shop_cards.filter(func(c): return c != null and is_instance_valid(c))
 	double.call()
 	await runner._frames(1)
 	var fx := page.find_children("*", "PackFx", true, false)
-	if fx.size() != 1 or state.pending.size() != 1 or board.pending_cards.size() != 3 or not board.pending_hidden:
+	if fx.size() != 1 or state.pending.size() != 1 or board.pending_cards.size() != 3 or board.pending_cards.any(func(c): return c.visible):
 		_fail("打开卡包应播动画，摆出来的三张先藏着")
 		return
-	fx[0].finish()
-	if board.pending_hidden or not page.pending_panel.visible or board.shop_cards.any(func(c): return c != null and is_instance_valid(c) and not c.is_queued_for_deletion()):
-		_fail("动画播完三张应露出来，占着商店的位置")
+	if shop_before.is_empty() or shop_before.any(func(c): return not is_instance_valid(c) or c.is_queued_for_deletion()) or not page.shop_frame.visible:
+		_fail("点了打开商店的牌和底板应跟着暗层淡出，不先消失")
+	# 落定的一刻：飞的就是待选的牌，和平时同样大小、同一位置、不歪，下面的"已有 N"还没出来
+	var anim: PackFx = fx[0]
+	anim._tween.pause()
+	anim._tween.custom_step(PackFx.FALL + PackFx.SHAKE + PackFx.FLY + 0.01)
+	var sizes := board.pending_cards.map(func(c): return c.face.get_size() * c.scale)
+	var at_land := board.pending_cards.map(func(c): return [c.position, c.rotation, c.visible])
+	if not anim.landed() or at_land != board.pending_centers.map(func(p): return [p, 0.0, true]) \
+			or sizes != board.pending_cards.map(func(_c): return Vector2(CardFace.WIDTH, BoardLayout.card_height(1, false)) * board.shop_scale) \
+			or board.pending_cards.any(func(c): return c.get_meta("offer").modulate.a > 0):
+		_fail("落定时应和平时同样大小、同一位置，“已有 N”随后才出来，实际 %s、大小 %s，应为 %s" % [at_land, sizes, board.pending_centers])
+	anim._tween.custom_step(PackFx.END)
+	await runner._frames(1)
+	if is_instance_valid(anim) and not anim.is_queued_for_deletion():
+		_fail("收尾淡出之后动画应结束")
+	if board.pending_cards.map(func(c): return [c.position, c.z_index, c.z_as_relative]) != board.pending_centers.map(func(p): return [p, 0, true]):
+		_fail("播完牌应留在原处、放回原来的图层")
+	if not page.pending_panel.visible or page.pending_panel.modulate.a < 1 or shop_before.any(func(c): return is_instance_valid(c) and not c.is_queued_for_deletion()) \
+			or page.shop_frame.visible or page.shop_frame.modulate.a < 1:
+		_fail("播完待选的那一块占着商店的位置，商店的牌去掉")
 	if not page.start_button.disabled or not page.econ.refresh_button.disabled or not page.fold_button.disabled or not page.foe_row.disabled:
 		_fail("没选完时选对手（主按钮和对手那一行）、刷新、收起商店应灰着")
 	var chosen: String = state.pending[0].cards[1]
