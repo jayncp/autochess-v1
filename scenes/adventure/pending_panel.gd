@@ -4,9 +4,9 @@ extends Control
 ## 画待选的队列的队首那一项：
 ## - 打开的卡包、天赋给的"几张里选 1 张"：牌是 BuildBoard 的卡牌节点（点一下就是选它、细看和商店的牌一样），这里只画底板，
 ##   给出每张牌的中心（card_xs）；天赋给的一次拿几张（gain 大于 1）时，牌左边的空里写"选 1 张 / 获得 N 张"；
-## - 天赋（3a 能用的样子）：3 个位置，每个位置一张素的牌（品质的颜色、类别的名字、说明），下面还盖着一张时往右下错开露出一张暗的；
-##   点明的那张就是选它（chose），右上角的叉是删掉它（discarded），一共只剩 1 张时没有叉。天赋卡的外框、背面、图标、动画是 3b 的事。
-## 能不能删问 RunState.can_discard；说明用 TalentDB.desc。
+## - 天赋：3 个位置，每个位置一张天赋卡（TalentCard），下面还盖着一张时往右下错开露出它的背面；点明的那张就是选它（chose），
+##   右上角的叉是删掉它（discarded），一共只剩 1 张时没有叉。删掉的牌烧散（Dissolve），下面那张移上来、翻开、发一下白光
+##   （页面把删除的事件交给 show_state 时播）；删空了的位置画虚线框。能不能删问 RunState.can_discard。
 
 signal chose(index: int)
 signal discarded(index: int)
@@ -21,12 +21,12 @@ const UNDER := 14.0
 const X_RADIUS := {false: 24.0, true: 30.0}
 const X_OUT := 6.0
 const TALENT_GAP := {false: 90.0, true: 110.0}
-## 三种品质：外框、底色、类别名的颜色
-const QUALITY := {
-	1: {"line": Color("c8d2e0"), "bg": Color(0.13, 0.15, 0.2, 0.97), "title": Color("e6ecf5")},
-	2: {"line": Color("ffd257"), "bg": Color(0.2, 0.14, 0.05, 0.97), "title": Color("ffe08a")},
-	3: {"line": Color("c58aff"), "bg": Color(0.15, 0.08, 0.22, 0.97), "title": Color("f0d8ff")},
-}
+## 删除的动画：烧散多久；下面那张等多久开始移上来、移多久、翻开的每一半多久、白光多久褪掉
+const BURN := 0.5
+const RISE_DELAY := 0.1
+const RISE := 0.22
+const FLIP := 0.12
+const SHINE := 0.45
 const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 const CLOSE_ICON := preload("res://assets/ui/icons/close.png")
@@ -34,7 +34,7 @@ const CLOSE_ICON := preload("res://assets/ui/icons/close.png")
 var state: RunState
 ## 卡包的牌左边从哪里开始（本身的坐标，card_xs 算出来的）："选 1 张，获得 N 张"写在它左边的空里
 var cards_left := 0.0
-## 天赋的位置：每个 {card: 明的那张（按钮）, under: 盖着的那张, close: 叉}；不是天赋时是空的
+## 天赋的位置：每个 {card: 明的那张, under: 盖着的那张的背面, close: 叉, flip: 翻开时的背面}；不是天赋时是空的
 var slots: Array = []
 
 
@@ -43,18 +43,30 @@ func _init() -> void:
 	resized.connect(_layout)
 
 
-## 按队首那一项重画；队列空着时藏起来
-func show_state(state_: RunState) -> void:
+## 按队首那一项重画；队列空着时藏起来。events 里有删掉天赋（discard）时：那张烧散，露出来的那张翻开
+func show_state(state_: RunState, events: Array = []) -> void:
 	state = state_
 	visible = not state.pending.is_empty()
+	var burned := -1
+	for e in events:
+		if e.type == "discard":
+			burned = e.index
+	if burned >= 0 and burned < slots.size() and slots[burned].has("card"):
+		_burn(slots[burned].card)
+		slots[burned].erase("card")
 	for slot in slots:
 		for node in slot.values():
 			remove_child(node)
 			node.queue_free()
 	slots = []
-	if visible and state.pending[0].kind == "talent":
+	if is_talent():
 		_build_talents()
 	_layout()
+	if burned >= 0 and is_talent() and slots[burned].has("card"):
+		_reveal(slots[burned])
+	# 烧着的在最上面（露出来的那张从它下面移上来）
+	for group in find_children("*", "CanvasGroup", false, false):
+		move_child(group, -1)
 	queue_redraw()
 
 
@@ -140,10 +152,13 @@ func _build_talents() -> void:
 			continue
 		var slot := {}
 		if stack.size() > 1:
-			slot.under = _talent_back(head.quality)
+			slot.under = TalentCard.back(head.quality)
 			add_child(slot.under)
-		slot.card = _talent_card(stack[0], head.quality, i)
-		add_child(slot.card)
+		var card := TalentCard.make(stack[0])
+		card.name = "Talent%d" % i
+		card.pressed.connect(func(): chose.emit(i))
+		slot.card = card
+		add_child(card)
 		if state.can_discard(i) == "":
 			var close := HitButton.make(CLOSE_ICON, X_RADIUS[global_var.touch] * 2)
 			close.name = "Discard%d" % i
@@ -192,71 +207,46 @@ func _layout() -> void:
 			slot.close.position = at + Vector2(geometry.w + X_OUT - xr, -X_OUT - xr)
 
 
-## 一张素的天赋：品质的外框和底色，类别的名字，说明（数按数据填好）；整张是按钮
-func _talent_card(id: String, quality: int, index: int) -> Button:
-	var style: Dictionary = QUALITY[quality]
-	var card := Button.new()
-	card.name = "Talent%d" % index
-	card.theme_type_variation = &"PlainButton"
-	card.focus_mode = FOCUS_NONE
-	card.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	card.set_meta("talent", id)
-	card.pressed.connect(func(): chose.emit(index))
-	card.draw.connect(func():
-		var box := StyleBoxFlat.new()
-		box.bg_color = style.bg.lightened(0.05) if card.is_hovered() else style.bg
-		box.set_corner_radius_all(16)
-		box.border_color = style.line
-		box.set_border_width_all(3)
-		box.shadow_color = Color(style.line, 0.35) if card.is_hovered() else Color(0, 0, 0, 0.55)
-		box.shadow_size = 18
-		card.draw_style_box(box, Rect2(Vector2.ZERO, card.size)))
-	card.mouse_entered.connect(card.queue_redraw)
-	card.mouse_exited.connect(card.queue_redraw)
-	var column := VBoxContainer.new()
-	column.mouse_filter = MOUSE_FILTER_IGNORE
-	column.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 20)
-	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", 14)
-	var title := Label.new()
-	title.text = "talent_category." + TalentDB.talent(id).category
-	title.add_theme_font_override("font", SERIF_HEAVY)
-	title.add_theme_font_size_override("font_size", 34)
-	title.add_theme_color_override("font_color", style.title)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.mouse_filter = MOUSE_FILTER_IGNORE
-	column.add_child(title)
-	var rule := ColorRect.new()
-	rule.color = Color(style.line, 0.4)
-	rule.custom_minimum_size = Vector2(0, 1)
-	rule.mouse_filter = MOUSE_FILTER_IGNORE
-	column.add_child(rule)
-	var desc := Label.new()
-	desc.text = TalentDB.desc(id)
-	desc.add_theme_font_override("font", SANS_MEDIUM)
-	desc.add_theme_font_size_override("font_size", 26)
-	desc.add_theme_color_override("font_color", Color(1, 1, 1, 0.92))
-	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.mouse_filter = MOUSE_FILTER_IGNORE
-	column.add_child(desc)
-	card.add_child(column)
-	return card
+## 删掉的那张：套一个烧散的 CanvasGroup，烧完去掉
+func _burn(card: TalentCard) -> void:
+	var group := Dissolve.group(40.0)
+	add_child(group)
+	card.reparent(group)
+	card.name = "Burning"
+	card.disabled = true
+	card.mouse_filter = MOUSE_FILTER_IGNORE
+	var material: ShaderMaterial = group.material
+	var tween := group.create_tween()
+	tween.tween_method(func(v: float): material.set_shader_parameter("progress", v), 0.0, 1.0, BURN) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_callback(group.queue_free)
 
 
-## 下面盖着的那张：同一品质的框，暗的，不画内容
-func _talent_back(quality: int) -> Control:
-	var style: Dictionary = QUALITY[quality]
-	var back := Control.new()
-	back.mouse_filter = MOUSE_FILTER_IGNORE
-	back.draw.connect(func():
-		var box := StyleBoxFlat.new()
-		box.bg_color = style.bg.darkened(0.45)
-		box.set_corner_radius_all(16)
-		box.border_color = style.line.darkened(0.35)
-		box.set_border_width_all(3)
-		back.draw_style_box(box, Rect2(Vector2.ZERO, back.size)))
-	return back
+## 露出来的那张：先是背面在原来盖着的地方，移上来，翻过来（横着收窄再展开），发一下白光
+func _reveal(slot: Dictionary) -> void:
+	var card: TalentCard = slot.card
+	var at := card.position
+	var flip := TalentCard.back(card.quality)
+	flip.size = card.size
+	flip.position = at + Vector2.ONE * UNDER
+	flip.pivot_offset = card.size / 2
+	add_child(flip)
+	move_child(flip, card.get_index())
+	slot.flip = flip
+	card.visible = false
+	card.pivot_offset = card.size / 2
+	card.scale.x = 0.0
+	var tween := flip.create_tween()
+	tween.tween_interval(RISE_DELAY)
+	tween.tween_property(flip, "position", at, RISE).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(flip, "scale:x", 0.0, FLIP).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tween.tween_callback(func():
+		flip.visible = false
+		card.visible = true
+		card.glow = 1.0
+		var open := card.create_tween()
+		open.tween_property(card, "scale:x", 1.0, FLIP).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		open.tween_property(card, "glow", 0.0, SHINE))
 
 
 ## 叉：暗红的圆、浅红的边和叉

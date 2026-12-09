@@ -273,7 +273,8 @@ func _check_retry_and_continue() -> void:
 		_fail("输了继续应进入第 3 回合、生命少 1，实际第 %d 回合、生命 %d" % [state.turn, state.life])
 
 
-## 第 3 回合是天赋的回合：占着商店的位置，3 个位置；删掉第 1 个位置的（露出下面那张），选第 2 个位置的
+## 第 3 回合是天赋的回合：占着商店的位置，3 个位置，每个位置一张天赋卡（徽章、TalentDB.desc 的说明），盖着的露出背面。
+## 删掉第 1 个位置的：那张烧散，露出下面那张（移上来、翻开、白光褪掉）；再删就空了；删到一共只剩 1 张时没有叉，点它就是选它
 func _check_talent() -> void:
 	var panel: PendingPanel = page.pending_panel
 	if not panel.visible or not panel.is_talent() or panel.slots.size() != RunState.TALENT_SLOTS or not page.start_button.disabled:
@@ -281,16 +282,31 @@ func _check_talent() -> void:
 		return
 	var first: String = state.pending[0].slots[0][0]
 	var under: String = state.pending[0].slots[0][1] if state.pending[0].slots[0].size() > 1 else ""
-	var card: Button = panel.slots[0].card
-	if card.get_meta("talent") != first or not TalentDB.desc(first) in card.find_children("*", "Label", true, false).map(func(l): return l.text):
-		_fail("天赋的牌应写 TalentDB.desc 的说明")
+	var card: TalentCard = panel.slots[0].card
+	if card.talent != first or not TalentDB.desc(first) in card.find_children("*", "Label", true, false).map(func(l): return l.text):
+		_fail("天赋卡应写 TalentDB.desc 的说明")
+	if under and (not panel.slots[0].has("under") or panel.slots[0].under.talent != ""):
+		_fail("盖着的那张应露出背面")
 	panel.find_child("Discard0", true, false).pressed.emit()
 	await runner._frames(1)
-	panel = page.pending_panel
-	if state.pending[0].slots[0].has(first) or (under and panel.slots[0].card.get_meta("talent") != under):
+	if state.pending[0].slots[0].has(first) or (under and panel.slots[0].card.talent != under):
 		_fail("删掉之后应露出下面那张")
-	var chosen: String = state.pending[0].slots[1][0]
-	panel.find_child("Talent1", true, false).pressed.emit()
+	var burning := panel.find_children("*", "CanvasGroup", false, false)
+	if burning.size() != 1 or burning[0].get_child(0).talent != first:
+		_fail("删掉的那张应烧散")
+	await runner.create_timer(PendingPanel.BURN + PendingPanel.RISE_DELAY + PendingPanel.RISE + 2 * PendingPanel.FLIP + PendingPanel.SHINE + 0.1).timeout
+	if panel.find_children("*", "CanvasGroup", false, false) or (under and (not panel.slots[0].card.visible or panel.slots[0].card.scale != Vector2.ONE
+			or panel.slots[0].card.glow != 0.0 or panel.slots[0].flip.visible)):
+		_fail("删除的动画播完：烧散的去掉，露出来的那张翻开、白光褪掉")
+	# 再删第 1 个位置就空了；删到一共只剩 1 张时没有叉
+	for i in [0, 1, 1, 2]:
+		if state.can_discard(i) == "":
+			panel.find_child("Discard%d" % i, true, false).pressed.emit()
+			await runner._frames(1)
+	if not panel.slots[0].is_empty() or panel.find_children("Discard*", "", true, false):
+		_fail("删空的位置应是空的，一共只剩 1 张时不应有叉")
+	var chosen: String = state.pending[0].slots[2][0]
+	panel.find_child("Talent2", true, false).pressed.emit()
 	await runner._frames(1)
 	if state.talents.is_empty() or state.talents[0].id != chosen:
 		_fail("点一张明的天赋就是选它")

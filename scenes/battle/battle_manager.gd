@@ -53,7 +53,6 @@ const ACT_SCALE := 1.04
 const SPECIAL_LIT_TIME := 0.6
 ## 连续多少次完全相同的交战算僵持，之后直接跳到结束
 const STALEMATE_REPEATS := 3
-const DISSOLVE := preload("res://scenes/battle/fx/dissolve.gdshader")
 const BEAM_CYAN := Color("29c4d6")
 const RALLY_SPARK := Color("ffb66e")
 ## 挂在基础技能结算上、给角色加战斗力的被动（回放时跟在那一下后面）
@@ -62,9 +61,6 @@ const ANNIHILATE_ORB := Color("b48cff")
 const BLESS_BEAM := Color("f2c94c")
 ## 八咫镜这类给己方全体加战斗力的被动：每个人身上爆开的光
 const PASSIVE_BURST := Color("fff4cc")
-
-## 烧散用的噪声
-static var _noise: ImageTexture
 
 ## 双方当前在场的卡牌节点
 var player_battle_fields = {1: [], 2: []}
@@ -673,18 +669,8 @@ func _dissolve(card) -> void:
 	if _detail() == 0:
 		card.visible = false
 		return
-	if not _noise:
-		var noise := FastNoiseLite.new()
-		noise.frequency = 0.02
-		noise.fractal_octaves = 3
-		_noise = ImageTexture.create_from_image(noise.get_seamless_image(256, 256))
-	var material := ShaderMaterial.new()
-	material.shader = DISSOLVE
-	material.set_shader_parameter("noise", _noise)
-	var group := CanvasGroup.new()
-	group.fit_margin = 60.0
-	group.clear_margin = 60.0
-	group.material = material
+	var group := Dissolve.group()
+	var material: ShaderMaterial = group.material
 	card.add_child(group)
 	card.face.reparent(group, false)
 	var tween := create_battle_tween().set_parallel(false)

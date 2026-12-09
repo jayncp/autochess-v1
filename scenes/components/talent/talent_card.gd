@@ -5,7 +5,7 @@ extends Button
 ## 外框是品质的材质（素材 assets/ui/talents/card_<品质>.png，按九宫格拉伸）；背面（talent 为空）是同一品质的框、菱格纹和
 ## 八角的封印（back_<品质>.png），封印里写问号。
 ## 大小由用的地方给，徽章、字都按高度缩放（高 300 时是样稿的大小）。说明放不下时字号往小缩（最小 MIN_FONT），
-## fits() 告诉原来的字号放不放得下（天赋的说明按卡面的字数过一遍：cli/talent_fit.gd）。
+## fits()、lines() 告诉原来的字号放不放得下、折成几行（天赋的说明按卡面的字数过一遍：cli/talent_fit.gd）。
 ## 整张是按钮（选天赋时点一下就是选它）；背面不接收点击。glow 是刚翻开时的一圈白光（0–1）。
 
 ## 高 300 时的尺寸：上面留的空（边框 5 + 20）、徽章、分隔线上下的空、左右留的空（边框 5 + 22）、下面留的空
@@ -38,6 +38,7 @@ var glow := 0.0:
 
 var _desc := Label.new()
 var _fits := true
+var _lines := 0
 
 static var _frames := {}
 
@@ -86,6 +87,18 @@ func fits() -> bool:
 	return _fits
 
 
+## 原来的字号下说明折成几行
+func lines() -> int:
+	_layout()
+	return _lines
+
+
+## 原来的字号下，分隔线下面那一块最多放几行
+func max_lines() -> int:
+	var k := size.y / BASE_H
+	return floori((size.y - (TOP + ICON + 2 * RULE_GAP + 1 + BOTTOM) * k + 1) / (roundi(FONT * k) * LINE))
+
+
 ## 说明排在分隔线下面那一块里，上下居中；放不下就一号一号缩小
 func _layout() -> void:
 	_desc.visible = talent != ""
@@ -102,8 +115,11 @@ func _layout() -> void:
 		var font_size := roundi(font * k)
 		_desc.add_theme_font_size_override("font_size", font_size)
 		_desc.add_theme_constant_override("line_spacing", roundi(font_size * LINE - SANS_MEDIUM.get_height(font_size)))
+		var count := _desc.get_line_count()
+		if font == FONT:
+			_lines = count
 		_fits = font == FONT
-		if _desc.get_line_count() * font_size * LINE <= room + 1:
+		if count * font_size * LINE <= room + 1:
 			break
 	_desc.size = Vector2(width, room)
 
