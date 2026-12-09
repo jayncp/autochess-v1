@@ -11,8 +11,11 @@ extends BoardDrag
 ## - 效果牌（卡包、快速升级、清仓，在手牌最后）：点一下和角色、装备一样打开细看面板，里面是"打开 / 使用"（不能用时灰着，
 ##   问 RunState.can_use）；双击就是用；拖在手牌那一排里是挪位置，拖出这一排整屏铺一层淡青、写"松开就打开 / 使用"，松手就是用，
 ##   不能用时灰色写"现在不能用"，松手弹回；不能卖（拖的时候没有卖出那一条）。
-## - 待选的牌（打开的卡包、天赋给的几张里选 1 张）：占着商店的位置（中心由页面给），下面写"已有 N"；点一下就是选它，
+## - 待选的牌（打开的卡包、天赋给的几张里选 1 张、置换）：占着商店的位置（中心由页面给），下面写"已有 N"；点一下就是选它，
 ##   长按、PC 右键细看（同商店的牌）；拿不起来。
+## - 对着目标用的效果牌（docs/plans/target-items.md 第 6 节）：拖到场上能用的目标上（卡位亮、写动作名，装备的效果牌拖到带装备的角色上
+##   是对它身上那件用），拖到别处是放回手牌；没有整屏的"用"。点"使用"、双击是点选目标（start_pick）：压暗、场上和手牌里能用的
+##   目标亮，点一个就用；点空白处、右键、Esc 取消，这时别的操作都不响应。用了之后：变掉的牌原地翻一下，打上标签的飘一个加成的数。
 ## 拖动时能放的区域和动作名都问 RunState.can_drop。
 
 ## 卡位、手牌之间移动的时长（放回原处用 BoardDrag.MOVE_TIME）
@@ -54,6 +57,18 @@ var _spawn = null
 ## 待选的牌（最上面那项摆出来的几张）：节点、每张的中心（页面给）；打开卡包时由动画（PackFx）带着飞过去
 var pending_cards: Array = []
 var pending_centers: Array = []
+## 点选目标的状态：正在用的那张效果牌的节点；不在点选时为 null
+var picking = null
+## 用了效果牌之后的飘字（打上的标签）
+var badges := BadgeLayer.new()
+## 对着目标用的效果牌的动作名（翻译 key），按效果；没列的是"使用"
+const AIM_LABELS := {"copy": "ui.drop.copy", "evolve": "ui.drop.evolve", "reroll": "ui.drop.reroll", "swap": "ui.drop.swap_card"}
+## 变掉的牌原地翻一下的时长（收窄、展开各一半）
+const FLIP_TIME := 0.24
+
+
+func _ready() -> void:
+	add_child(badges)
 
 
 # ---------- 按状态摆卡 ----------
@@ -479,6 +494,12 @@ func preview_band() -> Rect2:
 func drop_zones(card) -> Array:
 	var from := place_of(card)
 	var zones := []
+	if ItemDB.has(card.card_id) and ItemDB.item(card.card_id).kind == "target":
+		zones = target_zones(from[1], false)
+		zones.append({"rect": hand_zone, "label": "ui.drop.hand", "target": "hand", "style": "hand"})
+		for band in band_zones:
+			zones.append({"rect": band, "label": "", "target": "hand", "style": ""})
+		return zones
 	if ItemDB.has(card.card_id):
 		zones.append({"rect": hand_zone, "label": "ui.drop.hand", "target": "hand", "style": "hand"})
 		for band in band_zones:
@@ -527,12 +548,123 @@ func drop_card(target) -> void:
 	elif target is String and target == "use":
 		page.use_item(card)
 		return
+	elif target is Array:
+		page.use_target(card, target)
+		return
 	elif from[0] == RunState.HAND:
 		out = state.drop(from, from)
 	if out == null or out.reason == "same":
 		return_card(card)
 		return
 	_apply_from(card, out)
+
+
+# ---------- 对着目标用的效果牌 ----------
+
+## 手牌第 i 张效果牌能用的目标的区域：场上的（卡位，角色身上的装备也是那个卡位），with_hand 时再加手牌里的（卡牌的范围；
+## 叠压着的后面那张在上面，先找它）。区域的 target 是目标的位置
+func target_zones(i: int, with_hand: bool) -> Array:
+	var def := ItemDB.item(state.hand[i].card)
+	var label: String = AIM_LABELS.get(def.do, "ui.drop.apply")
+	var zones := []
+	var hand_zones := []
+	for at in state.targets(i):
+		if at[0] == RunState.LINEUP:
+			zones.append({"rect": slot_rect(slots[at[1]]), "label": label, "target": at, "style": "slot"})
+		elif with_hand:
+			var node = card_at([RunState.HAND, at[1]])
+			if node:
+				hand_zones.push_front({"rect": _rect(node), "label": label, "target": at, "style": "slot"})
+	return zones + hand_zones
+
+
+## 进入点选目标的状态（细看面板的"使用"、双击）；一个能用的目标都没有时牌抖一下
+func start_pick(card) -> void:
+	var at := place_of(card)
+	if at.is_empty() or at[0] != RunState.HAND or card_being_dragged:
+		return
+	var zones := target_zones(at[1], true)
+	if zones.is_empty():
+		CardDetail.shake(card)
+		return
+	picking = card
+	if peek:
+		peek.cancel()
+	layer = DragLayer.open_pick(get_parent(), card.card_id, zones, safe_rect())
+	layer.point(get_global_mouse_position())
+
+
+## 退出点选目标的状态
+func end_pick() -> void:
+	picking = null
+	if layer:
+		layer.queue_free()
+		layer = null
+
+
+## 点选目标时：指针下的目标发光；点一个目标就用，点空白处、右键取消；别的输入都不往下传
+func _input(event: InputEvent) -> void:
+	if picking == null:
+		super._input(event)
+		return
+	if event is InputEventMouseMotion:
+		layer.point(get_global_mouse_position())
+	elif event is InputEventMouseButton and event.pressed:
+		get_viewport().set_input_as_handled()
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			pick_at(get_global_mouse_position())
+		else:
+			end_pick()
+
+
+## 点选目标时点了 p：在一个目标上就对它用，不在就取消
+func pick_at(p: Vector2) -> void:
+	var zone: Dictionary = layer.zone_at(p) if layer else {}
+	var card = picking
+	end_pick()
+	if zone:
+		page.use_target(card, zone.target)
+
+
+## Esc（SceneManager 先问它）：点选目标时取消点选
+func cancel_drag() -> bool:
+	if picking != null:
+		end_pick()
+		return true
+	return super.cancel_drag()
+
+
+## 做完一个操作之后的表现：原地换了的牌翻一下（收窄再展开），打上标签的牌上飘一个加成的数
+func play_effects(events: Array) -> void:
+	for e in events:
+		match e.type:
+			"replace":
+				var node = card_at(e.at.slice(0, 2))
+				if node:
+					var tween: Tween = node.create_tween()
+					tween.tween_property(node, "scale:x", 0.0, FLIP_TIME / 2).set_trans(Tween.TRANS_SINE)
+					tween.tween_property(node, "scale:x", 1.0, FLIP_TIME / 2).set_trans(Tween.TRANS_SINE)
+			"tag":
+				var node = card_at(e.at.slice(0, 2))
+				if node:
+					badges.add(node, tag_badge(e.tag), 1.0)
+
+
+## 一条标签的飘字：战斗力加绿，基础技能、词条的白字写数，别的写这条标签的文字
+static func tag_badge(tag: Dictionary) -> FloatBadge:
+	var n: int = tag.get("amount", 0) * tag.get("count", 1) if tag.get("amount") is int else 0
+	match tag.kind:
+		"strength":
+			return FloatBadge.phrase(tr_static("ui.detail.strength"), n)
+		"skills":
+			return FloatBadge.skill(tag.skill, n, true) if tag.has("skill") else FloatBadge.phrase(tr_static("keyword.any"), n, true)
+		"keyword":
+			return FloatBadge.keyword(tag.keyword, n if tag.amount != null else null, true)
+	return FloatBadge.phrase(CardTags.text(tag))
+
+
+static func tr_static(key: String) -> String:
+	return String(TranslationServer.translate(key))
 
 
 ## 松在手牌区：排在指针左边的几张后面（不算拖着的这张）

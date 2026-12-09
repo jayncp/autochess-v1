@@ -130,7 +130,7 @@ const TALENT_SLOTS := 3
 const TALENT_OFFER := 6
 ## 玩家的操作（方法名）：做成之后调 on_op。流程调的（start_round、offer_talents、after_battle、gain、lose、replace）不算
 const PLAYER_OPS := ["refresh", "set_locked", "buy", "buy_level", "sell", "drop", "split", "unequip", "sort_hand", "use",
-	"choose_card", "discard_talent", "choose_talent", "debug_gold"]
+	"choose_card", "discard_talent", "choose_talent", "debug_gold", "debug_item"]
 
 
 ## 一个操作的结果：reason 不为空就是没做（原因见文件开头），events 是发生了什么
@@ -977,6 +977,13 @@ func choose_talent(index: int) -> Outcome:
 func debug_gold(amount: int) -> Outcome:
 	gold += amount
 	return _done("debug_gold", [amount], Outcome.new("", [{"type": "gold", "gold": amount}]))
+
+
+## 调试版的入口：直接拿一张效果牌（不触发天赋；对局记录里看得出用过）
+func debug_item(id: String) -> Outcome:
+	if not ItemDB.has(id):
+		return Outcome.new("unknown")
+	return _done("debug_item", [id], Outcome.new("", _gain(id)))
 
 
 ## 选了的天赋一共几颗星（银 1、金 2、彩 3；别的天赋给的不算），对手的补偿用

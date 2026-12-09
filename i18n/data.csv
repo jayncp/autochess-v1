@@ -290,19 +290,19 @@ item_desc.star_5,5★ 角色或装备，3 选 1
 item_desc.level_up,使用后立即升 1 级
 item_desc.level_up_low,5 级及以下可用，使用后立即升 1 级
 item_desc.clearance,把场上所有角色和装备按原价卖出
-item_desc.copier_low,对一名 1★–3★ 角色使用，获得一张它的普通版
-item_desc.copier_high,对一名角色使用，获得一张它的普通版
-item_desc.equip_copier,对一件装备使用，获得一件相同的
-item_desc.evolution,对一名 1★–4★ 角色使用，它变成随机的高 1 星的角色
-item_desc.swap,对一名角色使用，从 3 张同星级的随机角色里选一张换掉它
-item_desc.equip_reforge,对一件装备使用，它变成同星级的另一件随机装备
-item_desc.equip_evolution,对一件 1★–4★ 装备使用，它变成高 1 星的随机装备
-item_desc.protein,对一名角色使用，它的战斗力永久 +15
-item_desc.skill_book,对一名角色使用，它的每个基础技能数值永久 +2
-item_desc.force_field,对一名角色使用，它永久附加 1 层庇护
-item_desc.seize_chance,对一名角色使用，它永久附加一个随机的、自己没有的时机
-item_desc.all_seeing_eye,对一名角色使用，它永久附加全部三个时机
-item_desc.call_friends,对一名角色使用，获得 4 张和它有共同种族的随机角色（星级按现在等级的商店）
+item_desc.copier_low,对 1★–3★ 角色使用，获得一张它的普通版
+item_desc.copier_high,对角色使用，获得一张它的普通版
+item_desc.equip_copier,对装备使用，获得一件相同的
+item_desc.evolution,对 1★–4★ 角色使用，变成随机的高 1 星角色
+item_desc.swap,对角色使用，从 3 张同星级的随机角色里选一张换掉它
+item_desc.equip_reforge,对装备使用，变成同星级的另一件随机装备
+item_desc.equip_evolution,对 1★–4★ 装备使用，变成高 1 星的随机装备
+item_desc.protein,对角色使用，战斗力永久 +15
+item_desc.skill_book,对角色使用，每个基础技能数值永久 +2
+item_desc.force_field,对角色使用，永久附加 1 层庇护
+item_desc.seize_chance,对角色使用，永久附加一个随机的、自己没有的时机
+item_desc.all_seeing_eye,对角色使用，永久附加全部三个时机
+item_desc.call_friends,对角色使用，获得 4 张和它有共同种族的随机角色
 talent_category.resource,直接给资源
 talent_category.income,每回合的收入
 talent_category.interest,利息和存钱

@@ -1115,6 +1115,7 @@ func _adventure_shots(manager: Node) -> void:
 	await _adventure_battle(manager, "draw", [["soldier", ""]], 0, "soldier")
 	await _adventure_battle(manager, "final", [["soldier", ""]], 1)
 	await _bonus_shots(manager)
+	await _target_item_shots(manager)
 	# 结算页
 	for end in ["out", "stop", "clear"]:
 		run = await _adventure_run(manager)
@@ -1230,6 +1231,38 @@ func _record_shots(manager: Node) -> void:
 	await _shot("record_old")
 	manager.load_menu_scene()
 	await _frames(3)
+
+
+## 对着目标用的效果牌（docs/plans/target-items.md 第 6 节）：拖蛋白粉到场上的目标（能用的卡位亮、写"使用"）、点选目标的状态
+## （高级复制器：场上和手牌里能用的都亮，上面一行提示）、用了之后（蛋白粉打上的标签飘一个数、复制出来的飞进手牌）、置换摆出来的几张、
+## 效果牌的卡面一览
+func _target_item_shots(manager: Node) -> void:
+	var run := await _adventure_run(manager, ["protein", "copier_high", "swap"])
+	var page: Control = manager.current_scene
+	var board = page.board
+	var state := run.player
+	var at := func(id: String) -> Node: return board.card_at([RunState.HAND, state.hand.map(func(i): return i.card).find(id)])
+	var protein = at.call("protein")
+	board.start_drag(protein)
+	board.drag_to(board.slots[1].position)
+	await _frames(4)
+	await _shot("adv_item_drag")
+	board.finish_drag()
+	await create_timer(0.35).timeout
+	await _shot("adv_item_used")
+	page.use_item(at.call("copier_high"))
+	board.layer.point(board.slots[0].position)
+	await _frames(4)
+	await _shot("adv_item_pick")
+	board.end_pick()
+	page.use_target(at.call("swap"), [RunState.LINEUP, 2])
+	await _frames(6)
+	await _shot("adv_item_swap")
+	AdventureRun.current = null
+	manager.load_menu_scene()
+	await _frames(3)
+	var faces := ItemDB.all().keys().filter(func(id): return ItemDB.item(id).kind == "target").map(func(id): return {"card": id, "scale": 0.55})
+	await _card_page("cards_items", [["对着目标用的效果牌", faces.slice(0, 7)], ["", faces.slice(7)]])
 
 
 ## 加成的标签（docs/plans/card-tags.md 第 7 节）：全队的加成（上场的角色战斗力各 +5、3 名以上动物时狂暴 +2）和牌上的标签
