@@ -208,9 +208,9 @@ func _test_kin() -> void:
 	_conserved(state, "呼朋引伴之后")
 
 
-## 小经济规则、小卡池加 MORE，拿到 effects 这条天赋（id 是 tt）之前先摆好：场上 field、手牌 hand（[角色, 装备]）
-func _talent_state(effects: Array, field: Array, hand := []) -> RunState:
-	var config := RunConfig.new(1, ECONOMY.duplicate(true), CARDS + MORE)
+## 小经济规则、小卡池加 MORE（再加 extra），拿到 effects 这条天赋（id 是 tt）之前先摆好：场上 field、手牌 hand（[角色, 装备]）
+func _talent_state(effects: Array, field: Array, hand := [], extra := []) -> RunState:
+	var config := RunConfig.new(1, ECONOMY.duplicate(true), CARDS + MORE + extra)
 	config.talents = {"tt": _t(effects, 2)}
 	config.talent_order = [1, 2, 3]
 	var state := RunState.new(config)
@@ -224,34 +224,91 @@ func _talent_state(effects: Array, field: Array, hand := []) -> RunState:
 	return state
 
 
-## 成长装备：衍生卡（不进牌库），天赋给的时候带着成长；每回合开始时长一次（在手牌、装在角色身上、换人带都长）；
-## 卡面的战斗力是长了的；细看面板里从 0 开始也算生效；存读不丢；卖掉不回牌库
+## 成长装备（第 5 节）：衍生卡（不进牌库），I、II 两件，特殊技能是"每回合开始时，携带的角色战斗力永久 +4"（CardDB.GROW）。
+## 每回合开始时，场上的角色合并之后有它的，自己加一条战斗力的标签（来源是这件装备，同一来源加次数，装备上不挂）；
+## 手牌里带着的、单独放着的不长；盖掉角色自己的特殊技能，卸下回来；附加的词条不受影响；换人之后原来的角色留着加成、新的从下一回合开始长；
+## 复制出来的也有效，重铸、进化之后没有了；战斗里不做事；存读；卖掉不回牌库
 func _test_growth() -> void:
 	_groups += 1
-	var grow := {"kind": "grow", "amount": 4, "total": 0}
-	var state := _talent_state([{"when": "now", "do": "card", "card": "growth_gear", "tags": [grow]}], [["tiger", ""], ["soldier", ""]])
+	# 场上牛头人（自己的特殊技能：坚固4、交战时获得坚固1）、老虎；手牌士兵；卡池再加 3★、4★ 装备（重铸、进化要有得变）
+	var state := _talent_state([{"when": "now", "do": "card", "card": "growth_gear_1"}], [["minotaur", ""], ["tiger", ""]], [["soldier", ""]],
+		["war_drum", "general_token"])
 	var gear: Dictionary = state.hand[-1]
-	_same([gear.card, gear.tags, state.pool.counts.has("growth_gear")], ["growth_gear", [{"kind": "grow", "amount": 4, "total": 0, "source": "tt"}], false],
-		"拿到成长装备：带着成长（来源是这条天赋），不进牌库")
-	_same(CardTags.explain({}, CardDB.card("growth_gear"), [], gear.tags)[0].parts.map(func(p): return [p.text, p.active]), [["成长：每回合 +4，现在 +0", true]],
-		"细看面板：从 0 开始也算生效")
+	_same([gear, state.pool.counts.has("growth_gear_1"), CardDB.card("growth_gear_1").get("strength", 0), CardDB.card("growth_gear_2").strength],
+		[RunState.new_item("growth_gear_1"), false, 0, 12], "拿到成长装备 I：普通的一项，不带标签，不进牌库；I 的战斗力 0、II 的 12")
+	_same([CardDB.card_name("growth_gear_1"), load_card.special_skill_text(CardDB.card("growth_gear_2").special_skills)],
+		["成长装备 I", "每回合开始时，携带的角色战斗力永久 +4"], "卡名、卡面的特殊技能")
 	var out := state.start_round()
-	_same([_values(out.events, "grow", "at"), gear.tags[0].total], [[[RunState.HAND, 0]], 4], "回合开始时在手牌里长一次")
-	state.drop([RunState.HAND, 0], [RunState.LINEUP, 0])
+	_same([_values(out.events, "tag", "at"), gear.tags], [[], []], "单独放在手牌里不长")
+	state.drop([H, state.hand.size() - 1], [L, 0])
+	var minotaur: Dictionary = state.lineup_slots[0]
+	_same(CardDB.combine("minotaur", "growth_gear_1").special_skills, {CardDB.GROW: {"amount": 4}}, "带上之后盖掉牛头人自己的特殊技能")
+	out = state.start_round()
+	var grown := {"kind": "strength", "amount": 4, "source": "growth_gear_1"}
+	_same([_values(out.events, "tag", "at"), _values(out.events, "tag", "tag"), minotaur.tags, minotaur.equip.tags],
+		[[[L, 0]], [grown], [grown], []], "场上带着的长：战斗力的标签加在角色身上，装备上不挂")
 	state.start_round()
-	_same([state.lineup_slots[0].equip.tags[0].total, CardDB.combine("tiger", "growth_gear", [], state.lineup_slots[0].equip.tags).strength], [8, 4 + 8],
-		"装在角色身上照样长；战斗力是长了的")
+	var line: Dictionary = CardTags.explain(CardDB.card("minotaur"), CardDB.card("growth_gear_1"), minotaur.tags, [])[0]
+	var tags := state.tags_at([L, 0])
+	_same([minotaur.tags[0].count, CardDB.combine("minotaur", "growth_gear_1", tags.card, tags.equip).strength, [line.name, line.times, line.parts[0].text]],
+		[2, 15 + 8, ["成长装备 I", 2, "战斗力 +8"]], "同一来源加次数；细看面板写\"成长装备 I ×2 战斗力 +8\"")
+	# 防御力场附加的庇护：带着成长装备也在，照样长
+	state.gain("force_field")
+	state.use(state.hand.size() - 1, [L, 0])
+	tags = state.tags_at([L, 0])
+	_same(CardDB.combine("minotaur", "growth_gear_1", tags.card, tags.equip).special_skills, {CardDB.GROW: {"amount": 4}, "shelter": 1}, "附加的庇护不受影响")
+	state.start_round()
+	_same(minotaur.tags[0].count, 3, "附加了庇护照样长")
+	# 卸下：牛头人的特殊技能回来，加成留着，不再长
 	state.unequip(0)
-	state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, 1])
-	state.start_round()
-	_same(state.lineup_slots[1].equip.tags[0].total, 12, "换人带接着长")
+	tags = state.tags_at([L, 0])
+	_same([CardDB.combine("minotaur", "", tags.card, tags.equip).special_skills.keys(), minotaur.tags[0].count], [["sturdy", "grant", "shelter"], 3],
+		"卸下：自己的特殊技能回来，加成留着")
+	# 换人：给老虎带上，牛头人留着加成不再长，老虎从下一回合开始长
+	state.drop([H, state.hand.size() - 1], [L, 1])
+	_same(state.lineup_slots[1].tags, [], "刚带上的老虎这一回合不长")
+	out = state.start_round()
+	_same([_values(out.events, "tag", "at"), minotaur.tags[0].count, state.lineup_slots[1].tags], [[[L, 1]], 3, [grown]], "换人：牛头人留着、老虎开始长")
+	# 手牌里带着它的角色不长：士兵上场把老虎换下来（带着装备回到手牌里士兵原来的位置），之后再换回去
+	state.drop([H, 0], [L, 1])
+	out = state.start_round()
+	_same([_values(out.events, "tag", "at"), RunState.equip_id(state.hand[0]), state.hand[0].tags], [[], "growth_gear_1", [grown]],
+		"带着它的角色在手牌里不长")
+	state.drop([H, 0], [L, 1])
+	# 复制出来的也有效：装备复制器对老虎身上的那件，复制出来的给牛头人带上
+	state.gain("equip_copier")
+	state.use(state.hand.size() - 1, [L, 1, E])
+	state.drop([H, state.hand.size() - 1], [L, 0])
+	out = state.start_round()
+	_same([_values(out.events, "tag", "at"), minotaur.tags[0].count], [[[L, 0], [L, 1]], 4], "复制出来的也有效")
+	# 存读：接着长的一样
 	var saved := RunState.from_dict(_json(state.to_dict()), state.config)
-	_same(saved.lineup_slots[1].equip, state.lineup_slots[1].equip, "存读不丢")
+	state.start_round()
+	saved.start_round()
+	_same(saved.lineup_slots, state.lineup_slots, "存读之后接着长的一样")
+	_same(minotaur.tags[0].count, 5, "存读之前的照样长")
+	# 重铸、进化之后就是那件普通装备
+	state.gain("equip_reforge")
+	state.use(state.hand.size() - 1, [L, 0, E])
+	state.gain("equip_evolution")
+	state.use(state.hand.size() - 1, [L, 1, E])
+	_same([RunState.equip_id(minotaur), RunState.equip_id(state.lineup_slots[1])], ["war_drum", "general_token"], "重铸成 3★、进化成 4★ 的普通装备")
+	out = state.start_round()
+	_same([_values(out.events, "tag", "at"), minotaur.tags[0].count], [[], 5], "变掉之后不再长")
+	# 卖掉：得金币，不回牌库
+	state.gain("growth_gear_2")
 	var gold := state.gold
-	state.unequip(1)
-	state.sell([RunState.HAND, state.hand.size() - 1])
-	_same([state.gold - gold, state.pool.counts.has("growth_gear")], [state.sell_price("growth_gear"), false], "卖掉得金币，不回牌库")
+	state.sell([H, state.hand.size() - 1])
+	_same([state.gold - gold, state.pool.counts.has("growth_gear_2")], [state.sell_price("growth_gear_2"), false], "卖掉得金币，不回牌库")
 	_conserved(state, "成长装备之后")
+	# 战斗里不做事：老虎带成长装备 II 和不带装备、战斗力 +12 的老虎打同一个对手，结果、事件（开场的描述以外）都一样
+	var foe := [["minotaur", ""], ["tiger_man", "lionheart"]]
+	var geared := BattleSim.simulate([["tiger", "growth_gear_2"], ["soldier", ""]], foe)
+	var plain := BattleSim.simulate([["tiger", "", [{"kind": "strength", "amount": 12, "source": "x"}], []], ["soldier", ""]], foe)
+	_same([geared.events[0].p1[0].special_skills, geared.events[0].p1[0].strength], [{CardDB.GROW: {"amount": 4}}, plain.events[0].p1[0].strength],
+		"开场：带着它、战斗力一样")
+	_same([geared.winner, geared.p1, geared.p2, geared.wealth, geared.events.slice(1)], [plain.winner, plain.p1, plain.p2, plain.wealth, plain.events.slice(1)],
+		"战斗里不做事")
 
 
 ## 全场进化（选天赋那一刻场上的角色各进化一次，5★ 不变；没解锁的卡位不算）；手里的牌每回合变（手牌里的角色和单独的装备各变成同星级的
@@ -286,8 +343,8 @@ func _test_formal_items() -> void:
 		"t157": "获得 1 张高级复制器（对角色使用，获得一张它的普通版）；3 个回合后再获得 1 张",
 		"t158": "获得 1 张高级复制器；第 7、11、15 回合开始时各再获得 1 张低级复制器（对 1★–3★ 角色使用，获得一张它的普通版）",
 		"t168": "获得 3 张蛋白粉（对角色使用，战斗力永久 +15）",
-		"t169": "获得 1 件成长装备：每回合开始时它的战斗力永久 +4（从 0 开始，带不带在角色身上都长）",
-		"t170": "获得 1 件成长装备：战斗力 12，每回合开始时永久 +4（带不带在角色身上都长）",
+		"t169": "获得 1 件成长装备 I（每回合开始时，携带的角色战斗力永久 +4）",
+		"t170": "获得 1 件成长装备 II（战斗力 12；每回合开始时，携带的角色战斗力永久 +4）",
 		"t174": "获得 3 张装备重铸（对装备使用，变成同星级的另一件随机装备）",
 		"t178": "获得 4 金币；每回合开始时，手牌里的角色、单独的装备各变成同星级的另一张随机牌（觉醒保留）",
 	}

@@ -143,7 +143,8 @@ card.yata_mirror,八咫镜
 card.holy_sword,圣剑
 card.golden_chainmail,锁子黄金甲
 card.golden_serpent_head,金色蛇首
-card.growth_gear,成长装备
+card.growth_gear_1,成长装备 I
+card.growth_gear_2,成长装备 II
 race.beast,动物
 race.human,人族
 race.elf,精灵
@@ -211,6 +212,7 @@ effect.gain_skill_sum,自身战斗力 + 己方全体基础技能数值之和
 effect.gain_all_if_outnumbered,对方角色多于己方时，己方全体战斗力 +{amount}
 effect.damage_half_strength,对方交战位受到其战斗力一半的伤害
 effect.execute,对方交战位战斗力高于自身时，对其造成致命伤害
+effect.grow_each_round,每回合开始时，携带的角色战斗力永久 +{amount}
 target.self,自身
 target.next,下一位角色
 target.next_two,下两位
@@ -229,7 +231,6 @@ tag.timing,附加时机：%s
 tag.attach,附加：%s
 tag.attach_awaken,附加：%s唤醒下一位
 tag.talent,天赋·%s
-tag.grow,成长：每回合 +%d，现在 +%d
 tag.double_skills,基础技能、战斗力 ×2
 tag.equipment_times,装备的战斗力、基础技能 ×%d
 times.extra_resolve.1,一次
@@ -485,8 +486,8 @@ talent_desc.t165,获得 {0.count} 张防御力场（对角色使用，永久附�
 talent_desc.t166,获得 {0.count} 张蛋白粉（对角色使用，战斗力永久 +15）
 talent_desc.t167,获得 {0.count} 张蛋白粉（对角色使用，战斗力永久 +15）
 talent_desc.t168,获得 {0.count} 张蛋白粉（对角色使用，战斗力永久 +15）
-talent_desc.t169,获得 {0.count} 件成长装备：每回合开始时它的战斗力永久 +{0.tags.0.amount}（从 {0.tags.0.total} 开始，带不带在角色身上都长）
-talent_desc.t170,获得 {0.count} 件成长装备：战斗力 {0.tags.0.total}，每回合开始时永久 +{0.tags.0.amount}（带不带在角色身上都长）
+talent_desc.t169,获得 {0.count} 件成长装备 I（每回合开始时，携带的角色战斗力永久 +4）
+talent_desc.t170,获得 {0.count} 件成长装备 II（战斗力 12；每回合开始时，携带的角色战斗力永久 +4）
 talent_desc.t171,获得 {0.count} 张见机行事（对角色使用，永久附加一个随机的、自己没有的时机）
 talent_desc.t172,获得 {0.count} 张全知之眼（对角色使用，永久附加全部三个时机）
 talent_desc.t173,获得 {0.count} 张呼朋引伴（对角色使用，获得 4 张和它有共同种族的随机角色，星级只出现在等级的商店刷得出来的）

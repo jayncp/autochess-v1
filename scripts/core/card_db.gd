@@ -23,13 +23,15 @@ const SPECIAL_SKILLS := ["backlash", "sturdy", "assist", "immune_lethal", "on_tr
 	"lethal", "on_trigger_gain", "on_resolve_bonus", "halve_pre_battle_damage", "halve_noncombat_damage", "on_trigger_raise",
 	"on_resolve_gain",
 	"on_enemy_resolve_gain_all", "extra_resolve", "extra_round", "double_skills", "equipment_times", "copy_skills", "grant",
-	"clear_skills", "raise_skills", "gain_skill_sum", "gain_all_if_outnumbered", "damage_half_strength", "execute", "wealth"]
-## 描述型特殊技能：一种效果一个 id 加参数，不起词条名，卡面写整句（翻译 key 是 effect.<id>，{参数名} 换成参数）
+	"clear_skills", "raise_skills", "gain_skill_sum", "gain_all_if_outnumbered", "damage_half_strength", "execute", "wealth",
+	"grow_each_round"]
+## 描述型特殊技能：一种效果一个 id 加参数，不起词条名，卡面写整句（翻译 key 是 effect.<id>，{参数名} 换成参数）。
+## grow_each_round（成长装备）是战斗外的效果：每回合开始时 RunState 给场上带着它的角色加战斗力（GROW），BattleSim 认得、不做事
 const DESCRIPTIVE_SPECIALS := ["on_trigger_boost", "on_trigger_gain", "on_resolve_bonus", "halve_pre_battle_damage",
 	"halve_noncombat_damage",
 	"on_trigger_raise", "on_resolve_gain", "on_enemy_resolve_gain_all", "extra_resolve", "extra_round", "double_skills",
 	"equipment_times", "copy_skills", "grant", "clear_skills", "raise_skills", "gain_skill_sum", "gain_all_if_outnumbered",
-	"damage_half_strength", "execute"]
+	"damage_half_strength", "execute", "grow_each_round"]
 ## 写成参数字典的特殊技能和它们的参数；不在这里的写数值（如庇护的层数）或 null（如致命、千机之匣）。
 ## timings：带时机的特殊技能在哪些时机生效（属于特殊技能本身，和卡牌的时机无关）；
 ## skill：基础技能（"any" 是任意 / 所有基础技能；获得的可以是词条）；amount：数值（获得没有数值的词条时是 null）；
@@ -55,7 +57,10 @@ const SPECIAL_PARAMS := {
 	"damage_half_strength": ["timings"],
 	"execute": ["timings"],
 	"wealth": ["timings", "amount"],
+	"grow_each_round": ["amount"],
 }
+## 战斗外的效果：每回合开始时，带着它的角色（合并之后的特殊技能里有它）战斗力永久 +amount（docs/plans/target-items.md 第 5 节）
+const GROW := "grow_each_round"
 ## 按次数算的效果（多结算一次、多触发一轮、额外获得一份）的参数可以多写一个 times：正整数，不写等于 1（觉醒后是 2）
 const COUNTED_SPECIALS := ["extra_resolve", "extra_round", "copy_skills"]
 ## 被动的范围：自身、己方全体、开战时位于己方第 1 位的角色、自身和开战时位于己方第 2 位的角色、

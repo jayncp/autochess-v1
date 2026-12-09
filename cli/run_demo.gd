@@ -136,8 +136,6 @@ func _event(e: Dictionary) -> String:
 			return "用了%s的 %s" % [_place(e.from), _name(e.card)]
 		"replace":
 			return "%s的 %s 换成 %s" % [_place(e.at), _name(e.old), _name(e.card)]
-		"grow":
-			return "%s的 %s：%s" % [_place(e.at), _name(e.card), CardTags.text(e.tag)]
 		"choose":
 			if e.kind == "talent":
 				return "选了第 %d 个位置的天赋，其余放回天赋池" % (e.index + 1)

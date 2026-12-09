@@ -338,16 +338,13 @@ static func _check_card(e: Dictionary) -> Array:
 	if (card == null) == (e.get("filter") == null):
 		bad.append("card、filter 要写一个")
 	bad.append_array(_filter_problems(e))
-	if e.has("tags"):
-		bad.append_array(_check_tags(e))
 	return bad
 
 
 ## 给牌：指定的（card：id、kept 记住的那张、event 这件事那张牌），或者按条件抽的（filter，star 可以按数量的写法算；
 ## same 是 count 张同一种，each 是这一局卡池里符合的每种 1 张，odds 是按高几级的商店概率先定星级，awakened 是觉醒的）。
-## 一张一张拿（抽下一张时牌库已经少了上一张）；keep 记住给的第一张；tags 是给的牌带上的标签（成长装备的成长，来源是这条天赋）
+## 一张一张拿（抽下一张时牌库已经少了上一张）；keep 记住给的第一张
 static func _do_card(state: RunState, entry: Dictionary, e: Dictionary, ev: Dictionary) -> Array:
-	var tags: Array = e.get("tags", []).map(func(tag): return _with_source(tag, entry.id))
 	var count: int = e.get("count", DEFAULTS.count)
 	var awakened: bool = e.get("awakened", false)
 	var events := []
@@ -360,7 +357,7 @@ static func _do_card(state: RunState, entry: Dictionary, e: Dictionary, ev: Dict
 			id = CardDB.base_id(ev.get("card", ""))
 		for n in count:
 			given.append(id)
-			events.append_array(state._gain(id, tags))
+			events.append_array(state._gain(id))
 	else:
 		var where: Dictionary = e.filter.duplicate()
 		if e.has("star"):
@@ -377,7 +374,7 @@ static func _do_card(state: RunState, entry: Dictionary, e: Dictionary, ev: Dict
 				break
 			id = CardDB.awakened_id(id) if awakened else id
 			given.append(id)
-			events.append_array(state._gain(id, tags))
+			events.append_array(state._gain(id))
 	if e.get("keep", false) and given and given[0] != "":
 		entry.kept = CardDB.base_id(given[0])
 	return events

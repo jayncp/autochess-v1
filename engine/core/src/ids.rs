@@ -129,10 +129,12 @@ pub enum Special {
     Execute,
     /// 〈时机〉财富 N：获得 N 金币，不改战斗力
     Wealth,
+    /// 每回合开始时携带的角色战斗力永久 +N：战斗外的效果（冒险模式的成长装备），结算里认得、不做事
+    GrowEachRound,
 }
 
 impl Special {
-    pub const COUNT: usize = 29;
+    pub const COUNT: usize = 30;
     pub const ALL: [Special; Special::COUNT] = [
         Special::Backlash,
         Special::Sturdy,
@@ -163,6 +165,7 @@ impl Special {
         Special::DamageHalfStrength,
         Special::Execute,
         Special::Wealth,
+        Special::GrowEachRound,
     ];
 
     pub fn id(self) -> &'static str {
@@ -196,6 +199,7 @@ impl Special {
             Special::DamageHalfStrength => "damage_half_strength",
             Special::Execute => "execute",
             Special::Wealth => "wealth",
+            Special::GrowEachRound => "grow_each_round",
         }
     }
 
@@ -222,7 +226,7 @@ impl Special {
             | Special::OnEnemyResolveGainAll => &[Skill, Amount],
             Special::ExtraResolve => &[Scope, Skill],
             Special::ExtraRound => &[Scope, Timing],
-            Special::EquipmentTimes => &[Amount],
+            Special::EquipmentTimes | Special::GrowEachRound => &[Amount],
             Special::CopySkills | Special::GainSkillSum | Special::DamageHalfStrength | Special::Execute => &[Timings],
             Special::Grant => &[Timings, Target, Skill, Amount],
             Special::ClearSkills => &[Timings, Target],

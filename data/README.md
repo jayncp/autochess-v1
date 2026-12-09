@@ -145,7 +145,7 @@
 
 ## derived.json
 
-衍生卡（`CardDB.is_derived`）：天赋、效果牌给的、商店里不卖的牌，格式同 `cards.json`，名字在翻译表 `card.<id>`（阵容码认得）。不进牌库（买不到、卖了不回牌库）、图鉴不列（`CardDB.all()` 里没有）；没有卡图时卡面显示图标。现在只有成长装备 `growth_gear`（3★ 装备，战斗力 0，天赋给的时候带着一条"成长"的标签）。
+衍生卡（`CardDB.is_derived`）：天赋、效果牌给的、商店里不卖的牌，格式同 `cards.json`，名字在翻译表 `card.<id>`（阵容码认得）。不进牌库（买不到、卖了不回牌库）、图鉴不列（`CardDB.all()` 里没有）；没有卡图时卡面显示图标。现在是两件成长装备：`growth_gear_1`（成长装备 I，3★，不带战斗力）、`growth_gear_2`（成长装备 II，3★，战斗力 12），特殊技能都是 `grow_each_round`（每回合开始时，携带的角色战斗力永久 +4；战斗外的效果，见 `docs/design/battle-rules.md` 6.3）。成长装备就是一件普通装备，复制、重铸、进化照常。同一种的几档在卡名后面加罗马数字（"成长装备 I""成长装备 II"），卡名同样要过阵容码的规则。
 
 ## talents.json
 
@@ -180,7 +180,7 @@
 | `modifier` | `stat`（`RunState.STATS` 里的）、`op`（`add`、`mul`、`set`）、`value`：改数的条目 |
 | `gold_floor` | `value`：金币的下限（透支，几个取低的） |
 | `block` | `ops`（`buy`、`refresh`、`level_up`、`sell`）：不能做的操作；`rounds` 只在从选的那个回合起几个回合；`debt` 为 `true` 时只在负债的回合（回合开始时发完钱、天赋做完，金币还小于 0） |
-| `card` | 给牌：`card` 指定的 id（卡牌或效果牌；`kept` 是这条天赋记住的那张，`event` 是买的那张），或者 `filter` 按条件随机（写法同卡包；`star` 可以写成数量）；`count` 几张；`same` 几张同一种；`each` 这一局卡池里符合的每种 1 张；`awakened` 觉醒的；`odds` 按高几级的商店概率先定星级；`keep` 记住给的第一张；`tags` 给的牌带上的标签（成长装备的 `{"kind": "grow", "amount": 4, "total": 0}`，来源是这条天赋） |
+| `card` | 给牌：`card` 指定的 id（卡牌或效果牌；`kept` 是这条天赋记住的那张，`event` 是买的那张），或者 `filter` 按条件随机（写法同卡包；`star` 可以写成数量）；`count` 几张；`same` 几张同一种；`each` 这一局卡池里符合的每种 1 张；`awakened` 觉醒的；`odds` 按高几级的商店概率先定星级；`keep` 记住给的第一张 |
 | `pick` | 从几张里选 1 张：`filter`、`count` 摆几张、`gain` 选中的拿几张、`awakened` |
 | `shop` | `star`：刷一次商店，都是这个星级 |
 | `shop_card` | 从商店随机拿走一张（不花钱，不算买） |

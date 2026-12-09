@@ -93,8 +93,8 @@ extends RefCounted
 ## - result {result}：打完一场，win、draw、loss
 ## - fortune {gold}：财富的金币
 ## - life {change, life}：生命变了多少、变成几点
-## - tag {at, card, tag}：天赋给场上 at 的牌打上一条标签（存在牌上，"每回合开始时永久 +1"这种）；效果牌打上的标签
-## - grow {at, card, tag}：每回合开始时 at 的牌身上的成长长了一次（tag 是长完的那条）
+## - tag {at, card, tag}：天赋给场上 at 的牌打上一条标签（存在牌上，"每回合开始时永久 +1"这种）；效果牌打上的标签；
+##   每回合开始时场上带着成长装备（CardDB.GROW）的角色加的战斗力
 
 const VERSION := 5
 const MAX_LEVEL := 7
@@ -566,7 +566,7 @@ func _tags_of(item: Dictionary, team_tags: Array) -> Dictionary:
 
 ## 进入下一个回合。第 1 回合（开局）：商店刷一批。
 ## 第 2 回合起：先按上一回合结束时的金币给利息，再发每回合的金币和经验（够了自动升级）、免费刷新的次数；
-## 商店没锁就免费换一批，锁了就不换，然后解锁；手牌、场上带着成长的牌各长一次（不管在不在角色身上）。之后是天赋的"每回合开始时"。
+## 商店没锁就免费换一批，锁了就不换，然后解锁；场上带着成长装备的角色战斗力永久加一次（_grow）。之后是天赋的"每回合开始时"。
 ## 最后记下这时是不是负债，重算天赋一直生效的（限时的到期、负债时禁止的）
 func start_round() -> Outcome:
 	var events := []
@@ -1214,16 +1214,22 @@ func _xp_levels() -> Array:
 	return events
 
 
-## 每回合开始时：手牌、场上（和角色身上的装备）带着会长的标签的各长一次（CardTags.on_round）
+## 每回合开始时（docs/plans/target-items.md 第 5 节）：场上（解锁了的卡位）的角色合并之后的特殊技能里有
+## "每回合开始时，携带的角色战斗力永久 +N"（CardDB.GROW，成长装备）的，角色自己加一条战斗力 +N 的标签，
+## 来源是带着这个特殊技能的那张牌（同一来源的加次数）。按合并之后的算：装备盖掉了它就不加，以后别的牌带它也加；
+## 手牌里的（带着它的角色、单独的成长装备）不加。加的是角色的：卸下装备、换人之后留在原来的角色身上
 func _grow() -> Array:
 	var events := []
-	for zone in [LINEUP, HAND]:
-		var list := _zone(zone)
-		for k in list.size():
-			for at in [[zone, k], [zone, k, EQUIP]]:
-				var item := item_at(at)
-				for tag in CardTags.on_round(item.get("tags", [])):
-					events.append({"type": "grow", "at": at, "card": item.card, "tag": tag.duplicate()})
+	for i in slots():
+		var unit: Dictionary = lineup_slots[i]
+		if unit.is_empty():
+			continue
+		var tags := tags_at([LINEUP, i])
+		var merged := CardDB.combine(unit.card, equip_id(unit), tags.card, tags.equip)
+		if merged.special_skills.has(CardDB.GROW):
+			var tag := {"kind": "strength", "amount": merged.special_skills[CardDB.GROW].amount, "source": merged.special_source}
+			CardTags.add(unit.tags, tag)
+			events.append({"type": "tag", "at": [LINEUP, i], "card": unit.card, "tag": tag})
 	return events
 
 
@@ -1237,18 +1243,15 @@ func position_of(item: Dictionary) -> Array:
 	return []
 
 
-## 拿到一张牌（gain 的里面，不触发天赋）：效果牌直接放进手牌末尾；卡牌从牌库拿出（觉醒 3 张），放进手牌末尾，检查合成。
-## tags 是给它带上的标签（天赋给的成长装备）
-func _gain(id: String, tags := []) -> Array:
+## 拿到一张牌（gain 的里面，不触发天赋）：效果牌直接放进手牌末尾；卡牌从牌库拿出（觉醒 3 张），放进手牌末尾，检查合成
+func _gain(id: String) -> Array:
 	if ItemDB.has(id):
 		hand.append(new_item(id))
 		return [{"type": "gain", "card": id, "to": [HAND, hand.size() - 1]}]
 	if not CardDB.has(id):
 		return []
 	pool.take(CardDB.base_id(id), _pooled(id))
-	var item := new_item(id)
-	item.tags = tags.duplicate(true)
-	hand.append(item)
+	hand.append(new_item(id))
 	var events: Array = [{"type": "gain", "card": id, "to": [HAND, hand.size() - 1]}]
 	events.append_array(_merge())
 	return events

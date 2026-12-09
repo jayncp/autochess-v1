@@ -1235,7 +1235,7 @@ func _record_shots(manager: Node) -> void:
 
 ## 对着目标用的效果牌（docs/plans/target-items.md 第 6 节）：拖蛋白粉到场上的目标（能用的卡位亮、写"使用"）、点选目标的状态
 ## （高级复制器：场上和手牌里能用的都亮，上面一行提示）、用了之后（蛋白粉打上的标签飘一个数）、置换摆出来的几张、
-## 成长装备的细看面板、效果牌的卡面一览
+## 带着成长装备的角色的细看面板、效果牌和成长装备的卡面一览
 func _target_item_shots(manager: Node) -> void:
 	var run := await _adventure_run(manager, ["protein", "copier_high", "swap"])
 	var page: Control = manager.current_scene
@@ -1259,10 +1259,10 @@ func _target_item_shots(manager: Node) -> void:
 	await _frames(6)
 	await _shot("adv_item_swap")
 	page.choose_pending(0)
-	# 成长装备（第 7 回合的那条：从 12 开始，已经长了两回合）装在虎人身上：细看面板
-	state.hand.append(RunState.new_item("growth_gear"))
-	state.hand[-1].tags = [{"kind": "grow", "amount": 4, "total": 20, "source": "t170"}]
+	# 成长装备 II 装在虎人身上，已经长了 5 回合（虎人身上一条战斗力 +4 ×5，来源是这件装备）：细看面板
+	state.gain("growth_gear_2")
 	state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, 0])
+	state.lineup_slots[0].tags = [{"kind": "strength", "amount": 4, "source": "growth_gear_2", "count": 5}]
 	page.refresh()
 	await _frames(4)
 	board.open_detail(board.card_at([RunState.LINEUP, 0]))
@@ -1275,6 +1275,9 @@ func _target_item_shots(manager: Node) -> void:
 	await _frames(3)
 	var faces := ItemDB.all().keys().filter(func(id): return ItemDB.item(id).kind == "target").map(func(id): return {"card": id, "scale": 0.55})
 	await _card_page("cards_items", [["对着目标用的效果牌", faces.slice(0, 7)], ["", faces.slice(7)]])
+	var gears := [{"equip": "growth_gear_1"}, {"equip": "growth_gear_2"}, {"card": "holy_lion", "caption": "圣狮"},
+		{"card": "holy_lion", "equip": "growth_gear_2", "caption": "圣狮带成长装备 II：特殊技能被盖掉"}]
+	await _card_page("cards_growth", [["成长装备（衍生卡，没有卡图时显示图标）", gears]])
 
 
 ## 加成的标签（docs/plans/card-tags.md 第 7 节）：全队的加成（上场的角色战斗力各 +5、3 名以上动物时狂暴 +2）和牌上的标签

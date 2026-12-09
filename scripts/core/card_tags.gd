@@ -1,6 +1,6 @@
 class_name CardTags
 ## 加成的标签（docs/plans/card-tags.md 第 3 节）：跟着牌走的加成。一条是 {kind, 参数…, source, count}：
-## kind 是哪一种（KINDS），source 是来源（天赋、效果牌的 id），count 是同一来源同样的加成加了几次（可以不写，等于 1；数值乘它）。
+## kind 是哪一种（KINDS），source 是来源（天赋、效果牌的 id，成长装备这类带着战斗外效果的牌的 id），count 是同一来源同样的加成加了几次（可以不写，等于 1；数值乘它）。
 ## 标签里存的是当时的数：以后调了数值，已经打上去的不变。
 ##
 ## 每种在 KINDS 里登记一项，加一种新的加成只动这一处：
@@ -8,8 +8,6 @@ class_name CardTags
 ## - stage：什么时候作用。card 是加在这张牌自己的卡上（角色、装备各自的），再照原来的规则合并（CardDB.combine_data），
 ##   千机之匣、千机魔女照样乘；merged 是合并之后再加，装备盖不掉；
 ## - apply(卡, tag, n)：作用一次（n 是数值的倍数，即 count），改的是传进来的那份；
-## - round(tag)：每回合开始时这条自己长一次（可以不写；成长）：改 tag 本身，返回长了没有；
-## - active：在细看面板里一直算生效（成长从 0 开始时也是）；
 ## - text(tag, n)：细看面板里写的一句（"战斗力 +5""狂暴 +2""附加：庇护1"）。加到卡本身的直接写数；合并之后最后给的（merged）
 ##   一律写"附加"（词条 keyword.attach，说明 keyword_desc.attach：加在角色和装备之外，不会被装备换掉或清空）。
 ## 牌本身的数（CardDB）永远不改：卡面、战斗用的都是 combine 每次现算的。
@@ -23,8 +21,6 @@ static var KINDS := {
 	"keyword": {"stage": "merged", "params": ["keyword", "amount"], "check": _check_keyword, "apply": _apply_keyword,
 		"text": _text_keyword},
 	"awaken": {"stage": "merged", "params": ["timing"], "check": _check_timing, "apply": _apply_awaken, "text": _text_awaken},
-	"grow": {"stage": "card", "params": ["amount", "total"], "check": _check_grow, "apply": _apply_grow, "text": _text_grow,
-		"round": _round_grow, "active": true},
 }
 ## 每条都有的字段
 const COMMON := ["kind", "source", "count"]
@@ -73,15 +69,6 @@ static func add(tags: Array, tag: Dictionary) -> void:
 	tags.append(tag.duplicate(true))
 
 
-## 每回合开始时让 tags 里会长的（成长）各长一次：返回长了的那几条
-static func on_round(tags: Array) -> Array:
-	var grown := []
-	for tag in tags:
-		if KINDS.has(tag.get("kind")) and KINDS[tag.kind].has("round") and KINDS[tag.kind].round.call(tag):
-			grown.append(tag)
-	return grown
-
-
 ## 细看面板里写的一句（数值已经乘了 count）
 static func text(tag: Dictionary) -> String:
 	return KINDS[tag.kind].text.call(tag, tag.get("count", 1))
@@ -104,7 +91,7 @@ static func explain(c: Dictionary, e: Dictionary, tags: Array, equip_tags: Array
 			for tag in line.tags:
 				var rest := own.filter(func(t): return not (t.source == tag.source and _without_count(t) == _without_count(tag)))
 				var without := combine(character, e, rest if group[0] == "card" else tags, rest if group[0] == "equip" else equip_tags)
-				parts.append({"text": text(tag), "active": without != all or KINDS[tag.kind].get("active", false), "attach": KINDS[tag.kind].stage == "merged"})
+				parts.append({"text": text(tag), "active": without != all, "attach": KINDS[tag.kind].stage == "merged"})
 			var times: int = line.tags[0].get("count", 1) if line.tags.size() == 1 else 0
 			out.append({"group": group[0], "name": source_name(line.source), "times": times if times > 1 else 0, "parts": parts})
 	if c and combine(character, e, tags, equip_tags, true) != all:
@@ -128,12 +115,14 @@ static func _by_source(tags: Array) -> Array:
 	return groups.keys().map(func(source): return {"source": source, "tags": groups[source]})
 
 
-## 来源的名字：天赋有名字写名字，还没有名字时写"天赋·类别"；效果牌写它的名字；认不得的写 id
+## 来源的名字：天赋有名字写名字，还没有名字时写"天赋·类别"；效果牌、卡牌（成长装备）写它的名字；认不得的写 id
 static func source_name(source: String) -> String:
 	if TalentDB.has(source):
 		var name := _t("talent." + source)
 		return name if name != "talent." + source else _t("tag.talent") % _t("talent_category." + TalentDB.talent(source).category)
-	return ItemDB.item_name(source) if ItemDB.has(source) else source
+	if ItemDB.has(source):
+		return ItemDB.item_name(source)
+	return CardDB.card_name(source) if CardDB.has(source) else source
 
 
 ## 认不认得这一条（存档、对局记录里来自以后版本的标签不认得）。经过 JSON 的整数（读回来是小数）也认
@@ -196,25 +185,6 @@ static func _apply_strength(card: Dictionary, tag: Dictionary, n: int) -> void:
 
 static func _text_strength(tag: Dictionary, n: int) -> String:
 	return _t("tag.strength") % _signed(tag.amount * n)
-
-
-# ---- 成长（docs/plans/target-items.md 第 5 节）：每回合开始时 total（已经长了的战斗力）+ amount，加到这张卡的战斗力上 ----
-
-static func _check_grow(tag: Dictionary) -> Array:
-	return [] if tag.amount is int and tag.amount > 0 and tag.total is int and tag.total >= 0 else ["成长的 amount 要是正整数、total 不小于 0"]
-
-
-static func _apply_grow(card: Dictionary, tag: Dictionary, _n: int) -> void:
-	card["strength"] = card.get("strength", 0) + tag.total
-
-
-static func _round_grow(tag: Dictionary) -> bool:
-	tag["total"] = tag.total + tag.amount
-	return true
-
-
-static func _text_grow(tag: Dictionary, _n: int) -> String:
-	return _t("tag.grow") % [tag.amount, tag.total]
 
 
 # ---- 基础技能：这张卡有的基础技能各加这么多；写了 skill 的只加那一种，卡上没有就不加 ----
