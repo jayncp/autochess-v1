@@ -28,8 +28,9 @@ extends RefCounted
 ## 天赋（3.9，定义和写法的校验在 TalentDB，效果在 TalentEngine）：每个玩家一个天赋池；流程在天赋的回合调 offer_talents
 ## 摆出 6 张。这里只存天赋的状态（talents、talent_pool、talent_order），效果都在 TalentEngine：每个操作做完之后，
 ## 天赋看这个操作"发生了什么"（_finish → TalentEngine.react），该触发的做掉，做出来的事也接着看。
-## 一直生效的（改数的条目、金币的下限、不能做的操作）不存档，由 TalentEngine.rebuild 从选了的天赋现算：
-## 选了天赋、读档、进入回合时重算。
+## 一直生效的（改数的条目、金币的下限、不能做的操作、全队的加成有哪几条）不存档，由 TalentEngine.rebuild 从选了的天赋现算：
+## 选了天赋、读档、进入回合时重算。全队的加成给场上每张牌的标签按现在的阵容现算（tags_at、lineup，docs/plans/card-tags.md 第 5 节），
+## 换了站位、上下场、合成之后马上跟着变；手牌里的牌只有自己的标签。
 ##
 ## 原因（Outcome.reason）：
 ## - no_gold：金币不够（花完会低于金币的下限）
@@ -86,6 +87,7 @@ extends RefCounted
 ## - result {result}：打完一场，win、draw、loss
 ## - fortune {gold}：财富的金币
 ## - life {change, life}：生命变了多少、变成几点
+## - tag {at, card, tag}：天赋给场上 at 的牌打上一条标签（存在牌上，"每回合开始时永久 +1"这种）
 
 const VERSION := 5
 const MAX_LEVEL := 7
@@ -150,6 +152,8 @@ var gold_floor := 0
 var modifiers: Array = []
 ## 这个回合不能做的操作：refresh、buy、level_up、sell（平时是空的）
 var blocked: Array = []
+## 全队的加成有哪几条：每条 {talent, effect}（天赋的 id、那一条效果），给场上的牌的标签由 TalentEngine.team_tags 按阵容现算
+var team: Array = []
 ## 负债：这个回合开始时（发完钱、回合开始时的天赋做完）金币小于 0。透支的天赋按它禁止操作
 var debt := false
 var pool: CardPool
@@ -515,28 +519,33 @@ static func equip_id(item: Dictionary) -> String:
 	return item.get("equip", {}).get("card", "")
 
 
-## 一个位置上的牌现在的全部标签（卡面、细看面板、战斗都按它算）：{card: 角色的, equip: 装备的}，
-## 单独的装备是 {card: [], equip: 它自己的}（同卡牌节点的 [角色 id, 装备 id]）；没有牌、效果牌是两个空的
+## 一个位置上的牌现在的全部标签（卡面、细看面板、战斗都按它算）：{card: 角色的, equip: 装备的}。角色的是牌自己的，
+## 场上的再接上全队的加成现算的；单独的装备是 {card: [], equip: 它自己的}（同卡牌节点的 [角色 id, 装备 id]）；没有牌、效果牌是两个空的
 func tags_at(at: Array) -> Dictionary:
-	var item := item_at(at)
-	match _kind(item):
-		"character":
-			return {"card": item.tags.duplicate(true), "equip": item.equip.get("tags", []).duplicate(true)}
-		"equipment":
-			return {"card": [], "equip": item.tags.duplicate(true)}
-	return {"card": [], "equip": []}
+	var team := TalentEngine.team_tags(self) if at[0] == LINEUP else {}
+	return _tags_of(item_at(at), team.get(at[1], []))
 
 
 ## 交给战斗：BattleSim 要的 [[角色 id, 装备 id, 角色的标签, 装备的标签], ...]（标签见 tags_at），只算解锁了的卡位，
 ## 空格去掉、后面的往前补
 func lineup() -> Array:
+	var team := TalentEngine.team_tags(self)
 	var units := []
 	for i in slots():
 		var unit: Dictionary = lineup_slots[i]
 		if not unit.is_empty():
-			var tags := tags_at([LINEUP, i])
+			var tags := _tags_of(unit, team.get(i, []))
 			units.append([unit.card, equip_id(unit), tags.card, tags.equip])
 	return units
+
+
+func _tags_of(item: Dictionary, team_tags: Array) -> Dictionary:
+	match _kind(item):
+		"character":
+			return {"card": item.tags.duplicate(true) + team_tags, "equip": item.equip.get("tags", []).duplicate(true)}
+		"equipment":
+			return {"card": [], "equip": item.tags.duplicate(true)}
+	return {"card": [], "equip": []}
 
 
 # ---- 操作 ----

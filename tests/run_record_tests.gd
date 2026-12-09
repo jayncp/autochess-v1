@@ -24,6 +24,7 @@ func run() -> Array[String]:
 	_test_refuse()
 	_test_abandon()
 	_test_resume_fresh()
+	_test_tagged_record()
 	_test_limit()
 	_clean()
 	RunRecord.dir = _dir_before
@@ -235,6 +236,34 @@ func _test_resume_fresh() -> void:
 	var record := RunRecord.read(RunRecord.current_path())
 	_same(record.rounds.map(func(r): return r.turn), [4, 5, 6], "从下一回合记起")
 	_same(RunRecord.replay(record).ok, true, "从第 4 回合记起的也能重演")
+	AdventureRun.current = null
+	_clean()
+
+
+## 带加成的一局（docs/plans/card-tags.md 第 8 节）：场上的牌带着标签，从这一回合记起；每次开战的单位记下全部标签，
+## 重演都对上；看战斗按记录里的阵容和标签重算，和记的一样
+func _test_tagged_record() -> void:
+	_groups += 1
+	_clean()
+	var run := AdventureRun.start(47)
+	_play(run, 3)
+	var tag := {"kind": "strength", "amount": 5, "source": "t001"}
+	for unit in run.player.lineup_slots:
+		if unit:
+			unit.tags = [tag]
+	run._save()
+	DirAccess.remove_absolute(RunRecord.current_path())
+	run = AdventureRun.resume()
+	_play(run, 6)
+	var record := RunRecord.read(RunRecord.current_path())
+	var fights := []
+	for r in record.rounds:
+		fights.append_array(r.battles)
+	_check(fights.any(func(f): return f.mine.any(func(u): return tag in u.tags)), "开战时的单位记着标签")
+	_same(RunRecord.replay(record).ok, true, "带标签的一局能重演")
+	var watched: Array = record.rounds.filter(func(r): return r.battles).map(func(r): return [RunRecord.watchable(record, r),
+		RunRecord.same_fight(r.battles[-1], BattleSim.simulate(RunRecord.lineup_of(r.battles[-1].enemy), RunRecord.lineup_of(r.battles[-1].mine)))])
+	_check(watched.size() == 3 and watched.all(func(w): return w == ["", true]), "看战斗按标签重算，和记的一样：%s" % [watched])
 	AdventureRun.current = null
 	_clean()
 

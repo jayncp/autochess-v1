@@ -10,8 +10,8 @@ const CATEGORIES := ["resource", "income", "interest", "life", "level", "shop", 
 	"power", "race", "gamble"]
 
 static var _talents := {}
-## 说明里的占位符：{第几条效果.参数[.子参数][:写法]}
-static var _placeholder := RegEx.create_from_string("\\{(\\d+)\\.([a-z_]+(?:\\.[a-z_]+)*)(?::([a-z]+))?\\}")
+## 说明里的占位符：{第几条效果.参数[.子参数或第几个][:写法]}
+static var _placeholder := RegEx.create_from_string("\\{(\\d+)\\.([a-z_]+(?:\\.[a-z_0-9]+)*)(?::([a-z]+))?\\}")
 
 
 ## 全部天赋：id -> 数据，顺序与文件一致
@@ -46,7 +46,8 @@ static func desc(id: String) -> String:
 
 
 ## 把说明里的占位符换成这条天赋的数：[填好的文字, 填不上的占位符]，填不上的原样留着。
-## {i.参数} 是第 i 条效果（从 0 数）的参数，可以接着写子参数（{0.filter.star}、{0.amount.max}）；
+## {i.参数} 是第 i 条效果（从 0 数）的参数，可以接着写子参数（{0.filter.star}、{0.amount.max}），几个数的写第几个（从 0 数，
+## 全队的加成的几档：{0.need.at_least.1}、{0.tag.amount.1}）；
 ## 没写的参数按 TalentEngine.DEFAULTS 填（count、times……是 1）。数的写法：整数照写，负数用"−"；
 ## 小数是比例，写成百分数（0.45 → 45%）；数量的范围 [4, 18] 写成 4–18；别的列表（turns）用顿号隔开；
 ## 后面加 :abs 写绝对值（"减少 {0.value:abs}"）。骰子、{of, …} 整个填不了，要写到子参数（{0.amount.dice}、{0.amount.step}）
@@ -71,9 +72,12 @@ static func _lookup(talent: Dictionary, index: int, path: PackedStringArray) -> 
 		return null
 	var value: Variant = effects[index]
 	for key in path:
-		if not value is Dictionary:
+		if value is Array and key.is_valid_int():
+			value = value[int(key)] if int(key) < value.size() else null
+		elif value is Dictionary:
+			value = value.get(key, TalentEngine.DEFAULTS.get(key))
+		else:
 			return null
-		value = value.get(key, TalentEngine.DEFAULTS.get(key))
 	return value
 
 

@@ -17,6 +17,10 @@ func run() -> Array[String]:
 	_test_tag_checks()
 	_test_tagged_battle()
 	_test_state_tags()
+	_test_team_targets()
+	_test_team_needs()
+	_test_permanent()
+	_test_team_checks()
 	print("加成的标签：%d 组" % _groups)
 	return failures
 
@@ -172,3 +176,152 @@ func _test_state_tags() -> void:
 	data.hand[0].tags.append({"kind": "grow", "source": "t9"})
 	data.lineup[0].equip.tags.append({"kind": "strength"})
 	_same(RunState.unknown(data, state.config.talents), ["grow", "strength"], "认不得的标签（以后版本的）算认不得")
+
+
+## 全队的加成：开一局，场上只放这几张（从卡位 0 起，空字符串是空着），拿到 effects 这条天赋（id 是 tt）
+func _team_state(effects: Array, field: Array, hand := []) -> RunState:
+	var state := _tstate({"tt": _t(effects, 2)})
+	state.level = RunState.MAX_LEVEL
+	for k in field.size():
+		if field[k] != "":
+			state.lineup_slots[k] = _item(field[k])
+	for id in hand:
+		state.hand.append(_item(id))
+	_take(state, "tt")
+	return state
+
+
+## 场上各卡位的标签（只看角色的），空的卡位不列
+func _field_tags(state: RunState) -> Dictionary:
+	var out := {}
+	for k in RunState.LINEUP_SIZE:
+		if state.lineup_slots[k]:
+			out[k] = state.tags_at([RunState.LINEUP, k]).card
+	return out
+
+
+static func _team(tag: Dictionary, extra := {}) -> Dictionary:
+	return {"when": "always", "do": "team", "tag": tag}.merged(extra)
+
+
+## 每种"给谁"、按数量算；换站位、上下场、合成之后马上变；手牌里的牌不算；交给战斗的阵容带着
+func _test_team_targets() -> void:
+	_groups += 1
+	var H := RunState.HAND
+	var L := RunState.LINEUP
+	var plus5 := {"kind": "strength", "amount": 5, "source": "tt"}
+	var state := _team_state([_team({"kind": "strength", "amount": 5})], ["tiger", "soldier"], ["tiger_man"])
+	_same([_field_tags(state), state.tags_at([H, 0])], [{0: [plus5], 1: [plus5]}, {"card": [], "equip": []}], "全体：场上的都有，手牌里的没有")
+	_same(state.lineup()[0], ["tiger", "", [plus5], []], "交给战斗的阵容带着全队的加成")
+	_same(BattleSim.simulate(state.lineup(), []).events[0].p1[0].strength, 4 + 5, "战斗按加过的算")
+	state.drop([L, 1], [H, 0])
+	state.drop([H, 1], [L, 2])
+	_same(_field_tags(state), {0: [plus5], 2: [plus5]}, "下场的没了，上场的马上有")
+	_same(state.hand[0].tags, [], "全队的加成不存在牌上")
+
+	state = _team_state([_team({"kind": "strength", "amount": 8}, {"to": {"bare": true}})], ["tiger", "soldier"])
+	state.lineup_slots[0].equip = _item("lionheart")
+	_same(_field_tags(state).values().map(func(t): return t.size()), [0, 1], "没有装备的")
+
+	state = _team_state([_team({"kind": "strength", "amount": 15}, {"to": {"nth": 1}})], ["", "soldier", "tiger"])
+	_same(_field_tags(state).values().map(func(t): return t.size()), [1, 0], "开战时的第 1 位：第 1 格空着时是第 2 格的")
+	state.drop([L, 2], [L, 0])
+	_same(_field_tags(state).keys().filter(func(k): return _field_tags(state)[k]), [0], "换了站位跟着变")
+	state.level = 1  # 只有 2 个卡位：第 3 格的人不上场、不算
+	state.lineup_slots[0] = {}
+	state.lineup_slots[1] = {}
+	state.lineup_slots[2] = _item("soldier")
+	_same(_field_tags(state), {2: []}, "没解锁的卡位上的不算")
+	state.level = RunState.MAX_LEVEL
+
+	state = _team_state([_team({"kind": "strength", "amount": 10}, {"to": {"awakened": true}})], ["tiger", "soldier"], ["tiger", "tiger"])
+	_same(_field_tags(state).values().map(func(t): return t.size()), [0, 0], "觉醒的：还没有")
+	state.drop([H, 0], [L, 2])
+	_same([state.lineup_slots[0].card, _field_tags(state).values().map(func(t): return t.size())], ["tiger_awakened", [1, 0]], "合成之后马上有")
+
+	var per := [_team({"kind": "strength", "amount": 3}, {"per": {"awakened": true}})]
+	state = _team_state(per, ["tiger", "soldier"])
+	_same(_field_tags(state), {0: [], 1: []}, "按数量算：一名觉醒的都没有就不给")
+	state.lineup_slots[2] = _item("tiger_awakened")
+	state.lineup_slots[3] = _item("soldier_awakened")
+	var times := {"kind": "strength", "amount": 3, "source": "tt", "count": 2}
+	_same(_field_tags(state).values(), [[times], [times], [times], [times]], "每上场 1 名觉醒的，全体加一份")
+	_same(CardDB.combine("tiger", "", [times]).strength, 4 + 6, "次数乘在数值上")
+	state = _team_state([_team({"kind": "strength", "amount": 3}, {"per": {"star": 5}})], ["tiger", "clockwork_witch", "soldier_awakened"])
+	_same(_field_tags(state)[0], [{"kind": "strength", "amount": 3, "source": "tt"}], "每上场 1 名 5★ 的（1 名是 1 份）")
+
+
+## 条件：种族几档（改为）、种族里的第几位、不同的种族几个以上、都有同一个种族
+func _test_team_needs() -> void:
+	_groups += 1
+	var rage := [_team({"kind": "skills", "skill": "rage", "amount": [2, 4]}, {"to": {"race": "beast"}, "need": {"kind": "race", "race": "beast", "at_least": [3, 5]}})]
+	var state := _team_state(rage, ["tiger", "soldier", "tiger_man"])
+	_same(_field_tags(state).values().map(func(t): return t.size()), [0, 0, 0], "动物不到 3 名")
+	state.lineup_slots[3] = _item("minotaur")
+	var two := {"kind": "skills", "skill": "rage", "amount": 2, "source": "tt"}
+	_same(_field_tags(state).values(), [[two], [], [two], [two]], "3 名动物：动物的狂暴 +2，人族没有")
+	_same(state.lineup().map(func(u): return CardDB.combine(u[0], u[1], u[2], u[3]).base_skills), [{"rage": 5}, {"rally": 2}, {"rage": 4, "rally": 1}, {"rage": 6}],
+		"牌上有狂暴的加上去")
+	state.lineup_slots[4] = _item("tiger")
+	state.lineup_slots[5] = _item("tiger")
+	_same(_field_tags(state)[0], [{"kind": "skills", "skill": "rage", "amount": 4, "source": "tt"}], "5 名以上改为 +4")
+
+	var elves := ["pixie", "butterfly", "fey_tiger", "half_elf"]
+	var awaken := [_team({"kind": "skills", "skill": "support", "amount": 3}, {"to": {"race": "elf"}, "need": {"kind": "race", "race": "elf", "at_least": 3}}),
+		_team({"kind": "awaken", "timing": "pre_battle"}, {"to": {"race": "elf", "nth": 3}, "need": {"kind": "race", "race": "elf", "at_least": 5}})]
+	state = _team_state(awaken, ["soldier"] + elves)
+	var kinds := func(s: RunState): return _field_tags(s).values().map(func(t): return t.map(func(tag): return tag.kind))
+	_same(kinds.call(state), [[], ["skills"], ["skills"], ["skills"], ["skills"]], "4 名精灵：只有支援 +3")
+	state.lineup_slots[6] = _item("fairy")
+	_same(kinds.call(state), [[], ["skills"], ["skills"], ["skills", "awaken"], ["skills"], ["skills"]], "5 名：精灵里的第 3 位多一个战前唤醒")
+
+	var races := [_team({"kind": "strength", "amount": 8}, {"need": {"kind": "races", "at_least": 5}})]
+	state = _team_state(races, ["tiger", "soldier", "pixie", "paladin"])
+	_same(kinds.call(state), [[], [], [], []], "4 个种族")
+	state.lineup_slots[4] = _item("toad")
+	_same(kinds.call(state), [["strength"], ["strength"], ["strength"], ["strength"], ["strength"]], "5 个不同的种族：全体")
+
+	var same := [_team({"kind": "strength", "amount": 14}, {"need": {"kind": "same_race"}})]
+	state = _team_state(same, ["tiger", "tiger_man"])
+	_same(kinds.call(state), [["strength"], ["strength"]], "都有动物")
+	state.lineup_slots[2] = _item("soldier")
+	_same(kinds.call(state), [[], [], []], "多了一个只有人族的：没有同一个种族")
+	state = _team_state(same, [])
+	_same(TalentEngine.team_tags(state), {}, "场上没有角色")
+
+
+## "每回合开始时，场上的角色战斗力永久 +1"：存在牌上，次数往上加；下场了还带着；存读不丢
+func _test_permanent() -> void:
+	_groups += 1
+	var state := _team_state([{"when": "round_start", "do": "tag", "tag": {"kind": "strength", "amount": 1}}], ["tiger", "soldier"], ["tiger_man"])
+	_same(state.lineup_slots[0].tags, [], "选的那个回合不给")
+	var out := state.start_round()
+	_same(_values(out.events, "tag", "at"), [[RunState.LINEUP, 0], [RunState.LINEUP, 1]], "进入回合：场上的各一条")
+	state.start_round()
+	var twice := {"kind": "strength", "amount": 1, "source": "tt", "count": 2}
+	_same([state.lineup_slots[0].tags, state.lineup_slots[1].tags, state.hand[0].tags], [[twice], [twice], []], "次数往上加，手牌里的没有")
+	state.drop([RunState.LINEUP, 0], [RunState.HAND, 0])
+	_same(state.hand[0].tags, [twice], "下场了还带着")
+	var saved := RunState.from_dict(_json(state.to_dict()), state.config)
+	_same(saved.hand[0].tags, [twice], "存读不丢")
+
+
+## 写法认不认得；说明里几档的占位符
+func _test_team_checks() -> void:
+	_groups += 1
+	var good := [_team({"kind": "strength", "amount": 5}), _team({"kind": "strength", "amount": 8}, {"to": {"bare": true}}),
+		_team({"kind": "strength", "amount": 15}, {"to": {"nth": 1}}), _team({"kind": "strength", "amount": 3}, {"per": {"star": 5}}),
+		_team({"kind": "skills", "skill": "rage", "amount": [2, 4]}, {"to": {"race": "beast"}, "need": {"kind": "race", "race": "beast", "at_least": [3, 5]}}),
+		_team({"kind": "strength", "amount": 8}, {"need": {"kind": "races", "at_least": 5}}), _team({"kind": "strength", "amount": 14}, {"need": {"kind": "same_race"}}),
+		{"when": "round_start", "do": "tag", "tag": {"kind": "strength", "amount": 1}}]
+	_same(good.filter(func(e): return not TalentEngine.problems(e).is_empty()), [], "认得的写法")
+	var bad := [_team({"kind": "grow", "amount": 1}), _team({"kind": "strength", "amount": 1, "source": "x"}), _team({"kind": "strength", "amount": 1}, {"to": {"race": "orc"}}),
+		_team({"kind": "strength", "amount": 1}, {"to": {"nth": 0}}), _team({"kind": "strength", "amount": 1}, {"per": {"nth": 1}}),
+		_team({"kind": "strength", "amount": [1, 2]}), _team({"kind": "strength", "amount": [1, 2]}, {"need": {"kind": "races", "at_least": [5]}}),
+		_team({"kind": "strength", "amount": 1}, {"need": {"kind": "race", "at_least": 3}}), _team({"kind": "strength", "amount": 1}, {"need": {"kind": "races", "at_least": [5, 3]}}),
+		_team({"kind": "strength", "amount": 1}, {"need": {"kind": "mood"}}), {"when": "now", "do": "team", "tag": {"kind": "strength", "amount": 1}},
+		{"when": "round_start", "do": "tag", "tag": {"kind": "strength", "amount": [1, 2]}}]
+	_same(bad.filter(func(e): return TalentEngine.problems(e).is_empty()), [], "不认得的写法")
+	var talent := _t([_team({"kind": "skills", "skill": "rage", "amount": [2, 4]}, {"to": {"race": "beast"}, "need": {"kind": "race", "race": "beast", "at_least": [3, 5]}})])
+	_same(TalentDB.fill("{0.need.at_least.0} 名以上 +{0.tag.amount.0}；{0.need.at_least.1} 名以上改为 +{0.tag.amount.1}", talent),
+		["3 名以上 +2；5 名以上改为 +4", []], "说明里几档的数")
