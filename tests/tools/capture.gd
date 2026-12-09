@@ -847,7 +847,16 @@ func _adventure_shots(manager: Node) -> void:
 	page.set_collapsed(true)
 	await _frames(4)
 	await _shot("adv_build_collapsed")
+	# 免费刷新剩 2 次：刷新按钮右上角的小圆（收起后的细栏里、展开的经济区里）
+	run.player.free_refreshes = 2
+	page.refresh()
+	await _frames(3)
+	await _shot("adv_build_free_collapsed")
 	page.set_collapsed(false)
+	await _frames(3)
+	await _shot("adv_build_free")
+	run.player.free_refreshes = 0
+	page.refresh()
 	var menu: GameMenu = page.open_menu()
 	await _frames(3)
 	await _shot("adv_build_menu")

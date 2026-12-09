@@ -3,7 +3,7 @@ extends Control
 ## 经济区（商店页面右上，和商店同高；样稿 mockups/shop/default_*.png、states_*.png、econ/states.png）：三行，多用图标。
 ## 1. 金币数；右边一排利息金币（到了一档就亮，下一枚按离下一档的进度从下往上涂金色），下面小字"利息 +N"；
 ## 2. 等级菱形 + 经验条（一整块，蓝色填的长度就是现在的经验；点它弹出概率表 OddsTable）、升级按钮（箭头 + 价格；钱不够灰、价格红；满级写"满级"）；
-## 3. 刷新（价格；有免费次数时写"免费"）、锁定（锁上是蓝色）。
+## 3. 刷新（价格；有免费次数时写"免费"，右上角一个绿色的小圆写剩几次）、锁定（锁上是蓝色）。
 ## 数都问 RunState（show_state），按钮按下发信号，由页面调操作。手机上第 2、3 行高 110（点击范围），PC 84。
 ## 商店收起时（bar）同样的按钮排成一行放进细栏：刷新、锁定 | 金币和利息 | 等级和经验条、升级（样稿 collapsed_*.png），不画底板。
 
@@ -40,6 +40,8 @@ const BAR_GAP := {false: 11.0, true: 14.0}
 const BAR_REFRESH := 150.0
 const BAR_GOLD := 230.0
 const BAR_XP := {false: 96.0, true: 120.0}
+## 免费刷新剩几次：刷新按钮右上角的小圆的半径（PC、手机）
+const FREE_BADGE := {false: 15.0, true: 18.0}
 ## 细栏里两段之间的竖线（x）
 var _separators: Array = []
 
@@ -323,7 +325,7 @@ func _paint_upgrade(button: Control) -> void:
 	_price(button, Vector2(center.x, center.y + 18), state.level_cost(), 28, off)
 
 
-## 刷新：图标 + 价格；有免费次数时写"免费"
+## 刷新：图标 + 价格；有免费次数时写"免费"，右上角的小圆写剩几次
 func _paint_refresh(button: Control) -> void:
 	if state == null:
 		return
@@ -339,8 +341,20 @@ func _paint_refresh(button: Control) -> void:
 	x += icon + 12
 	if free:
 		button.draw_string(SERIF, Vector2(x, cy + (SERIF.get_ascent(28) - SERIF.get_descent(28)) / 2), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("9cf08a"))
+		_free_badge(button, state.free_refreshes)
 	else:
 		Coin.draw_amount(button, Vector2(x, cy), 15, str(cost), 30, Coin.POOR_TEXT if poor else GOLD_TEXT, poor)
+
+
+## 免费刷新剩几次：按钮右上角压一个绿色的小圆（一半伸出按钮），写次数；按钮灰着时跟着变淡
+static func _free_badge(button: Button, count: int) -> void:
+	var r: float = FREE_BADGE[global_var.touch]
+	var c := Vector2(button.size.x - r * 0.45, r * 0.45)
+	var alpha := 0.4 if button.disabled else 1.0
+	button.draw_circle(c, r + 2, Color(0, 0, 0, 0.6 * alpha), true, -1, true)
+	button.draw_circle(c, r, Color(Color("9cf08a"), alpha), true, -1, true)
+	button.draw_circle(c, r - 2, Color(Color("1f5a2a"), alpha), true, -1, true)
+	_centered(button, SANS, str(count), c, roundi(r * 1.25), Color(Color("eaffe0"), alpha))
 
 
 func _paint_lock(button: Control) -> void:
