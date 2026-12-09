@@ -91,7 +91,7 @@ func _print_round(round: Dictionary) -> void:
 	if round.packs:
 		print("  卡包：%s" % "、".join(round.packs.map(func(p): return "%s 选了 %s" % [_name(p.item), _name(p.card)])))
 	if round.lineup:
-		print("  阵容：%s" % LineupCode.write(round.lineup))
+		print("  阵容：%s" % LineupCode.write(RunRecord.lineup_of(round.lineup)))
 	print("  操作 %d 步，开战 %d 次，数据 %s" % [round.ops.size(), round.battles.size(), round.fingerprint])
 
 

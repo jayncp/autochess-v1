@@ -3,6 +3,7 @@ extends RefCounted
 ## 冒险模式的对局记录（docs/plans/run-record.md 第 3、4 节；文件和字段见 docs/design/save-data.md 第 5 节）：一局一个文件，边打边记。
 ## 只属于单人的冒险：AdventureRun.start、resume 开一份，接在 AdventureRun.on_op 上（这一局拿着它，它不拿这一局：WeakRef）。
 ## 每个做成了的操作记一笔：操作名（方法名）、参数（照调用时的原样，位置是 [区域, 下标]）、操作针对的牌或天赋的 id；没做成的不记。
+## 阵容的每个单位是一项 {card, equip}（units；以后加成的标签只加字段），格式 1 的旧记录是 [角色, 装备]，lineup_of 两种都认。
 ## 每个回合记下开始时的数据指纹（GameVersion.fingerprint），读档接着记时 resume 也记一个：读档只挡认不得的卡、天赋、效果牌，
 ## 中途换过数据的一局（mixed）不能重演。
 ##
@@ -13,8 +14,8 @@ extends RefCounted
 ## （读回最近的存档点：选定对手那一刻或回合开始）。一局结束（out、clear、stop）或放弃（abandon：开了新的一局）时写成
 ## <dir>/<结束的时间>-<结果>.json.gz，留最近 LIMIT 局，更早的删掉；标记了"留着"（header.keep）的不删，也不算在里面。
 
-## 记录格式的版本：文件的结构变了加一
-const FORMAT := 1
+## 记录格式的版本：文件的结构变了加一（2：阵容的单位是一项 {card, equip}）
+const FORMAT := 2
 ## 留最近几局（标记了"留着"的不算）
 const LIMIT := 100
 const CURRENT := "current.json"
@@ -166,7 +167,7 @@ static func replay(record: Dictionary) -> Dictionary:
 				var expected: Dictionary = round.battles[fights] if fights < round.battles.size() else {}
 				fights += 1
 				result.battles += 1
-				var got := {"foe": run.fight.foe, "enemy": run.foe_lineup(run.fight.foe), "mine": run.player.lineup(),
+				var got := {"foe": run.fight.foe, "enemy": units(run.foe_lineup(run.fight.foe)), "mine": units(run.player.lineup()),
 					"result": run.fight.result, "fortune": run.fight.fortune}
 				if _norm(got) != _norm(expected):
 					result.reason = "第 %d 次开战不一样" % fights
@@ -178,6 +179,16 @@ static func replay(record: Dictionary) -> Dictionary:
 	result.ok = true
 	result.turn = 0
 	return result
+
+
+## BattleSim 的阵容（[[角色, 装备], ...]）写成记录里的单位：每个一项 {card, equip}
+static func units(lineup: Array) -> Array:
+	return lineup.map(func(unit): return {"card": unit[0], "equip": unit[1]})
+
+
+## 记录里的阵容读成 BattleSim 的格式；格式 1 的旧记录（[角色, 装备]）也认
+static func lineup_of(record_units: Array) -> Array:
+	return record_units.map(func(unit): return [unit.card, unit.equip] if unit is Dictionary else unit)
 
 
 ## 中途换过数据：回合开始、读档接着打时的数据指纹不止一种
@@ -265,10 +276,10 @@ func _on_op(op: String, args: Array, events: Array) -> void:
 			round.picked = run.picked
 			_save()
 		"battle":
-			round.battles.append({"foe": run.fight.foe, "enemy": run.foe_lineup(run.fight.foe), "mine": run.player.lineup(),
+			round.battles.append({"foe": run.fight.foe, "enemy": units(run.foe_lineup(run.fight.foe)), "mine": units(run.player.lineup()),
 				"result": run.fight.result, "fortune": run.fight.fortune})
 			round.at_battle = _stats(run.player)
-			round.lineup = run.player.lineup()
+			round.lineup = units(run.player.lineup())
 			_save()
 		"retry":
 			round.retries += 1

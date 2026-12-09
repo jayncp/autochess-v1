@@ -121,6 +121,9 @@ func _test_whole_run() -> void:
 		var battles := ops.filter(func(e): return e.op == "battle").size()
 		_check(r.fingerprint == GameVersion.fingerprint() and r.start.player.turn == r.turn and r.picked in [0, 1] and r.foes.size() == 2,
 			"第 %d 回合：指纹、开始时的状态、选的对手" % r.turn)
+		_check(r.lineup.all(func(u): return u is Dictionary and u.keys() == ["card", "equip"])
+			and r.battles.all(func(b): return (b.enemy + b.mine).all(func(u): return u is Dictionary)),
+			"第 %d 回合：阵容的每个单位是一项 {card, equip}" % r.turn)
 		_check(battles == r.battles.size() and r.lineup == r.battles[-1].mine and r.battles[-1].result == r.result
 			and r.at_battle.has_all(["gold", "level", "xp", "life"]), "第 %d 回合：每次开战一项，最后一次的阵容和结果" % r.turn)
 		_same([r.rewinds, r.retries], [ops.filter(func(e): return e.op == "rewind").size(), ops.filter(func(e): return e.op == "retry").size()],
@@ -170,6 +173,13 @@ func _test_refuse() -> void:
 		c[1].call(data)
 		var replayed := RunRecord.replay(data)
 		_same([RunRecord.replayable(data), replayed.ok], [c[0], false], "拒绝重演：" + c[0])
+	# 格式 1 的旧记录（单位是 [角色, 装备]）：阵容照样读得出，不能重演
+	var old := good.duplicate(true)
+	old.header.format = 1
+	for r in old.rounds:
+		r.lineup = RunRecord.lineup_of(r.lineup)
+	_same([RunRecord.replayable(old), RunRecord.lineup_of(old.rounds[3].lineup), RunRecord.lineup_of(good.rounds[3].lineup)],
+		["format", old.rounds[3].lineup, old.rounds[3].lineup], "格式 1 的旧记录：阵容读得出，不能重演")
 	var mixed := good.duplicate(true)
 	mixed.rounds[3].fingerprint = "0000"
 	_same([RunRecord.mixed(good), RunRecord.mixed(mixed), RunRecord.fingerprints(mixed)], [false, true, [GameVersion.fingerprint(), "0000"]],

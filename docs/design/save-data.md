@@ -153,7 +153,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 ```json
 {
   "header": {
-    "format": 1, "game_version": "0.2.0", "battle_version": 12, "state_version": 4,
+    "format": 2, "game_version": "0.2.0", "battle_version": 12, "state_version": 4,
     "content": [{"name": "base", "version": "0.2.0", "fingerprint": "31c57d96f3604fdc"}],
     "mode": "adventure", "started": "2026-12-10T21:02:11", "ended": "2026-12-10T21:35:40",
     "seed": "123", "difficulty": "easy", "end": "clear", "platform": "pc", "debug": false, "keep": false
@@ -164,14 +164,14 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
       "foes": [{"code": "soldier / tiger", "tier": 1, "system": "mixed", "pack": "star_2", "strong": false}, {"...": "..."}],
       "picked": 0, "result": "win", "rewinds": 0, "retries": 0,
       "at_start": {"gold": 4, "level": 1, "xp": 0, "life": 5}, "at_battle": {"gold": 0, "level": 1, "xp": 0, "life": 5},
-      "lineup": [["tiger", ""], ["soldier", "wooden_sword"]], "talents": [], "packs": [{"item": "star_2", "card": "porcupine"}],
+      "lineup": [{"card": "tiger", "equip": ""}, {"card": "soldier", "equip": "wooden_sword"}], "talents": [], "packs": [{"item": "star_2", "card": "porcupine"}],
       "start": {"seed": "123", "difficulty": "easy", "player": {"...": "..."}, "foes": ["..."], "picked": -1, "results": [], "used": [], "rng": {}},
       "ops": [
         {"op": "buy", "args": [1], "card": "tiger"},
         {"op": "drop", "args": [["hand", 0], ["lineup", 0]], "card": "tiger"},
         {"op": "pick_opponent", "args": [0]}, {"op": "battle", "args": []}, {"op": "settle", "args": []}
       ],
-      "battles": [{"foe": 0, "enemy": [["soldier", ""], ["tiger", ""]], "mine": [["tiger", ""], ["soldier", "wooden_sword"]], "result": "win", "fortune": 0}]
+      "battles": [{"foe": 0, "enemy": [{"card": "soldier", "equip": ""}], "mine": [{"card": "tiger", "equip": ""}, {"...": "..."}], "result": "win", "fortune": 0}]
     }
   ]
 }
@@ -181,7 +181,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 | 字段 | 说明 |
 |---|---|
-| `format` | 记录格式的版本，现在是 1 |
+| `format` | 记录格式的版本，现在是 2（1 的阵容是 `[角色, 装备]` 的数组，照样能看概要，不能重演） |
 | `game_version` | 开始记的时候游戏的版本（项目设置里的 `application/config/version`） |
 | `battle_version`、`state_version` | `BattleSim.VERSION`、`RunState.VERSION`。一局中途不会变（变了 `run.json` 读不了） |
 | `content` | 内容来源，一项一个：名字、版本、数据的指纹。现在只有 `base`（游戏自带的数据）；以后有模组就多几项 |
@@ -204,12 +204,12 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `result` | 结算了的结果 `win`、`draw`、`loss`，没结算是 `""` |
 | `rewinds`、`retries` | 调整阵容、重来这回合各几次 |
 | `at_start`、`at_battle` | 回合开始、最后一次开战时的金币、等级、经验、生命（没开战是 `{}`） |
-| `lineup` | 最后一次开战时我方的阵容（`[[角色, 装备], ...]`） |
+| `lineup` | 最后一次开战时我方的阵容：每个单位一项 `{card, equip}`（没带装备是 `""`；以后加成的标签加在这一项里） |
 | `talents` | 这个回合拿到的天赋（含别的天赋给的） |
 | `packs` | 这个回合开的卡包和选的牌 `{item, card}`（被重来退回去的不算） |
 | `start` | 这个回合开始时的完整状态（`AdventureRun.to_dict()`，同 `run.json` 的 `run`） |
 | `ops` | 这个回合做成了的每一步操作，按先后（见下） |
-| `battles` | 每次开战：选的第几个对手、双方的阵容（`enemy` 对手、`mine` 我方）、结果、财富的金币。战斗的过程不存，按阵容重算 |
+| `battles` | 每次开战：选的第几个对手、双方的阵容（`enemy` 对手、`mine` 我方，单位同 `lineup`）、结果、财富的金币。战斗的过程不存，按阵容重算 |
 
 **操作** `ops[]`：`op` 是方法名，`args` 是调用时的参数原样（位置是 `[区域, 下标]`，区域是 `hand`、`lineup`、`shop`）；操作针对的牌或天赋另记 id：`card`（买、卖、摆的牌，用掉的效果牌，选的牌）、`item`（选的牌来自哪个卡包）、`talent`（选的、删的天赋，天赋给的选牌）。没做成的操作不记。
 
