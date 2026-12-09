@@ -15,6 +15,7 @@ func run() -> Array[String]:
 	_test_merged_kinds()
 	_test_untagged_same()
 	_test_tag_checks()
+	_test_explain()
 	_test_tagged_battle()
 	_test_state_tags()
 	_test_team_targets()
@@ -132,6 +133,32 @@ func _test_tag_checks() -> void:
 		_tag("skills", {"amount": 2, "skill": "rage"}), _tag("timing", {"timing": "pre_battle"}), _tag("keyword", {"keyword": "shelter", "amount": 1}),
 		_tag("keyword", {"keyword": "lethal", "amount": null}), _tag("awaken", {"timing": "pre_battle"})]
 	_same(texts.map(func(t): return CardTags.text(t)), ["战斗力 +30", "战斗力 −3", "基础技能 +1", "狂暴 +2", "多一个时机：战前", "庇护 +1", "致命", "战前：唤醒"], "细看面板的文字")
+
+
+## 细看面板的"加成"列出的原因：每个来源一行、没生效的标出来（装备换掉了那一格、已经有的时机）、附加的标出来、次数，
+## 装备的标签另一组，千机之匣、千机魔女的倍数（真的乘过才列）
+func _test_explain() -> void:
+	_groups += 1
+	var plus5 := _tag("strength", {"amount": 5}, "s1")
+	var rage2 := _tag("skills", {"amount": 2, "skill": "rage"}, "s2")
+	var parts := func(reasons: Array): return reasons.map(func(r): return [r.group, r.name, r.times, r.parts.map(func(p): return [p.text, p.active, p.attach])])
+	_same(parts.call(CardTags.explain(TIGER, {"skills_1": {"corrode": 4}}, [plus5, rage2], [])),
+		[["card", "s1", 0, [["战斗力 +5", true, false]]], ["card", "s2", 0, [["狂暴 +2", false, false]]]],
+		"装备换掉了基础技能-1：加在那一格上的狂暴 +2 没生效")
+	var enter := _tag("timing", {"timing": "on_enter"}, "s3")
+	_same(parts.call(CardTags.explain(TIGER, CardDB.card("berserker_axe"), [enter], [_tag("strength", {"amount": 2}, "s4")])),
+		[["card", "s3", 0, [["多一个时机：入场", true, true]]], ["equip", "s4", 0, [["战斗力 +2", true, false]]]],
+		"附加的入场：狂战斧把时机-1（入场）换成交战，附加的入场还在、生效；装备的标签另一组")
+	_same(parts.call(CardTags.explain(TIGER, {}, [enter, _tag("timing", {"timing": "pre_battle"}, "s3")], [])),
+		[["card", "s3", 0, [["多一个时机：入场", false, true], ["多一个时机：战前", true, true]]]], "已经有入场：附加的入场没生效，战前生效")
+	_same(parts.call(CardTags.explain(TIGER, {}, [{"kind": "strength", "amount": 1, "source": "s5", "count": 3}], [])), [["card", "s5", 3, [["战斗力 +3", true, false]]]],
+		"同一种加了几次")
+	_same(parts.call(CardTags.explain(CardDB.card("tiger_man"), CardDB.card("clockwork_box"), [], [])), [["times", "千机之匣", 0, [["基础技能、战斗力 ×2", true, false]]]],
+		"千机之匣的倍数")
+	_same(parts.call(CardTags.explain(CardDB.card("clockwork_witch"), CardDB.card("ruyi_staff"), [plus5], [])),
+		[["card", "s1", 0, [["战斗力 +5", true, false]]], ["times", "千机魔女", 0, [["装备的战斗力、基础技能 ×3", true, false]]]], "千机魔女的倍数排在最后")
+	_same([CardTags.explain(CardDB.card("clockwork_witch"), {}, [], []), CardTags.explain(TIGER, BANNER, [], [])], [[], []], "没有乘过、没有标签：没有原因")
+	_same(parts.call(CardTags.explain({}, BANNER, [], [rage2])), [["equip", "s2", 0, [["狂暴 +2", false, false]]]], "单独的装备：卡上没有狂暴，没生效")
 
 
 ## 战斗：建单位时按标签算，开战时的属性和 CardDB.combine（卡面显示的数）一致；标签能改变结果；不给标签和原来一样

@@ -224,6 +224,8 @@ tag.strength,战斗力 %s
 tag.skills,%s %s
 tag.timing,多一个时机：%s
 tag.talent,天赋·%s
+tag.double_skills,基础技能、战斗力 ×2
+tag.equipment_times,装备的战斗力、基础技能 ×%d
 times.extra_resolve.1,一次
 times.extra_resolve.2,两次
 times.extra_round.1,一轮

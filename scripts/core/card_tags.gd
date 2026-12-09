@@ -71,20 +71,45 @@ static func text(tag: Dictionary) -> String:
 	return KINDS[tag.kind].text.call(tag, tag.get("count", 1))
 
 
-## 细看面板的"加成"：一个来源一行 [来源的名字, 用了几次（只有一种加成时；1 次或几种时是 0）, 合计]，按第一次出现的先后。
-## 同一来源同样的加成合成一条、次数相加，几种用"、"连起来
-static func lines(tags: Array) -> Array:
-	var by_source := {}
-	for tag in tags:
-		if not by_source.has(tag.source):
-			by_source[tag.source] = []
-		add(by_source[tag.source], tag)
+## 细看面板的"加成"：让这张牌的数变了的原因，一个来源一行 {group, name, times, parts}，按第一次出现的先后：
+## - group：card 是角色的标签（牌自己的和全队的加成），equip 是装备的标签，times 是千机之匣、千机魔女这类合并时乘的倍数（最后算）；
+## - times：同一种加成加了几次（一行只有一种、加了不止一次时，否则是 0）；
+## - parts：这一行的几种加成 {text, active, attach}。同一来源同样的合成一种、次数相加；active 为假是没生效（去掉它数不变，
+##   比如装备把角色的基础技能那一格换掉了），attach 是附加的（合并之后最后给的）。
+## c 是角色（单独的装备给 {}）；倍数只在数真的被乘过时列
+static func explain(c: Dictionary, e: Dictionary, tags: Array, equip_tags: Array) -> Array:
+	var character := c if c else {"strength": 0}
+	var all := combine(character, e, tags, equip_tags)
 	var out := []
-	for source in by_source:
-		var merged: Array = by_source[source]
-		var times: int = merged[0].get("count", 1) if merged.size() == 1 else 0
-		out.append([source_name(source), times if times > 1 else 0, _t("ui.card.separator").join(merged.map(func(t): return text(t)))])
+	for group in [["card", tags], ["equip", equip_tags]]:
+		var own: Array = group[1]
+		for line in _by_source(own):
+			var parts := []
+			for tag in line.tags:
+				var rest := own.filter(func(t): return not (t.source == tag.source and _without_count(t) == _without_count(tag)))
+				var without := combine(character, e, rest if group[0] == "card" else tags, rest if group[0] == "equip" else equip_tags)
+				parts.append({"text": text(tag), "active": without != all, "attach": KINDS[tag.kind].stage == "merged"})
+			var times: int = line.tags[0].get("count", 1) if line.tags.size() == 1 else 0
+			out.append({"group": group[0], "name": source_name(line.source), "times": times if times > 1 else 0, "parts": parts})
+	if c and combine(character, e, tags, equip_tags, true) != all:
+		var specials: Dictionary = all.special_skills
+		var holder := CardDB.card_name(all.special_source)
+		if specials.has("double_skills"):
+			out.append({"group": "times", "name": holder, "times": 0, "parts": [{"text": _t("tag.double_skills"), "active": true, "attach": false}]})
+		if specials.has("equipment_times"):
+			var times_text := _t("tag.equipment_times") % specials.equipment_times.amount
+			out.append({"group": "times", "name": holder, "times": 0, "parts": [{"text": times_text, "active": true, "attach": false}]})
 	return out
+
+
+## 按来源分组（按第一次出现的先后）：[{source, tags: 同一来源同样的合成一条（CardTags.add）}]
+static func _by_source(tags: Array) -> Array:
+	var groups := {}
+	for tag in tags:
+		if not groups.has(tag.source):
+			groups[tag.source] = []
+		add(groups[tag.source], tag)
+	return groups.keys().map(func(source): return {"source": source, "tags": groups[source]})
 
 
 ## 来源的名字：天赋有名字写名字，还没有名字时写"天赋·类别"；效果牌写它的名字；认不得的写 id

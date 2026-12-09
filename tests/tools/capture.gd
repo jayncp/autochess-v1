@@ -1233,22 +1233,24 @@ func _record_shots(manager: Node) -> void:
 
 
 ## 加成的标签（docs/plans/card-tags.md 第 7 节）：全队的加成（上场的角色战斗力各 +5、3 名以上动物时狂暴 +2）和牌上的标签
-## （每回合永久 +1，3 次）：备战页面上紫色的数，细看面板的"加成"，战斗开始时
+## （每回合永久 +1，3 次）：备战页面上紫色的数；细看面板的"加成"：虎人带着空心（基础技能-1 清空，狂暴 +2 没生效），
+## 牛头人带着千机之匣（倍数）；战斗开始时
 func _bonus_shots(manager: Node) -> void:
-	var run := await _adventure_run(manager, [], [["tiger_man", "war_banner"], ["tiger", ""], ["minotaur", ""], ["fairy", ""]])
+	var run := await _adventure_run(manager, [], [["tiger_man", "hollow"], ["tiger", ""], ["minotaur", "clockwork_box"], ["fairy", ""]])
 	var page: Control = manager.current_scene
 	var state := run.player
-	for id in ["t139", "t148"]:
+	for id in ["t139", "t148", "t151"]:
 		TalentEngine.take(state, id, 2, "")
 	state.lineup_slots[0].tags = [{"kind": "strength", "amount": 1, "source": "t146", "count": 3}]
 	page.refresh()
 	await _frames(4)
 	await _shot("adv_bonus_build")
-	page.board.open_detail(page.board.card_at([RunState.LINEUP, 0]))
-	await create_timer(CardDetail.open_time() + 0.05).timeout
-	await _shot("adv_bonus_detail")
-	for detail in page.find_children("*", "CardDetail", true, false):
-		detail.free()
+	for shot in [[0, "adv_bonus_detail"], [2, "adv_bonus_detail_times"]]:
+		page.board.open_detail(page.board.card_at([RunState.LINEUP, shot[0]]))
+		await create_timer(CardDetail.open_time() + 0.05).timeout
+		await _shot(shot[1])
+		for detail in page.find_children("*", "CardDetail", true, false):
+			detail.free()
 	run.pick_opponent(0)
 	page.refresh()
 	page._on_start_pressed()

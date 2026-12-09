@@ -15,8 +15,9 @@ extends Modal
 ## 双击：打开它的页面可以给一个默认动作（default，比如手牌的角色上场）。点一下照常立刻打开面板；DOUBLE_TAP 秒内、
 ## 同一位置（不超过点一下的距离）的第二下落在面板上，面板关掉并执行默认动作。PC 的鼠标双击和手机的两次点按走同一条路。没给就没有双击。
 ## 能双击的面板淡入得慢一点：先停 SOFT_DELAY 秒，再由弱到强（开头几乎看不见），点得快的双击几乎看不到面板。
-## 加成的标签（tags，冒险模式的牌，docs/plans/card-tags.md 第 7 节）：大卡、"组成"的小卡按标签现算，说明下面多一栏"加成"，
-## 一个来源一行（名字、用了几次、合计，CardTags.lines）；带装备时装备的标签在"装备 xx"下面同样列出，看单张时只列这一张的。
+## 加成的标签（tags，冒险模式的牌，docs/plans/card-tags.md 第 7 节）：大卡、"组成"的小卡按标签现算。数和卡面印的不一样时，
+## 说明下面多一栏"加成"，列出所有原因，一个来源一行（CardTags.explain）：角色的标签（牌自己的、全队的加成），"装备 xx"下面是装备的，
+## 最后是千机之匣、千机魔女这类装备的倍数；没生效的（装备换掉了那一格）照样列出，灰字、后面写"没生效"。看单张时只列这一张的。
 ## 用法：CardDetail.open(页面, card_id, equip_id, {"actions": [CardDetail.Action...], "default": Callable, "live": 战斗中的卡面, "pause_below": false,
 ## "status": Callable(id) -> {owned, stock, total}, "tags": {card: 角色的标签, equip: 装备的标签}})
 
@@ -288,8 +289,10 @@ func _render() -> void:
 		_fill_change()
 	_right.add_child(change)
 	_right.add_child(_glossary(_terms(shown_card, known_equip, shown_tags)))
-	if shown_tags.get("card", []) or shown_tags.get("equip", []):
-		_right.add_child(_bonus(shown_tags, known_equip))
+	var reasons := CardTags.explain(CardDB.card(shown_card) if shown_card else {}, CardDB.card(known_equip) if known_equip else {},
+		shown_tags.get("card", []), shown_tags.get("equip", []))
+	if reasons:
+		_right.add_child(_bonus(reasons, known_equip))
 	var spacer := Control.new()
 	spacer.size_flags_vertical = SIZE_EXPAND_FILL
 	_right.add_child(spacer)
@@ -534,31 +537,39 @@ func _section_head(key: String) -> HBoxContainer:
 	return head
 
 
-## "加成"：角色的标签一个来源一行（左边来源的名字和"×几"，右边合计，浅紫）；带装备时装备的标签在"装备 xx"下面
-func _bonus(shown_tags: Dictionary, shown_equip: String) -> VBoxContainer:
+## "加成"：数变了的原因，一个来源一行（CardTags.explain）：左边来源的名字和"×几"，右边这一行的几种加成（浅紫，"、"隔开）；
+## 没生效的那种灰字，后面写"没生效"，整行都没生效时名字也灰。装备的标签在一行小字"装备 xx"下面；倍数排在最后
+func _bonus(reasons: Array, shown_equip: String) -> VBoxContainer:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 6)
 	column.add_child(_section_head("ui.detail.bonus"))
-	var groups := [["", shown_tags.get("card", [])]]
-	if shown_tags.get("equip", []):
-		var caption := tr("ui.detail.bonus_equip") % CardDB.card_name(shown_equip) if shown_tags.get("card", []) or single == "" else ""
-		groups.append([caption, shown_tags.equip])
-	for group in groups:
-		if group[1].is_empty():
-			continue
-		if group[0]:
-			column.add_child(_label(group[0], SANS_MEDIUM, 22, Color(1, 1, 1, 0.6)))
-		for line in CardTags.lines(group[1]):
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 18)
-			var name_label := _label(line[0] + ("  ×%d" % line[1] if line[1] else ""), SANS_MEDIUM, 25, Color(1, 1, 1, 0.92))
-			name_label.custom_minimum_size.x = KEY_WIDTH * 2.2
-			row.add_child(name_label)
-			var total := _label(line[2], SANS_BOLD, 25, CardFace.CHANGED_SPECIAL)
-			total.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			total.custom_minimum_size.x = _right_width() - 18 - KEY_WIDTH * 2.2
-			row.add_child(total)
-			column.add_child(row)
+	var dim := Color(1, 1, 1, 0.42)
+	var captioned := false
+	for reason in reasons:
+		if reason.group == "equip" and not captioned and reasons.any(func(r): return r.group != "equip"):
+			column.add_child(_label(tr("ui.detail.bonus_equip") % CardDB.card_name(shown_equip), SANS_MEDIUM, 22, Color(1, 1, 1, 0.6)))
+			captioned = true
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 18)
+		var active: bool = reason.parts.any(func(part): return part.active)
+		var name_label := _label(reason.name + ("  ×%d" % reason.times if reason.times else ""), SANS_MEDIUM, 25, Color(1, 1, 1, 0.92) if active else dim)
+		name_label.custom_minimum_size.x = KEY_WIDTH * 2.2
+		name_label.size_flags_vertical = SIZE_SHRINK_BEGIN
+		row.add_child(name_label)
+		var parts := HFlowContainer.new()
+		parts.add_theme_constant_override("h_separation", 0)
+		parts.custom_minimum_size.x = _right_width() - 18 - KEY_WIDTH * 2.2
+		for i in reason.parts.size():
+			var part: Dictionary = reason.parts[i]
+			var text: String = part.text + (tr("ui.card.separator") if i < reason.parts.size() - 1 and part.active else "")
+			parts.add_child(_label(text, SANS_BOLD, 25, CardFace.CHANGED_SPECIAL if part.active else dim))
+			if not part.active:
+				var note := _label(" " + tr("ui.detail.bonus_inactive") + (tr("ui.card.separator") if i < reason.parts.size() - 1 else ""),
+					SANS_MEDIUM, 21, dim)
+				note.name = "Inactive"
+				parts.add_child(note)
+		row.add_child(parts)
+		column.add_child(row)
 	return column
 
 

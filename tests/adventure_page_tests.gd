@@ -591,18 +591,19 @@ func _check_out() -> void:
 
 
 ## 加成的标签（docs/plans/card-tags.md 第 10 节）：场上的二郎神带着战斗力 +5、装备带着基础技能 +1：卡面的战斗力是加过的、紫色（和印的不一样）；
-## 细看面板里有"加成"一栏（角色的、"装备 xx"下面装备的）；选对手、开战，战斗页面上的牌带着标签，开战时的战斗力是加过的
+## 细看面板里有"加成"一栏（角色的、"装备 xx"下面装备的，加在二郎神没有的腐蚀上的标着"没生效"）；选对手、开战，战斗页面上的牌带着标签，开战时的战斗力是加过的
 func _check_bonus() -> void:
 	var unit: Dictionary = state.lineup_slots[0]
 	var plus := {"kind": "strength", "amount": 5, "source": "t001"}
 	var gear := {"kind": "skills", "amount": 1, "source": "t002"}
-	unit.tags = [plus]
+	var dead := {"kind": "skills", "skill": "corrode", "amount": 2, "source": "t003"}
+	unit.tags = [plus, dead]
 	unit.equip = RunState.new_item("lionheart")
 	unit.equip.tags = [gear]
 	page.refresh()
 	var card = page.board.card_at([RunState.LINEUP, 0])
-	var expected := CardDB.combine("erlang", "lionheart", [plus], [gear])
-	if card.tags != {"card": [plus], "equip": [gear]} or card.face.strength_label() != [str(expected.strength), CardFace.CHANGED_SPECIAL]:
+	var expected := CardDB.combine("erlang", "lionheart", [plus, dead], [gear])
+	if card.tags != {"card": [plus, dead], "equip": [gear]} or card.face.strength_label() != [str(expected.strength), CardFace.CHANGED_SPECIAL]:
 		_fail("带标签的牌：卡面的战斗力应是加过的 %d、紫色，实际 %s" % [expected.strength, card.face.strength_label()])
 	_detail(card)
 	var details := page.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
@@ -610,6 +611,9 @@ func _check_bonus() -> void:
 	var want := [tr("ui.detail.bonus"), CardTags.text(plus), tr("ui.detail.bonus_equip") % CardDB.card_name("lionheart"), CardTags.text(gear)]
 	if not want.all(func(t): return t in texts):
 		_fail("细看面板应有“加成”一栏：%s" % [want])
+	var inactive: Array = details[0].find_children("Inactive", "Label", true, false) if details else []
+	if inactive.size() != 1 or not tr("ui.detail.bonus_inactive") in inactive[0].text:
+		_fail("没生效的加成（二郎神没有腐蚀）应标着“没生效”")
 	for detail in details:
 		detail.free()
 	await _pick(0)
@@ -617,7 +621,7 @@ func _check_bonus() -> void:
 	await runner._frames(2)
 	var battle_manager: Node = manager.get_node_or_null("main/battle_manager")
 	var fighter = battle_manager._cards.get("2-0") if battle_manager else null
-	if fighter == null or fighter.tags != {"card": [plus], "equip": [gear]} or fighter.face.live.strength != expected.strength:
+	if fighter == null or fighter.tags != {"card": [plus, dead], "equip": [gear]} or fighter.face.live.strength != expected.strength:
 		_fail("战斗页面上的牌应带着标签，开战时的战斗力是加过的 %d" % expected.strength)
 
 
