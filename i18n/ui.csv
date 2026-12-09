@@ -216,6 +216,13 @@ ui.solo.levels,闯关
 ui.solo.cleared,已通关 %d / %d
 ui.solo.records,%d 局
 ui.records.title,对局记录
+ui.records.empty,还没有对局记录
+ui.records.open_folder,打开文件夹
+ui.records.delete_title,删除这一局的记录？
+ui.records.delete,删除
+ui.records.abandon,未完成
+ui.records.broken,这一局的记录读不了
+ui.records.difficulty_easy,简单
 ui.keys.title,按住显示快捷键，松开就收起
 ui.keys.hover,悬停在牌上
 ui.keys.buttons,按钮

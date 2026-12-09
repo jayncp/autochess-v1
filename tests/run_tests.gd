@@ -11,6 +11,7 @@ const RunRecordTests := preload("res://tests/run_record_tests.gd")
 const TalentTests := preload("res://tests/talent_tests.gd")
 const ShopPageTests := preload("res://tests/shop_page_tests.gd")
 const AdventurePageTests := preload("res://tests/adventure_page_tests.gd")
+const RecordsPageTests := preload("res://tests/records_page_tests.gd")
 ## 回放开头的停顿（battle_manager.PACE.start），不属于任何时点
 const PACE_START := 0.4
 const TIMEOUT_SEC := 300.0
@@ -987,6 +988,9 @@ func _run_smoke() -> void:
 	_failures.append_array(await ShopPageTests.new(self).run(manager))
 	await _frames(2)
 	_failures.append_array(await AdventurePageTests.new(self).run_all(manager))
+	await _frames(2)
+	# 主菜单、单人模式的选择框、对局记录的页面
+	_failures.append_array(await RecordsPageTests.new(self).run_all(manager))
 	await _frames(2)
 
 	await _check_safe_area()

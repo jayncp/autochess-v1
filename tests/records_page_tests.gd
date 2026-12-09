@@ -1,0 +1,163 @@
+extends RefCounted
+## 主菜单和对局记录的页面的冒烟检查（docs/plans/run-record.md 第 7 节），由 run_tests.gd 的冒烟流程调用：
+## 主菜单五项；单人模式的选择框（三种情况：没有、能继续、不能继续；闯关、对局记录的数）；
+## 对局记录的列表（新的在上面、几局、留着是改文件名、删除先确认、点框外不删、删完空着写一句、返回回到选择框）。
+## 记录用机器人打出来（这个进程的临时目录里单独一个子目录），存档也用自己的文件。
+
+const TestFiles := preload("res://tests/test_files.gd")
+
+var runner
+var failures: Array[String] = []
+var manager: Node
+var _dir_before := ""
+
+
+func _init(test_runner) -> void:
+	runner = test_runner
+
+
+func run_all(manager_: Node) -> Array[String]:
+	manager = manager_
+	_dir_before = RunRecord.dir
+	RunRecord.dir = TestFiles.path("records/pages")
+	RunSave.path = TestFiles.path("pages_run.json")
+	RunSave.clear()
+	_check_menu()
+	await _check_solo_states()
+	_make_records()
+	await _check_list()
+	RunSave.clear()
+	RunRecord.dir = _dir_before
+	return failures
+
+
+func _fail(text: String) -> void:
+	failures.append("[smoke-records] " + text)
+
+
+## 主菜单五项：单人模式、多人模式（灰着）、科研模式、图鉴、设置
+func _check_menu() -> void:
+	var items: Array = manager.get_node("MenuScene/Menu").get_children()
+	var names := items.map(func(b): return String(b.name))
+	if names != ["single_mode", "multi_mode", "test_mode", "book_mode", "settings"] or not items[1].disabled:
+		_fail("主菜单应是五项（多人模式灰着），实际 %s" % [names])
+
+
+## 选择框的三种情况（冒险那一块的内容和按钮），闯关、对局记录的数
+func _check_solo_states() -> void:
+	var box: SoloSelect = runner.solo_box(manager)
+	var buttons := func(b: SoloSelect) -> Array:
+		return ["Start", "Continue", "NewRun"].filter(func(n): return b.find_child(n, true, false) != null)
+	if buttons.call(box) != ["Start"]:
+		_fail("没有存着的一局：只有“开始”，实际 %s" % [buttons.call(box)])
+	var ids := LevelDB.all().keys()
+	var cleared := ids.filter(func(id): return SaveData.is_cleared(id)).size()
+	var values := box.find_children("Value", "Label", true, false).map(func(l): return l.text)
+	if values != [tr("ui.solo.cleared") % [cleared, ids.size()], tr("ui.solo.records") % RunRecord.files().size()]:
+		_fail("闯关、对局记录的数不对：%s" % [values])
+	box.close()
+	# 能继续：开一局存着（不进页面）
+	var run := AdventureRun.new(RunConfig.for_adventure(31))
+	run.persist = true
+	run.begin()
+	box = runner.solo_box(manager)
+	if buttons.call(box) != ["Continue", "NewRun"] or box.find_child("Talents", true, false) == null:
+		_fail("能继续：继续、新的一局和这一局的样子，实际 %s" % [buttons.call(box)])
+	# 新的一局要确认：点框外是取消，这一局还在
+	box.find_child("NewRun", true, false).pressed.emit()
+	await runner._frames(1)
+	var dialogs := box.find_children("*", "Dialog", true, false)
+	if dialogs.size() != 1:
+		_fail("能继续时点“新的一局”应先确认一次")
+	for dialog in dialogs:
+		dialog.close()
+	await runner._frames(1)
+	if RunSave.check() != "" or manager.current_scene != null:
+		_fail("取消之后这一局还在、还在主菜单")
+	box.close()
+	# 不能继续（来自旧版本）：一行红字和"新的一局"，不确认
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(RunSave.path))
+	saved.run.player.version = RunState.VERSION - 1
+	FileAccess.open(RunSave.path, FileAccess.WRITE).store_string(JSON.stringify(saved))
+	box = runner.solo_box(manager)
+	var note: Array = box.find_children("Note", "Label", true, false).map(func(l): return l.text)
+	if buttons.call(box) != ["NewRun"] or note != [tr("ui.adventure.cannot_old")]:
+		_fail("不能继续：只有“新的一局”和说明，实际 %s %s" % [buttons.call(box), note])
+	box.close()
+	RunSave.clear()
+	await runner._frames(1)
+
+
+## 机器人打三局（出局两局，一局第 4 回合放弃），记录写进这一组测试的目录
+func _make_records() -> void:
+	for name in RunRecord.files():
+		DirAccess.remove_absolute(RunRecord.dir.path_join(name))
+	for seed_value in [41, 42, 43]:
+		var run := AdventureRun.start(seed_value, "easy", true)
+		var bot := RunBot.new(run.player)
+		while run.end == "" and not (seed_value == 43 and run.player.turn == 4):
+			bot.play(run)
+			run.battle()
+			run.settle()
+	AdventureRun.start(44, "easy", true)
+	AdventureRun.current = null
+	RunSave.clear()
+
+
+## 列表：从选择框进；几局、每一行；留着、删除；返回回到选择框
+func _check_list() -> void:
+	var files := RunRecord.files()
+	runner.solo_box(manager).find_child("Records", true, false).pressed.emit()
+	await runner._frames(2)
+	var page = manager.current_scene
+	if not page is RecordList:
+		_fail("点对局记录应进对局记录的列表")
+		return
+	while page.loading():
+		await runner._frames(1)
+	var rows: Array = page._rows.get_children()
+	if rows.map(func(r): return r.get_meta("path").get_file()) != files or files.size() != 3:
+		_fail("列表应是打完的每一局、新的在上面：%s" % [rows.map(func(r): return r.get_meta("path").get_file())])
+		return
+	if page.find_child("Count", true, false).text != tr("ui.solo.records") % 3:
+		_fail("标题旁边应写几局")
+	var results: Array = rows.map(func(r): return r.find_child("Result", true, false).text)
+	if results[0] != tr("ui.records.abandon") or results.slice(1).any(func(t): return t != tr("ui.adventure.out")):
+		_fail("怎么结束的：放弃的写未完成、出局的写出局，实际 %s" % [results])
+	# 留着：点书签改文件名（-keep），再点改回来
+	var row: TilePanel = rows[1]
+	var path: String = row.get_meta("path")
+	row.find_child("Keep", true, false).pressed.emit()
+	if not RunRecord.kept(row.get_meta("path")) or FileAccess.file_exists(path) or not FileAccess.file_exists(row.get_meta("path")):
+		_fail("点书签应标记留着（改文件名）")
+	row.find_child("Keep", true, false).pressed.emit()
+	if row.get_meta("path") != path or not FileAccess.file_exists(path):
+		_fail("再点一下取消留着（改回来）")
+	# 删除：先确认，点框外不删；确认了删掉文件和这一行
+	row.find_child("Delete", true, false).pressed.emit()
+	await runner._frames(1)
+	var dialogs: Array = page.find_children("*", "Dialog", true, false)
+	if dialogs.size() != 1:
+		_fail("删除应先确认一次")
+		return
+	dialogs[0].close()
+	await runner._frames(1)
+	if not FileAccess.file_exists(path) or page._rows.get_child_count() != 3:
+		_fail("取消删除：文件和这一行都还在")
+	row.find_child("Delete", true, false).pressed.emit()
+	await runner._frames(1)
+	page.find_children("*", "Dialog", true, false)[0]._close(true)
+	await runner._frames(2)
+	if FileAccess.file_exists(path) or page._rows.get_child_count() != 2 or page.find_child("Count", true, false).text != tr("ui.solo.records") % 2:
+		_fail("确认删除：文件、这一行都没了，几局跟着变")
+	if page.find_child("Empty", true, false).visible:
+		_fail("还有记录时不写“还没有对局记录”")
+	# 返回：主菜单，单人模式的选择框开着
+	page.find_child("Back", true, false).pressed.emit()
+	await runner._frames(2)
+	var boxes := manager.find_children("*", "SoloSelect", true, false)
+	if manager.current_scene != null or boxes.size() != 1:
+		_fail("列表的返回应回到主菜单、单人模式的选择框开着")
+	for box in boxes:
+		box.close()
+	await runner._frames(1)

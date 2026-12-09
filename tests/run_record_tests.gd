@@ -263,4 +263,10 @@ func _test_limit() -> void:
 	# 同一分钟结束的另一局：不和留着的那个重名
 	var again := RunRecord._store({"header": {"end": "out", "ended": "2026-01-01T00:00:30"}, "rounds": [{"turn": 1, "ops": []}]})
 	_same(again.get_file(), "20260101-0000-out-2.json.gz", "和留着的同名时加 -2")
+	# 同一分钟结束的、结果不同的：接着数，排序按先后（新的在前），不按结果的字母
+	_clean()
+	for c in [["out", "00:10"], ["stop", "00:20"], ["abandon", "00:30"], ["clear", "01:00"]]:
+		RunRecord._store({"header": {"end": c[0], "ended": "2026-01-01T10:" + c[1]}, "rounds": [{"turn": 1, "ops": []}]})
+	_same(RunRecord.files(), ["20260101-1001-clear.json.gz", "20260101-1000-abandon-3.json.gz", "20260101-1000-stop-2.json.gz",
+		"20260101-1000-out.json.gz"], "同一分钟的接着数、按先后排，新的在前")
 	_clean()

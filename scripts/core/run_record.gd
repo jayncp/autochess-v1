@@ -194,6 +194,35 @@ static func lineup_of(record_units: Array) -> Array:
 	return record_units.map(func(unit): return [unit.card, unit.equip] if unit is Dictionary else unit)
 
 
+## 一局的概况（对局记录的列表、一局的页面）：怎么结束的、结束的时间、难度、记到第几回合、每个回合的结果（从第 1 回合起，
+## 没记到的回合是 ""，还没结算的回合不算）、胜场、最后一次开战时我方的阵容（BattleSim 的格式）、拿到的天赋（按先后，含别的天赋给的）
+static func overview(record: Dictionary) -> Dictionary:
+	var rounds: Array = record.rounds
+	var results := []
+	var lineup := []
+	var talents := []
+	for round in rounds:
+		if round.result == "":
+			continue
+		while results.size() < int(round.turn) - 1:
+			results.append("")
+		results.append(round.result)
+	for round in rounds:
+		if round.lineup:
+			lineup = round.lineup
+		talents.append_array(round.talents)
+	return {
+		"end": record.header.end,
+		"ended": record.header.ended,
+		"difficulty": record.header.difficulty,
+		"turn": int(rounds[-1].turn) if rounds else 0,
+		"results": results,
+		"wins": results.count("win"),
+		"lineup": lineup_of(lineup),
+		"talents": talents,
+	}
+
+
 ## 中途换过数据：回合开始、读档接着打时的数据指纹不止一种
 static func mixed(record: Dictionary) -> bool:
 	return fingerprints(record).size() > 1
@@ -238,9 +267,15 @@ static func files() -> Array:
 	if not DirAccess.dir_exists_absolute(dir):
 		return []
 	var names := Array(DirAccess.get_files_at(dir)).filter(func(name: String): return name.ends_with(SUFFIX))
-	names.sort()
-	names.reverse()
+	names.sort_custom(func(a: String, b: String): return _order(a) > _order(b))
 	return names
+
+
+## 排序用：[结束的时间（到分钟）, 同一分钟里的第几局]。文件名是 <时间>-<结果>[-<第几局>][-keep]，同一分钟的第一局不写第几局
+static func _order(name: String) -> Array:
+	var parts := name.trim_suffix(SUFFIX).trim_suffix(KEEP).split("-")
+	var n := int(parts[-1]) if parts.size() > 3 and parts[-1].is_valid_int() else 1
+	return [name.left(13), n, name]
 
 
 ## 留最近 LIMIT 局（按文件名排，前面是结束的时间），更早的删掉；标记了"留着"的不删、不算
@@ -408,19 +443,20 @@ static func _continues(saved: Dictionary, run: AdventureRun) -> bool:
 		and int(saved.rounds[-1].turn) == run.player.turn
 
 
-## 写成正式文件（<结束的时间>-<结果>.json.gz，重名时加 -2、-3……），删掉 current.json，留最近 LIMIT 局。没有回合的不写
+## 写成正式文件（<结束的时间>-<结果>.json.gz，同一分钟已经有记录时加 -2、-3……），删掉 current.json，留最近 LIMIT 局。没有回合的不写
 static func _store(record: Dictionary) -> String:
 	if FileAccess.file_exists(current_path()):
 		DirAccess.remove_absolute(current_path())
 	if record.rounds.is_empty():
 		return ""
 	var stamp: String = record.header.ended.replace("-", "").replace(":", "").replace("T", "-").left(13)
+	# 同一分钟已经有记录（不管结果）：接着数第几局，排序时在它们后面
+	var n := 0
+	for name in files():
+		if name.left(13) == stamp:
+			n = maxi(n, _order(name)[1])
 	var base := dir.path_join("%s-%s" % [stamp, record.header.end])
-	var path := base + SUFFIX
-	var n := 2
-	while FileAccess.file_exists(path) or FileAccess.file_exists(path.trim_suffix(SUFFIX) + KEEP + SUFFIX):
-		path = "%s-%d%s" % [base, n, SUFFIX]
-		n += 1
+	var path := base + SUFFIX if n == 0 else "%s-%d%s" % [base, n + 1, SUFFIX]
 	_write(path, JSON.stringify(record).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
 	prune()
 	return path

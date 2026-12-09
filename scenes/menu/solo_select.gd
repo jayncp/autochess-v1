@@ -68,9 +68,9 @@ func _build() -> void:
 	column.add_child(row)
 
 
-## 一块：底板加里面的内容
-func _tile(id: String, size_: Vector2) -> Tile:
-	var tile := Tile.new()
+## 一块：底板（TilePanel）加里面的内容
+func _tile(id: String, size_: Vector2) -> TilePanel:
+	var tile := TilePanel.new()
 	tile.name = id.capitalize()
 	tile.custom_minimum_size = size_
 	match id:
@@ -86,7 +86,7 @@ func _tile(id: String, size_: Vector2) -> Tile:
 
 
 ## 小块：左边徽记，右边标题和一行数；整块点了关掉这一层、发信号
-func _fill_small(tile: Tile, icon: Texture2D, title: String, value: String, action: Signal) -> void:
+func _fill_small(tile: TilePanel, icon: Texture2D, title: String, value: String, action: Signal) -> void:
 	tile.clickable = true
 	tile.pressed.connect(func():
 		close()
@@ -107,7 +107,7 @@ func _fill_small(tile: Tile, icon: Texture2D, title: String, value: String, acti
 
 
 ## 冒险：标题、上面按三种情况画的内容（撑满中间）、下面一行按钮（金色的在右边）
-func _fill_adventure(tile: Tile) -> void:
+func _fill_adventure(tile: TilePanel) -> void:
 	var column := VBoxContainer.new()
 	column.mouse_filter = MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 12)
@@ -287,47 +287,3 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		close()
 
-
-## 一块：深色的底、淡金的边；整块能点的（clickable）悬停时金边、底亮一点，点了发 pressed
-class Tile extends PanelContainer:
-	signal pressed
-
-	var clickable := false
-	var _hover := false
-	var _down := false
-
-	func _ready() -> void:
-		mouse_filter = MOUSE_FILTER_STOP
-		_style()
-		mouse_entered.connect(func():
-			_hover = true
-			_style())
-		mouse_exited.connect(func():
-			_hover = false
-			_down = false
-			_style())
-
-	func _style() -> void:
-		var lit := clickable and _hover
-		var box := StyleBoxFlat.new()
-		box.bg_color = Color(0.05, 0.07, 0.15, 0.95) if lit else Color(0.03, 0.04, 0.1, 0.85)
-		box.set_corner_radius_all(8)
-		box.border_color = SoloSelect.GOLD if lit else Color(SoloSelect.GOLD, 0.3)
-		box.set_border_width_all(2 if lit else 1)
-		for side in [SIDE_LEFT, SIDE_RIGHT]:
-			box.set_content_margin(side, 30)
-		for side in [SIDE_TOP, SIDE_BOTTOM]:
-			box.set_content_margin(side, 24)
-		add_theme_stylebox_override("panel", box)
-		mouse_default_cursor_shape = CURSOR_POINTING_HAND if clickable else CURSOR_ARROW
-
-	func _gui_input(event: InputEvent) -> void:
-		if not clickable or not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
-			return
-		accept_event()
-		if event.pressed:
-			_down = true
-		elif _down:
-			_down = false
-			if Rect2(Vector2.ZERO, size).has_point(event.position):
-				pressed.emit()

@@ -77,7 +77,15 @@ func _open_solo() -> SoloSelect:
 		AdventureRun.resume()
 		_open_adventure())
 	box.open_levels.connect(_show_level_select)
+	box.open_records.connect(_show_records)
 	return box
+
+
+## 对局记录的列表；返回回到主菜单的单人模式选择框
+func _show_records() -> void:
+	var page := RecordList.new()
+	page.back.connect(load_menu_scene.bind(true))
+	_switch(page)
 
 
 ## 换成新场景：去掉主菜单或当前场景
