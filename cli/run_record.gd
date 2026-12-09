@@ -23,7 +23,7 @@ func _initialize() -> void:
 		quit(2)
 		return
 	print("对局记录：%s\n" % path)
-	_print_header(record)
+	_print_header(record, RunRecord.kept(path))
 	for round in record.rounds:
 		_print_round(round)
 	print("")
@@ -42,7 +42,7 @@ func _initialize() -> void:
 		quit(1)
 
 
-func _print_header(record: Dictionary) -> void:
+func _print_header(record: Dictionary, keep: bool) -> void:
 	var h: Dictionary = record.header
 	var sources: Array = h.content.map(func(c): return "%s %s（数据 %s）" % [c.name, c.version, c.fingerprint])
 	print("记录格式 %s · 游戏 %s · 战斗规则 %s · 对局状态 %s · 内容：%s" % [h.format, h.game_version, h.battle_version, h.state_version,
@@ -53,7 +53,7 @@ func _print_header(record: Dictionary) -> void:
 	var marks := []
 	if h.debug:
 		marks.append("用过调试入口")
-	if h.keep:
+	if keep:
 		marks.append("留着")
 	print("%s · 难度 %s · 种子 %s · %s · %s → %s" % [tr("ui.menu.adventure") if h.mode == "adventure" else h.mode, h.difficulty, h.seed,
 		"手机" if h.platform == "mobile" else "PC", h.started.replace("T", " "), h.ended.replace("T", " ") if h.ended else "（没结束）"])

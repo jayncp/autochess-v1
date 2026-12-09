@@ -145,7 +145,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 - **正在打的一局**：`current.json`（JSON，不压缩），和 `run.json` 同一个时机写（进入回合、选定对手、开战），先写 `.tmp` 再改名。退出再进来接着记，先记一笔 `resume`（读回最近的存档点）。读档时 `current.json` 不是这一局的（没有、种子或难度不同、回合对不上），就把它记成放弃，从这里重新记：读回来的是回合开始就从这一回合记起，已经选了对手就从下一回合记起。
 - **打完的一局**（出局、通关、止步）：写成 `<结束的时间>-<结果>.json.gz`（如 `20261210-2135-clear.json.gz`，gzip 压缩的 JSON，同一分钟重名时加 `-2`），删掉 `current.json`。
 - **没打完就开了新的一局**：`current.json` 写成 `<时间>-abandon.json.gz`。
-- 留最近 100 局（按文件名，前面是结束的时间），更早的自动删；标记了"留着"的（`header.keep`）不删，也不算在这 100 局里。超过 100 个文件时，删之前要读每个文件的文件头（一局压缩后约 8 KB，PC 上读一个约 4 毫秒）。一个回合都没记到的不写。
+- 留最近 100 局（按文件名，前面是结束的时间），更早的自动删；标记了"留着"的文件名结尾加 `-keep`（如 `20261210-2135-clear-keep.json.gz`），不删，也不算在这 100 局里。标记和取消就是改名，清理只看文件名，不读文件。一局压缩后约 8 KB。一个回合都没记到的不写。
 - 别人的文件放进这个文件夹就是一局记录（按文件名排；比最近 100 局都早的、没标"留着"的，下一局结束时会被删掉）。
 
 ### 格式
@@ -156,7 +156,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
     "format": 2, "game_version": "0.2.0", "battle_version": 12, "state_version": 4,
     "content": [{"name": "base", "version": "0.2.0", "fingerprint": "31c57d96f3604fdc"}],
     "mode": "adventure", "started": "2026-12-10T21:02:11", "ended": "2026-12-10T21:35:40",
-    "seed": "123", "difficulty": "easy", "end": "clear", "platform": "pc", "debug": false, "keep": false
+    "seed": "123", "difficulty": "easy", "end": "clear", "platform": "pc", "debug": false
   },
   "rounds": [
     {
@@ -181,7 +181,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 | 字段 | 说明 |
 |---|---|
-| `format` | 记录格式的版本，现在是 2（1 的阵容是 `[角色, 装备]` 的数组，照样能看概要，不能重演） |
+| `format` | 记录格式的版本，现在是 2（1 的阵容是 `[角色, 装备]` 的数组、"留着"在文件头里，照样能看概要，不能重演） |
 | `game_version` | 开始记的时候游戏的版本（项目设置里的 `application/config/version`） |
 | `battle_version`、`state_version` | `BattleSim.VERSION`、`RunState.VERSION`。一局中途不会变（变了 `run.json` 读不了） |
 | `content` | 内容来源，一项一个：名字、版本、数据的指纹。现在只有 `base`（游戏自带的数据）；以后有模组就多几项 |
@@ -191,7 +191,6 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `end` | 怎么结束的：`out` 出局、`clear` 通关、`stop` 止步、`abandon` 没打完就放弃；正在打的是 `""` |
 | `platform` | `mobile` 或 `pc` |
 | `debug` | 用没用过调试入口（调试版的加金币） |
-| `keep` | 标记了"留着"（以后的对局记录页面里改） |
 
 每个回合 `rounds[]`（从开始记的那个回合起，一个回合一项）：
 

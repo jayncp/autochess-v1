@@ -12,7 +12,8 @@ extends RefCounted
 ##
 ## 正在打的一局在 <dir>/current.json，和 run.json 同一个时机写（进入回合、选定对手、开战）。退出再进来接着记，先记一笔 resume
 ## （读回最近的存档点：选定对手那一刻或回合开始）。一局结束（out、clear、stop）或放弃（abandon：开了新的一局）时写成
-## <dir>/<结束的时间>-<结果>.json.gz，留最近 LIMIT 局，更早的删掉；标记了"留着"（header.keep）的不删，也不算在里面。
+## <dir>/<结束的时间>-<结果>.json.gz，留最近 LIMIT 局，更早的删掉。标记了"留着"的文件名结尾加 -keep（set_kept 改名），
+## 不删，也不算在 LIMIT 局里；清理只看文件名，不读文件。
 
 ## 记录格式的版本：文件的结构变了加一（2：阵容的单位是一项 {card, equip}）
 const FORMAT := 2
@@ -20,6 +21,8 @@ const FORMAT := 2
 const LIMIT := 100
 const CURRENT := "current.json"
 const SUFFIX := ".json.gz"
+## 标记了"留着"的文件名在 SUFFIX 前面加这个
+const KEEP := "-keep"
 ## 调试的操作：用过就在文件头记下（header.debug）
 const DEBUG_OPS := ["debug_gold"]
 ## 读一个压缩的记录最多解出多少字节（别人给的文件）
@@ -232,19 +235,27 @@ static func effective(ops: Array) -> Array:
 
 ## 留最近 LIMIT 局（按文件名排，前面是结束的时间），更早的删掉；标记了"留着"的不删、不算
 static func prune() -> void:
-	var names := Array(DirAccess.get_files_at(dir)).filter(func(name: String): return name.ends_with(SUFFIX))
-	if names.size() <= LIMIT:
-		return
+	var names := Array(DirAccess.get_files_at(dir)).filter(func(name: String): return name.ends_with(SUFFIX) and not kept(name))
 	names.sort()
 	names.reverse()
-	var count := 0
-	for name in names:
-		var path := dir.path_join(name)
-		if read(path).get("header", {}).get("keep", false):
-			continue
-		count += 1
-		if count > LIMIT:
-			DirAccess.remove_absolute(path)
+	for name in names.slice(LIMIT):
+		DirAccess.remove_absolute(dir.path_join(name))
+
+
+## 一个记录（文件名或路径）标记了"留着"没有
+static func kept(path: String) -> bool:
+	return path.get_file().trim_suffix(SUFFIX).ends_with(KEEP)
+
+
+## 标记、取消"留着"：改文件名。返回改完的路径（已经是这样就是原来的；改不了是 ""）
+static func set_kept(path: String, on: bool) -> String:
+	if kept(path) == on:
+		return path
+	var base := path.trim_suffix(SUFFIX)
+	var target := (base + KEEP if on else base.trim_suffix(KEEP)) + SUFFIX
+	if FileAccess.file_exists(target) or DirAccess.rename_absolute(path, target) != OK:
+		return ""
+	return target
 
 
 ## 这一局结束（out、clear、stop）：写成正式文件，删掉 current.json。返回文件路径（不写文件、没有回合时是 ""）
@@ -375,7 +386,6 @@ func _header(run: AdventureRun) -> Dictionary:
 		"end": "",
 		"platform": "mobile" if OS.has_feature("mobile") else "pc",
 		"debug": false,
-		"keep": false,
 	}
 
 
@@ -401,7 +411,7 @@ static func _store(record: Dictionary) -> String:
 	var base := dir.path_join("%s-%s" % [stamp, record.header.end])
 	var path := base + SUFFIX
 	var n := 2
-	while FileAccess.file_exists(path):
+	while FileAccess.file_exists(path) or FileAccess.file_exists(path.trim_suffix(SUFFIX) + KEEP + SUFFIX):
 		path = "%s-%d%s" % [base, n, SUFFIX]
 		n += 1
 	_write(path, JSON.stringify(record).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
