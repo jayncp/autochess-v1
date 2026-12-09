@@ -1027,8 +1027,10 @@ func _adventure_shots(manager: Node) -> void:
 	manager.find_child("NewRun", true, false).pressed.emit()
 	await _frames(5)
 	await _shot("adv_entry_confirm")
+	# 确认框挂在入口的对话框里面：一起去掉（直接 free 外面那层之后里面的已经没了，会崩）
 	for dialog in manager.find_children("*", "Modal", true, false):
-		dialog.free()
+		dialog.queue_free()
+	await _frames(2)
 	RunSave.clear()
 	AdventureRun.current = null
 	manager.load_menu_scene()

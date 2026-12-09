@@ -128,10 +128,6 @@ ICONS = {
     ),
     "home": _x2('<path d="M12 3 2 12h3v8h5v-6h4v6h5v-8h3z"/>'),
     "code": _x2('<path d="M8.6 7 3.6 12l5 5 1.4-1.4L6.4 12 10 8.4zm6.8 0L14 8.4l3.6 3.6-3.6 3.6 1.4 1.4 5-5z"/>'),
-    "forbid": _x2(
-        '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2.6a7.4 7.4 0 0 0-5.9 11.9L16.5 6.1'
-        'A7.4 7.4 0 0 0 12 4.6zm5.9 2.9L7.5 17.9A7.4 7.4 0 0 0 17.9 7.5z"/>'
-    ),
 }
 ## 压在卡图上的图标（种族、时机），要导出描边版
 OUTLINED = ["human", "beast", "divine", "elf", "nature", "treasure", "pre_battle", "on_enter", "on_engage"]
