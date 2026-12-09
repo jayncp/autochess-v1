@@ -41,6 +41,7 @@ func run_all(manager_: Node) -> Array[String]:
 	await _check_item_drag()
 	await _check_retry_and_continue()
 	await _check_talent()
+	await _check_talent_shown()
 	await _check_level_item()
 	await _check_save_quit()
 	await _check_out()
@@ -273,6 +274,40 @@ func _check_retry_and_continue() -> void:
 		_fail("输了继续应进入第 3 回合、生命少 1，实际第 %d 回合、生命 %d" % [state.turn, state.life])
 
 
+## 一块"天赋"（名字 Talents）里的徽章：每个的天赋 id（座是空的）
+func _badges(node: Node) -> Array:
+	var block := node.find_child("Talents", true, false)
+	return block.find_children("*", "TalentBadge", true, false).map(func(b): return b.talent) if block else []
+
+
+## 选了的天赋：左下角牌子上那个座是它的徽章；PC 悬停在徽章上出小牌子（说明），移开收起；概况里是徽章和说明，没到的是座
+func _check_talent_shown() -> void:
+	var id: String = state.talents[0].id
+	var plaque: RunPlaque = page.plaque
+	plaque.queue_redraw()
+	await runner._frames(1)
+	if plaque._seats.map(func(seat): return seat[1]) != run.talent_seats() or run.talent_seats()[0] != id:
+		_fail("牌子上第 1 个座应是选了的天赋，实际 %s" % [plaque._seats.map(func(seat): return seat[1])])
+		return
+	var motion := InputEventMouseMotion.new()
+	motion.position = plaque._seats[0][0].get_center()
+	plaque._gui_input(motion)
+	var tip := plaque.find_child("TalentTip", true, false)
+	if tip == null or not TalentDB.desc(id) in tip.find_children("*", "Label", true, false).map(func(l): return l.text):
+		_fail("PC 悬停在牌子上的天赋应出小牌子，写它的说明")
+	motion.position = plaque._seats[1][0].get_center()
+	plaque._gui_input(motion)
+	await runner._frames(1)
+	if plaque.find_child("TalentTip", true, false):
+		_fail("移到没拿到的座上，小牌子应收起")
+	var status: RunStatus = page.open_status()
+	await runner._frames(2)
+	if _badges(status) != run.talent_seats() or not TalentDB.desc(id) in status.find_children("*", "Label", true, false).map(func(l): return l.text):
+		_fail("概况里的天赋应是徽章和说明，没到的是座：%s" % [_badges(status)])
+	status.close()
+	await runner._frames(1)
+
+
 ## 第 3 回合是天赋的回合：占着商店的位置，3 个位置，每个位置一张天赋卡（徽章、TalentDB.desc 的说明），盖着的露出背面。
 ## 删掉第 1 个位置的：那张烧散，露出下面那张（移上来、翻开、白光褪掉）；再删就空了；删到一共只剩 1 张时没有叉，点它就是选它
 func _check_talent() -> void:
@@ -373,6 +408,8 @@ func _check_save_quit() -> void:
 	if entries.size() != 1 or entries[0].find_child("Continue", true, false) == null:
 		_fail("有存着的一局时应弹入口的对话框（继续、新的一局）")
 		return
+	if _badges(entries[0]) != run.talent_seats():
+		_fail("入口的对话框里应画出天赋（徽章和没到的座）：%s" % [_badges(entries[0])])
 	entries[0].find_child("Continue", true, false).pressed.emit()
 	await runner._frames(3)
 	run = AdventureRun.current
@@ -391,6 +428,8 @@ func _check_out() -> void:
 	var summary = manager.current_scene
 	if winner != 1 or not summary is RunSummary or summary.info.end != "out" or RunSave.exists() or AdventureRun.current != null:
 		_fail("只剩 1 点生命时输了点结束这一局，应进出局的结算页、存档删掉")
+	elif _badges(summary) != summary.info.seats or summary.info.seats[0] == "":
+		_fail("结算页的天赋应是选了的天赋的徽章：%s" % [_badges(summary)])
 
 
 ## 结算页"再来一局"：新的一局；打到最后一个回合赢了 → 通关的结算页；"主菜单"回主菜单

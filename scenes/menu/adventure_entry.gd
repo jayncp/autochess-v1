@@ -1,7 +1,7 @@
 class_name AdventureEntry
 extends Modal
 ## 主菜单"冒险"的入口（docs/plans/adventure-mvp-ui.md 4.6，样稿 mockups/adventure/entry_*.png）：有存着的一局时弹的对话框。
-## - 能继续：画出这一局的样子（回合、生命、阵容；天赋是 3b 的事），不写"第 N 回合，生命 x/5"；下面"新的一局""继续"。
+## - 能继续：画出这一局的样子（回合、生命、天赋、阵容），不写"第 N 回合，生命 x/5"；下面"新的一局""继续"。
 ##   "新的一局"再确认一次"放弃这一局？"（红色的"放弃并开始"，不放叉）。叉在对话框的右上角，点框外也关。
 ## - 不能继续（RunSave.check 的原因：读不了、来自更新的版本、来自旧版本 old、战斗规则变了）：说明一句，只给"新的一局"（不用再确认）。
 ## 没有存着的一局时不弹，由 SceneManager 直接开始。
@@ -63,7 +63,7 @@ func _build() -> void:
 		buttons.add_child(go)
 
 
-## 这一局的样子：回合、生命（3 + 2 两排）、阵容的头像
+## 这一局的样子：回合、生命（3 + 2 两排）、天赋（徽章，没到的是座）、阵容的头像
 func _glance() -> PanelContainer:
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
@@ -103,6 +103,14 @@ func _glance() -> PanelContainer:
 			line.add_child(heart)
 		hearts.add_child(line)
 	row.add_child(hearts)
+	row.add_child(_separator())
+	var talents := HBoxContainer.new()
+	talents.name = "Talents"
+	talents.alignment = BoxContainer.ALIGNMENT_CENTER
+	talents.add_theme_constant_override("separation", 8)
+	for i in info.talent_rounds.size():
+		talents.add_child(TalentBadge.make(info.seats[i], 44, info.talent_rounds[i]))
+	row.add_child(talents)
 	row.add_child(_separator())
 	var units := HBoxContainer.new()
 	units.alignment = BoxContainer.ALIGNMENT_CENTER

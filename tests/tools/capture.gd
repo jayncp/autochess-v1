@@ -799,6 +799,8 @@ func _adventure_run(manager: Node, items: Array = [], lineup: Array = []) -> Adv
 	var run := AdventureRun.start(6, "easy", false)
 	var state := run.player
 	run.results = ["win", "win", "win", "loss", "win"]
+	# 第 3 回合选了"获得 10 金币"（样稿的零花钱，银色），金币下面再改
+	TalentEngine.take(state, "t001", 1, "")
 	state.turn = 6
 	state.life = 4
 	state.level = 3
@@ -828,9 +830,6 @@ func _adventure_run(manager: Node, items: Array = [], lineup: Array = []) -> Adv
 	return run
 
 
-## 冒险模式的一局：备战页面（没选对手、选了强敌、手牌里的卡包、点一下、拖到场上、概况、收起、菜单），选对手（两个、7 个都带装备、查看），
-## 打开卡包（三帧、摆好、只开出两张、细看），选天赋（6 张、删了露出、删空、只剩 1 张），战斗之后（战斗中、赢、输、只剩 1 点生命、
-## 确认、平、最后一个回合、确认），结算页（出局、止步、通关），入口（主菜单、继续还是新的一局、放弃的确认）；手机另有安全区
 ## 天赋卡和图标一览（样稿 talent_cards）：三种品质的正面（每种品质的第一条天赋）、背面；13 个类别的图标（品质轮着），概况和牌子上的大小
 func _talent_sheet() -> Control:
 	var sheet := ColorRect.new()
@@ -860,6 +859,9 @@ func _talent_sheet() -> Control:
 	return sheet
 
 
+## 冒险模式的一局：备战页面（没选对手、选了强敌、手牌里的卡包、点一下、拖到场上、概况、收起、菜单），选对手（两个、7 个都带装备、查看），
+## 打开卡包（三帧、摆好、只开出两张、细看），选天赋（6 张、删了露出、删空、只剩 1 张），战斗之后（战斗中、赢、输、只剩 1 点生命、
+## 确认、平、最后一个回合、确认），结算页（出局、止步、通关），入口（主菜单、继续还是新的一局、放弃的确认）；手机另有安全区
 func _adventure_shots(manager: Node) -> void:
 	var run := await _adventure_run(manager)
 	var page: Control = manager.current_scene
@@ -873,6 +875,14 @@ func _adventure_shots(manager: Node) -> void:
 	if global_var.touch:
 		await _safe_shot(page, "adv_safe_status")
 	Modal.top(self).free()
+	if not global_var.touch:
+		# PC 悬停在牌子上的天赋：右边的小牌子
+		var motion := InputEventMouseMotion.new()
+		motion.position = page.plaque._seats[0][0].get_center()
+		page.plaque._gui_input(motion)
+		await _frames(3)
+		await _shot("adv_build_tip_pc")
+		page.plaque._hover_talent("")
 	page.set_collapsed(true)
 	await _frames(4)
 	await _shot("adv_build_collapsed")
@@ -1045,6 +1055,8 @@ func _adventure_shots(manager: Node) -> void:
 	run.persist = true
 	run.begin()
 	run.player.life = 4
+	run.player.turn = 6
+	TalentEngine.take(run.player, "t001", 1, "")
 	for unit in [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]]:
 		var k := run.player.first_empty_slot()
 		run.player.gain(unit[0])

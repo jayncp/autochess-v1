@@ -112,7 +112,7 @@ func _test_formal_data() -> void:
 	_same(ItemDB.all().values().filter(func(i): return i.kind == "pack").size(), 16, "卡包的种数")
 
 
-## 界面用的回合标记：最后一个回合是 final，天赋的回合、事件的回合；收尾是最后 FINALE_ROUNDS 个回合；有天赋的回合；生命的上限。
+## 界面用的回合标记：最后一个回合是 final，天赋的回合、事件的回合；收尾是最后 FINALE_ROUNDS 个回合；有天赋的回合、天赋的座；生命的上限。
 ## 正式数据：第 3、7、11 回合是天赋，第 20 回合是最终对手，第 16–20 回合是收尾
 func _test_round_marks() -> void:
 	_groups += 1
@@ -123,6 +123,11 @@ func _test_round_marks() -> void:
 	_same(range(1, 9).map(func(r): return run.round_mark(r)), ["", "talent", "event", "", "", "", "", "final"], "回合标记")
 	_same(range(1, 9).filter(func(r): return run.is_finale(r)), [4, 5, 6, 7, 8], "收尾的回合")
 	_same([run.talent_rounds(), run.life_cap()], [[2], 2], "有天赋的回合、生命的上限")
+	_same(run.talent_seats(), [""], "天赋的座：还没选是空的")
+	run.player.talents.append({"id": "t001", "stage": 1, "from": ""})
+	run.player.talents.append({"id": "t002", "stage": 1, "from": "t001"})
+	_same([run.talent_seats(), run.summary().seats, run.summary().talent_rounds], [["t001"], ["t001"], [2]],
+		"天赋的座：选了的在那一次的座上，别的天赋给的不占座")
 	var formal := AdventureRun.new(RunConfig.for_adventure(1))
 	_same(range(1, 21).filter(func(r): return formal.round_mark(r) != ""), [3, 7, 11, 20], "正式回合表里有标记的回合")
 	_same(range(1, 21).filter(func(r): return formal.is_finale(r)), [16, 17, 18, 19, 20], "正式回合表的收尾")
