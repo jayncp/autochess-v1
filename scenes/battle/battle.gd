@@ -225,11 +225,13 @@ func _fill_buttons(specs: Array) -> void:
 	for child in _buttons.get_children():
 		child.queue_free()
 	var touch: bool = global_var.touch
+	# 三个按钮（两种重来和继续 / 结束这一局）时排得紧一点
+	_buttons.add_theme_constant_override("separation", 48 if specs.size() < 3 else 28)
 	for spec in specs:
 		var button := UiButton.new()
 		button.name = String(spec.get("name", spec.text.get_slice(".", 2).capitalize().replace(" ", "")))
 		button.theme_type_variation = {"primary": &"PrimaryButton", "danger": &"DangerButton"}.get(spec.get("style", "plain"), &"")
-		button.custom_minimum_size = Vector2(360 if spec.get("note", "") else 300, HitButton.PHONE_PRIMARY if touch else 86.0)
+		button.custom_minimum_size = Vector2(300, HitButton.PHONE_PRIMARY if touch else 86.0)
 		button.touch_hit = true
 		button.focus_mode = FOCUS_NONE
 		var content := VBoxContainer.new()

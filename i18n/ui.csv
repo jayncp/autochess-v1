@@ -178,8 +178,10 @@ ui.adventure.round_n,第 %d 回合
 ui.adventure.pick_this,选这个
 ui.adventure.picked,已选定
 ui.adventure.continue,继续
-ui.adventure.retry,重来
-ui.adventure.retry_note,回到选定对手时，之后的操作都退回
+ui.adventure.rewind,调整阵容
+ui.adventure.rewind_note,回到开战前
+ui.adventure.retry,重来这回合
+ui.adventure.retry_note,回到选定对手时
 ui.adventure.end,结束这一局
 ui.adventure.end_title,结束这一局？
 ui.adventure.win,赢

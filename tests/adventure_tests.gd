@@ -30,6 +30,7 @@ func run() -> Array[String]:
 	_test_round_marks()
 	_test_settle()
 	_test_retry()
+	_test_rewind()
 	_test_save_points()
 	_test_save_file()
 	_test_whole_runs()
@@ -320,7 +321,7 @@ func _test_settle() -> void:
 	var hand := state.hand.size()
 	run.battle()
 	_check(run.fight.result == "win" and run.fight.fortune > 0, "宝箱怪带着二郎神打第 1 档要赢、有财富：%s" % [run.fight])
-	_same([run.retry().reason, state.gold], ["won", gold], "赢了不能重来，开战不给金币")
+	_same([run.retry().reason, run.rewind().reason, state.gold], ["won", "won", gold], "赢了不能重来、调整阵容，开战不给金币")
 	var fortune: int = run.fight.fortune
 	var pack: String = run.foes[0].pack
 	var out := run.settle()
@@ -400,6 +401,52 @@ func _test_retry() -> void:
 	run.retry()
 	_same(run.attempt, 2, "重来不退回第几次")
 	_same(run.settle().reason, "not_fought", "重来之后要再打一次才能结算")
+
+
+## 调整阵容：回到开战那一刻（阵容、手牌、金币、商店、随机数都和开战时一样），存档点不动、不写存档文件；再开战结果相同，
+## 之后同样的操作结果一样；和重来这回合可以交替用
+func _test_rewind() -> void:
+	_groups += 1
+	var run := _run(11, _rules(4, 3))
+	var state := run.player
+	state.gold = 30
+	_field(state, ["tiger"])
+	state.gain("star_1")
+	run.pick_opponent(1)
+	var picked: Variant = _json(run.to_dict())
+	state.refresh()
+	state.buy(0)
+	var at_battle: Variant = _json(run.to_dict())
+	_same(run.rewind().reason, "not_fought", "没开战不能调整阵容")
+	run.battle()
+	var first: Dictionary = run.fight.duplicate()
+	var out := run.rewind()
+	_same(_types(out.events), ["rewind"], "调整阵容记一条")
+	_same(_json(run.to_dict()), at_battle, "调整阵容回到开战那一刻")
+	_same(_json(run.snapshot), picked, "调整阵容不动存档点")
+	_same([run.fight, run.settle().reason], [{}, "not_fought"], "调整阵容之后要再打一次才能结算")
+	run.battle()
+	_same([run.fight.result, run.fight.fortune, run.attempt], [first.result, first.fortune, 2], "同样的阵容再开战结果相同，第几次接着数")
+	run.rewind()
+	_same(_json(run.to_dict()), at_battle, "再调整阵容又回到开战那一刻")
+	var after := func(r: AdventureRun) -> Array:
+		var s := r.player
+		s.refresh()
+		var shop := s.shop.duplicate()
+		s.use(s.hand.map(func(i): return i.card).find("star_1"))
+		var cards: Array = s.pending[0].cards.duplicate()
+		s.choose(0)
+		return [shop, cards]
+	_same(after.call(run), after.call(AdventureRun.from_dict(at_battle, run.config)), "调整阵容之后同样的操作，刷出来、开出来的一样")
+	run.battle()
+	run.retry()
+	_same([_json(run.to_dict()), run.before_fight], [picked, {}], "接着重来这回合回到选定对手那一刻")
+	run.battle()
+	run.rewind()
+	_same(_json(run.to_dict()), picked, "再调整阵容回到这次开战那一刻（选定之后没动过）")
+	run.battle()
+	run.settle()
+	_same(run.before_fight, {}, "结算之后没有开战那一刻")
 
 
 ## 存档点：进入回合、选定对手各存一次（snapshot），经过 JSON 读回来接着打，结果逐项相同；开战、开卡包不存

@@ -207,14 +207,38 @@ func _check_item_drag() -> void:
 	state.blocked.erase("level_up")
 
 
-## 第 2 回合：选强的、打输点"重来"：回到选定那一刻（之后的操作退回，卡牌重新摆）；再输点"继续 ♥−1"：第 3 回合、生命少 1
+## 第 2 回合：选强的；输了有三个按钮（调整阵容、重来这回合、继续）；点"调整阵容"：回到开战前（阵容、手牌、金币、商店和开战时一样，
+## 卡牌重新摆），再开战结果相同；点"重来这回合"：回到选定那一刻（之后的操作退回）；再输点"继续 ♥−1"：第 3 回合、生命少 1
 func _check_retry_and_continue() -> void:
 	_set_foes()
 	await _pick(1)
 	var at_pick: String = JSON.stringify(run.to_dict())
 	state.gold += 7
+	state.sort_hand()
 	page.refresh()
-	var winner := await _battle("Retry")
+	var at_battle: String = JSON.stringify(run.to_dict())
+	var winner := await _battle("Rewind")
+	run = AdventureRun.current
+	page = manager.current_scene
+	if winner != 1 or JSON.stringify(run.to_dict()) != at_battle or page.board.hand_node.player_hand.size() != state.hand.size():
+		_fail("输了调整阵容应回到开战前那一刻、卡牌按新的状态摆")
+	if run.picked != 1 or page.start_button.text != "ui.battle.start" or JSON.stringify(run.snapshot) != at_pick:
+		_fail("调整阵容之后还是选定的那个对手，存档点不动")
+	var buttons: Array = []
+	page._on_start_pressed()
+	await runner._frames(2)
+	var battle_manager: Node = manager.get_node("main/battle_manager")
+	battle_manager._on_start_battle_pressed_battle()
+	await runner._frames(2)
+	battle_manager._on_skip_button_pressed()
+	while battle_manager.winner == 0:
+		await runner.process_frame
+	buttons = manager.get_node("main")._buttons.get_children().map(func(b): return String(b.name))
+	if battle_manager.winner != winner or buttons != ["Rewind", "Retry", "Continue"]:
+		_fail("调整阵容之后再开战结果应相同，按钮是调整阵容、重来这回合、继续，实际 %s" % [buttons])
+	var found: Node = manager.get_node("main")._buttons.find_child("Retry", false, false)
+	found.pressed.emit()
+	await runner._frames(4)
 	run = AdventureRun.current
 	page = manager.current_scene
 	if winner != 1 or JSON.stringify(run.to_dict()) != at_pick or page.board.hand_node.player_hand.size() != state.hand.size():

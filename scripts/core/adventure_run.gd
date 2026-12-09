@@ -9,7 +9,9 @@ extends RefCounted
 ## 备战那一半（买卖、摆阵、开卡包……）直接调 player 的操作。
 ##
 ## 存档点只有两处：进入回合、选定对手（_save）。每个存档点把全部状态记进 snapshot，persist 为真时写进 RunSave。
-## "重来"读回 snapshot（就是选定对手那一刻）；退出重进读的是存档文件，和重来一样。开战不存档：战斗中途退出等于重来。
+## 平了、输了有两种重来：retry 读回 snapshot（选定对手那一刻，"重来这回合"）；rewind 读回开战那一刻（before_fight，"调整阵容"，
+## 只想调一下站位时用），它只在内存里，不写存档文件、不算存档点。两种都连随机数一起退回，之后同样的操作得到同样的结果，可以交替用。
+## 退出重进读的是存档文件，和 retry 一样。开战不存档：战斗中途退出等于 retry。
 ##
 ## 原因（Outcome.reason）：
 ## - over：这一局已经结束
@@ -27,6 +29,7 @@ extends RefCounted
 ## - pick {foe}：选定第 foe 个对手
 ## - battle {foe, result, fortune}：打完一场（结果、财富的金币；金币到结算时才给）
 ## - retry：读回选定对手那一刻
+## - rewind：读回开战那一刻
 ## - end {end}：这一局结束，out 出局、clear 通关、stop 止步（最后一回合没打赢，选了结束）
 
 ## BattleSim 的胜者 -> 玩家的结果：对手是第 1 方（战斗页面的上面一排）、玩家是第 2 方，和闯关、科研模式一样，界面直接回放这一份
@@ -57,8 +60,10 @@ var attempt := 0
 var fight := {}
 ## 存档点要不要写存档文件（RunSave）
 var persist := false
-## 最近一个存档点的全部状态（to_dict），"重来"读它
+## 最近一个存档点的全部状态（to_dict），"重来这回合"读它
 var snapshot := {}
+## 开战那一刻的全部状态（to_dict），"调整阵容"读它；只在内存里（不写存档文件），没开战、结算了、读回选定对手那一刻之后是 {}
+var before_fight := {}
 
 
 func _init(run_config: RunConfig) -> void:
@@ -190,7 +195,7 @@ func can_battle() -> String:
 	return "" if player.lineup() else "no_units"
 
 
-## 平了、输了可以重来；赢了不行
+## 平了、输了可以重来（两种都是）；赢了不行
 func can_retry() -> String:
 	if not fight:
 		return "not_fought"
@@ -236,6 +241,7 @@ func battle() -> RunState.Outcome:
 	var why := can_battle()
 	if why:
 		return RunState.Outcome.new(why)
+	before_fight = to_dict()
 	var sim := BattleSim.simulate(foe_lineup(picked), player.lineup())
 	var result: String = RESULTS[sim.winner]
 	fight = {"foe": picked, "result": result, "fortune": int(sim.wealth[1]), "sim": sim}
@@ -244,14 +250,26 @@ func battle() -> RunState.Outcome:
 	return RunState.Outcome.new("", [{"type": "battle", "foe": picked, "result": result, "fortune": fight.fortune}])
 
 
-## 重来（平了、输了）：读回选定对手那一刻，之后的操作、随机数都退回去。player 换成读回来的新对象，界面要重新取
+## 重来这回合（平了、输了）：读回选定对手那一刻，之后的操作、随机数都退回去。player 换成读回来的新对象，界面要重新取
 func retry() -> RunState.Outcome:
 	var why := can_retry()
 	if why:
 		return RunState.Outcome.new(why)
-	_restore(snapshot)
+	_restore(snapshot.duplicate(true))
 	fight = {}
+	before_fight = {}
 	return RunState.Outcome.new("", [{"type": "retry"}])
+
+
+## 调整阵容（平了、输了）：读回开战那一刻（阵容、手牌、金币、商店、随机数都和开战时一样），不动存档点。
+## player 换成读回来的新对象，界面要重新取
+func rewind() -> RunState.Outcome:
+	var why := can_retry()
+	if why:
+		return RunState.Outcome.new(why)
+	_restore(before_fight.duplicate(true))
+	fight = {}
+	return RunState.Outcome.new("", [{"type": "rewind"}])
 
 
 ## 结算（赢了，或者平了、输了选"继续"）：财富的金币入账，输了扣 1 点生命，赢了这个对手的卡包进手牌；
@@ -266,6 +284,7 @@ func settle() -> RunState.Outcome:
 	var events := player.after_battle(result, fight.fortune, 1 if result == "loss" and not last else 0).events
 	results.append(result)
 	fight = {}
+	before_fight = {}
 	if player.life <= 0:
 		end = "out"
 	elif last:
@@ -301,6 +320,7 @@ func to_dict() -> Dictionary:
 static func from_dict(data: Dictionary, run_config: RunConfig) -> AdventureRun:
 	var run := AdventureRun.new(run_config)
 	run._restore(data)
+	run.snapshot = data.duplicate(true)
 	return run
 
 
@@ -389,4 +409,3 @@ func _restore(data: Dictionary) -> void:
 	used = data.used.duplicate()
 	rng.seed = str(data.rng.seed).to_int()
 	rng.state = str(data.rng.state).to_int()
-	snapshot = data.duplicate(true)

@@ -2111,8 +2111,8 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 	battle.show_result(run.fight.sim.winner, "")
 	await _frames(2)
 	var ending: Array = battle._buttons.get_children()
-	if ending.size() != 2:
-		fail.call("输了应有重来、继续两个按钮，实际 %d 个" % ending.size())
+	if ending.map(func(b): return String(b.name)) != ["Rewind", "Retry", "Continue"]:
+		fail.call("输了应有调整阵容、重来这回合、继续三个按钮，实际 %s" % [ending.map(func(b): return b.name)])
 	check_hits.call("战斗结束的按钮", ending + [battle.get_node("Gear")])
 	for control in ending:
 		inside.call("战斗结束的 " + control.name, hit.call(control), safe)
@@ -2238,7 +2238,7 @@ func _play_battle_and_return(manager: Node) -> int:
 	return winner
 
 
-## 冒险模式的战斗：开始、跳过，打完点结束时的一个按钮（名字是翻译 key 的最后一段：Continue、Retry、End；
+## 冒险模式的战斗：开始、跳过，打完点结束时的一个按钮（名字是翻译 key 的最后一段：Continue、Rewind、Retry、End；
 ## End 的确认框点确定）；返回胜负，找不到这个按钮是 -1
 func _finish_battle(manager: Node, button: String) -> int:
 	await _frames(2)

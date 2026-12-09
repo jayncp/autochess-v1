@@ -48,6 +48,7 @@ const TOAST_TIME := 1.2
 const SAVE_ICON := preload("res://assets/ui/icons/save.png")
 const PLAY_ICON := preload("res://assets/ui/icons/play.png")
 const RETRY_ICON := preload("res://assets/ui/icons/refresh.png")
+const REWIND_ICON := preload("res://assets/ui/icons/back.png")
 const CROWN := preload("res://assets/ui/adventure/crown.png")
 const BROKEN_HEART := preload("res://assets/ui/adventure/life_sealed.png")
 
@@ -347,16 +348,18 @@ func _on_start_pressed() -> void:
 
 ## 战斗结束时战斗页面放什么（battle.gd 的 options.ending，docs/plans/adventure-mvp-ui.md 4.5）：
 ## - 赢："继续"，原因后面是赢到的卡包；
-## - 输：金色的"重来"（下面一句回到哪一刻）和"继续 ♥−1"；平：同样，卡包灰掉、划掉，"继续"不扣生命；
+## - 输：金色的"调整阵容"（回到开战前）、"重来这回合"（回到选定对手时）和"继续 ♥−1"；平：同样，卡包灰掉、划掉，"继续"不扣生命；
+##   两种重来下面各一句回到哪一刻；
 ## - 只剩 1 点生命时输了："继续"换成红色的"结束这一局"，确认一次；
-## - 最后一个回合输了、平了：结果上面一个王冠，"重来"和"结束这一局"，确认一次。
-## 点了之后结算（settle）或重来（retry），回到这一页再按发生了什么重新摆
+## - 最后一个回合输了、平了：结果上面一个王冠，两种重来和"结束这一局"，确认一次。
+## 点了之后结算（settle）或重来（rewind、retry），回到这一页再按发生了什么重新摆
 func battle_ending(_winner: int) -> Dictionary:
 	var result: String = run.fight.result
 	var pack: String = run.foes[run.fight.foe].pack
 	if result == "win":
 		return {"reward": pack, "buttons": [{"text": "ui.adventure.continue", "icon": PLAY_ICON, "style": "primary", "on_press": _settle}]}
-	var buttons := [{"text": "ui.adventure.retry", "icon": RETRY_ICON, "style": "primary", "note": tr("ui.adventure.retry_note"),
+	var buttons := [{"text": "ui.adventure.rewind", "icon": REWIND_ICON, "style": "primary", "note": tr("ui.adventure.rewind_note"),
+		"on_press": _rewind}, {"text": "ui.adventure.retry", "icon": RETRY_ICON, "style": "plain", "note": tr("ui.adventure.retry_note"),
 		"on_press": _retry}]
 	var ending := {"buttons": buttons}
 	if result == "draw":
@@ -382,6 +385,10 @@ func _retry() -> void:
 	_after_battle = run.retry()
 
 
+func _rewind() -> void:
+	_after_battle = run.rewind()
+
+
 ## 选对手：盖在这一页上的整屏的一层；点"选这个"就是选定，回到这一页
 func open_pick() -> PickLayer:
 	var layer := PickLayer.open(self, run, peek)
@@ -396,7 +403,7 @@ func open_view() -> PickLayer:
 	return PickLayer.open(self, run, peek, true) if run.picked >= 0 else null
 
 
-## 打完回来（战斗页面里点了继续、重来、结束这一局）：这一局结束了去结算页；重来是整个状态换了，卡牌节点重新生成；
+## 打完回来（战斗页面里点了继续、两种重来、结束这一局）：这一局结束了去结算页；重来是整个状态换了，卡牌节点重新生成；
 ## 结算了按发生了什么重新摆（赢到的卡包从画面中间飞进手牌）
 func _on_visibility_changed() -> void:
 	if not visible:
@@ -412,7 +419,7 @@ func _on_visibility_changed() -> void:
 		return
 	if out == null:
 		refresh()
-	elif out.events and out.events[0].type == "retry":
+	elif out.events and out.events[0].type in ["retry", "rewind"]:
 		board.reset()
 		board.sync([], 0)
 		refresh()
