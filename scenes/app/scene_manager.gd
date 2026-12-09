@@ -1,5 +1,5 @@
 extends Node
-## 场景切换：主菜单 → 科研模式 / 闯关（关卡选择 → 布阵）/ 冒险（备战页面）/ 图鉴 / 设置。启动时读设置和进度存档。
+## 场景切换：主菜单 → 单人模式的选择框（冒险的备战页面、闯关的关卡选择 → 布阵、对局记录）/ 科研模式 / 图鉴 / 设置。启动时读设置和进度存档。
 ## Esc 和手机的返回手势也在这里（back）。
 ## 开战时战斗场景盖在当前场景上面，当前场景隐藏并停用（停用后它的卡牌不参与物理拾取），战斗结束后回到它。
 
@@ -52,19 +52,32 @@ func back(gesture := false) -> void:
 		get_tree().quit()
 
 
-func load_menu_scene() -> void:
+## 回主菜单；solo 为真时打开单人模式的选择框（从闯关、对局记录返回时）
+func load_menu_scene(solo := false) -> void:
 	if has_node("main"):
 		get_node("main").queue_free()
 	if current_scene:
 		current_scene.queue_free()
 		current_scene = null
 	var menu := MENU.instantiate()
+	menu.to_single_mode.connect(_open_solo)
 	menu.to_test_mode.connect(_on_to_test_mode)
-	menu.to_single_mode.connect(_show_level_select)
-	menu.to_adventure.connect(_on_to_adventure)
 	menu.to_book_mode.connect(_on_to_book_mode)
 	menu.to_settings.connect(_on_to_settings)
 	add_child(menu)
+	if solo:
+		_open_solo()
+
+
+## 单人模式的选择框（盖在主菜单上）：冒险（开始、继续、新的一局）、闯关、对局记录
+func _open_solo() -> SoloSelect:
+	var box := SoloSelect.open(get_node("MenuScene"))
+	box.start_run.connect(_start_adventure)
+	box.continue_run.connect(func():
+		AdventureRun.resume()
+		_open_adventure())
+	box.open_levels.connect(_show_level_select)
+	return box
 
 
 ## 换成新场景：去掉主菜单或当前场景
@@ -87,7 +100,7 @@ func _on_to_test_mode() -> void:
 func _show_level_select() -> void:
 	var select := LEVEL_SELECT.instantiate()
 	select.select_level.connect(_on_select_level)
-	select.back_to_menu.connect(load_menu_scene)
+	select.back_to_menu.connect(load_menu_scene.bind(true))
 	_switch(select)
 
 
@@ -99,22 +112,16 @@ func _on_select_level(level_id: String) -> void:
 	_switch(setup)
 
 
-## 冒险：没有存着的一局就直接开始；有就弹入口的对话框（继续、新的一局；不能继续时只有新的一局）
-func _on_to_adventure() -> void:
-	if RunSave.check() == "none":
-		_new_run()
-		return
-	var entry := AdventureEntry.open(get_node("MenuScene"))
-	entry.continued.connect(func():
-		AdventureRun.resume()
-		_open_adventure())
-	entry.started.connect(_new_run)
+## 开新的一局的入口：单人模式的"开始""新的一局"、结算页的"再来一局"都走这里。
+## 现在直接用简单难度开始；以后的选难度是这里的一步（打开选难度的一层，选完再调 _new_run）
+func _start_adventure() -> void:
+	_new_run("easy")
 
 
-## 新的一局（这一版直接开始，以后先选难度）：存着的那一局删掉
-func _new_run() -> void:
+## 开新的一局：存着的那一局删掉（它的对局记录由 AdventureRun.start 记成放弃）
+func _new_run(difficulty: String) -> void:
 	RunSave.clear()
-	AdventureRun.start()
+	AdventureRun.start(randi(), difficulty)
 	_open_adventure()
 
 
@@ -136,7 +143,7 @@ func _open_adventure() -> void:
 func _show_summary(run: AdventureRun) -> void:
 	var page := RunSummary.create(run)
 	page.to_menu.connect(load_menu_scene)
-	page.again.connect(_new_run)
+	page.again.connect(_start_adventure)
 	_switch(page)
 
 

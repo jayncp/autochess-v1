@@ -233,12 +233,19 @@ static func effective(ops: Array) -> Array:
 	return kept
 
 
-## 留最近 LIMIT 局（按文件名排，前面是结束的时间），更早的删掉；标记了"留着"的不删、不算
-static func prune() -> void:
-	var names := Array(DirAccess.get_files_at(dir)).filter(func(name: String): return name.ends_with(SUFFIX) and not kept(name))
+## 记录目录里打完的记录的文件名（按文件名排，新的在前；正在打的 current.json 不算）
+static func files() -> Array:
+	if not DirAccess.dir_exists_absolute(dir):
+		return []
+	var names := Array(DirAccess.get_files_at(dir)).filter(func(name: String): return name.ends_with(SUFFIX))
 	names.sort()
 	names.reverse()
-	for name in names.slice(LIMIT):
+	return names
+
+
+## 留最近 LIMIT 局（按文件名排，前面是结束的时间），更早的删掉；标记了"留着"的不删、不算
+static func prune() -> void:
+	for name in files().filter(func(name: String): return not kept(name)).slice(LIMIT):
 		DirAccess.remove_absolute(dir.path_join(name))
 
 

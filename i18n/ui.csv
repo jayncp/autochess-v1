@@ -15,9 +15,9 @@ ui.item.open,打开
 ui.item.use,使用
 ui.menu.title,牛马自走棋
 ui.menu.sandbox,科研模式
-ui.menu.levels,闯关模式
 ui.menu.adventure,冒险
-ui.menu.lan,线下对战
+ui.menu.single,单人模式
+ui.menu.multi,多人模式
 ui.menu.book,图鉴模式
 ui.menu.settings,设置
 ui.menu.locked,未开放
@@ -210,6 +210,12 @@ ui.adventure.cannot_broken,存着的一局读不了，只能开始新的一局�
 ui.adventure.cannot_newer,存着的一局来自更新版本的游戏，这个版本继续不了。
 ui.adventure.cannot_old,存着的一局来自旧版本的游戏，继续不了。
 ui.adventure.cannot_rules,战斗规则改过了，存着的一局继续不了。
+ui.solo.start,开始
+ui.solo.no_run,没有正在进行的对局
+ui.solo.levels,闯关
+ui.solo.cleared,已通关 %d / %d
+ui.solo.records,%d 局
+ui.records.title,对局记录
 ui.keys.title,按住显示快捷键，松开就收起
 ui.keys.hover,悬停在牌上
 ui.keys.buttons,按钮

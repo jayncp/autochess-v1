@@ -898,9 +898,8 @@ func _run_smoke() -> void:
 	sandbox._on_back_button_pressed()
 	await _frames(2)
 
-	# 闯关：展开关卡详情；第一关检查布阵交互规则；两关各布阵一次 → 开始战斗 → 返回
-	manager.get_node("MenuScene")._on_single_mode_pressed()
-	await _frames(2)
+	# 闯关（单人模式的选择框里点闯关）：展开关卡详情；第一关检查布阵交互规则；两关各布阵一次 → 开始战斗 → 返回
+	await open_levels(manager)
 	_check_level_select(manager.current_scene)
 	manager.current_scene.enter_level(LevelDB.all().keys()[0])
 	await create_timer(0.3).timeout  # 等手牌入场动画
@@ -961,11 +960,13 @@ func _run_smoke() -> void:
 		_failures.append("[smoke-settings] 清除后不应还有通关记录")
 	settings._on_back_button_pressed()
 	await _frames(2)
-	manager.get_node("MenuScene")._on_single_mode_pressed()
-	await _frames(2)
+	await open_levels(manager)
 	_check_cleared_tiles(manager.current_scene, "清除之后")
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
+	for box in manager.find_children("*", "SoloSelect", true, false):
+		box.close()
+	await _frames(1)
 
 	# 图鉴：筛选、排序、点卡放大、快看
 	manager.get_node("MenuScene")._on_book_mode_pressed()
@@ -2151,13 +2152,13 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 	run.end = ""
 	run.persist = true
 	run._save()
-	var entry := AdventureEntry.open(view)
+	var box := SoloSelect.open(view)
 	await _frames(2)
-	var entry_buttons: Array = ["NewRun", "Continue", "Close"].map(func(n): return entry.find_child(n, true, false))
-	check_hits.call("入口的按钮", entry_buttons)
-	for control in entry_buttons:
-		inside.call("入口的 " + control.name, hit.call(control), safe)
-	entry.free()
+	var box_buttons: Array = ["NewRun", "Continue", "Close", "Levels", "Records"].map(func(n): return box.find_child(n, true, false))
+	check_hits.call("单人模式的选择框", box_buttons)
+	for control in box_buttons:
+		inside.call("单人模式的选择框的 " + control.name, hit.call(control), safe)
+	box.free()
 	RunSave.clear()
 	RunSave.path = path
 
@@ -2278,6 +2279,30 @@ func _finish_battle(manager: Node, button: String) -> int:
 			dialog._close(true)
 	await _frames(3)
 	return winner
+
+
+## 主菜单点"单人模式"，返回弹出来的选择框（SoloSelect）
+func solo_box(manager: Node) -> SoloSelect:
+	manager.get_node("MenuScene")._on_single_mode_pressed()
+	var boxes := manager.find_children("*", "SoloSelect", true, false)
+	return boxes[-1] if boxes else null
+
+
+## 单人模式的选择框里点冒险的按钮（Start、Continue、NewRun；存着的一局能继续时 NewRun 还要确认，confirm 为真时点"放弃并开始"）
+func press_adventure(manager: Node, button: String, confirm := false) -> void:
+	var box := solo_box(manager)
+	box.find_child(button, true, false).pressed.emit()
+	if confirm:
+		await _frames(1)
+		for dialog in box.find_children("*", "Dialog", true, false):
+			dialog._close(true)
+	await _frames(3)
+
+
+## 单人模式的选择框里点闯关，进关卡选择
+func open_levels(manager: Node) -> void:
+	solo_box(manager).find_child("Levels", true, false).pressed.emit()
+	await _frames(2)
 
 
 func _frames(n: int) -> void:

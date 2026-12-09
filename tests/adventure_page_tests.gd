@@ -31,12 +31,17 @@ func run_all(manager_: Node) -> Array[String]:
 	manager = manager_
 	RunSave.path = TestFiles.path("adventure_run.json")
 	RunSave.clear()
-	manager.get_node("MenuScene")._on_adventure_pressed()
+	var box: SoloSelect = runner.solo_box(manager)
+	if box == null or box.find_child("Start", true, false) == null or box.find_child("Continue", true, false) != null \
+			or not tr("ui.solo.no_run") in box.find_children("Note", "Label", true, false).map(func(l): return l.text):
+		_fail("没有存着的一局时，单人模式的选择框里冒险应写“没有正在进行的对局”，只有金色的“开始”")
+		return failures
+	box.find_child("Start", true, false).pressed.emit()
 	await runner._frames(3)
 	page = manager.current_scene
 	run = AdventureRun.current
 	if run == null or not page.has_method("apply") or run.player.turn != 1:
-		_fail("没有存着的一局时，主菜单的“冒险”应直接开始第 1 回合")
+		_fail("点“开始”应开始第 1 回合")
 		return failures
 	await _check_win()
 	await _check_pack()
@@ -389,13 +394,11 @@ func _check_talent() -> void:
 		return
 	menu.find_child("SaveQuit", true, false).pressed.emit()
 	await runner._frames(2)
-	manager.get_node("MenuScene")._on_adventure_pressed()
-	await runner._frames(2)
-	var entries := manager.find_children("*", "AdventureEntry", true, false)
-	if entries.is_empty():
-		_fail("保存并退出之后应弹入口的对话框")
+	var box: SoloSelect = runner.solo_box(manager)
+	if box == null or box.find_child("Continue", true, false) == null:
+		_fail("保存并退出之后，单人模式的选择框里冒险应能继续")
 		return
-	entries[0].find_child("Continue", true, false).pressed.emit()
+	box.find_child("Continue", true, false).pressed.emit()
 	await runner._frames(4)
 	run = AdventureRun.current
 	page = manager.current_scene
@@ -531,15 +534,25 @@ func _check_save_quit() -> void:
 	if AdventureRun.current != null or manager.current_scene != null or RunSave.check() != "":
 		_fail("保存并退出应回主菜单、存档留着")
 		return
-	manager.get_node("MenuScene")._on_adventure_pressed()
-	await runner._frames(2)
-	var entries := manager.find_children("*", "AdventureEntry", true, false)
-	if entries.size() != 1 or entries[0].find_child("Continue", true, false) == null:
-		_fail("有存着的一局时应弹入口的对话框（继续、新的一局）")
+	var box: SoloSelect = runner.solo_box(manager)
+	var start: Control = box.find_child("Continue", true, false) if box else null
+	if start == null or box.find_child("NewRun", true, false) == null:
+		_fail("有存着的一局时，单人模式的选择框里冒险应有“继续”“新的一局”")
 		return
-	if _badges(entries[0]) != run.talent_seats():
-		_fail("入口的对话框里应画出天赋（徽章和没到的座）：%s" % [_badges(entries[0])])
-	entries[0].find_child("Continue", true, false).pressed.emit()
+	if _badges(box) != run.talent_seats():
+		_fail("选择框里应画出天赋（徽章和没到的座）：%s" % [_badges(box)])
+	# 金色的按钮在同一个位置：和没有存着的一局时的"开始"一样
+	var fresh := SoloSelect.new()
+	fresh.reason = "none"
+	fresh._build()
+	manager.add_child(fresh)
+	await runner._frames(1)
+	var same_spot: bool = fresh.find_child("Start", true, false).get_global_rect().is_equal_approx(start.get_global_rect())
+	var same_size: bool = fresh.find_child("Adventure", true, false).size.is_equal_approx(box.find_child("Adventure", true, false).size)
+	fresh.free()
+	if not same_spot or not same_size:
+		_fail("冒险那一块大小不变、金色的按钮在同一个位置（开始 / 继续）")
+	start.pressed.emit()
 	await runner._frames(3)
 	run = AdventureRun.current
 	page = manager.current_scene

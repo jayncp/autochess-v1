@@ -359,6 +359,7 @@ func _screens() -> void:
 	await _frames(3)
 
 	manager.get_node("MenuScene")._on_single_mode_pressed()
+	manager.find_child("Levels", true, false).pressed.emit()
 	await _frames(3)
 	var levels: Node = manager.current_scene
 	levels.toggle_level(LevelDB.all().keys()[0])
@@ -1090,11 +1091,17 @@ func _adventure_shots(manager: Node) -> void:
 		await _shot("adv_result_" + end)
 		if global_var.touch and end == "out":
 			await _safe_shot(manager.current_scene, "adv_safe_result_out")
-	# 入口：主菜单、继续还是新的一局、放弃的确认
+	# 单人模式的选择框：没有正在进行的一局、能继续（和放弃的确认）、不能继续
 	AdventureRun.current = null
+	RunSave.clear()
 	manager.load_menu_scene()
 	await _frames(4)
 	await _shot("adv_entry_menu")
+	manager.get_node("MenuScene")._on_single_mode_pressed()
+	await _frames(5)
+	await _shot("solo_none")
+	manager.load_menu_scene()
+	await _frames(2)
 	run = AdventureRun.new(RunConfig.for_adventure(6, "easy"))
 	run.persist = true
 	run.begin()
@@ -1109,15 +1116,25 @@ func _adventure_shots(manager: Node) -> void:
 			run.player.gain(unit[1])
 			run.player.drop([RunState.HAND, run.player.hand.size() - 1], [RunState.LINEUP, k])
 	run._save()
-	manager.get_node("MenuScene")._on_adventure_pressed()
+	manager.get_node("MenuScene")._on_single_mode_pressed()
 	await _frames(5)
-	await _shot("adv_entry_continue")
+	await _shot("solo_continue")
 	if global_var.touch:
-		await _safe_shot(manager.get_node("MenuScene"), "adv_safe_entry")
+		await _safe_shot(manager.get_node("MenuScene"), "solo_safe")
 	manager.find_child("NewRun", true, false).pressed.emit()
 	await _frames(5)
-	await _shot("adv_entry_confirm")
-	# 确认框挂在入口的对话框里面：一起去掉（直接 free 外面那层之后里面的已经没了，会崩）
+	await _shot("solo_confirm")
+	# 确认框挂在选择框里面：一起去掉（直接 free 外面那层之后里面的已经没了，会崩）
+	for dialog in manager.find_children("*", "Modal", true, false):
+		dialog.queue_free()
+	await _frames(2)
+	# 存着的一局不能继续（来自旧版本）
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(RunSave.path))
+	saved.run.player.version = RunState.VERSION - 1
+	FileAccess.open(RunSave.path, FileAccess.WRITE).store_string(JSON.stringify(saved))
+	manager.get_node("MenuScene")._on_single_mode_pressed()
+	await _frames(5)
+	await _shot("solo_cannot")
 	for dialog in manager.find_children("*", "Modal", true, false):
 		dialog.queue_free()
 	await _frames(2)
