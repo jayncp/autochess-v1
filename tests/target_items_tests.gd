@@ -236,7 +236,7 @@ func _talent_state(effects: Array, field: Array, hand := [], extra := []) -> Run
 	return state
 
 
-## 成长装备（第 5 节）：衍生卡（不进牌库），I、II 两件，特殊技能是"每回合开始时，携带的角色战斗力永久 +4"（CardDB.GROW）。
+## 成长装备（第 5 节）：衍生卡（不进牌库），I、II 两件，特殊技能是"每回合开始时，携带的角色战斗力永久 +6"（CardDB.GROW）。
 ## 每回合开始时，场上的角色合并之后有它的，自己加一条战斗力的标签（来源是这件装备，同一来源加次数，装备上不挂）；
 ## 手牌里带着的、单独放着的不长；盖掉角色自己的特殊技能，卸下回来；附加的词条不受影响；换人之后原来的角色留着加成、新的从下一回合开始长；
 ## 复制出来的也有效，重铸、进化之后没有了；战斗里不做事；存读；卖掉不回牌库
@@ -249,26 +249,26 @@ func _test_growth() -> void:
 	_same([gear, state.pool.counts.has("growth_gear_1"), CardDB.card("growth_gear_1").get("strength", 0), CardDB.card("growth_gear_2").strength],
 		[RunState.new_item("growth_gear_1"), false, 0, 12], "拿到成长装备 I：普通的一项，不带标签，不进牌库；I 的战斗力 0、II 的 12")
 	_same([CardDB.card_name("growth_gear_1"), load_card.special_skill_text(CardDB.card("growth_gear_2").special_skills)],
-		["成长装备 I", "每回合开始时，携带的角色战斗力永久 +4"], "卡名、卡面的特殊技能")
+		["成长装备 I", "每回合开始时，携带的角色战斗力永久 +6"], "卡名、卡面的特殊技能（数从数据里取）")
 	var out := state.start_round()
 	_same([_values(out.events, "tag", "at"), gear.tags], [[], []], "单独放在手牌里不长")
 	state.drop([H, state.hand.size() - 1], [L, 0])
 	var minotaur: Dictionary = state.lineup_slots[0]
-	_same(CardDB.combine("minotaur", "growth_gear_1").special_skills, {CardDB.GROW: {"amount": 4}}, "带上之后盖掉牛头人自己的特殊技能")
+	_same(CardDB.combine("minotaur", "growth_gear_1").special_skills, {CardDB.GROW: {"amount": 6}}, "带上之后盖掉牛头人自己的特殊技能")
 	out = state.start_round()
-	var grown := {"kind": "strength", "amount": 4, "source": "growth_gear_1"}
+	var grown := {"kind": "strength", "amount": 6, "source": "growth_gear_1"}
 	_same([_values(out.events, "tag", "at"), _values(out.events, "tag", "tag"), minotaur.tags, minotaur.equip.tags],
 		[[[L, 0]], [grown], [grown], []], "场上带着的长：战斗力的标签加在角色身上，装备上不挂")
 	state.start_round()
 	var line: Dictionary = CardTags.explain(CardDB.card("minotaur"), CardDB.card("growth_gear_1"), minotaur.tags, [])[0]
 	var tags := state.tags_at([L, 0])
 	_same([minotaur.tags[0].count, CardDB.combine("minotaur", "growth_gear_1", tags.card, tags.equip).strength, [line.name, line.times, line.parts[0].text]],
-		[2, 15 + 8, ["成长装备 I", 2, "战斗力 +8"]], "同一来源加次数；细看面板写\"成长装备 I ×2 战斗力 +8\"")
+		[2, 15 + 12, ["成长装备 I", 2, "战斗力 +12"]], "同一来源加次数；细看面板写\"成长装备 I ×2 战斗力 +12\"")
 	# 防御力场附加的庇护：带着成长装备也在，照样长
 	state.gain("force_field")
 	state.use(state.hand.size() - 1, [L, 0])
 	tags = state.tags_at([L, 0])
-	_same(CardDB.combine("minotaur", "growth_gear_1", tags.card, tags.equip).special_skills, {CardDB.GROW: {"amount": 4}, "shelter": 1}, "附加的庇护不受影响")
+	_same(CardDB.combine("minotaur", "growth_gear_1", tags.card, tags.equip).special_skills, {CardDB.GROW: {"amount": 6}, "shelter": 1}, "附加的庇护不受影响")
 	state.start_round()
 	_same(minotaur.tags[0].count, 3, "附加了庇护照样长")
 	# 卸下：牛头人的特殊技能回来，加成留着，不再长
@@ -317,7 +317,7 @@ func _test_growth() -> void:
 	var foe := [["minotaur", ""], ["tiger_man", "lionheart"]]
 	var geared := BattleSim.simulate([["tiger", "growth_gear_2"], ["soldier", ""]], foe)
 	var plain := BattleSim.simulate([["tiger", "", [{"kind": "strength", "amount": 12, "source": "x"}], []], ["soldier", ""]], foe)
-	_same([geared.events[0].p1[0].special_skills, geared.events[0].p1[0].strength], [{CardDB.GROW: {"amount": 4}}, plain.events[0].p1[0].strength],
+	_same([geared.events[0].p1[0].special_skills, geared.events[0].p1[0].strength], [{CardDB.GROW: {"amount": 6}}, plain.events[0].p1[0].strength],
 		"开场：带着它、战斗力一样")
 	_same([geared.winner, geared.p1, geared.p2, geared.wealth, geared.events.slice(1)], [plain.winner, plain.p1, plain.p2, plain.wealth, plain.events.slice(1)],
 		"战斗里不做事")
@@ -376,13 +376,16 @@ func _test_formal_items() -> void:
 		"t157": "获得 1 张高级复制器（对角色使用，获得一张它的普通版）；3 个回合后再获得 1 张",
 		"t158": "获得 1 张高级复制器；第 7、11、15 回合开始时各再获得 1 张低级复制器（对 1★–3★ 角色使用，获得一张它的普通版）",
 		"t168": "获得 3 张蛋白粉（对角色使用，战斗力永久 +15）",
-		"t169": "获得 1 件成长装备 I（每回合开始时，携带的角色战斗力永久 +4）",
-		"t170": "获得 1 件成长装备 II（战斗力 12；每回合开始时，携带的角色战斗力永久 +4）",
+		"t169": "获得 1 件成长装备 I（每回合开始时，携带的角色战斗力永久 +6）",
+		"t170": "获得 1 件成长装备 II（战斗力 12；每回合开始时，携带的角色战斗力永久 +6）",
 		"t173": "获得 1 张呼朋引伴（对角色使用，获得 4 张和它有共同种族的随机角色，星级限于当前等级的商店能刷出的）",
 		"t174": "获得 3 张装备重铸（对装备使用，变成同星级的另一件随机装备）",
 		"t178": "获得 4 金币；每回合开始时，手牌里的角色、单独的装备各变成同星级的另一张随机牌（觉醒保留）",
 	}
 	_same(some.keys().map(func(id): return TalentDB.desc(id)), some.values(), "说明（数和天赋表 v3 一样）")
+	var gear := {"effects": [{"when": "now", "do": "card", "card": "growth_gear_2"}, {"when": "now", "do": "card", "card": "protein"}]}
+	_same(TalentDB.fill("{0.card.strength}、{0.card.special_skills.grow_each_round.amount}、{1.card.strength}", gear),
+		["12、6、{1.card.strength}", ["{1.card.strength}"]], "说明里给的那张卡的数从卡牌数据里取（效果牌不认）")
 	var items := {}
 	for id in drafts:
 		for e in TalentDB.talent(id).effects:

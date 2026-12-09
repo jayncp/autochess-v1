@@ -486,8 +486,8 @@ talent_desc.t165,获得 {0.count} 张防御力场（对角色使用，永久附�
 talent_desc.t166,获得 {0.count} 张蛋白粉（对角色使用，战斗力永久 +15）
 talent_desc.t167,获得 {0.count} 张蛋白粉（对角色使用，战斗力永久 +15）
 talent_desc.t168,获得 {0.count} 张蛋白粉（对角色使用，战斗力永久 +15）
-talent_desc.t169,获得 {0.count} 件成长装备 I（每回合开始时，携带的角色战斗力永久 +4）
-talent_desc.t170,获得 {0.count} 件成长装备 II（战斗力 12；每回合开始时，携带的角色战斗力永久 +4）
+talent_desc.t169,获得 {0.count} 件成长装备 I（每回合开始时，携带的角色战斗力永久 +{0.card.special_skills.grow_each_round.amount}）
+talent_desc.t170,获得 {0.count} 件成长装备 II（战斗力 {0.card.strength}；每回合开始时，携带的角色战斗力永久 +{0.card.special_skills.grow_each_round.amount}）
 talent_desc.t171,获得 {0.count} 张见机行事（对角色使用，永久附加一个随机的、自己没有的时机）
 talent_desc.t172,获得 {0.count} 张全知之眼（对角色使用，永久附加全部三个时机）
 talent_desc.t173,获得 {0.count} 张呼朋引伴（对角色使用，获得 4 张和它有共同种族的随机角色，星级限于当前等级的商店能刷出的）

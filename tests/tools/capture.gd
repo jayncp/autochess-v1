@@ -1259,10 +1259,11 @@ func _target_item_shots(manager: Node) -> void:
 	await _frames(6)
 	await _shot("adv_item_swap")
 	page.choose_pending(0)
-	# 成长装备 II 装在虎人身上，已经长了 5 回合（虎人身上一条战斗力 +4 ×5，来源是这件装备）：细看面板
+	# 成长装备 II 装在虎人身上，已经长了 5 回合（虎人身上一条战斗力 +6 ×5，来源是这件装备）：细看面板
 	state.gain("growth_gear_2")
 	state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, 0])
-	state.lineup_slots[0].tags = [{"kind": "strength", "amount": 4, "source": "growth_gear_2", "count": 5}]
+	var grow: int = CardDB.card("growth_gear_2").special_skills[CardDB.GROW].amount
+	state.lineup_slots[0].tags = [{"kind": "strength", "amount": grow, "source": "growth_gear_2", "count": 5}]
 	page.refresh()
 	await _frames(4)
 	board.open_detail(board.card_at([RunState.LINEUP, 0]))

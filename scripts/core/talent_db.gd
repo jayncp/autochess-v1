@@ -47,7 +47,8 @@ static func desc(id: String) -> String:
 
 ## 把说明里的占位符换成这条天赋的数：[填好的文字, 填不上的占位符]，填不上的原样留着。
 ## {i.参数} 是第 i 条效果（从 0 数）的参数，可以接着写子参数（{0.filter.star}、{0.amount.max}），几个数的写第几个（从 0 数，
-## 全队的加成的几档：{0.need.at_least.1}、{0.tag.amount.1}）；
+## 全队的加成的几档：{0.need.at_least.1}、{0.tag.amount.1}）；取到的是卡牌的 id（card 给的那张）时接着取那张卡的数据
+## （{0.card.strength}、{0.card.special_skills.grow_each_round.amount}）；
 ## 没写的参数按 TalentEngine.DEFAULTS 填（count、times……是 1）。数的写法：整数照写，负数用"−"；
 ## 小数是比例，写成百分数（0.45 → 45%）；数量的范围 [4, 18] 写成 4–18；别的列表（turns）用顿号隔开；
 ## 后面加 :abs 写绝对值（"减少 {0.value:abs}"）。骰子、{of, …} 整个填不了，要写到子参数（{0.amount.dice}、{0.amount.step}）
@@ -65,13 +66,15 @@ static func fill(text: String, talent: Dictionary) -> Array:
 	return [out + text.substr(at), bad]
 
 
-## 第 index 条效果按 path 一层层取（没写的取默认值），取不到是 null
+## 第 index 条效果按 path 一层层取（没写的取默认值；卡牌的 id 接着取那张卡的数据），取不到是 null
 static func _lookup(talent: Dictionary, index: int, path: PackedStringArray) -> Variant:
 	var effects: Array = talent.get("effects", [])
 	if index >= effects.size():
 		return null
 	var value: Variant = effects[index]
 	for key in path:
+		if value is String and CardDB.has(value):
+			value = CardDB.card(value)
 		if value is Array and key.is_valid_int():
 			value = value[int(key)] if int(key) < value.size() else null
 		elif value is Dictionary:

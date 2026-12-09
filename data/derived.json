@@ -1,4 +1,4 @@
 [
-{"id": "growth_gear_1", "no": 2390, "type": "equipment", "star": 3, "special_skills": {"grow_each_round": {"amount": 4}}},
-{"id": "growth_gear_2", "no": 2391, "type": "equipment", "star": 3, "strength": 12, "special_skills": {"grow_each_round": {"amount": 4}}}
+{"id": "growth_gear_1", "no": 2390, "type": "equipment", "star": 3, "special_skills": {"grow_each_round": {"amount": 6}}},
+{"id": "growth_gear_2", "no": 2391, "type": "equipment", "star": 3, "strength": 12, "special_skills": {"grow_each_round": {"amount": 6}}}
 ]
