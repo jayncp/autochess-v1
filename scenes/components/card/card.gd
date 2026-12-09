@@ -29,6 +29,8 @@ var face: CardFace:
 			_face = $face
 		return _face
 var _face: CardFace
+## move_to 要去的位置
+var _target := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -42,12 +44,18 @@ func _ready() -> void:
 ## 移动到 target（动画）；新的移动会取代还没走完的
 func move_to(target: Vector2, duration: float) -> void:
 	stop_moving()
+	_target = target
 	if duration <= 0:
 		position = target
 		return
 	var tween := create_tween()
 	tween.tween_property(self, "position", target, duration)
 	set_meta("tween", tween)
+
+
+## 落点：正在移动时（move_to，飞进手牌也是去 move_to 给的位置）是要去的位置，否则就是现在的位置
+func destination() -> Vector2:
+	return _target if has_meta("tween") and get_meta("tween").is_running() else position
 
 
 ## 停下正在进行的移动（比如被拿起来拖动时）

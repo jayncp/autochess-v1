@@ -10,7 +10,8 @@ extends Node2D
 ##   长按看过再松开不算点一下（long_press_release，默认放回原处）；
 ## - 不能拖的卡（敌方）只能点一下、长按；PC 右键直接打开细看面板（open_detail）。
 ## - 悬停（PC）：一律是指针下最上面那张（raycast_check_for_card），叠压的牌下面那张露出来的边不算；进出哪张牌的范围都重新找一次，
-##   换了才调 on_hovered_off_card（旧的）、on_hovered_over_card（新的）。
+##   换了才调 on_hovered_off_card（旧的）、on_hovered_over_card（新的）；指针没动、牌换了位置时，子类摆好之后调 recheck_hover 再找一次。
+##   快看按牌的落点放（牌正滑过来时也不偏）。
 ## 卡牌和卡位用物理拾取：卡牌的 Area2D 在层 1，卡位在层 2。界面上的按钮先拿到输入，所以按下用 _unhandled_input；
 ## 移动和松开用 _input（从选卡区拖出时按下的是界面上的卡，移动和松开事件不会到 _unhandled_input）。
 
@@ -23,6 +24,8 @@ const TAP_DISTANCE := CardPeek.TAP_DISTANCE
 ## 拖动中原位置的影子
 const GHOST := Color(0.75, 0.75, 0.8, 0.35)
 const MOVE_TIME := 0.12
+## 牌到位之后多等一点再找指针下的牌（recheck_hover：拾取用的物理位置晚一帧更新）
+const HOVER_SETTLE := 0.05
 
 ## 按住的卡（按下以后，还没动时也是）；没有为 null
 var card_being_dragged = null
@@ -286,17 +289,25 @@ func connect_card_signals(card) -> void:
 	card.hovered_off.connect(_update_hover.unbind(1))
 
 
-## 指针下最上面那张换了：旧的离开、新的进入
+## 指针下最上面那张换了：旧的离开、新的进入。旧的可能已经删掉了（卖掉、合掉的牌不发离开的信号，
+## 删掉的对象和 null 相等，所以按类型认"原来有一张"），也照样调 on_hovered_off_card
 func _update_hover() -> void:
 	var top = raycast_check_for_card()
 	if is_instance_valid(hovered) and top == hovered:
 		return
 	var old = hovered
 	hovered = top
-	if is_instance_valid(old):
+	if typeof(old) == TYPE_OBJECT:
 		on_hovered_off_card(old)
 	if top:
 		on_hovered_over_card(top)
+
+
+## 摆好之后指针没动、牌换了位置（卖掉一张，旁边的挪过来）：等 delay 秒牌到位了再找一次指针下最上面那张
+## （删掉的牌不发离开的信号；原来就压在指针下面的牌露出来，也不发进入的信号）。手机上没有悬停，不找
+func recheck_hover(delay: float) -> void:
+	if is_inside_tree() and not global_var.touch:
+		get_tree().create_timer(delay + HOVER_SETTLE).timeout.connect(_update_hover)
 
 
 ## 悬停到一张牌上（指针下最上面那张）：PC 快看；手机靠长按（触摸会模拟鼠标经过，CardPeek 在手机上不理悬停）
@@ -305,28 +316,26 @@ func on_hovered_over_card(card) -> void:
 		peek.hover_on(card.card_id, card.equip_id, _rect(card), null, card.behind != null)
 
 
-## 离开一张牌（指针下最上面的换了）：下面没有别的牌就收起快看
+## 离开一张牌（指针下最上面的换了；card 可能已经删掉了）：下面没有别的牌就收起快看
 func on_hovered_off_card(_card) -> void:
 	if card_being_dragged == null and peek and hovered == null:
 		peek.hover_off()
 
 
-## 卡牌在画布上的范围
+## 卡牌在画布上的范围；正在移动的按落点算（牌滑到指针下时打开的快看不偏）
 func _rect(card) -> Rect2:
 	var size: Vector2 = card.face.get_size()
-	return Rect2(card.global_position - size / 2, size)
+	return Rect2(card.get_parent().to_global(card.destination()) - size / 2, size)
 
 
 # ---------- 拾取 ----------
 
+## 指针下最上面那张（z_index 最大的）；要删掉的不算
 func raycast_check_for_card():
-	var result := _raycast(COLLISION_MASK_CARD)
-	if result.is_empty():
-		return null
-	var top = result[0].collider.get_parent()
-	for hit in result:
+	var top = null
+	for hit in _raycast(COLLISION_MASK_CARD):
 		var card = hit.collider.get_parent()
-		if card.z_index > top.z_index:
+		if not card.is_queued_for_deletion() and (top == null or card.z_index > top.z_index):
 			top = card
 	return top
 

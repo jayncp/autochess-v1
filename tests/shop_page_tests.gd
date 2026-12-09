@@ -41,6 +41,7 @@ func run(manager: Node) -> Array[String]:
 	await _check_collapsed()
 	await _check_odds()
 	await _check_keys()
+	await _check_sell_streak()
 	await _check_menu(manager)
 	await _check_battle(manager)
 	var menu: GameMenu = page.open_menu()
@@ -504,3 +505,59 @@ func _check_keys() -> void:
 	if state.locked != locked:  # 刷新会解锁；后面开战要检查锁着的商店不换
 		state.set_locked(locked)
 		page.refresh()
+
+
+## 指针移到画布上的 p（无头运行时窗口和画布的大小不同：按屏幕变换换算成 Input 的坐标），等一个物理帧
+func _point(p: Vector2) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = board.get_viewport().get_screen_transform() * board.get_canvas_transform() * p
+	motion.global_position = motion.position
+	Input.parse_input_event(motion)
+	await runner.physics_frame
+
+
+## 连续按 E 卖手牌，指针不动：卖掉一张后手牌先不重新居中，下一张挪到指针下，悬停和快看跟着换（快看按落点放）；
+## 卖掉这一排最后一张，指针下没有牌了，快看收起；指针离开这一排，手牌重新居中
+func _check_sell_streak() -> void:
+	for i in range(state.hand.size() - 1, -1, -1):
+		state.sell([RunState.HAND, i])
+	_give(["tiger", "soldier", "pixie", "angel", "lionheart"])
+	if state.hand.size() != 5:
+		_fail("连续按 E：手牌应只有给的 5 张，实际 %s" % [_hand_ids()])
+		return
+	var hand = board.hand_node
+	for card in hand.player_hand:
+		card.stop_moving()
+		card.position = card.starting_position
+	var wait := BuildBoard.SETTLE_TIME + BoardDrag.HOVER_SETTLE + 0.1
+	var k := 1
+	var spot: Vector2 = hand.player_hand[k].position
+	var size: Vector2 = hand.player_hand[k].face.get_size()
+	await _point(spot - Vector2(size.x * 0.2, 0))  # 叠压时右边那张压住这张的右边，指针放在露出来的部分
+	board._update_hover()
+	if board.hovered != hand.player_hand[k]:
+		_fail("连续按 E：指针下应悬停第 %d 张" % k)
+	for n in 2:
+		var next = hand.player_hand[k + 1]
+		page._unhandled_key_input(_key(KEY_E))
+		await runner.create_timer(wait).timeout
+		var anchor: Rect2 = page.peek._shown[2] if page.peek.visible else Rect2()
+		if state.hand.size() != 4 - n or not next.position.is_equal_approx(spot):
+			_fail("第 %d 次按 E：应卖掉一张，下一张挪到指针下 %s（实际 %s）" % [n + 1, spot, next.position])
+		elif board.hovered != next:
+			_fail("第 %d 次按 E：应悬停挪过来的 %s，实际 %s" % [n + 1, next.card_id, board.hovered.card_id if board.hovered else "没有"])
+		elif not page.peek.visible or page.peek._shown[0] != next.card_id or absf(anchor.get_center().x - board.to_global(spot).x) > 1:
+			_fail("第 %d 次按 E：快看应换成挪过来的 %s，按它的落点放" % [n + 1, next.card_id])
+	var last = hand.player_hand[-1]
+	await _point(last.position)
+	board._update_hover()
+	page._unhandled_key_input(_key(KEY_E))
+	await runner.create_timer(wait).timeout
+	if state.hand.size() != 2 or board.hovered != null or page.peek.visible:
+		_fail("卖掉这一排最后一张：指针下没有牌，不应悬停、快看应收起（悬停 %s）" % [board.hovered.card_id if board.hovered else "没有"])
+	await _point(Vector2(spot.x, hand.row_rect().position.y - 60))
+	await runner.create_timer(hand.SORT_TIME + 0.05).timeout
+	var left: float = hand.player_hand[0].position.x - hand.player_hand[0].face.get_size().x / 2 - hand._left
+	var right: float = hand._right - (hand.player_hand[-1].position.x + hand.player_hand[-1].face.get_size().x / 2)
+	if absf(left - right) > 1:
+		_fail("指针离开手牌那一排，手牌应重新居中（左边空 %.0f，右边空 %.0f）" % [left, right])

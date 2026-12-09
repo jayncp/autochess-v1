@@ -126,6 +126,7 @@ func sync(events: Array = [], speed := SETTLE_TIME) -> void:
 		card.queue_free()
 	_sync_shop()
 	_sync_pending()
+	recheck_hover(speed)
 
 
 ## 状态整个换了（重来读回选定对手那一刻，手牌、队列都是新的对象）：去掉所有卡牌节点，下次 sync 按新的状态重新生成
@@ -429,13 +430,16 @@ func on_hovered_over_card(card) -> void:
 		card.position.y = card.starting_position.y - HOVER_LIFT
 
 
+## 离开一张牌（可能已经卖掉、删掉了）：商店的牌、待选的牌放下来
 func on_hovered_off_card(card) -> void:
 	super.on_hovered_off_card(card)
 	page.hover_changed()
-	if card.has_meta("shop") and is_instance_valid(card):
+	if not is_instance_valid(card):
+		return
+	if card.has_meta("shop"):
 		card.face.glow = false
 		card.position.y = card.starting_position.y
-	elif card.has_meta("pending") and is_instance_valid(card):
+	elif card.has_meta("pending"):
 		card.face.glow = card.get_meta("near", false)
 		card.position.y = card.starting_position.y
 

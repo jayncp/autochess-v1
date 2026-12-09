@@ -231,6 +231,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				apply(state.buy(at[1]), card)
 		KeyHints.KEYS.sell:
 			if at and at[0] != RunState.SHOP:
+				if at[0] == RunState.HAND:
+					hand.hold()  # 手牌先不重新居中：下一张挪到指针下，接着按 E 就卖它
 				apply(state.sell(at), card)
 		KeyHints.KEYS.refresh:
 			apply(state.refresh(), econ.refresh_button)
