@@ -97,10 +97,26 @@ func _check_win() -> void:
 	_set_foes()
 	if page.start_button.text != "ui.adventure.pick" or page.foe_row.get_child_count() != 4 or page.plaque.run != run:
 		_fail("还没选对手：主按钮应是“选对手”、对手那一行是“赢了给 A 或 B”")
+	# 没选时点对手那一行等于点"选对手"
+	page.foe_row.pressed.emit()
+	await runner._frames(1)
+	var opened := page.find_children("*", "PickLayer", true, false)
+	if opened.size() != 1 or opened[0].view:
+		_fail("没选对手时点对手那一行应打开选对手的一层")
+	for layer in opened:
+		layer.free()
 	_field(["erlang"])
 	await _pick(0)
-	if run.picked != 0 or page.start_button.text != "ui.battle.start" or page.view_button.disabled:
-		_fail("选了对手：主按钮应是“开始战斗”、查看对手能按")
+	if run.picked != 0 or page.start_button.text != "ui.battle.start" or page.view_button.disabled or page.foe_row.disabled:
+		_fail("选了对手：主按钮应是“开始战斗”、查看对手和对手那一行能按")
+	# 选了之后点对手那一行是查看对手（只有选定的那一排）
+	page.foe_row.pressed.emit()
+	await runner._frames(1)
+	opened = page.find_children("*", "PickLayer", true, false)
+	if opened.size() != 1 or not opened[0].view:
+		_fail("选了对手之后点对手那一行应打开查看对手")
+	for layer in opened:
+		layer.free()
 	var winner := await _battle("Continue")
 	run = AdventureRun.current
 	page = manager.current_scene
@@ -145,8 +161,8 @@ func _check_pack() -> void:
 	fx[0].finish()
 	if board.pending_hidden or not page.pending_panel.visible or board.shop_cards.any(func(c): return c != null and is_instance_valid(c) and not c.is_queued_for_deletion()):
 		_fail("动画播完三张应露出来，占着商店的位置")
-	if not page.start_button.disabled or not page.econ.refresh_button.disabled or not page.fold_button.disabled:
-		_fail("没选完时选对手、刷新、收起商店应灰着")
+	if not page.start_button.disabled or not page.econ.refresh_button.disabled or not page.fold_button.disabled or not page.foe_row.disabled:
+		_fail("没选完时选对手（主按钮和对手那一行）、刷新、收起商店应灰着")
 	var chosen: String = state.pending[0].cards[1]
 	var count := state.hand.size()
 	page.choose_pending(1)

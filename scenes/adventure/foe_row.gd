@@ -3,7 +3,11 @@ extends HBoxContainer
 ## 备战页面战斗区上面一行：这一回合的对手（docs/plans/adventure-mvp-ui.md 4.1，样稿 mockups/adventure/build_states_*.png）。
 ## - 还没选：两个对手各自赢了给的卡包，"赢了给 A 或 B"；
 ## - 选了：一块圆角的牌子（强弱的小标签、阵容的头像叠着排）→ 赢了给的卡包。普通是钢蓝，强敌是暗红。
+## 整行能点（pressed）：选了之后是查看对手，没选时等于点"选对手"；点不了时（disabled，页面问 AdventureRun）没有反应。
+## 点击范围是内容的范围，手机上扩到 110 高（往上、往下各伸多少由页面按旁边的按钮定：hit_up、hit_down）、至少 110 宽。
 ## 数都问 AdventureRun（show_run），这里只排。
+
+signal pressed
 
 ## 卡包的图、头像的直径（PC、手机）
 const PACK := {false: 60.0, true: 72.0}
@@ -15,12 +19,69 @@ const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 
 ## 一共能占多宽（头像多时叠得紧一点）
 var room := 340.0
+var disabled := false:
+	set(value):
+		disabled = value
+		mouse_default_cursor_shape = CURSOR_ARROW if value else CURSOR_POINTING_HAND
+		queue_redraw()
+## 点击范围往上、往下多伸出的距离（手机上由页面给；PC 是 0）
+var hit_up := 0.0
+var hit_down := 0.0
+var _pressing := false
+var _hover := false
 
 
 func _init() -> void:
 	alignment = ALIGNMENT_CENTER
-	mouse_filter = MOUSE_FILTER_IGNORE
+	mouse_filter = MOUSE_FILTER_STOP
+	mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	add_theme_constant_override("separation", 8)
+	mouse_entered.connect(func():
+		_hover = true
+		queue_redraw())
+	mouse_exited.connect(func():
+		_hover = false
+		queue_redraw())
+
+
+## 点击范围（本身的坐标）：内容的范围，上下按 hit_up、hit_down 伸出去，手机上不窄于 110
+func hit_rect() -> Rect2:
+	var content := Rect2()
+	for child in get_children():
+		if child is Control and child.visible:
+			content = child.get_rect() if content.size == Vector2.ZERO else content.merge(child.get_rect())
+	var rect := Rect2(content.position.x, content.position.y - hit_up, content.size.x, content.size.y + hit_up + hit_down)
+	if global_var.touch and rect.size.x < HitButton.HIT:
+		rect = rect.grow_individual((HitButton.HIT - rect.size.x) / 2, 0, (HitButton.HIT - rect.size.x) / 2, 0)
+	return rect
+
+
+func _has_point(point: Vector2) -> bool:
+	return hit_rect().has_point(point)
+
+
+## 像按钮一样：按下再在里面松开算点了一下
+func _gui_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+		return
+	accept_event()
+	if event.pressed:
+		_pressing = not disabled
+	elif _pressing:
+		_pressing = false
+		if not disabled and _has_point(event.position):
+			pressed.emit()
+
+
+## PC 悬停：内容后面一层淡淡的底，表示能点
+func _draw() -> void:
+	if disabled or not _hover or global_var.touch:
+		return
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(1, 0.94, 0.8, 0.08)
+	box.set_corner_radius_all(14)
+	var rect := hit_rect()
+	draw_style_box(box, Rect2(rect.position.x - 6, rect.position.y + hit_up - 4, rect.size.x + 12, rect.size.y - hit_up - hit_down + 8))
 
 
 func show_run(run: AdventureRun) -> void:

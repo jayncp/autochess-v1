@@ -198,6 +198,7 @@ func refresh(events: Array = []) -> void:
 	start_button.text = "ui.battle.start" if picked else "ui.adventure.pick"
 	start_button.disabled = run.can_battle() != "" if picked else run.can_pick(0) != ""
 	view_button.disabled = not picked
+	foe_row.disabled = not picked and run.can_pick(0) != ""
 
 
 # ---------- 快捷键（PC，docs/plans/shop-build-ui.md 4.6）----------
@@ -503,7 +504,16 @@ func _layout() -> void:
 	# 战斗区：对手那一行、图标按钮、主按钮在手牌那一排的高度里排开（间距按高度定）；手机上主按钮的点击范围不伸出安全区
 	var battle_h: float = hand_h - (HitButton.HIT - START_HEIGHT[touch]) / 2 if touch else hand_h
 	var content: float = FoeRow.PACK[touch] + ICON_BUTTON[touch] + START_HEIGHT[touch]
-	battle.add_theme_constant_override("separation", int(clampf((battle_h - content) / 2, 8, 22)))
+	var separation := int(clampf((battle_h - content) / 2, 8, 22))
+	battle.add_theme_constant_override("separation", separation)
+	# 对手那一行的点击范围（手机上往 110 高扩）：往下伸到图标按钮的点击范围为止，往上伸到卡位为止；
+	# 战斗区夹在队列和安全区的下边之间，三行都扩到 110 差一点放不下，就扩到碰上为止
+	var stretch := maxf(0, HitButton.HIT - FoeRow.PACK[touch]) if touch else 0.0
+	var down_room := maxf(0, separation - maxf(0, HitButton.HIT - ICON_BUTTON[touch]) / 2)
+	var up_room := maxf(0, hand_y - (queue_y + row_h) + maxf(0, (battle_h - content - 2 * separation) / 2) - 2)
+	foe_row.hit_down = minf(down_room, stretch / 2)
+	foe_row.hit_up = minf(up_room, stretch - foe_row.hit_down)
+	foe_row.hit_down = minf(down_room, stretch - foe_row.hit_up)
 	battle.position = Vector2(x1 - right_w - 6, hand_y)
 	battle.size = Vector2(right_w - 10, battle_h)
 
@@ -643,7 +653,7 @@ func _build_front_mark() -> void:
 	add_child(front_mark)
 
 
-## 战斗区：这一回合的对手；查看对手、冒险事件（占位，灰着）、整理手牌；选对手 / 开始战斗。
+## 战斗区：这一回合的对手（整行能点：选了之后是查看对手，没选时等于"选对手"）；查看对手、冒险事件（占位，灰着）、整理手牌；选对手 / 开始战斗。
 ## 手机上图标按钮之间留够空，点击范围各 110 不重叠
 func _build_battle() -> void:
 	var touch: bool = global_var.touch
@@ -651,6 +661,8 @@ func _build_battle() -> void:
 	battle.alignment = BoxContainer.ALIGNMENT_CENTER
 	battle.add_theme_constant_override("separation", 22)
 	foe_row.room = RIGHT_W[touch] - 10
+	foe_row.name = "FoeRow"
+	foe_row.pressed.connect(func(): open_view() if run.picked >= 0 else open_pick())
 	battle.add_child(foe_row)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER

@@ -2017,6 +2017,25 @@ func _check_safe_area() -> void:
 	inside.call("备战页面的手牌那一排", build.hand.row_rect().grow_individual(0, -12, 0, -12), safe)
 	inside.call("卖出的判定范围", build.board.sell_rect, safe)
 	inside.call("左下角的牌子", hit.call(build.plaque), safe)
+	# 对手那一行（没选、选了两种样子）：点击范围不小于 110 宽、100 高（夹在卡位和图标按钮之间，扩到碰上为止），
+	# 在安全区里，不碰战斗区的按钮和卡位
+	for picked in [-1, 0]:
+		build.run.picked = picked
+		build.refresh()
+		await _frames(2)
+		var row: FoeRow = build.foe_row
+		var row_hit := Rect2(row.global_position + row.hit_rect().position, row.hit_rect().size)
+		if row_hit.size.x < HitButton.HIT - 0.5 or row_hit.size.y < 100:
+			fail.call("对手那一行的点击范围应不小于 110 宽、100 高，实际 %s" % [row_hit.size])
+		inside.call("对手那一行", row_hit, safe)
+		for control in battle_buttons:
+			if row_hit.intersects(hit.call(control)):
+				fail.call("对手那一行的点击范围不应碰到 %s" % control.name)
+		for slot in build.slots:
+			if row_hit.intersects(Rect2(slot.global_position - slot.size / 2, slot.size)):
+				fail.call("对手那一行的点击范围不应伸进卡位")
+	build.run.picked = -1
+	build.refresh()
 	if hit.call(build.plaque).intersects(build.hand.row_rect().grow_individual(0, -12, 0, -12)):
 		fail.call("左下角的牌子不应压住手牌那一排")
 	if not build.board.sell_paint.encloses(build.board.sell_rect) or build.board.sell_paint.end.x < view.size.x - 0.5:
