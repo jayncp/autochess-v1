@@ -1114,6 +1114,7 @@ func _adventure_shots(manager: Node) -> void:
 	await _adventure_battle(manager, "last", [["soldier", ""]], 1)
 	await _adventure_battle(manager, "draw", [["soldier", ""]], 0, "soldier")
 	await _adventure_battle(manager, "final", [["soldier", ""]], 1)
+	await _bonus_shots(manager)
 	# 结算页
 	for end in ["out", "stop", "clear"]:
 		run = await _adventure_run(manager)
@@ -1227,6 +1228,33 @@ func _record_shots(manager: Node) -> void:
 	manager._show_record(old_path, manager._show_records)
 	await _frames(6)
 	await _shot("record_old")
+	manager.load_menu_scene()
+	await _frames(3)
+
+
+## 加成的标签（docs/plans/card-tags.md 第 7 节）：全队的加成（上场的角色战斗力各 +5、3 名以上动物时狂暴 +2）和牌上的标签
+## （每回合永久 +1，3 次）：备战页面上绿色的数，细看面板的"加成"，战斗开始时
+func _bonus_shots(manager: Node) -> void:
+	var run := await _adventure_run(manager, [], [["tiger_man", "war_banner"], ["tiger", ""], ["minotaur", ""], ["fairy", ""]])
+	var page: Control = manager.current_scene
+	var state := run.player
+	for id in ["t139", "t148"]:
+		TalentEngine.take(state, id, 2, "")
+	state.lineup_slots[0].tags = [{"kind": "strength", "amount": 1, "source": "t146", "count": 3}]
+	page.refresh()
+	await _frames(4)
+	await _shot("adv_bonus_build")
+	page.board.open_detail(page.board.card_at([RunState.LINEUP, 0]))
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("adv_bonus_detail")
+	for detail in page.find_children("*", "CardDetail", true, false):
+		detail.free()
+	run.pick_opponent(0)
+	page.refresh()
+	page._on_start_pressed()
+	await _frames(6)
+	await _shot("adv_bonus_battle")
+	AdventureRun.current = null
 	manager.load_menu_scene()
 	await _frames(3)
 

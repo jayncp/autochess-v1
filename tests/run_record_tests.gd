@@ -240,7 +240,7 @@ func _test_resume_fresh() -> void:
 	_clean()
 
 
-## 带加成的一局（docs/plans/card-tags.md 第 8 节）：场上的牌带着标签，从这一回合记起；每次开战的单位记下全部标签，
+## 带加成的一局（docs/plans/card-tags.md 第 8 节）：场上的牌带着标签、有全队的加成的天赋，从这一回合记起；每次开战的单位记下全部标签，
 ## 重演都对上；看战斗按记录里的阵容和标签重算，和记的一样
 func _test_tagged_record() -> void:
 	_groups += 1
@@ -251,6 +251,7 @@ func _test_tagged_record() -> void:
 	for unit in run.player.lineup_slots:
 		if unit:
 			unit.tags = [tag]
+	TalentEngine.take(run.player, "t139", 1, "")  # 全队的加成：上场的角色战斗力各 +5
 	run._save()
 	DirAccess.remove_absolute(RunRecord.current_path())
 	run = AdventureRun.resume()
@@ -259,7 +260,9 @@ func _test_tagged_record() -> void:
 	var fights := []
 	for r in record.rounds:
 		fights.append_array(r.battles)
-	_check(fights.any(func(f): return f.mine.any(func(u): return tag in u.tags)), "开战时的单位记着标签")
+	var team := {"kind": "strength", "amount": 5, "source": "t139"}
+	_check(fights.any(func(f): return f.mine.any(func(u): return tag in u.tags)), "开战时的单位记着牌自己的标签")
+	_check(fights.all(func(f): return f.mine.all(func(u): return team in u.tags)), "开战时的单位记着全队的加成")
 	_same(RunRecord.replay(record).ok, true, "带标签的一局能重演")
 	var watched: Array = record.rounds.filter(func(r): return r.battles).map(func(r): return [RunRecord.watchable(record, r),
 		RunRecord.same_fight(r.battles[-1], BattleSim.simulate(RunRecord.lineup_of(r.battles[-1].enemy), RunRecord.lineup_of(r.battles[-1].mine)))])

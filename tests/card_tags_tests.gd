@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_test_team_needs()
 	_test_permanent()
 	_test_team_checks()
+	_test_formal_team()
 	print("加成的标签：%d 组" % _groups)
 	return failures
 
@@ -325,3 +326,36 @@ func _test_team_checks() -> void:
 	var talent := _t([_team({"kind": "skills", "skill": "rage", "amount": [2, 4]}, {"to": {"race": "beast"}, "need": {"kind": "race", "race": "beast", "at_least": [3, 5]}})])
 	_same(TalentDB.fill("{0.need.at_least.0} 名以上 +{0.tag.amount.0}；{0.need.at_least.1} 名以上改为 +{0.tag.amount.1}", talent),
 		["3 名以上 +2；5 名以上改为 +4", []], "说明里几档的数")
+
+
+## 正式数据（天赋表 v3 第二批的 16 条）：说明里的数按数据填，和表里的一样；正式的写法在一局里算得出来
+func _test_formal_team() -> void:
+	_groups += 1
+	var want := {
+		"t139": "上场的角色战斗力各 +5", "t140": "上场的角色战斗力各 +8", "t141": "上场的角色里，没有装备的战斗力各 +8",
+		"t142": "开战时位于第 1 位的角色战斗力 +15", "t143": "上场的觉醒角色战斗力各 +10",
+		"t144": "每上场 1 名觉醒角色，上场的角色战斗力各 +3", "t145": "每上场 1 名 5★ 角色，上场的角色战斗力各 +3",
+		"t146": "每回合开始时，上场的角色战斗力各永久 +1", "t147": "上场的角色每个基础技能数值 +1",
+		"t148": "上场 3 名以上动物时，动物的狂暴值 +2；5 名以上时改为 +4", "t149": "上场 3 名以上人族时，人族的集结值 +1；5 名以上时改为 +2",
+		"t150": "上场 3 名以上精灵时，精灵的支援值 +3；5 名以上时，第 3 位精灵额外获得战前：唤醒",
+		"t151": "上场 3 名以上神族时，神族的振奋值 +1；5 名以上时，神族额外获得庇护1",
+		"t152": "上场 3 名以上自然时，自然的腐蚀值 +1；5 名以上时改为 +3",
+		"t153": "上场的角色有 5 个以上不同的种族时，战斗力各 +8", "t154": "上场的角色都有同一个种族时，战斗力各 +14",
+	}
+	_same(want.keys().map(func(id): return TalentDB.desc(id)), want.values(), "说明（数和天赋表 v3 一样）")
+	_same(want.keys().map(func(id): return [TalentDB.talent(id).draft, TalentDB.talent(id).quality]),
+		[[182, 2], [183, 3], [184, 2], [185, 2], [186, 2], [187, 2], [188, 2], [191, 3], [192, 3], [196, 2], [197, 2], [198, 2], [199, 2], [200, 2], [202, 2], [203, 3]],
+		"草稿编号和品质")
+	# 神族、精灵各 5 名：神族都有庇护 +1；精灵里的第 3 位（精灵祭司）多一个战前唤醒
+	var config := RunConfig.for_adventure(1)
+	var state := RunState.new(config)
+	state.start_round()
+	state.level = RunState.MAX_LEVEL
+	for id in ["fairy", "paladin", "holy_elf", "angel", "elf_priestess", "pixie", "butterfly"]:
+		state.gain(id)
+		state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, state.first_empty_slot()])
+	for id in ["t150", "t151"]:
+		TalentEngine.take(state, id, 1, "")
+	var units: Array = state.lineup().map(func(u): return CardDB.combine(u[0], u[1], u[2], u[3]))
+	_same(units.map(func(u): return [u.special_skills.get("shelter", 0), u.special_skills.has("awaken")]),
+		[[1, false], [2, false], [2, false], [1, false], [1, true], [0, false], [0, false]], "神族都有庇护 +1；精灵里的第 3 位（精灵祭司）多一个战前唤醒")

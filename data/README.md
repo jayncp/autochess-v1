@@ -139,7 +139,7 @@
 
 ## talents.json
 
-天赋（`TalentDB`，规则见 `docs/plans/adventure-logic.md` 3.9）：一条一行，现在是天赋表 v3 里"第一批"的 138 条。说明在翻译表 `talent_desc.<id>`（里面的数写成占位符，见下面），名字 `talent.<id>`（还没起），类别的名字 `talent_category.<类别>`。改了要跑 `just talents` 重写实装表 `docs/design/talent-workbook.xlsx`（测试会核对）。
+天赋（`TalentDB`，规则见 `docs/plans/adventure-logic.md` 3.9）：一条一行，现在是天赋表 v3 里"第一批"的 138 条（`t001`–`t138`）和"第二批"里战斗力加成、种族和阵容条件的 16 条（`t139`–`t154`，`docs/plans/card-tags.md` 第 9 节）。说明在翻译表 `talent_desc.<id>`（里面的数写成占位符，见下面），名字 `talent.<id>`（还没起），类别的名字 `talent_category.<类别>`。改了要跑 `just talents` 重写实装表 `docs/design/talent-workbook.xlsx`（测试会核对）。
 
 ```json
 {"id": "t011", "draft": 11, "category": "resource", "quality": 1, "stages": [1, 2], "solo": true, "multi": true, "effects": [{"when": "now", "do": "gold", "amount": 3}, {"when": "round_start", "do": "gold", "amount": 2, "limit": 5}]}
@@ -147,7 +147,7 @@
 
 | 字段 | 含义 |
 |---|---|
-| `id` | 实装的编号 `t001`…，按草稿表的顺序 |
+| `id` | 实装的编号 `t001`…：每一批按草稿表的顺序，后一批接在后面（已经用了的编号不改：存档、对局记录里记的是它） |
 | `draft` | 草稿表（天赋表 v3）的编号 |
 | `category` | 类别（界面的图标）：`resource` 直接给资源、`income` 每回合的收入、`interest` 利息和存钱、`life` 胜负和生命、`level` 升级、`shop` 商店和买卖、`character` 给角色牌、`equipment` 给装备牌、`awaken` 觉醒和复制、`item` 道具牌、`power` 战斗力加成、`race` 种族和阵容条件、`gamble` 变化和赌博 |
 | `quality` | 品质：1 银、2 金、3 彩 |
@@ -156,11 +156,11 @@
 | `requires` | 出现的条件（可以不写）：`next_quality` 下一次天赋的品质要在这几个里（"下一个天赋品质升 / 降一档"用） |
 | `effects` | 效果，一条是 `{when, do, 参数}`，见下面 |
 
-**什么时候**（`when`）：`now` 拿到时；`always` 一直生效（只能配 `modifier`、`gold_floor`、`block`）；`round_start` 之后每回合开始时（不含选的那个回合）；`reach_level` 等级到了 `level`（已经到了就立刻，只一次）；`level_up` 升级时（买的、经验够了自动升的、快速升级都算）；`refresh` 刷新商店时（花钱的和免费的，不算进入回合的和天赋刷的）；`buy` 买牌时；`awaken` 合成觉醒时。
+**什么时候**（`when`）：`now` 拿到时；`always` 一直生效（只能配 `modifier`、`gold_floor`、`block`、`team`）；`round_start` 之后每回合开始时（不含选的那个回合）；`reach_level` 等级到了 `level`（已经到了就立刻，只一次）；`level_up` 升级时（买的、经验够了自动升的、快速升级都算）；`refresh` 刷新商店时（花钱的和免费的，不算进入回合的和天赋刷的）；`buy` 买牌时；`awaken` 合成觉醒时。
 
 **计数和计时**（都可以不写）：`after` 选了之后第几个回合起（`round_start`，默认 1）；`turns` 只在这几个回合（`round_start`）；`every` 每发生几次触发一次；`limit` 一共触发几次；`chance` 触发的概率。一直生效的 `block` 用 `rounds`、`debt`（见下表）。
 
-**一直生效的**（`modifier`、`gold_floor`、`block`）不写进存档：选了天赋、读档、进入回合时，从选了的天赋现算（`TalentEngine.rebuild`），所以调了数值，进行中的一局读档之后就是新的。
+**一直生效的**（`modifier`、`gold_floor`、`block`、`team`）不写进存档：选了天赋、读档、进入回合时，从选了的天赋现算（`TalentEngine.rebuild`），所以调了数值，进行中的一局读档之后就是新的。全队的加成（`team`）给哪些牌、给多少，按场上的阵容每次现算。
 
 **做什么**（`do`）：
 
@@ -178,12 +178,26 @@
 | `deposit` | 存入：手里的金币都拿走，记在这条天赋上（取回用 `amount: {"of": "stored", …}`） |
 | `random_talent` | `quality`：随机得到另一条这一次能出、这个品质的天赋的效果（记作它给的，补偿不算） |
 | `next_quality` | `amount`：下一次天赋的品质升（+1）或降（−1）一档 |
+| `team` | 全队的加成（一直生效，不存在牌上，只算场上的牌）：`tag` 给什么、`to` 给谁、`per` 按数量算、`need` 条件，见下 |
+| `tag` | 给场上的牌打一条标签，存在牌上（"每回合开始时，上场的角色战斗力永久 +1"）：`tag`、`to`；同一条天赋再给就是次数加一 |
+
+**全队的加成**（`team`、`tag`，`docs/plans/card-tags.md` 第 5 节）：
+
+```json
+{"when": "always", "do": "team", "to": {"race": "beast"}, "need": {"kind": "race", "race": "beast", "at_least": [3, 5]}, "tag": {"kind": "skills", "skill": "rage", "amount": [2, 4]}}
+```
+
+- `tag`：一条加成的标签（`CardTags`，不写 `source`，来源就是这条天赋）：`{"kind": "strength", "amount": 5}` 战斗力；`{"kind": "skills", "amount": 1}` 每个基础技能（加 `skill` 只加那一种，牌上没有就不加）；`{"kind": "timing", "timing": "pre_battle"}` 多一个时机；`{"kind": "keyword", "keyword": "shelter", "amount": 1}` 词条（没有数值的 `amount` 写 `null`）；`{"kind": "awaken", "timing": "pre_battle"}` 这个时机唤醒。战斗力、基础技能加在角色自己的卡上再和装备合并（千机之匣、千机魔女照样乘），时机、词条、唤醒在合并之后加。
+- `to` 给谁（几个一起写是都要满足；不写是场上全体）：`race` 种族、`bare: true` 没有装备的、`awakened: true` 觉醒的、`star` 星级；`nth` 是符合的里面开战时的第几位（空着的卡位不算）。
+- `per` 按数量算（写法同 `to`，不能写 `nth`）：场上每有 1 名符合的，标签的次数加一份（一名都没有就不给）。
+- `need` 条件，`kind` 是哪种：`race`（`race` 这个种族上场几名以上）、`races`（上场的角色有几个以上不同的种族）、`same_race`（上场的角色都有同一个种族）；`at_least` 写一个数或几档（从小到大，不写是 1），几档时 `tag` 里的数写成一样多的几个，满足了第几档取第几个（"改为"）。
+- "给谁"、条件各在 `TalentEngine` 的一张登记表里（`UNIT_FILTERS`、`NEEDS`），标签的种类在 `CardTags.KINDS`，加一种只动那一处。
 
 **数量**（`amount`、`card` 的 `star`）：整数；`[最小, 最大]` 均匀随机；`{"dice": 3, "sides": 6, "times": 3}` 掷骰子，点数之和乘 `times`；`{"of": …, "step", "times", "add", "max"}` 按 `of` 算（`gold` 手里的金币、`level` 升到的等级、`star` 这件事那张牌的星级、`stored` 存入的金币）：`floor(of / step) × times + add`，不超过 `max`。
 
 **说明里的数**：翻译表里写占位符，显示时按这条天赋的效果填（`TalentDB.desc`；实装表也用它，调一个数只改 `talents.json`）。
 
-- 写法 `{第几条效果.参数}`，效果从 0 数，可以接着写子参数：`{0.amount}`、`{1.filter.star}`、`{0.amount.max}`。没写的参数按默认值填（`count`、`gain`、`after`、`step`、`times` 是 1，`add` 是 0），所以"获得 1 张"也写成 `{0.count}`。
+- 写法 `{第几条效果.参数}`，效果从 0 数，可以接着写子参数：`{0.amount}`、`{1.filter.star}`、`{0.amount.max}`；几个数的写第几个（从 0 数）：`{0.need.at_least.1}`、`{0.tag.amount.1}`。没写的参数按默认值填（`count`、`gain`、`after`、`step`、`times` 是 1，`add` 是 0），所以"获得 1 张"也写成 `{0.count}`。
 - 整数照写，负数用"−"（`−10`）；后面加 `:abs` 写绝对值（"花费减少 `{0.value:abs}`"）。
 - 小数是比例，写成百分数（`0.45` → `45%`）。
 - 数量的范围 `[4, 18]` 写成 `4–18`；别的列表（`turns`）用顿号隔开（`7、11、15`）。
@@ -199,5 +213,6 @@
 - 顿号连并列的东西（"获得 2 张随机 1★ 角色、5 金币"），不用"和""以及""并"；逗号连一句话里的前后两半；分号隔开相对独立的几部分（现在给的；以后给的；一直生效的）。
 - 随机的牌写"N 张随机 X★ 角色"（装备、觉醒角色同样：`随机 X★ 觉醒角色`）；几张是同一种写"N 张相同的随机……"。数量随机的写"随机获得 4–18 金币"。
 - 用词：手牌里拿来用的那种牌叫"效果牌"；商店里的牌写"角色或装备"；天赋的三次不叫"阶段"。
+- 全队的加成写"上场的角色"（只算场上的，手牌里的不算），每张都加的写"各"（"上场的角色战斗力各 +5"）；种族条件写"上场 3 名以上动物时"；开战时的位置写"开战时位于第 1 位的角色"；加上的词条、唤醒照卡面写（"庇护1""战前：唤醒"）。
 
 每种"什么时候"、"做什么"在 `TalentEngine`（`scripts/core/talent_engine.gd`）的登记表里各是一项（听哪种事、怎么判断；参数的校验、执行），加一种只动那一处。写法由 `TalentDB` 加载时按登记表校验，测试核对每条都认得、每种时机和效果都有天赋用到。

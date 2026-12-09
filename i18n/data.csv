@@ -421,3 +421,19 @@ talent_desc.t135,下一个天赋品质升一档
 talent_desc.t136,接下来 {0.rounds} 个回合不能购买、刷新、升级，之后获得 {1.amount} 金币
 talent_desc.t137,每回合开始时额外获得 {0.value} 经验
 talent_desc.t138,每回合开始时，获得商店里随机 1 张角色或装备
+talent_desc.t139,上场的角色战斗力各 +{0.tag.amount}
+talent_desc.t140,上场的角色战斗力各 +{0.tag.amount}
+talent_desc.t141,上场的角色里，没有装备的战斗力各 +{0.tag.amount}
+talent_desc.t142,开战时位于第 {0.to.nth} 位的角色战斗力 +{0.tag.amount}
+talent_desc.t143,上场的觉醒角色战斗力各 +{0.tag.amount}
+talent_desc.t144,每上场 1 名觉醒角色，上场的角色战斗力各 +{0.tag.amount}
+talent_desc.t145,每上场 1 名 {0.per.star}★ 角色，上场的角色战斗力各 +{0.tag.amount}
+talent_desc.t146,每回合开始时，上场的角色战斗力各永久 +{0.tag.amount}
+talent_desc.t147,上场的角色每个基础技能数值 +{0.tag.amount}
+talent_desc.t148,上场 {0.need.at_least.0} 名以上动物时，动物的狂暴值 +{0.tag.amount.0}；{0.need.at_least.1} 名以上时改为 +{0.tag.amount.1}
+talent_desc.t149,上场 {0.need.at_least.0} 名以上人族时，人族的集结值 +{0.tag.amount.0}；{0.need.at_least.1} 名以上时改为 +{0.tag.amount.1}
+talent_desc.t150,上场 {0.need.at_least} 名以上精灵时，精灵的支援值 +{0.tag.amount}；{1.need.at_least} 名以上时，第 {1.to.nth} 位精灵额外获得战前：唤醒
+talent_desc.t151,上场 {0.need.at_least} 名以上神族时，神族的振奋值 +{0.tag.amount}；{1.need.at_least} 名以上时，神族额外获得庇护{1.tag.amount}
+talent_desc.t152,上场 {0.need.at_least.0} 名以上自然时，自然的腐蚀值 +{0.tag.amount.0}；{0.need.at_least.1} 名以上时改为 +{0.tag.amount.1}
+talent_desc.t153,上场的角色有 {0.need.at_least} 个以上不同的种族时，战斗力各 +{0.tag.amount}
+talent_desc.t154,上场的角色都有同一个种族时，战斗力各 +{0.tag.amount}

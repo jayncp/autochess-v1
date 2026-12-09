@@ -70,7 +70,16 @@ GUIDE_ROWS = [
         "do",
         "gold 金币；xp 经验；free_refreshes 免费刷新；modifier 改数；gold_floor 金币的下限（透支）；"
         "block 不能做的操作；card 给牌；pick 从几张里选 1 张；shop 刷一次商店；shop_card 从商店拿一张；"
-        "sell_all 全部按原价卖出；deposit 存入；random_talent 随机另一条天赋的效果；next_quality 下一个天赋的品质。",
+        "sell_all 全部按原价卖出；deposit 存入；random_talent 随机另一条天赋的效果；next_quality 下一个天赋的品质；"
+        "team 全队的加成（按场上的阵容现算，不存在牌上）；tag 给场上的牌打一条标签（存在牌上）。",
+    ),
+    (
+        "全队的加成",
+        "tag 给什么（一条加成的标签：strength 战斗力、skills 基础技能（skill 指定一种）、timing 时机、keyword 词条、"
+        "awaken 唤醒）；to 给谁（race 种族、bare 没有装备的、awakened 觉醒的、star 星级，"
+        "nth 是其中开战时的第几位；不写是场上全体）；"
+        "per 按数量算（场上每有 1 名符合的加一份）；need 条件（race 某个种族几名以上、races 几个不同的种族以上、"
+        "same_race 都有同一个种族；at_least 写几个数时是几档，tag 里的数按档取）。",
     ),
 ]
 HEAD_FILL = PatternFill("solid", fgColor="D9D9D9")
