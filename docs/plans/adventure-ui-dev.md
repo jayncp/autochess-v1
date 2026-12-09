@@ -240,8 +240,9 @@
 - 摆好之后等牌到位再找一次指针下最上面那张（`BoardDrag.recheck_hover`，只在 PC）；原来悬停的牌删掉了也照样算离开，指针下没有牌了快看收起。快看按牌的落点放（`card.destination()`），牌正滑过来时打开的不偏。
 - 冒烟检查（`shop_page_tests.gd` 的 `_check_sell_streak`）：指针不动连按两次 E，每次下一张都挪到指针下、悬停和快看换成它；卖掉这一排最后一张后不悬停、快看收起；指针离开这一排后手牌重新居中。
 
-**看到了、没有动的重复**（这一轮改到的文件里）：
+**开 PR 前的清理**（用户审过上面列的重复，都在这个 PR 新加的文件里，一起合掉）：
 
-- 选对手那一层"我方"的小牌子（`PickLayer._own_tag`）和结算页"阵容"的小牌子同一个样子（左右边距差 2）。
-- 结算页和入口的"回合 N/20"同一个排法。
-- `RunPlaque._centered` 和 `EconPanel.centered` 一样（`run_plaque.gd` 这一轮没改，没动）。
+- 选对手那一层"我方"的小牌子和结算页"阵容"的小牌子合成 `UiLabel.ally_tag`（左右边距用选对手那一层的 16，结算页的宽了 4 像素）。
+- 结算页和入口的"回合 N/20"合成 `RunPlaque.round_value`（"/20"的字号是大字的一半，入口的从 22 变成 23）。
+- `RunPlaque._centered` 去掉，用 `EconPanel.centered`。顺手去掉了几个没人用的字体、颜色常量（`PickLayer.SANS`、`GOLD`，`RunSummary.SANS_MEDIUM`，`AdventureEntry.SANS_BOLD`）。
+- 测试退出时的泄漏警告（1 个 CanvasItem 的 RID、2 个对象：一个不在场景树里的 Control 和一个 Object）在 `main` 上一模一样，不是这个分支带来的，这次没动。
