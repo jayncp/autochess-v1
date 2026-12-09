@@ -38,9 +38,10 @@ var record := {}
 var info := {}
 var why := ""
 var _head := HBoxContainer.new()
+## 概况、每个回合一行的滚动列表（读不了记录时都没有）
 var _summary: TilePanel
-var _scroll := ScrollContainer.new()
-var _rows := VBoxContainer.new()
+var _scroll: ScrollContainer
+var _rows: VBoxContainer
 
 
 static func create(path_: String) -> RecordPage:
@@ -63,8 +64,10 @@ func _ready() -> void:
 		add_child(_summary)
 		# 天赋那一行按宽度折行，折完高度才定：变了再排一次
 		_summary.minimum_size_changed.connect(_layout.call_deferred)
+		_scroll = ScrollContainer.new()
 		_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		add_child(_scroll)
+		_rows = VBoxContainer.new()
 		_rows.size_flags_horizontal = SIZE_EXPAND_FILL
 		_rows.add_theme_constant_override("separation", 10)
 		_scroll.add_child(_rows)

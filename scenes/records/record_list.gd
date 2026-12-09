@@ -34,7 +34,7 @@ const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 ## 还没读的文件名（新的在前）
 var _pending: Array = []
 var _head := HBoxContainer.new()
-var _count := Label.new()
+var _count: Label
 var _folder: UiButton
 var _scroll := ScrollContainer.new()
 var _rows := VBoxContainer.new()
