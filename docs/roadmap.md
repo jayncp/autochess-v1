@@ -21,7 +21,7 @@
 
 | 顺序 | 内容 | 版本 |
 |---|---|---|
-| 一 冒险的框架 | 界面 3b；用户检查界面；最简单的一次导出（Windows、macOS、Android，调试密钥）和真机测试；读档时核对卡、天赋、效果牌都还认得；对局记录 | 0.2.0 |
+| 一 冒险的框架 | 选天赋改成可以收起的弹窗（天赋没选时别的操作照常，只是不能选对手、开战；待选的牌后来的先选）；用户检查界面；最简单的一次导出（Windows、macOS、Android，调试密钥）和真机测试；读档时核对卡、天赋、效果牌都还认得；对局记录 | 0.2.0 |
 | 二 冒险的内容 | 跟着牌走的加成 → 第二批天赋、天赋的名字、特殊事件 → 调一轮（见下）→ 三档难度和对手信息的遮挡；从三档难度起每局的结果记进进度存档 | 0.3.0 |
 | 三 皮肤和解锁 | 5★ 卡的异画，图鉴里切换，换了就替换所有地方的原版卡图；解锁的条件和奖励；玩家导入本地的皮肤；Android 的存档导入导出 | 0.4.0 |
 | 四 闯关 | 教学关（进关先弹一段文字说明）；现有两关重做；关卡设计的方案、流程和工具，顺手做几个解谜关（大量关卡留到正式版之前） | 0.5.0 |
@@ -56,7 +56,7 @@
 | 步 | 内容 | 状态 |
 |---|---|---|
 | 1 | 对局状态的纯逻辑、觉醒进游戏 | 已完成（[plans/run-state.md](plans/run-state.md)、[plans/awakening-in-game.md](plans/awakening-in-game.md)） |
-| 2 | 最小可玩版本：带商店的备战页面、20 回合的流程、对手库、两个对手选一个、卡包、生命、存档点和"重来" | 备战页面已完成（[plans/shop-build-dev.md](plans/shop-build-dev.md)）；样稿和素材已出（[plans/adventure-mvp-ui.md](plans/adventure-mvp-ui.md)），逻辑部分（[plans/adventure-logic.md](plans/adventure-logic.md)，#63）已完成（对手、卡包、生命、存档和重来、第一批天赋）；界面（[plans/adventure-ui-dev.md](plans/adventure-ui-dev.md)，#64）分两个 PR：3a（完整的一局，天赋是能用的样子）做完（PR #67），3b（天赋卡、图标、牌子和概况里的天赋、利息金币的变化）在后面 |
+| 2 | 最小可玩版本：带商店的备战页面、20 回合的流程、对手库、两个对手选一个、卡包、生命、存档点和"重来" | 备战页面已完成（[plans/shop-build-dev.md](plans/shop-build-dev.md)）；样稿和素材已出（[plans/adventure-mvp-ui.md](plans/adventure-mvp-ui.md)），逻辑部分（[plans/adventure-logic.md](plans/adventure-logic.md)，#63）已完成（对手、卡包、生命、存档和重来、第一批天赋）；界面（[plans/adventure-ui-dev.md](plans/adventure-ui-dev.md)，#64）已完成：3a（完整的一局）、3b（天赋卡、图标、牌子和概况里的天赋、利息金币的变化） |
 | 3 | 内容：跟着牌走的加成、第二批天赋、特殊事件，调一轮 | |
 | 4 | 三档难度和对手信息的遮挡 | |
 | 5 | 挑战模式；局外货币、抽奖（和皮肤的解锁用同一套"条件 → 奖励"） | 排在皮肤、闯关、音效之后 |

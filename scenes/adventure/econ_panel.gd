@@ -2,6 +2,7 @@ class_name EconPanel
 extends Control
 ## 经济区（商店页面右上，和商店同高；样稿 mockups/shop/default_*.png、states_*.png、econ/states.png）：三行，多用图标。
 ## 1. 金币数；右边一排利息金币（到了一档就亮，下一枚按离下一档的进度从下往上涂金色），下面小字"利息 +N"；
+##    利息翻倍时每枚是叠着的两枚，上限超过 3 时排两行（细栏里同样）；
 ## 2. 等级菱形 + 经验条（一整块，蓝色填的长度就是现在的经验；点它弹出概率表 OddsTable）、升级按钮（箭头 + 价格；钱不够灰、价格红；满级写"满级"）；
 ## 3. 刷新（价格；有免费次数时写"免费"，右上角一个绿色的小圆写剩几次）、锁定（锁上是蓝色）。
 ## 数都问 RunState（show_state），按钮按下发信号，由页面调操作。手机上第 2、3 行高 110（点击范围），PC 84。
@@ -15,6 +16,8 @@ signal lock_pressed
 const PAD := Vector2(20, 16)
 const ROW := {false: 84.0, true: 110.0}
 const GAP := 12.0
+## 利息金币一行最多几枚（上限更高时排两行）
+const INTEREST_ROW := 3
 const GOLD := Color("ffd98a")
 const GOLD_TEXT := Color("ffe08a")
 const SANS := preload("res://assets/fonts/sans_bold.tres")
@@ -212,7 +215,7 @@ func _draw() -> void:
 	var baseline := center_y + (SANS.get_ascent(56) - SANS.get_descent(56)) / 2
 	draw_string_outline(SANS, Vector2(PAD.x + 2 * r + 14, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 56, 6, Color.BLACK)
 	draw_string(SANS, Vector2(PAD.x + 2 * r + 14, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 56, Color.WHITE)
-	_draw_interest(Vector2(size.x - PAD.x, center_y), 17.0, 19 if global_var.touch else 17)
+	_draw_interest(Vector2(size.x - PAD.x, center_y), 17.0, 19 if global_var.touch else 17, line)
 
 
 ## 细栏里：两道竖线，中间金币和利息（小一号）
@@ -229,7 +232,7 @@ func _draw_bar() -> void:
 	var baseline := center_y + (SANS.get_ascent(46) - SANS.get_descent(46)) / 2
 	draw_string_outline(SANS, Vector2(left + 2 * r + 10, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, 5, Color.BLACK)
 	draw_string(SANS, Vector2(left + 2 * r + 10, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, Color.WHITE)
-	_draw_interest(Vector2(_separators[1] - BAR_GAP[global_var.touch], center_y), 14.0, 16)
+	_draw_interest(Vector2(_separators[1] - BAR_GAP[global_var.touch], center_y), 14.0, 16, size.y - 16)
 
 
 ## 金币数：负数（透支的天赋）写"−"
@@ -237,30 +240,52 @@ static func gold_text(gold: int) -> String:
 	return "−%d" % -gold if gold < 0 else str(gold)
 
 
-## 利息：一排金币（上限几档就几枚），到了的亮，下一枚按进度从下往上涂；下面小字"利息 +N"（right_center 是右边缘的中点）
-func _draw_interest(right_center: Vector2, r: float, small: int) -> void:
+## 利息：一档一枚金币（上限几档就几枚），到了的亮，下一枚按进度从下往上涂；下面小字"利息 +N"（right_center 是右边缘的中点）。
+## 利息翻倍（一档给 2 个）时每枚是叠着的两枚；上限超过 3 时排两行、金币小一号（docs/plans/adventure-mvp-ui.md 4.1，样稿 interest_*.png）。
+## 金币和小字一起在 room 那么高里上下居中；排两行时小字放在下面金币会太小（手机上经济区第一行矮），就放到金币左边
+func _draw_interest(right_center: Vector2, r: float, small: int, room: float) -> void:
 	var count := state.interest_cap()
-	var gap := r * 0.47
-	var width := count * 2 * r + (count - 1) * gap
-	var text_w := SANS_MEDIUM.get_string_size(tr("ui.shop.interest") + " +0", HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
-	var center_x := right_center.x - maxf(width, text_w) / 2
-	var coins_y := right_center.y - 12
-	var tier := state.interest_tier()
-	for i in count:
-		var center := Vector2(center_x - width / 2 + r + i * (2 * r + gap), coins_y)
-		if i < tier:
-			Coin.draw(self, center, r)
-		elif i == tier:
-			Coin.draw(self, center, r, true, true, state.interest_progress())
-		else:
-			Coin.draw(self, center, r, true)
+	var rows := 1 if count <= INTEREST_ROW else 2
+	var per_row := ceili(count / float(rows))
+	var label_h := SANS.get_ascent(small) + SANS.get_descent(small)
+	var below := true
+	if rows > 1:
+		r *= 0.8
+		var fit := (room - 6 - label_h - (rows - 1) * 4 - r * 0.32) / (2 * rows)
+		below = fit >= r * 0.75
+		r = minf(r, fit if below else (room - (rows - 1) * 4 - r * 0.32) / (2 * rows))
+	var doubled := state.interest_per_tier() > 1
+	# 一枚占多宽（叠着两枚时后面那枚往右上错开）、之间的空
+	var pip := 2 * r * (1.22 if doubled else 1.0)
+	var gap := r * (0.25 if doubled else 0.47)
+	var width := per_row * pip + (per_row - 1) * gap
 	var bonus := state.interest()
 	var label := tr("ui.shop.interest") + " "
 	var number := "+%d" % bonus if bonus else "0"
 	var label_w := SANS_MEDIUM.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
 	var total := label_w + SANS.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
+	var text_w := SANS_MEDIUM.get_string_size(tr("ui.shop.interest") + " +0", HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
+	var center_x := right_center.x - (maxf(width, text_w) if below else width) / 2
+	var row_h := 2 * r + 4
+	var block := rows * row_h - 4 + (6 + label_h if below else 0.0)
+	var first_y := right_center.y - block / 2 + r + (0.16 * r if doubled else 0.0)  # 后面那枚往上错开，整块往下一点
+	var tier := state.interest_tier()
+	for i in count:
+		var row := i / per_row
+		var front := Vector2(center_x - width / 2 + (i % per_row) * (pip + gap) + r, first_y + row * row_h)
+		var coins := [front + Vector2(0.44, -0.32) * r, front] if doubled else [front]
+		for center in coins:
+			if i < tier:
+				Coin.draw(self, center, r)
+			elif i == tier:
+				Coin.draw(self, center, r, true, true, state.interest_progress())
+			else:
+				Coin.draw(self, center, r, true)
 	var x := center_x - total / 2
-	var y := coins_y + r + 6 + SANS.get_ascent(small)
+	var y := first_y + (rows - 1) * row_h + r + 6 + SANS.get_ascent(small)
+	if not below:
+		x = center_x - width / 2 - 12 - total
+		y = right_center.y + (SANS.get_ascent(small) - SANS.get_descent(small)) / 2
 	draw_string(SANS_MEDIUM, Vector2(x, y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, small, Color(1, 1, 1, 0.6))
 	draw_string(SANS, Vector2(x + label_w, y), number, HORIZONTAL_ALIGNMENT_LEFT, -1, small, GOLD_TEXT)
 

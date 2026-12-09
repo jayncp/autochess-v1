@@ -41,6 +41,7 @@ func run_all(manager_: Node) -> Array[String]:
 	await _check_item_drag()
 	await _check_retry_and_continue()
 	await _check_talent()
+	await _check_talent_shown()
 	await _check_level_item()
 	await _check_save_quit()
 	await _check_out()
@@ -273,7 +274,42 @@ func _check_retry_and_continue() -> void:
 		_fail("输了继续应进入第 3 回合、生命少 1，实际第 %d 回合、生命 %d" % [state.turn, state.life])
 
 
-## 第 3 回合是天赋的回合：占着商店的位置，3 个位置；删掉第 1 个位置的（露出下面那张），选第 2 个位置的
+## 一块"天赋"（名字 Talents）里的徽章：每个的天赋 id（座是空的）
+func _badges(node: Node) -> Array:
+	var block := node.find_child("Talents", true, false)
+	return block.find_children("*", "TalentBadge", true, false).map(func(b): return b.talent) if block else []
+
+
+## 选了的天赋：左下角牌子上那个座是它的徽章；PC 悬停在徽章上出小牌子（说明），移开收起；概况里是徽章和说明，没到的是座
+func _check_talent_shown() -> void:
+	var id: String = state.talents[0].id
+	var plaque: RunPlaque = page.plaque
+	plaque.queue_redraw()
+	await runner._frames(1)
+	if plaque._seats.map(func(seat): return seat[1]) != run.talent_seats() or run.talent_seats()[0] != id:
+		_fail("牌子上第 1 个座应是选了的天赋，实际 %s" % [plaque._seats.map(func(seat): return seat[1])])
+		return
+	var motion := InputEventMouseMotion.new()
+	motion.position = plaque._seats[0][0].get_center()
+	plaque._gui_input(motion)
+	var tip := plaque.find_child("TalentTip", true, false)
+	if tip == null or not TalentDB.desc(id) in tip.find_children("*", "Label", true, false).map(func(l): return l.text):
+		_fail("PC 悬停在牌子上的天赋应出小牌子，写它的说明")
+	motion.position = plaque._seats[1][0].get_center()
+	plaque._gui_input(motion)
+	await runner._frames(1)
+	if plaque.find_child("TalentTip", true, false):
+		_fail("移到没拿到的座上，小牌子应收起")
+	var status: RunStatus = page.open_status()
+	await runner._frames(2)
+	if _badges(status) != run.talent_seats() or not TalentDB.desc(id) in status.find_children("*", "Label", true, false).map(func(l): return l.text):
+		_fail("概况里的天赋应是徽章和说明，没到的是座：%s" % [_badges(status)])
+	status.close()
+	await runner._frames(1)
+
+
+## 第 3 回合是天赋的回合：占着商店的位置，3 个位置，每个位置一张天赋卡（徽章、TalentDB.desc 的说明），盖着的露出背面。
+## 删掉第 1 个位置的：那张烧散，露出下面那张（移上来、翻开、白光褪掉）；再删就空了；删到一共只剩 1 张时没有叉，点它就是选它
 func _check_talent() -> void:
 	var panel: PendingPanel = page.pending_panel
 	if not panel.visible or not panel.is_talent() or panel.slots.size() != RunState.TALENT_SLOTS or not page.start_button.disabled:
@@ -281,16 +317,31 @@ func _check_talent() -> void:
 		return
 	var first: String = state.pending[0].slots[0][0]
 	var under: String = state.pending[0].slots[0][1] if state.pending[0].slots[0].size() > 1 else ""
-	var card: Button = panel.slots[0].card
-	if card.get_meta("talent") != first or not TalentDB.desc(first) in card.find_children("*", "Label", true, false).map(func(l): return l.text):
-		_fail("天赋的牌应写 TalentDB.desc 的说明")
+	var card: TalentCard = panel.slots[0].card
+	if card.talent != first or not TalentDB.desc(first) in card.find_children("*", "Label", true, false).map(func(l): return l.text):
+		_fail("天赋卡应写 TalentDB.desc 的说明")
+	if under and (not panel.slots[0].has("under") or panel.slots[0].under.talent != ""):
+		_fail("盖着的那张应露出背面")
 	panel.find_child("Discard0", true, false).pressed.emit()
 	await runner._frames(1)
-	panel = page.pending_panel
-	if state.pending[0].slots[0].has(first) or (under and panel.slots[0].card.get_meta("talent") != under):
+	if state.pending[0].slots[0].has(first) or (under and panel.slots[0].card.talent != under):
 		_fail("删掉之后应露出下面那张")
-	var chosen: String = state.pending[0].slots[1][0]
-	panel.find_child("Talent1", true, false).pressed.emit()
+	var burning := panel.find_children("*", "CanvasGroup", false, false)
+	if burning.size() != 1 or burning[0].get_child(0).talent != first:
+		_fail("删掉的那张应烧散")
+	await runner.create_timer(PendingPanel.BURN + PendingPanel.RISE_DELAY + PendingPanel.RISE + 2 * PendingPanel.FLIP + PendingPanel.SHINE + 0.1).timeout
+	if panel.find_children("*", "CanvasGroup", false, false) or (under and (not panel.slots[0].card.visible or panel.slots[0].card.scale != Vector2.ONE
+			or panel.slots[0].card.glow != 0.0 or panel.slots[0].flip.visible)):
+		_fail("删除的动画播完：烧散的去掉，露出来的那张翻开、白光褪掉")
+	# 再删第 1 个位置就空了；删到一共只剩 1 张时没有叉
+	for i in [0, 1, 1, 2]:
+		if state.can_discard(i) == "":
+			panel.find_child("Discard%d" % i, true, false).pressed.emit()
+			await runner._frames(1)
+	if not panel.slots[0].is_empty() or panel.find_children("Discard*", "", true, false):
+		_fail("删空的位置应是空的，一共只剩 1 张时不应有叉")
+	var chosen: String = state.pending[0].slots[2][0]
+	panel.find_child("Talent2", true, false).pressed.emit()
 	await runner._frames(1)
 	if state.talents.is_empty() or state.talents[0].id != chosen:
 		_fail("点一张明的天赋就是选它")
@@ -357,6 +408,8 @@ func _check_save_quit() -> void:
 	if entries.size() != 1 or entries[0].find_child("Continue", true, false) == null:
 		_fail("有存着的一局时应弹入口的对话框（继续、新的一局）")
 		return
+	if _badges(entries[0]) != run.talent_seats():
+		_fail("入口的对话框里应画出天赋（徽章和没到的座）：%s" % [_badges(entries[0])])
 	entries[0].find_child("Continue", true, false).pressed.emit()
 	await runner._frames(3)
 	run = AdventureRun.current
@@ -375,6 +428,8 @@ func _check_out() -> void:
 	var summary = manager.current_scene
 	if winner != 1 or not summary is RunSummary or summary.info.end != "out" or RunSave.exists() or AdventureRun.current != null:
 		_fail("只剩 1 点生命时输了点结束这一局，应进出局的结算页、存档删掉")
+	elif _badges(summary) != summary.info.seats or summary.info.seats[0] == "":
+		_fail("结算页的天赋应是选了的天赋的徽章：%s" % [_badges(summary)])
 
 
 ## 结算页"再来一局"：新的一局；打到最后一个回合赢了 → 通关的结算页；"主菜单"回主菜单

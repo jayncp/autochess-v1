@@ -799,6 +799,8 @@ func _adventure_run(manager: Node, items: Array = [], lineup: Array = []) -> Adv
 	var run := AdventureRun.start(6, "easy", false)
 	var state := run.player
 	run.results = ["win", "win", "win", "loss", "win"]
+	# 第 3 回合选了"获得 10 金币"（样稿的零花钱，银色），金币下面再改
+	TalentEngine.take(state, "t001", 1, "")
 	state.turn = 6
 	state.life = 4
 	state.level = 3
@@ -828,6 +830,35 @@ func _adventure_run(manager: Node, items: Array = [], lineup: Array = []) -> Adv
 	return run
 
 
+## 天赋卡和图标一览（样稿 talent_cards）：三种品质的正面（每种品质的第一条天赋）、背面；13 个类别的图标（品质轮着），概况和牌子上的大小
+func _talent_sheet() -> Control:
+	var sheet := ColorRect.new()
+	sheet.color = Color(0.05, 0.06, 0.16)
+	sheet.size = _view.size
+	sheet.z_index = 3000
+	var card_size := Vector2(387, 270)
+	var left := (sheet.size.x - 3 * card_size.x - 2 * 70) / 2
+	for quality in [1, 2, 3]:
+		var id: String = TalentDB.all().keys().filter(func(t): return int(TalentDB.talent(t).quality) == quality)[0]
+		for card in [TalentCard.make(id), TalentCard.back(quality)]:
+			card.size = card_size
+			card.position = Vector2(left + (quality - 1) * (card_size.x + 70), 40 if card.talent else 340)
+			sheet.add_child(card)
+	var gap := sheet.size.x / (TalentDB.CATEGORIES.size() + 1)
+	for i in TalentDB.CATEGORIES.size():
+		var category: String = TalentDB.CATEGORIES[i]
+		var quality := i % 3 + 1
+		var texture: Texture2D = load("res://assets/ui/talents/%s_%d.png" % [category, quality])
+		var center := Vector2(gap * (i + 1), 700)
+		sheet.draw.connect(func():
+			for at in [[center, 72.0], [center + Vector2(0, 80), 33.0]]:
+				var s: float = at[1] * TalentBadge.ART_SCALE
+				sheet.draw_texture_rect(texture, Rect2(at[0] - Vector2.ONE * s / 2, Vector2.ONE * s), false)
+			EconPanel.centered(sheet, preload("res://assets/fonts/sans_medium.tres"), tr("talent_category." + category), center + Vector2(0, 130), 18,
+				Color(1, 0.94, 0.84, 0.85)))
+	return sheet
+
+
 ## 冒险模式的一局：备战页面（没选对手、选了强敌、手牌里的卡包、点一下、拖到场上、概况、收起、菜单），选对手（两个、7 个都带装备、查看），
 ## 打开卡包（三帧、摆好、只开出两张、细看），选天赋（6 张、删了露出、删空、只剩 1 张），战斗之后（战斗中、赢、输、只剩 1 点生命、
 ## 确认、平、最后一个回合、确认），结算页（出局、止步、通关），入口（主菜单、继续还是新的一局、放弃的确认）；手机另有安全区
@@ -844,6 +875,14 @@ func _adventure_shots(manager: Node) -> void:
 	if global_var.touch:
 		await _safe_shot(page, "adv_safe_status")
 	Modal.top(self).free()
+	if not global_var.touch:
+		# PC 悬停在牌子上的天赋：右边的小牌子
+		var motion := InputEventMouseMotion.new()
+		motion.position = page.plaque._seats[0][0].get_center()
+		page.plaque._gui_input(motion)
+		await _frames(3)
+		await _shot("adv_build_tip_pc")
+		page.plaque._hover_talent("")
 	page.set_collapsed(true)
 	await _frames(4)
 	await _shot("adv_build_collapsed")
@@ -856,6 +895,23 @@ func _adventure_shots(manager: Node) -> void:
 	await _frames(3)
 	await _shot("adv_build_free")
 	run.player.free_refreshes = 0
+	# 利息的两种变化（样稿 interest）：翻倍（每枚叠着两枚）、上限 6（排两行）、两个都有；收起后的细栏里同样
+	var gold := run.player.gold
+	for name in ["double", "cap6", "both"]:
+		var mods: Array = {"double": [["interest", "mul", 2]], "cap6": [["interest_cap", "add", 3]],
+			"both": [["interest", "mul", 2], ["interest_cap", "add", 3]]}[name]
+		run.player.modifiers = mods.map(func(m): return {"stat": m[0], "op": m[1], "value": m[2], "talent": "capture"})
+		run.player.gold = 21 if name == "double" else 43
+		page.refresh()
+		await _frames(3)
+		await _shot("adv_interest_" + name)
+		if name == "both":
+			page.set_collapsed(true)
+			await _frames(3)
+			await _shot("adv_interest_both_collapsed")
+			page.set_collapsed(false)
+	run.player.modifiers = []
+	run.player.gold = gold
 	page.refresh()
 	var menu: GameMenu = page.open_menu()
 	await _frames(3)
@@ -955,7 +1011,7 @@ func _adventure_shots(manager: Node) -> void:
 	await _shot("adv_pick_gain")
 	if global_var.touch:
 		await _safe_shot(page, "adv_safe_pick_gain")
-	# 选天赋（3a 是素的牌）：6 张、删了第 1 张露出下面那张、再删就空了、一共只剩 1 张
+	# 选天赋：6 张、删了第 1 张（烧到一半、露出下面那张刚翻开发白光）、再删就空了、一共只剩 1 张；天赋卡和图标一览
 	run.player.pending.clear()
 	run.player.talent_order = [2, 2, 2]
 	run.player.offer_talents(2)
@@ -964,20 +1020,25 @@ func _adventure_shots(manager: Node) -> void:
 	await _shot("adv_talent_six")
 	if global_var.touch:
 		await _safe_shot(page, "adv_safe_talent")
-	run.player.discard(0)
-	page.refresh()
-	await _frames(3)
+	page.apply(run.player.discard(0))
+	await create_timer(PendingPanel.BURN * 0.45).timeout
+	await _shot("adv_talent_burn")
+	await create_timer(PendingPanel.RISE_DELAY + PendingPanel.RISE + 2 * PendingPanel.FLIP - PendingPanel.BURN * 0.45 + 0.02).timeout
 	await _shot("adv_talent_revealed")
-	run.player.discard(0)
-	page.refresh()
-	await _frames(3)
+	await create_timer(PendingPanel.SHINE + 0.2).timeout
+	page.apply(run.player.discard(0))
+	await create_timer(PendingPanel.BURN + 0.1).timeout
 	await _shot("adv_talent_empty")
 	for i in [1, 1, 2]:
 		if run.player.can_discard(i) == "":
-			run.player.discard(i)
-	page.refresh()
-	await _frames(3)
+			page.apply(run.player.discard(i))
+	await create_timer(PendingPanel.BURN + 0.1).timeout
 	await _shot("adv_talent_last")
+	var sheet := _talent_sheet()
+	_view.add_child(sheet)
+	await _frames(4)
+	await _shot("adv_talent_cards")
+	sheet.free()
 	# 战斗之后
 	await _adventure_battle(manager, "fight", [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]], 1)
 	await _adventure_battle(manager, "win", [["erlang", ""], ["erlang", ""]], 0)
@@ -1011,6 +1072,8 @@ func _adventure_shots(manager: Node) -> void:
 	run.persist = true
 	run.begin()
 	run.player.life = 4
+	run.player.turn = 6
+	TalentEngine.take(run.player, "t001", 1, "")
 	for unit in [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]]:
 		var k := run.player.first_empty_slot()
 		run.player.gain(unit[0])

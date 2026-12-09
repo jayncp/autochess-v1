@@ -3,7 +3,8 @@ extends Button
 ## 备战页面左下角的牌子（docs/plans/adventure-mvp-ui.md 4.1，样稿 mockups/adventure/build_states_*.png），整块是一个按钮（点开这一局的概况）：
 ## - 上面回合："回合"（这一回合有天赋、事件、最终对手、进入收尾时换成小标签），"6/20"，接下来 5 个回合的小标记（这一回合在最左，发亮）；
 ## - 中间生命：两排（3 + 2），满的心、空的心座，上限被扣掉的是裂开的灰心（排在最后）；只剩 1 点时那颗心一跳一跳、发红光；
-## - 下面天赋的三个座（有天赋的回合）：没到的是虚线八角写回合，这一回合要选的发亮（拿到的徽章是 3b 的事）。
+## - 下面天赋的三个座（有天赋的回合）：拿到的是天赋的徽章（TalentBadge），没到的是虚线八角写回合，这一回合要选的发亮；
+##   PC 悬停在一个徽章上：牌子右边一块小牌子，只写这一条（徽章和说明），尖角指着它（手机点牌子看概况）。
 ## 收尾（最后几个回合）整块牌子变暗红。数都问 AdventureRun（show_run），这里只画。
 
 ## 尺寸（PC、手机）：心、天赋的座、回合的标记
@@ -21,15 +22,27 @@ const TAG_COLORS := {"event": Color("4fd1c5"), "final": Color("ff8a72"), "finale
 const PRISM: Array[Color] = [Color("ff9ad8"), Color("ffd56e"), Color("8af5c6"), Color("7ab8ff")]
 ## 只剩 1 点生命时心跳的周期
 const BEAT := 1.1
+## PC 悬停的小牌子：宽、离牌子多远、徽章多大
+const TIP_WIDTH := 430.0
+const TIP_GAP := 16.0
+const TIP_BADGE := 64.0
+const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 
 var run: AdventureRun
 ## 概况开着：边框发亮
 var open := false:
 	set(value):
 		open = value
+		if open:
+			_hover_talent("")
 		queue_redraw()
 
 var _time := 0.0
+## 天赋的座：[范围, 天赋的 id（没拿到是空的）]，画的时候记下来
+var _seats: Array = []
+## PC 悬停的小牌子（第一次悬停时建），和它现在写的那条天赋
+var _tip: PanelContainer
+var _tip_talent := ""
 static var _glow: GradientTexture2D
 
 
@@ -49,7 +62,9 @@ func _init() -> void:
 	focus_mode = FOCUS_NONE
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	mouse_entered.connect(queue_redraw)
-	mouse_exited.connect(queue_redraw)
+	mouse_exited.connect(func():
+		queue_redraw()
+		_hover_talent(""))
 
 
 ## 按这一局重画；只剩 1 点生命时心开始跳
@@ -195,39 +210,81 @@ func _draw_lives(top: float) -> void:
 			x += h + 3
 
 
-## 天赋的三个座：虚线八角写回合（这一回合要选的发亮、金色）
+## 天赋的三个座：拿到的是徽章，没到的是虚线八角写回合（这一回合要选的发亮、金色）；记下每个座的范围
 func _draw_seats(turn: int, top: float) -> void:
 	var s: float = SEAT[global_var.touch]
 	var rounds := run.talent_rounds()
+	var seats := run.talent_seats()
 	var gap := 6.0
 	var x := (size.x - rounds.size() * s - (rounds.size() - 1) * gap) / 2
-	for r in rounds:
-		draw_seat(self, Vector2(x + s / 2, top + s / 2), s, r, r == turn)
+	_seats = []
+	for i in rounds.size():
+		var center := Vector2(x + s / 2, top + s / 2)
+		if seats[i]:
+			TalentBadge.draw(self, seats[i], center, s)
+		else:
+			TalentBadge.draw_seat(self, center, s, rounds[i], rounds[i] == turn)
+		_seats.append([Rect2(center - Vector2.ONE * s / 2, Vector2.ONE * s), seats[i]])
 		x += s + gap
 
 
-## 一个没拿到的天赋的座：虚线八角，里面写第几回合；now 是这一回合要选的（金色、发亮）
-static func draw_seat(canvas: CanvasItem, center: Vector2, s: float, round_: int, now: bool) -> void:
-	var r := s / 2
-	var points := PackedVector2Array()
-	for i in 8:
-		var angle := PI / 8 + i * TAU / 8
-		points.append(center + Vector2(cos(angle), sin(angle)) * r)
-	if now:
-		canvas.draw_texture_rect(_glow, Rect2(center - Vector2.ONE * s, Vector2.ONE * s * 2), false, Color(1, 0.85, 0.5, 0.7))
-		canvas.draw_colored_polygon(points, Color(0.3, 0.21, 0.06, 0.95))
-		points.append(points[0])
-		canvas.draw_polyline(points, GOLD, 2, true)
-	else:
-		canvas.draw_colored_polygon(points, Color(0.02, 0.03, 0.08, 0.5))
-		for i in 8:
-			canvas.draw_dashed_line(points[i], points[(i + 1) % 8], Color(GOLD, 0.55), 1.5, 3)
-	var text := str(round_)
-	var font_size := roundi(s * 0.42)
-	var width := SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var color := Color("ffe7a8") if now else Color(1, 1, 1, 0.75)
-	canvas.draw_string(SANS_BOLD, Vector2(center.x - width / 2, center.y + (SANS_BOLD.get_ascent(font_size) - SANS_BOLD.get_descent(font_size)) / 2),
-		text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+## PC 悬停：指针在哪个拿到了的天赋上，就出它的小牌子
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and not global_var.touch:
+		var found := ""
+		for seat in _seats:
+			if seat[1] and seat[0].grow(3).has_point(event.position):
+				found = seat[1]
+		_hover_talent(found)
+
+
+## 牌子右边的小牌子：徽章和说明，尖角指着悬停的那个徽章；不超过牌子的底边。talent 为空时收起来
+func _hover_talent(talent: String) -> void:
+	if talent == _tip_talent:
+		return
+	_tip_talent = talent
+	if _tip:
+		_tip.queue_free()
+		_tip = null
+	if talent == "" or open:
+		return
+	var seat: Rect2 = _seats.filter(func(x): return x[1] == talent)[0][0]
+	var tip := PanelContainer.new()
+	_tip = tip
+	_tip.name = "TalentTip"
+	_tip.mouse_filter = MOUSE_FILTER_IGNORE
+	_tip.z_index = 100
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.07, 0.09, 0.21, 0.97)
+	box.set_corner_radius_all(8)
+	box.border_color = Color(GOLD, 0.6)
+	box.set_border_width_all(2)
+	box.shadow_color = Color(0, 0, 0, 0.7)
+	box.shadow_size = 18
+	box.content_margin_left = 16
+	box.content_margin_right = 20
+	box.content_margin_top = 16
+	box.content_margin_bottom = 18
+	_tip.add_theme_stylebox_override("panel", box)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.add_child(TalentBadge.make(talent, TIP_BADGE))
+	var desc := UiLabel.make(TalentDB.desc(talent), SANS_MEDIUM, 19, Color(1, 1, 1, 0.9))
+	desc.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.custom_minimum_size.x = TIP_WIDTH - TIP_BADGE - 50
+	desc.size_flags_vertical = SIZE_SHRINK_CENTER
+	row.add_child(desc)
+	_tip.add_child(row)
+	add_child(_tip)
+	_tip.reset_size()
+	var center_y := seat.get_center().y
+	_tip.position = Vector2(size.x + TIP_GAP, minf(center_y - _tip.size.y / 2, size.y - _tip.size.y))
+	var arrow := center_y - _tip.position.y
+	tip.draw.connect(func():
+		var c := Vector2(0, arrow)
+		tip.draw_colored_polygon(PackedVector2Array([c + Vector2(-9, 0), c + Vector2(1, -9), c + Vector2(1, 9)]), box.bg_color)
+		tip.draw_polyline(PackedVector2Array([c + Vector2(1, -9), c + Vector2(-9, 0), c + Vector2(1, 9)]), box.border_color, 2, true))
 
 
 ## 一颗颗心（生命的上限一开始有几颗就几颗）：满的 life_full、空的 life_empty、上限被扣掉的 life_sealed（排在最后）

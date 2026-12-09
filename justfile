@@ -108,6 +108,10 @@ workbook *args:
 talents:
     cd tools && uv run --group balance python -m autochess_tools.talents
 
+# 天赋的说明按卡面能放的字数过一遍：按选天赋时 PC、手机上天赋卡的大小，列出放不下的（游戏里缩小了字号）和正好占满的（以后加上名字会放不下）
+talent-fit:
+    {{limit}} {{godot}} --headless --path . --script res://cli/talent_fit.gd
+
 # 经济系统（tools/autochess_tools/economy/<模块>.py）：export 把游戏要用的数写成 data/economy.json，price 给均衡阵容算价格和成型回合，report 做成一页图表。
 # 规则在 docs/design/economic-system.xlsx，用法见 tools/README.md
 economy module *args:
@@ -117,13 +121,14 @@ economy module *args:
 fonts:
     cd tools && uv run --group art python -m autochess_tools.art.fonts
 
-# 美术素材：图标、卡牌边框和法阵、界面贴图、战斗飘字的饰板、冒险模式的图标和效果牌的卡面（SVG 渲染成 PNG），之后重建主题
+# 美术素材：图标、卡牌边框和法阵、界面贴图、战斗飘字的饰板、冒险模式的图标和效果牌的卡面、天赋的图标和天赋卡（SVG 渲染成 PNG），之后重建主题
 art:
     cd tools && uv run --group art python -m autochess_tools.art.icons
     cd tools && uv run --group art python -m autochess_tools.art.ornaments
     cd tools && uv run --group art python -m autochess_tools.art.ui
     cd tools && uv run --group art python -m autochess_tools.art.fx
     cd tools && uv run --group art python -m autochess_tools.art.adventure
+    cd tools && uv run --group art python -m autochess_tools.art.talents
     {{godot}} --headless --path . --import > /dev/null 2>&1
     just theme
 

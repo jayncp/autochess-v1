@@ -177,7 +177,7 @@ func refresh(events: Array = []) -> void:
 	if collapsed and state.pending:
 		_set_fold(false)
 	fold_button.disabled = not state.pending.is_empty()
-	_show_pending()
+	_show_pending(events)
 	var open := state.slots()
 	for i in slots.size():
 		slots[i].locked = i >= open
@@ -271,15 +271,16 @@ func _set_fold(on: bool) -> void:
 	_layout()
 
 
-## 待选的东西占着商店的位置：商店的牌藏起来，换成待选的那一块；卡包的牌按张数在这一块里居中
-func _show_pending() -> void:
+## 待选的东西占着商店的位置：商店的牌藏起来，换成待选的那一块；卡包的牌按张数在这一块里居中。events 是刚做完的操作发生了什么
+## （删掉天赋时那一块播删除的动画）
+func _show_pending(events: Array = []) -> void:
 	var waiting := not state.pending.is_empty()
 	board.show_shop = not collapsed and not waiting
 	shop_frame.visible = not collapsed and not waiting
 	var key := var_to_str(state.pending.slice(0, 1))
 	if pending_panel.get_meta("key", "") != key:
 		pending_panel.set_meta("key", key)
-		pending_panel.show_state(state)
+		pending_panel.show_state(state, events)
 	var head: Dictionary = state.pending[0] if waiting else {}
 	var count: int = head.cards.size() if head.get("kind", "") in ["pack", "pick"] else 0
 	var card_w := CardFace.WIDTH * board.shop_scale

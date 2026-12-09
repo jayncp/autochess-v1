@@ -106,6 +106,12 @@ func _check_data() -> void:
 		keys.append("talent_desc." + talent_id)
 	for category in TalentDB.CATEGORIES:
 		keys.append("talent_category." + category)
+	# 天赋的图标（每个类别、每种品质）和天赋卡的正面、背面（just art 生成）
+	for quality in [1, 2, 3]:
+		var art := TalentDB.CATEGORIES.map(func(category): return "%s_%d" % [category, quality]) + ["card_%d" % quality, "back_%d" % quality]
+		for name in art:
+			if not ResourceLoader.exists("res://assets/ui/talents/%s.png" % name):
+				_failures.append("[data] 天赋的素材 assets/ui/talents/%s.png 没有" % name)
 	var locale := TranslationServer.get_locale()
 	TranslationServer.set_locale("en")
 	for key in keys:

@@ -1,8 +1,8 @@
 class_name RunStatus
 extends Modal
 ## 这一局的概况（docs/plans/adventure-mvp-ui.md 4.1，样稿 mockups/adventure/build_status_*.png）：点左下角的牌子展开，挂在它上面，
-## 尖角指着它；叉在面板自己的右上角，点框外也关。上面是回合进度（RoundTrack），标题旁边是图例。
-## 下面的天赋（名字和说明，没到的写第几回合）是 3b 的事。
+## 尖角指着它；叉在面板自己的右上角，点框外也关。上面是回合进度（RoundTrack），标题旁边是图例；
+## 下面是天赋，三个座一排：拿到的是徽章和说明（天赋还没有名字），没到的是座和"第 N 回合"。
 
 const WIDTH_MARGIN := 12.0
 const GAP := 22.0
@@ -56,15 +56,7 @@ func _build() -> void:
 	_panel.add_child(column)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 30)
-	var title := Label.new()
-	title.text = "ui.adventure.round"
-	title.theme_type_variation = &"TitleLabel"
-	title.add_theme_font_size_override("font_size", 34)
-	var gold := ShaderMaterial.new()
-	gold.shader = Dialog.GOLD_TEXT_SHADER
-	gold.set_shader_parameter("height", 48.0)
-	title.material = gold
-	head.add_child(title)
+	head.add_child(_title("ui.adventure.round"))
 	for entry in LEGEND:
 		var item := HBoxContainer.new()
 		item.add_theme_constant_override("separation", 6)
@@ -89,6 +81,7 @@ func _build() -> void:
 	track.icon = 46.0 if global_var.touch else 42.0
 	track.show_run(run)
 	column.add_child(track)
+	column.add_child(_talents())
 	var close := Dialog.add_close_button(_panel, close)
 	close.name = "Close"
 	_tip.mouse_filter = MOUSE_FILTER_IGNORE
@@ -102,6 +95,55 @@ func _build() -> void:
 
 func _ready() -> void:
 	_layout()
+	_layout.call_deferred()  # 说明折行之后高度才定
+
+
+## 金色的标题
+func _title(key: String) -> Label:
+	var title := Label.new()
+	title.text = key
+	title.theme_type_variation = &"TitleLabel"
+	title.add_theme_font_size_override("font_size", 34)
+	var gold := ShaderMaterial.new()
+	gold.shader = Dialog.GOLD_TEXT_SHADER
+	gold.set_shader_parameter("height", 48.0)
+	title.material = gold
+	return title
+
+
+## 天赋：标题，一道线，三个座一排（拿到的：徽章和说明；没到的：座和"第 N 回合"，这一回合要选的发亮）
+func _talents() -> VBoxContainer:
+	var block := VBoxContainer.new()
+	block.name = "Talents"
+	block.add_theme_constant_override("separation", 16)
+	block.add_child(_title("ui.adventure.mark_talent"))
+	var line := ColorRect.new()
+	line.color = Color(GOLD, 0.2)
+	line.custom_minimum_size.y = 1
+	block.add_child(line)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 26)
+	var rounds := run.talent_rounds()
+	var seats := run.talent_seats()
+	for i in rounds.size():
+		var item := HBoxContainer.new()
+		item.size_flags_horizontal = SIZE_EXPAND_FILL
+		item.add_theme_constant_override("separation", 16)
+		var text: Label
+		if seats[i]:
+			item.add_child(TalentBadge.make(seats[i], 72))
+			text = UiLabel.make(TalentDB.desc(seats[i]), SANS_MEDIUM, 21, Color(1, 1, 1, 0.9))
+			text.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
+			text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			text.size_flags_horizontal = SIZE_EXPAND_FILL
+		else:
+			item.add_child(TalentBadge.make("", 64, rounds[i], rounds[i] == run.player.turn))
+			text = UiLabel.make(tr("ui.adventure.round_n") % rounds[i], SANS_MEDIUM, 21, Color(1, 0.94, 0.84, 0.45))
+		text.size_flags_vertical = SIZE_SHRINK_CENTER
+		item.add_child(text)
+		row.add_child(item)
+	block.add_child(row)
+	return block
 
 
 ## 面板贴着牌子的上面，左边和牌子对齐，宽到安全区的右边
