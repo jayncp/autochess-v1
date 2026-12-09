@@ -366,14 +366,26 @@ func _check_target_items() -> void:
 	board.drag_to(protein.position + Vector2(0, -200))
 	var got: Array = board.layer.zones.filter(func(z): return z.style != "").map(func(z): return [z.target, z.label])
 	board.cancel_drag()
-	if got != [[[L, 0], "ui.drop.apply"], ["hand", "ui.drop.hand"]]:
-		_fail("拖蛋白粉应只亮场上的老虎（使用）和手牌那一排，实际 %s" % [got])
+	if got != [[[L, 0], "ui.drop.apply"], ["sell", "ui.shop.sell"], ["hand", "ui.drop.hand"]]:
+		_fail("拖蛋白粉应只亮场上的老虎（使用）、卖出和手牌那一排，实际 %s" % [got])
 	_drag(protein, board.slots[0].position)
 	await runner._frames(1)
 	if state.lineup_slots[0].tags.size() != 1 or state.lineup_slots[0].tags[0].source != "protein" or _hand_ids() != ["soldier"]:
 		_fail("拖到场上的老虎上：打上蛋白粉的标签，蛋白粉用掉，实际 %s" % [state.lineup_slots[0]])
 	if board.badges.get_child_count() == 0:
 		_fail("打上标签时牌上应飘一个加成的数")
+	# 效果牌能卖出：细看面板里"卖出 +0"，拖到卖出区丢掉，金币不变
+	_give(["protein"])
+	await runner._frames(1)
+	var spare = board.card_at([H, 1])
+	var texts: Array = board.detail_actions(spare).map(func(a): return a.text)
+	if not tr("ui.shop.sell_action") % 0 in texts:
+		_fail("效果牌的细看面板应有“卖出 +0”，实际 %s" % [texts])
+	var gold := state.gold
+	_drag(spare, board.sell_rect.get_center())
+	await runner._frames(1)
+	if _hand_ids() != ["soldier"] or state.gold != gold:
+		_fail("效果牌拖到卖出区：丢掉，金币不变，实际手牌 %s，金币 %d → %d" % [_hand_ids(), gold, state.gold])
 	_give(["copier_high"])
 	await runner._frames(1)
 	var copier = board.card_at([H, 1])

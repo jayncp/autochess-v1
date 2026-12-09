@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_test_tag_items()
 	_test_kin()
 	_test_growth()
+	_test_sell_items()
 	_test_each()
 	_test_formal_items()
 	print("对着目标用的效果牌：%d 组" % _groups)
@@ -320,6 +321,27 @@ func _test_growth() -> void:
 		"开场：带着它、战斗力一样")
 	_same([geared.winner, geared.p1, geared.p2, geared.wealth, geared.events.slice(1)], [plain.winner, plain.p1, plain.p2, plain.wealth, plain.events.slice(1)],
 		"战斗里不做事")
+
+
+## 效果牌可以卖出（丢掉）：得 0 金币（有按原价卖出的天赋也是 0），不回牌库，对局记录照常记；清仓、卖出全部不管它；
+## 被置换的那张照样不能卖（_test_swap）
+func _test_sell_items() -> void:
+	_groups += 1
+	var state := _talent_state([{"when": "always", "do": "modifier", "stat": "sell_at_cost", "op": "set", "value": 1}], [["tiger", ""]])
+	for id in ["beast_low", "protein", "clearance"]:
+		state.gain(id)
+	var ops := []
+	state.on_op = func(op: String, args: Array, _events: Array): ops.append([op, args])
+	var gold := state.gold
+	var counts := state.pool.counts.duplicate()
+	var out := state.sell([H, 0])
+	_same([out.reason, out.events[0], state.gold - gold, state.pool.counts, ops],
+		["", {"type": "sell", "card": "beast_low", "from": [H, 0], "price": 0}, 0, counts, [["sell", [[H, 0]]]]],
+		"卖掉卡包：0 金币（按原价卖出的天赋也不算），不回牌库，记一步 sell")
+	_same([state.sell_price("protein"), state.can_sell([H, 0])], [0, ""], "对着目标用的也能卖，0 金币")
+	state._sell_at_cost([L, H])
+	_same([state.hand.map(func(i): return i.card), state.lineup_slots[0]], [["protein", "clearance"], {}], "按原价卖出全部（清仓、卖出全部的天赋）不管效果牌")
+	_conserved(state, "卖了效果牌之后")
 
 
 ## 全场进化（选天赋那一刻场上的角色各进化一次，5★ 不变；没解锁的卡位不算）；手里的牌每回合变（手牌里的角色和单独的装备各变成同星级的

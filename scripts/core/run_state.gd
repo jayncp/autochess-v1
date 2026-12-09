@@ -13,7 +13,8 @@ extends RefCounted
 ## 自己也是一项 {card, tags}，没带装备是 {}；单独的装备、效果牌是 {card, tags}。tags 是跟着这张牌走的加成的标签（CardTags）。
 ## 搬动时整项搬，装备带着自己的标签走（new_item 生成一张新的，equip_id 取装备的 id）。觉醒的牌存的就是 xxx_awakened 这个 id。
 ## 效果牌（ItemDB：卡包、快速升级、清仓、对着目标用的；docs/plans/adventure-logic.md 3.6、target-items.md）也是手牌里的一项
-## {card: 效果牌 id, tags: []}：只能待在手牌里挪顺序，不能上场、不能当装备、不参与合成、不能卖，整理手牌时排在最后；use 用掉它，
+## {card: 效果牌 id, tags: []}：只能待在手牌里挪顺序，不能上场、不能当装备、不参与合成，整理手牌时排在最后；可以卖出（丢掉：得 0 金币，
+## 不算卖出价格的加成，不回牌库，清仓不管它）；use 用掉它，
 ## 对着目标用的（kind 是 target）多给一个目标的位置（targets 列出能用的），做什么在 TalentEngine 的"对着一张牌做"里。
 ## 位置写成 [区域, 下标]，区域是 HAND、LINEUP、SHOP。放进手牌时下标是放好之后的位置，超出范围就放在末尾。
 ## 角色身上装着的装备的位置写成 [区域, 下标, EQUIP]（效果牌的目标、原地换）。
@@ -66,7 +67,7 @@ extends RefCounted
 ##   talent（天赋刷的）
 ## - lock {locked}：锁定、解锁商店
 ## - buy {slot, card, cost}：买了商店第 slot 格
-## - sell {card, from, price}：卖了一张牌
+## - sell {card, from, price}：卖了一张牌（效果牌的 price 是 0，card 是效果牌的 id；以后"卖出时"的天赋不算它）
 ## - gain {card, to}：得到一张牌（买来的、给的），放在 to
 ## - lose {card, from, to}：失去一张牌，to 是去向（CardPool.RETURN 回牌库、CardPool.REMOVE 这一局移除）
 ## - unequip {card, from, to}：装备离开角色，变成手牌里的一张
@@ -260,8 +261,10 @@ func buy_cost(id: String) -> int:
 	return stat("buy_cost", CardDB.card(id).star)
 
 
-## 卖一张牌得多少（觉醒的是 3 倍；有"按原价卖出"的天赋时是原价）
+## 卖一张牌得多少（觉醒的是 3 倍；有"按原价卖出"的天赋时是原价）；效果牌是 0（卖出价格的加成也不算）
 func sell_price(id: String) -> int:
+	if ItemDB.has(id):
+		return 0
 	var each: int = CardDB.card(id).star if stat("sell_at_cost", 0) > 0 else int(economy.sell)
 	return stat("sell_price", each * _copies(id))
 
@@ -464,7 +467,8 @@ func can_sell(at: Array) -> String:
 	var item := item_at(at)
 	if item.is_empty() or at[0] == SHOP:
 		return "empty"
-	if _kind(item) == "":
+	var id = item.get("card")
+	if _kind(item) == "" and not (id is String and ItemDB.has(id)):
 		return "unknown"
 	if item.get(SWAPPING, false):
 		return "pending_cards"
@@ -646,7 +650,7 @@ func buy_level() -> Outcome:
 	return _done("buy_level", [], _finish([{"type": "level_up", "level": level, "source": "buy", "cost": cost}]))
 
 
-## 卖一张手牌或场上的牌：得卖出价格，牌回牌库（觉醒的 3 张）；带着的装备留下，变成手牌里的一张
+## 卖一张手牌或场上的牌：得卖出价格，牌回牌库（觉醒的 3 张）；带着的装备留下，变成手牌里的一张。效果牌得 0 金币，不回牌库
 func sell(at: Array) -> Outcome:
 	var why := can_sell(at)
 	if why:
@@ -1170,9 +1174,9 @@ func _copies(id: String) -> int:
 	return AWAKENED_COPIES if CardDB.is_awakened(id) else 1
 
 
-## 一张牌在牌库里占几张（拿出、放回时）：同 _copies，衍生卡不进牌库是 0
+## 一张牌在牌库里占几张（拿出、放回时）：同 _copies；衍生卡、效果牌不进牌库是 0
 func _pooled(id: String) -> int:
-	return 0 if CardDB.is_derived(id) else _copies(id)
+	return 0 if CardDB.is_derived(id) or ItemDB.has(id) else _copies(id)
 
 
 ## 商店换一批：先把剩下的放回牌库，再一格一格抽（每格先按等级的概率定星级，没牌的星级去掉、其余按比例放大；

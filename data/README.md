@@ -122,7 +122,7 @@
 
 ## items.json
 
-效果牌（`ItemDB`）：手牌里角色、装备之外的第三种牌：直接用的卡包（16 种）和天赋给的快速升级、清仓，还有对着一张牌用的 13 种（`kind` 是 `target`，`docs/plans/target-items.md`）。不进 `cards.json`、不进牌库、不进阵容码；id 不能和卡牌重复（加载时检查）。名字和说明在翻译表 `item.<id>`、`item_desc.<id>`，卡图：卡包是 `assets/items/<id>.png`（512 见方、透明底，仓库外的 `../design-workspace/packs/` 生成，不要手改），别的是 `assets/ui/items/<id>.png`（`just art` 生成，`tools/autochess_tools/art/adventure.py`）；测试的数据检查核对每种都有。一种一行：
+效果牌（`ItemDB`）：手牌里角色、装备之外的第三种牌：直接用的卡包（16 种）和天赋给的快速升级、清仓，还有对着一张牌用的 13 种（`kind` 是 `target`，`docs/plans/target-items.md`）。不进 `cards.json`、不进牌库、不进阵容码；id 不能和卡牌重复（加载时检查）。不想要的可以卖出（丢掉），得 0 金币。名字和说明在翻译表 `item.<id>`、`item_desc.<id>`，卡图：卡包是 `assets/items/<id>.png`（512 见方、透明底，仓库外的 `../design-workspace/packs/` 生成，不要手改），别的是 `assets/ui/items/<id>.png`（`just art` 生成，`tools/autochess_tools/art/adventure.py`）；测试的数据检查核对每种都有。一种一行：
 
 ```json
 {"id": "beast_low", "kind": "pack", "filter": {"type": "character", "races": ["beast"], "star": [1, 3]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]}

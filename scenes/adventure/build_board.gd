@@ -9,8 +9,8 @@ extends BoardDrag
 ##   拖到卡位、手牌区（按松手的位置排进去，等于整理顺序）、右下角的卖出。手牌区和卖出之间的空带算放回手牌。
 ##   手牌里带装备的角色拖起来，松手后还在手牌里（手牌区、空带、别处弹回、原位置）就拆成两张，装备紧跟在后面。
 ## - 效果牌（卡包、快速升级、清仓，在手牌最后）：点一下和角色、装备一样打开细看面板，里面是"打开 / 使用"（不能用时灰着，
-##   问 RunState.can_use）；双击就是用；拖在手牌那一排里是挪位置，拖出这一排整屏铺一层淡青、写"松开就打开 / 使用"，松手就是用，
-##   不能用时灰色写"现在不能用"，松手弹回；不能卖（拖的时候没有卖出那一条）。
+##   问 RunState.can_use）、"卖出 +0"；双击就是用；拖在手牌那一排里是挪位置，拖到右下角的卖出就是丢掉（得 0 金币），拖出这一排
+##   别处整屏铺一层淡青、写"松开就打开 / 使用"，松手就是用，不能用时灰色写"现在不能用"，松手弹回。
 ## - 待选的牌（打开的卡包、天赋给的几张里选 1 张、置换）：占着商店的位置（中心由页面给），下面写"已有 N"；点一下就是选它，
 ##   长按、PC 右键细看（同商店的牌）；拿不起来。
 ## - 对着目标用的效果牌（docs/plans/target-items.md 第 6 节）：拖到场上能用的目标上（卡位亮、写动作名，装备的效果牌拖到带装备的角色上
@@ -401,17 +401,17 @@ func open_detail(card) -> CardDetail:
 
 ## 手牌：上场（角色；没有空位时灰掉）、卖出 +N（带装备的下面写"装备回手牌"）、拆开（带装备的角色）；
 ## 场上：回手牌、卖出、卸下装备（带装备的角色：装备回手牌末尾，角色留在场上）；
-## 效果牌：打开 / 使用（不能用时灰掉）；商店的牌、待选的牌没有按钮
+## 效果牌：打开 / 使用（不能用时灰掉）、卖出 +0；商店的牌、待选的牌没有按钮
 func detail_actions(card) -> Array:
 	var at := place_of(card)
 	if at.is_empty() or at[0] == RunState.SHOP:
 		return []
 	var item := state.item_at(at)
-	if ItemDB.has(item.card):
-		return [CardDetail.Action.new(CardFace.item_verb(item.card), func(): page.use_item(card), state.can_use(at[1]) != "", true)]
 	var sell_text := tr("ui.shop.sell_action") % state.sell_price(item.card)
 	var note := tr("ui.shop.equip_back") if RunState.equip_id(item) else ""
 	var sell := CardDetail.Action.new(sell_text, func(): _apply_from(card, state.sell(place_of(card))), state.can_sell(at) != "", false, note)
+	if ItemDB.has(item.card):
+		return [CardDetail.Action.new(CardFace.item_verb(item.card), func(): page.use_item(card), state.can_use(at[1]) != "", true), sell]
 	if at[0] == RunState.LINEUP:
 		var actions := [CardDetail.Action.new("ui.level_setup.to_hand", func(): _apply_from(card, state.drop(place_of(card), [RunState.HAND, state.hand.size()]))), sell]
 		if RunState.equip_id(item):
@@ -490,17 +490,20 @@ func preview_band() -> Rect2:
 
 
 ## 这次能放的区域：解锁了的卡位（问 can_drop，动作名按那一格有没有人）、手牌区和两边的空带、右下角卖出（从商店拖的没有）；
-## 效果牌是手牌区、空带和整屏的"用"（排在最后，手牌那一排以外都是它；不能用时松手弹回）
+## 效果牌是卖出（+0）、手牌区、空带和整屏的"用"（排在最后，手牌那一排以外都是它；不能用时松手弹回）；
+## 对着目标用的是场上能用的目标、卖出、手牌区和空带
 func drop_zones(card) -> Array:
 	var from := place_of(card)
 	var zones := []
 	if ItemDB.has(card.card_id) and ItemDB.item(card.card_id).kind == "target":
 		zones = target_zones(from[1], false)
+		zones.append_array(_sell_zone(from))
 		zones.append({"rect": hand_zone, "label": "ui.drop.hand", "target": "hand", "style": "hand"})
 		for band in band_zones:
 			zones.append({"rect": band, "label": "", "target": "hand", "style": ""})
 		return zones
 	if ItemDB.has(card.card_id):
+		zones.append_array(_sell_zone(from))
 		zones.append({"rect": hand_zone, "label": "ui.drop.hand", "target": "hand", "style": "hand"})
 		for band in band_zones:
 			zones.append({"rect": band, "label": "", "target": "hand", "style": ""})
@@ -521,14 +524,20 @@ func drop_zones(card) -> Array:
 		elif kind == "character":
 			label = "ui.drop.replace" if filled else "ui.drop.deploy"
 		zones.append({"rect": slot_rect(slots[k]), "label": label, "target": slots[k], "style": "slot", "empty": not filled})
-	if from[0] != RunState.SHOP and state.can_sell(from) == "":
-		zones.append({"rect": sell_rect, "paint": sell_paint, "label": "ui.shop.sell", "target": "sell", "style": "sell",
-			"price": state.sell_price(state.item_at(from).card)})
+	zones.append_array(_sell_zone(from))
 	var hand_label := "ui.drop.into_hand" if from[0] == RunState.SHOP else "ui.drop.hand"
 	zones.append({"rect": hand_zone, "label": hand_label, "target": "hand", "style": "hand"})
 	for band in band_zones:
 		zones.append({"rect": band, "label": "", "target": "hand", "style": ""})
 	return zones
+
+
+## 右下角的卖出区（写卖出价格）：从商店拖的、卖不了的（被置换的、禁止卖出时）没有
+func _sell_zone(from: Array) -> Array:
+	if from[0] == RunState.SHOP or state.can_sell(from) != "":
+		return []
+	return [{"rect": sell_rect, "paint": sell_paint, "label": "ui.shop.sell", "target": "sell", "style": "sell",
+		"price": state.sell_price(state.item_at(from).card)}]
 
 
 ## 放下：卡位、手牌区（按松手的位置排进去）、卖出；松在别处放回原处。

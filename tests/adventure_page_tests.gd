@@ -147,15 +147,16 @@ func _detail(card) -> Dictionary:
 	return buttons
 
 
-## 卡包：点一下打开细看面板，里面是"打开"；双击就是打开；打开播动画（逻辑先生效，牌藏着）；跳过后三张露出来，占着商店的位置，
+## 卡包：点一下打开细看面板，里面是"打开"、"卖出 +0"；双击就是打开；打开播动画（逻辑先生效，牌藏着）；跳过后三张露出来，占着商店的位置，
 ## 选对手灰着，对手那一行能点、那一层只能看（"先选完牌"）；没选完再开一包：摆着的淡出，新开的照样飞出来、盖在上面，
 ## 选完露出先开的那包；选一张进手牌
 func _check_pack() -> void:
 	var board: BuildBoard = page.board
 	var card = board.hand_node.player_hand.filter(func(c): return c.card_id == "beast_low")[0]
 	var buttons := _detail(card)
-	if buttons.keys() != ["ui.item.open"] or buttons["ui.item.open"].disabled:
-		_fail("点一下卡包应打开细看面板，里面是“打开”，实际 %s" % [buttons.keys()])
+	var sell := tr("ui.shop.sell_action") % 0
+	if buttons.keys() != ["ui.item.open", sell] or buttons["ui.item.open"].disabled or buttons[sell].disabled:
+		_fail("点一下卡包应打开细看面板，里面是“打开”“卖出 +0”，实际 %s" % [buttons.keys()])
 	for detail in page.find_children("*", "CardDetail", true, false):
 		detail.close()
 	await runner._frames(1)
@@ -224,7 +225,7 @@ func _check_pack() -> void:
 		_fail("选完之后选对手应能按")
 
 
-## 效果牌的拖动：在手牌那一排里是挪位置；拖出这一排是整屏的"松开就使用"，没有卖出那一条；
+## 效果牌的拖动：在手牌那一排里是挪位置；拖出这一排是整屏的"松开就使用"，右下角的卖出区（+0）在它前面；
 ## 不能用时是灰的"现在不能用"，松手弹回手牌
 func _check_item_drag() -> void:
 	var board: BuildBoard = page.board
@@ -241,8 +242,10 @@ func _check_item_drag() -> void:
 	board.start_drag(card)
 	board.drag_to(board.slots[0].global_position)
 	var hot: Dictionary = board.layer.hot if board.layer else {}
-	if hot.get("style") != "use" or hot.get("label") != "ui.drop.use" or board.layer.zones.any(func(z): return z.style == "sell"):
-		_fail("效果牌拖出手牌那一排应是整屏的“松开就使用”、没有卖出，实际 %s" % [hot.get("label")])
+	var zones: Array = board.layer.zones if board.layer else []
+	var sell_zone := zones.filter(func(z): return z.style == "sell")
+	if hot.get("style") != "use" or hot.get("label") != "ui.drop.use" or sell_zone.size() != 1 or sell_zone[0].price != 0 or zones.find(sell_zone[0]) > zones.find(hot):
+		_fail("效果牌拖出手牌那一排应是整屏的“松开就使用”，卖出区（+0）排在它前面，实际 %s" % [hot.get("label")])
 	board.cancel_drag()
 	state.blocked.append("level_up")
 	board.start_drag(card)
@@ -499,7 +502,7 @@ func _check_talent() -> void:
 		_fail("选了应进手牌 2 张，实际 %d → %d" % [held, state.hand.size()])
 
 
-## 快速升级：细看面板里是"使用"（能不能按问 RunState.can_use）；拖出手牌那一排松手就用掉，升 1 级
+## 快速升级：细看面板里是"使用"（能不能按问 RunState.can_use）、"卖出 +0"；拖出手牌那一排松手就用掉，升 1 级
 func _check_level_item() -> void:
 	var board: BuildBoard = page.board
 	var card = board.hand_node.player_hand.filter(func(c): return c.card_id == "level_up")
@@ -508,8 +511,8 @@ func _check_level_item() -> void:
 		return
 	var level := state.level
 	var buttons := _detail(card[0])
-	if buttons.keys() != ["ui.item.use"] or buttons["ui.item.use"].disabled != (state.can_use(board.place_of(card[0])[1]) != ""):
-		_fail("快速升级的细看面板应是“使用”，能不能按问 RunState.can_use")
+	if buttons.keys() != ["ui.item.use", tr("ui.shop.sell_action") % 0] or buttons["ui.item.use"].disabled != (state.can_use(board.place_of(card[0])[1]) != ""):
+		_fail("快速升级的细看面板应是“使用”“卖出 +0”，使用能不能按问 RunState.can_use")
 	for detail in page.find_children("*", "CardDetail", true, false):
 		detail.close()
 	await runner._frames(1)
