@@ -1,7 +1,8 @@
 extends RefCounted
 ## 主菜单和对局记录的页面的冒烟检查（docs/plans/run-record.md 第 7 节），由 run_tests.gd 的冒烟流程调用：
 ## 主菜单五项；单人模式的选择框（三种情况：没有、能继续、不能继续；闯关、对局记录的数）；
-## 对局记录的列表（新的在上面、几局、留着是改文件名、删除先确认、点框外不删、删完空着写一句、返回回到选择框）。
+## 对局记录的列表（新的在上面、几局、留着是改文件名、删除先确认、点框外不删、删完空着写一句、返回回到选择框）；
+## 一局的页面（点列表的一行进去：标题是怎么结束的、回合进度、每个回合一行；旧版本的写一句不能重看战斗；返回回到列表）。
 ## 记录用机器人打出来（这个进程的临时目录里单独一个子目录），存档也用自己的文件。
 
 const TestFiles := preload("res://tests/test_files.gd")
@@ -25,6 +26,7 @@ func run_all(manager_: Node) -> Array[String]:
 	_check_menu()
 	await _check_solo_states()
 	_make_records()
+	await _check_record_page()
 	await _check_list()
 	RunSave.clear()
 	RunRecord.dir = _dir_before
@@ -102,6 +104,56 @@ func _make_records() -> void:
 	AdventureRun.start(44, "easy", true)
 	AdventureRun.current = null
 	RunSave.clear()
+
+
+## 一局的页面：从列表点一行进；标题、回合进度、每个回合一行；旧版本的写一句；返回回到列表
+func _check_record_page() -> void:
+	# 一局改成旧版本（战斗规则的版本不一样），放在最早
+	var old_path := RunRecord.dir.path_join("20000101-0000-out.json.gz")
+	var old := RunRecord.read(RunRecord.dir.path_join(RunRecord.files()[-1]))
+	old.header.battle_version = BattleSim.VERSION - 1
+	RunRecord._write(old_path, JSON.stringify(old).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	runner.solo_box(manager).find_child("Records", true, false).pressed.emit()
+	await runner._frames(2)
+	var list = manager.current_scene
+	while list.loading():
+		await runner._frames(1)
+	var rows: Array = list._rows.get_children()
+	var path: String = rows[1].get_meta("path")
+	rows[1].pressed.emit()
+	await runner._frames(2)
+	var page = manager.current_scene
+	var record := RunRecord.read(path)
+	if not page is RecordPage or page.path != path:
+		_fail("点列表的一行应进这一局的页面")
+		return
+	var info := RunRecord.overview(record)
+	if page.find_child("Title", true, false).text != "ui.adventure.out":
+		_fail("标题应是怎么结束的（出局）")
+	var track: RoundTrack = page.find_child("Track", true, false)
+	if track.results != info.results or track.rounds != 20 or track.current != 0:
+		_fail("回合进度应是每个回合的结果、20 个回合、没有这一回合")
+	var round_rows: Array = page._rows.get_children()
+	if round_rows.map(func(r): return String(r.name)) != record.rounds.map(func(r): return "Round%d" % r.turn):
+		_fail("每个回合一行：%s" % [round_rows.map(func(r): return r.name)])
+	if page.find_child("OldNote", true, false) != null:
+		_fail("版本一样的记录不写“来自旧版本”")
+	page.find_child("Back", true, false).pressed.emit()
+	await runner._frames(2)
+	list = manager.current_scene
+	if not list is RecordList:
+		_fail("一局的页面的返回应回到列表")
+		return
+	while list.loading():
+		await runner._frames(1)
+	list._rows.get_children()[-1].pressed.emit()
+	await runner._frames(2)
+	page = manager.current_scene
+	if not page is RecordPage or page.path != old_path or page.find_child("OldNote", true, false) == null:
+		_fail("旧版本的记录：概况里写一句“来自旧版本，不能重看战斗”")
+	DirAccess.remove_absolute(old_path)
+	manager.load_menu_scene()
+	await runner._frames(2)
 
 
 ## 列表：从选择框进；几局、每一行；留着、删除；返回回到选择框

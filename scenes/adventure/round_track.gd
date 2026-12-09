@@ -2,7 +2,8 @@ class_name RoundTrack
 extends Control
 ## 一局的回合进度（这一局的概况、结算页共用；样稿 mockups/adventure/build_status_*.png、result_out_*.png）：一个回合一个节点，
 ## 只有图形和回合数。打过的是赢、平、输的图形（中间连一条金线），这一回合金圈，以后的是有什么（天赋、事件、最终对手，普通的是小菱形）；
-## 收尾的几个回合垫一块暗红的底。ended 为真时一局已经结束，没有"这一回合"，没打到的淡一些。数都问 AdventureRun（或它的 summary）。
+## 收尾的几个回合垫一块暗红的底。ended 为真时一局已经结束，没有"这一回合"，没打到的淡一些。数都问 AdventureRun（或它的 summary），
+## 对局记录的页面按记录的概况填（show_record）。
 
 const GOLD := Color("ffd98a")
 const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
@@ -32,6 +33,19 @@ func show_run(run: AdventureRun, ended := false) -> void:
 	queue_redraw()
 
 
+## 按对局记录的概况填（RunRecord.overview）：回合表按记录的难度现读；没有这个难度时只画到记到的回合、没有标记。
+## 一局已经结束（没有"这一回合"）；没记到的回合（从中途记起的记录）画成普通的回合
+func show_record(info: Dictionary) -> void:
+	var rules := RunConfig.load_adventure(info.difficulty) if RunConfig.has_difficulty(info.difficulty) else {}
+	rounds = rules.rounds.size() if rules else maxi(info.turn, info.results.size())
+	marks = range(1, rounds + 1).map(func(r): return AdventureRun.mark_in(rules, r) if rules else "")
+	finale = range(1, rounds + 1).map(func(r): return AdventureRun.finale_in(rules, r) if rules else false)
+	results = info.results.duplicate()
+	current = 0
+	custom_minimum_size.y = icon + 40
+	queue_redraw()
+
+
 func _draw() -> void:
 	if marks.is_empty():
 		return
@@ -56,7 +70,7 @@ func _draw() -> void:
 			Color(GOLD, 0.85) if done else Color(1, 1, 1, 0.12), 2.5 if done else 1.5)
 	for r in range(1, rounds + 1):
 		var center := Vector2(x_of.call(r), y)
-		var past := r <= results.size()
+		var past: bool = r <= results.size() and results[r - 1] != ""
 		var now := r == current
 		var name: String = "round_" + (results[r - 1] if past else (marks[r - 1] if marks[r - 1] != "" else "normal"))
 		var s := icon if past or marks[r - 1] != "" or now else icon * 0.62

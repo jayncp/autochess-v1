@@ -85,6 +85,14 @@ func _open_solo() -> SoloSelect:
 func _show_records() -> void:
 	var page := RecordList.new()
 	page.back.connect(load_menu_scene.bind(true))
+	page.open_record.connect(func(path: String): _show_record(path, _show_records))
+	_switch(page)
+
+
+## 一局的对局记录；返回回到 back_to（列表，或者结算页）
+func _show_record(path: String, back_to: Callable) -> void:
+	var page := RecordPage.create(path)
+	page.back.connect(back_to)
 	_switch(page)
 
 

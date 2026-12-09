@@ -48,8 +48,12 @@ func _init(card_id_: String, equip_id_: String, number: int) -> void:
 	add_child(label)
 
 
-## 只有圆头像：直径 size，装备的小圆（一半大）压在左下角；不接收输入
+## 只有圆头像：直径 size，装备的小圆（一半大）压在左下角；不接收输入。认不得的卡（旧版本的对局记录）画成未知的牌
 static func small(card_id_: String, equip_id_: String, size: float) -> Control:
+	if card_id_ != CardFace.UNKNOWN and not CardDB.has(card_id_):
+		card_id_ = CardFace.UNKNOWN
+	if equip_id_ != "" and equip_id_ != CardFace.UNKNOWN and not CardDB.has(equip_id_):
+		equip_id_ = CardFace.UNKNOWN
 	var box := Control.new()
 	box.mouse_filter = MOUSE_FILTER_IGNORE
 	box.custom_minimum_size = Vector2.ONE * size

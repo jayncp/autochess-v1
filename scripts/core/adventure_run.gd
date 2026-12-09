@@ -134,9 +134,14 @@ func final_round() -> bool:
 
 ## 第 r 个回合有什么（界面的回合标记）：final（最后一个回合的对手）、talent（选天赋）、event（事件）、""（普通的回合）
 func round_mark(r: int) -> String:
-	if r == rounds():
+	return mark_in(config.adventure, r)
+
+
+## 同 round_mark，按一个难度的规则（RunConfig.load_adventure；对局记录的页面用）
+static func mark_in(rules: Dictionary, r: int) -> String:
+	if r == rules.rounds.size():
 		return "final"
-	var info: Dictionary = config.adventure.rounds[r - 1]
+	var info: Dictionary = rules.rounds[r - 1]
 	if info.talent:
 		return "talent"
 	return "event" if info.get("event", "") != "" else ""
@@ -144,7 +149,12 @@ func round_mark(r: int) -> String:
 
 ## 第 r 个回合是不是收尾（最后 FINALE_ROUNDS 个回合）
 func is_finale(r: int) -> bool:
-	return r > rounds() - FINALE_ROUNDS
+	return finale_in(config.adventure, r)
+
+
+## 同 is_finale，按一个难度的规则
+static func finale_in(rules: Dictionary, r: int) -> bool:
+	return r > rules.rounds.size() - FINALE_ROUNDS
 
 
 ## 有天赋的回合（回合表里 talent 为真的，从 1 数）
