@@ -534,7 +534,7 @@ func _section_head(key: String) -> HBoxContainer:
 	return head
 
 
-## "加成"：角色的标签一个来源一行（左边来源的名字和"×几"，右边合计，绿字）；带装备时装备的标签在"装备 xx"下面
+## "加成"：角色的标签一个来源一行（左边来源的名字和"×几"，右边合计，浅紫）；带装备时装备的标签在"装备 xx"下面
 func _bonus(shown_tags: Dictionary, shown_equip: String) -> VBoxContainer:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 6)
@@ -554,7 +554,7 @@ func _bonus(shown_tags: Dictionary, shown_equip: String) -> VBoxContainer:
 			var name_label := _label(line[0] + ("  ×%d" % line[1] if line[1] else ""), SANS_MEDIUM, 25, Color(1, 1, 1, 0.92))
 			name_label.custom_minimum_size.x = KEY_WIDTH * 2.2
 			row.add_child(name_label)
-			var total := _label(line[2], SANS_BOLD, 25, CardFace.BONUS_SPECIAL)
+			var total := _label(line[2], SANS_BOLD, 25, CardFace.CHANGED_SPECIAL)
 			total.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			total.custom_minimum_size.x = _right_width() - 18 - KEY_WIDTH * 2.2
 			row.add_child(total)

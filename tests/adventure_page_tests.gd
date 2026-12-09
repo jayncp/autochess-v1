@@ -590,7 +590,7 @@ func _check_out() -> void:
 		_fail("这一局的页面的返回应回到结算页")
 
 
-## 加成的标签（docs/plans/card-tags.md 第 10 节）：场上的二郎神带着战斗力 +5、装备带着基础技能 +1：卡面的战斗力是加过的、绿色；
+## 加成的标签（docs/plans/card-tags.md 第 10 节）：场上的二郎神带着战斗力 +5、装备带着基础技能 +1：卡面的战斗力是加过的、紫色（和印的不一样）；
 ## 细看面板里有"加成"一栏（角色的、"装备 xx"下面装备的）；选对手、开战，战斗页面上的牌带着标签，开战时的战斗力是加过的
 func _check_bonus() -> void:
 	var unit: Dictionary = state.lineup_slots[0]
@@ -602,8 +602,8 @@ func _check_bonus() -> void:
 	page.refresh()
 	var card = page.board.card_at([RunState.LINEUP, 0])
 	var expected := CardDB.combine("erlang", "lionheart", [plus], [gear])
-	if card.tags != {"card": [plus], "equip": [gear]} or card.face.strength_label() != [str(expected.strength), CardFace.BONUS_SPECIAL]:
-		_fail("带标签的牌：卡面的战斗力应是加过的 %d、绿色，实际 %s" % [expected.strength, card.face.strength_label()])
+	if card.tags != {"card": [plus], "equip": [gear]} or card.face.strength_label() != [str(expected.strength), CardFace.CHANGED_SPECIAL]:
+		_fail("带标签的牌：卡面的战斗力应是加过的 %d、紫色，实际 %s" % [expected.strength, card.face.strength_label()])
 	_detail(card)
 	var details := page.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
 	var texts: Array = details[0].find_children("*", "Label", true, false).map(func(l): return l.text) if details else []

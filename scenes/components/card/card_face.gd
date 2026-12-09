@@ -4,9 +4,9 @@ extends Node2D
 ## - 构筑阶段：时机和基础技能是 2×2 表格；紧凑卡是"时机图标 + 合并后的基础技能"；
 ## - 战斗中（start_live 之后）：同样是"时机图标 + 基础技能"，发动的时机发亮，战斗中改变的数值显示紫色，战斗力是当前值；
 ##   正在结算的技能方块、正在起作用的特殊技能栏亮起，战斗力变化时跳动，有庇护时罩着保护罩。
-## 加成的标签（tags，docs/plans/card-tags.md 第 7 节）：卡面上的数是"原卡 + 装备 + 标签"现算的（CardTags.combine），
-## 被加成改过的数用绿色（BONUS_*：方块绿框、深绿字，战斗力、特殊技能浅绿），标签加上的时机图标外面一圈绿；
-## 千机之匣、千机魔女乘过的仍是紫色（同时被加成改过的算绿色）。战斗中开战之后又变了的照旧标紫。
+## 加成的标签（tags，docs/plans/card-tags.md 第 7 节）：卡面上的数是"原卡 + 装备 + 标签"现算的（CardTags.combine）。
+## 和卡面印的不一样的数只用一种颜色：紫色（CHANGED_*），不管是标签加的、千机之匣这类装备乘的还是战斗中改的；
+## 附加的时机图标加紫框，附加的词条用紫色写。
 ## 全部在 _draw 里画：布局按缩放 1 写，乘以 display_scale；文字按显示字号栅格化，缩小显示时也清楚。
 ## 从下到上：卡图背景的渐变（子节点上的着色器 card_background.gdshader）→ 法阵、卡图和底部的压暗（子节点 _art）→
 ## 觉醒牌的流金蒙版（子节点上的着色器 card_gild.gdshader，只有觉醒牌有）→ 边框、星级、卡名、种族、装备框、面板（_draw）。
@@ -74,16 +74,10 @@ const DARK := Color("070a14")
 ## 还没有卡图时的种族图标、虚线六边形
 const PLACEHOLDER := Color(1, 1, 1, 0.35)
 const CHIP_TEXT := Color("141414")
-## 战斗中改变的数值：方块里的紫字和紫框，特殊技能的浅紫字
+## 和卡面印的不一样的数（标签加的、装备乘的、战斗中改的）：方块里的紫字和紫框，战斗力、特殊技能的浅紫字，附加的时机图标的紫框
 const CHANGED_TEXT := Color("7a12b0")
 const CHANGED_RING := Color("c58aff")
 const CHANGED_SPECIAL := Color("dcb0ff")
-## 被加成改过的数：方块里的深绿字和绿框，战斗力、特殊技能的浅绿字，加上的时机图标外面的绿圈
-const BONUS_TEXT := Color("0b6636")
-const BONUS_RING := Color("5fe39a")
-const BONUS_SPECIAL := Color("94f7bb")
-## 方块的标记（_chips 的第 4 项）：false 没变，true 改过（紫），BONUS 被加成改过（绿）
-const BONUS := 2
 
 const SANS := preload("res://assets/fonts/sans.tres")
 const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
@@ -172,7 +166,7 @@ var _item := {}
 var _unknown_character := false
 var _unknown_equipment := false
 var _origin := {}  # 开战时的实时状态，用来标出战斗中改变的数值
-var _plain := {}  # 不带标签的合并结果：开战时和它不同的是加成改的
+var _plain := {}  # 不带标签的合并结果：附加的时机、词条和它比
 var _offset := Vector2.ZERO  # 左上角（像素）
 var _background := ColorRect.new()
 var _halo := Node2D.new()  # 光晕和投影：画在卡面背后
@@ -311,10 +305,8 @@ func start_live(unit: Dictionary) -> void:
 	}
 	_origin = live.duplicate(true)
 	_plain = live.duplicate(true)
-	# 基础技能和卡面印的比（千机之匣、千机魔女翻倍的开局就标紫）；特殊技能和开战时比；
-	# 开战时就和不带标签的合并结果不同的是加成改的（标绿，战斗中又变了的照旧标紫）
+	# 基础技能和卡面印的比（标签加的、千机之匣翻倍的开局就标紫）；特殊技能和开战时比，开战时就附加了的也标紫
 	if _character:
-		_origin.start_skills = live.base_skills.duplicate()
 		_origin.base_skills = CardDB.combine_data(_character, _equipment, true).base_skills
 		_plain = _combined(false)
 	queue_redraw()
@@ -701,19 +693,17 @@ func _draw_panels(layout: Dictionary, tier: int) -> void:
 	_text(strength, SANS_BOLD, mid, (46 if _character else 36) * grow, color.lerp(tint, _pulse), 4, (rect.size.x - 4) * grow, false, glow_color)
 
 
-## 战斗力那一格写的字和颜色：[文字, 颜色]。构筑阶段是合并后的战斗力，被加成改过的标绿，和卡面印的（角色加装备）不同时标紫
-## （如千机魔女带剑）；单独的装备写"+N"；战斗中一直在变，不标
+## 战斗力那一格写的字和颜色：[文字, 颜色]。构筑阶段是合并后的战斗力，和卡面印的（角色、装备各自印的相加）不同时标紫
+## （标签加的、千机魔女带剑）；单独的装备写"+N"；战斗中一直在变，不标
 func strength_label() -> Array:
 	if live:
 		return [str(live.strength), Color.WHITE]
 	if _character:
 		var value: int = _combined().strength
-		if value != _combined(false).strength:
-			return [str(value), BONUS_SPECIAL]
 		return [str(value), CHANGED_SPECIAL if value != _character.strength + _equipment.get("strength", 0) else Color.WHITE]
 	if _tagged_equipment.has("strength"):
 		var value: int = _tagged_equipment.strength
-		return ["+%d" % value, BONUS_SPECIAL if value != _equipment.get("strength", 0) else Color.WHITE]
+		return ["+%d" % value, CHANGED_SPECIAL if value != _equipment.get("strength", 0) else Color.WHITE]
 	return ["", Color.WHITE]
 
 
@@ -740,8 +730,8 @@ func _panel(rect: Rect2, tier: int, diamonds: Array, alpha := 1.0) -> void:
 
 
 ## 构筑阶段：时机、基础技能各两格；装备卡直接显示它填在哪一格（"空"表示清空）。
-## 基础技能按合并后的倍数显示（千机之匣两格都 ×2，千机魔女装备那格 ×2），翻倍的标紫，被加成改过的标绿；
-## 标签加上的时机（合并之后加的）接在第一格后面，外面一圈绿
+## 基础技能按合并后的倍数和标签显示（千机之匣两格都 ×2，千机魔女装备那格 ×2），和印的不同的标紫；
+## 附加的时机（合并之后加的）接在第一格后面，画成图标、加紫框
 func _draw_table(area: Rect2, tier: int) -> void:
 	var special: Dictionary = CardDB.combine_data(_character, _equipment).special_skills if _character else {}
 	var added := _added_timings()
@@ -772,15 +762,11 @@ func _draw_table(area: Rect2, tier: int) -> void:
 			var shown := {}
 			for skill in skills:
 				shown[skill] = skills[skill] * times
-			var chips := _chips(shown, plain)
-			for chip in chips:
-				if skills[chip[4]] != plain.get(chip[4]):
-					chip[3] = BONUS
-			_draw_chips(chips, cell, false)
+			_draw_chips(_chips(shown, plain), cell, false)
 
 
 ## 一格里的时机：一个时机写名称；多个时机写不下，改成一排图标（和紧凑卡、战斗中的图标一样）。
-## 标签加上的（added）画成图标，外面一圈绿
+## 附加的（added）画成图标，加紫框
 func _draw_slot_timings(timings: Array, center: Vector2, added := []) -> void:
 	if timings.size() == 1 and not added:
 		_text(tr("timing." + timings[0]), SANS_BOLD, center, 19, TIMING_COLORS[timings[0]], 2)
@@ -790,17 +776,18 @@ func _draw_slot_timings(timings: Array, center: Vector2, added := []) -> void:
 	for i in timings.size():
 		var x := center.x + (i - (timings.size() - 1) / 2.0) * step
 		if timings[i] in added:
-			_bonus_ring(Vector2(x, center.y), size)
+			_attached_frame(Vector2(x, center.y), size)
 		_outline_icon(timings[i], Vector2(x, center.y), size, TIMING_COLORS[timings[i]])
 
 
-## 标签加上的时机图标外面的绿圈
-func _bonus_ring(center: Vector2, size: float) -> void:
-	draw_circle(center, size * 0.62, Color(BONUS_RING, 0.22))
-	draw_arc(center, size * 0.62, 0, TAU, 32, BONUS_RING, 1.6, true)
+## 附加的时机图标的紫框（同方块的紫框：淡紫底、紫边）
+func _attached_frame(center: Vector2, size: float) -> void:
+	var box := Rect2(center - Vector2.ONE * size * 0.62, Vector2.ONE * size * 1.24)
+	draw_rect(box, Color(CHANGED_RING, 0.2))
+	draw_rect(box, CHANGED_RING, false, 1.6)
 
 
-## 标签加上的时机：带标签的合并结果里有、不带的没有
+## 附加的时机：带标签的合并结果里有、不带的没有
 func _added_timings() -> Array:
 	if not _character or tags.is_empty():
 		return []
@@ -813,36 +800,25 @@ func _draw_merged(area: Rect2, tier: int) -> void:
 	var timings: Array
 	var skills: Dictionary
 	var origin: Dictionary
-	var start: Dictionary  # 开战时（构筑阶段是现在）的数，和不带标签的不同的是加成改的
-	var plain: Dictionary
-	var added: Array
+	var added: Array  # 附加的时机
 	if live:
 		timings = live.timings
 		skills = live.base_skills
 		origin = _origin.base_skills
-		start = _origin.get("start_skills", skills)
-		plain = _plain.get("base_skills", start)
 		added = timings.filter(func(t): return not t in _plain.get("timings", timings))
 	else:
 		var merged := _combined()
 		timings = merged.timings
 		skills = merged.base_skills
 		origin = _combined(false, true).base_skills
-		start = skills
-		plain = _combined(false).base_skills
 		added = _added_timings()
 	var column := Rect2(area.position, Vector2(36, area.size.y))
 	draw_line(Vector2(column.end.x, area.position.y), Vector2(column.end.x, area.end.y), Color(TIER_LINE[tier], 0.4), 1)
 	_draw_timing_icons(timings, column, added)
-	var chips := _chips(skills, origin)
-	for chip in chips:
-		var skill: String = chip[4]
-		if skills[skill] == start.get(skill) and start.get(skill) != plain.get(skill):
-			chip[3] = BONUS
-	_draw_chips(chips, Rect2(column.end.x + 4, area.position.y, area.end.x - column.end.x - 8, area.size.y), true)
+	_draw_chips(_chips(skills, origin), Rect2(column.end.x + 4, area.position.y, area.end.x - column.end.x - 8, area.size.y), true)
 
 
-## 时机图标：发动时放大、加亮、带光晕；标签加上的（added）外面一圈绿
+## 时机图标：发动时放大、加亮、带光晕；附加的（added）加紫框
 func _draw_timing_icons(timings: Array, column: Rect2, added := []) -> void:
 	var layout := _layout()
 	var box: Vector2 = layout.timing_box
@@ -856,7 +832,7 @@ func _draw_timing_icons(timings: Array, column: Rect2, added := []) -> void:
 			color = Color(color.r * 1.35, color.g * 1.35, color.b * 1.35)
 			size *= 1.12
 		if timing in added:
-			_bonus_ring(center, size)
+			_attached_frame(center, size)
 		_outline_icon(timing, center, size, color)
 		y += box.y + 2
 
@@ -870,7 +846,7 @@ func _slot(slot: String, tagged := false) -> Variant:
 
 # ---------- 基础技能方块 ----------
 
-## 方块：[名称, 数值, 底色, 标记（和 origin 不同是 true，被加成改过的由调用方改成 BONUS）, 技能 id]，按显示顺序
+## 方块：[名称, 数值, 底色, 和 origin（卡面印的）不同, 技能 id]，按显示顺序
 func _chips(skills: Dictionary, origin: Dictionary) -> Array:
 	return CardDB.sorted_skills(skills).map(func(skill): return [
 		tr("keyword." + skill), str(skills[skill]), CHIP_COLORS[skill], origin.get(skill) != skills[skill], skill])
@@ -944,16 +920,13 @@ static func chip_width(chip: Array, px: int) -> float:
 	return SANS_MEDIUM.get_string_size(chip[0] + chip[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + px * 0.74
 
 
-## 一个基础技能方块（像素坐标）：种族色底、黑字；战斗中改变的是紫字加紫框，被加成改过的（标记是 BONUS）是深绿字加绿框。
-## 图鉴的筛选和词条说明也用
+## 一个基础技能方块（像素坐标）：种族色底、黑字；和印的不一样的是紫字加紫框。图鉴的筛选和词条说明也用
 static func draw_chip(canvas: CanvasItem, chip: Array, rect: Rect2, px: int) -> void:
-	var bonus: bool = chip[3] is int and chip[3] == BONUS
 	if chip[3]:
-		var ring := BONUS_RING if bonus else CHANGED_RING
-		canvas.draw_rect(rect.grow(3), Color(ring, 0.35), false, 2)
-		canvas.draw_rect(rect.grow(1.5), ring, false, 2)
+		canvas.draw_rect(rect.grow(3), Color(CHANGED_RING, 0.35), false, 2)
+		canvas.draw_rect(rect.grow(1.5), CHANGED_RING, false, 2)
 	nine_patch(canvas, CHIP, rect, 4, chip[2])
-	var color := (BONUS_TEXT if bonus else CHANGED_TEXT) if chip[3] else CHIP_TEXT
+	var color := CHANGED_TEXT if chip[3] else CHIP_TEXT
 	var baseline := rect.get_center().y + (SANS_MEDIUM.get_ascent(px) - SANS_MEDIUM.get_descent(px)) / 2
 	var x := rect.position.x + px * 0.32
 	canvas.draw_string(SANS_MEDIUM, Vector2(x, baseline), chip[0], HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
@@ -963,7 +936,7 @@ static func draw_chip(canvas: CanvasItem, chip: Array, rect: Rect2, px: int) -> 
 
 # ---------- 特殊技能 ----------
 
-## 特殊技能分段：[文字, 字体, 颜色]。词条加粗；描述型写整句；战斗中改变的显示浅紫；标签加上的、改过的（合并之后加的词条、唤醒）浅绿。
+## 特殊技能分段：[文字, 字体, 颜色]。词条加粗；描述型写整句；附加的、被附加改过的（合并之后加的词条、唤醒）和战斗中改变的显示浅紫。
 ## 数值降到 0 的词条（如庇护用完）已经移除，不显示
 func _special_parts() -> Array:
 	var skills = live.special_skills if live else _slot("special_skills")
@@ -984,11 +957,8 @@ func _special_parts() -> Array:
 		if parts:
 			parts.append([tr("ui.card.special_separator"), SANS, Color(1, 1, 1, 0.7)])
 		var start = _origin.special_skills.get(skill) if live else skills[skill]
-		var color := Color.WHITE
-		if live and skills[skill] != start:
-			color = CHANGED_SPECIAL
-		elif plain is Dictionary and start != plain.get(skill):
-			color = BONUS_SPECIAL
+		var changed: bool = live and skills[skill] != start or plain is Dictionary and start != plain.get(skill)
+		var color := CHANGED_SPECIAL if changed else Color.WHITE
 		var font := SANS if skill in CardDB.DESCRIPTIVE_SPECIALS else SANS_BOLD
 		parts.append([load_card.one_skill_text(skill, skills[skill]), font, color])
 	return parts

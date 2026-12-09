@@ -209,8 +209,8 @@ func _card_pages() -> void:
 	await _card_page("cards_bonus", bonus_rows())
 
 
-## 加成的标签（docs/plans/card-tags.md 第 7 节）：被加成改过的数是绿色；千机之匣乘过的仍是紫色，先加再乘的算绿色；
-## 合并之后加的时机、词条、唤醒；紧凑卡、战斗中（开战之后又变了的照旧标紫）、单独的装备
+## 加成的标签（docs/plans/card-tags.md 第 7 节）：和印的不一样的数都是紫色（标签加的、千机之匣乘的）；
+## 附加的时机、词条、唤醒（合并之后加的）；紧凑卡、战斗中、单独的装备
 static func bonus_rows() -> Array:
 	var tag := func(kind: String, params: Dictionary) -> Dictionary: return {"kind": kind, "source": "t139"}.merged(params)
 	var plus5: Dictionary = tag.call("strength", {"amount": 5})
@@ -221,22 +221,22 @@ static func bonus_rows() -> Array:
 		{"card": "tiger_man", "tags": {"card": [skills1]}, "scale": 0.8, "caption": "每个基础技能 +1"},
 		{"card": "tiger_man", "equip": "war_banner", "tags": {"card": [rage2], "equip": [tag.call("strength", {"amount": 2})]}, "scale": 0.8,
 			"caption": "角色狂暴 +2、装备战斗力 +2"},
-		{"card": "tiger_man", "equip": "clockwork_box", "tags": {"card": [plus5, skills1]}, "scale": 0.8, "caption": "千机之匣：先加再乘（绿）"},
-		{"card": "tiger_man", "equip": "clockwork_box", "scale": 0.8, "caption": "千机之匣（对照，紫）"},
+		{"card": "tiger_man", "equip": "clockwork_box", "tags": {"card": [plus5, skills1]}, "scale": 0.8, "caption": "千机之匣：先加再乘"},
+		{"card": "tiger_man", "equip": "clockwork_box", "scale": 0.8, "caption": "千机之匣（对照，不带标签）"},
 		{"card": "paladin", "tags": {"card": [tag.call("keyword", {"keyword": "shelter", "amount": 1}), tag.call("awaken", {"timing": "pre_battle"})]},
-			"scale": 0.8, "caption": "庇护 +1、战前：唤醒"},
+			"scale": 0.8, "caption": "附加庇护1、战前唤醒"},
 		{"card": "tiger", "equip": "berserker_axe", "tags": {"card": [tag.call("timing", {"timing": "pre_battle"})]}, "scale": 0.8,
-			"caption": "多一个时机（装备换了时机）"},
+			"caption": "附加的时机（装备换了时机）"},
 	]
 	var other := [
 		{"card": "tiger_man", "equip": "war_banner", "tags": {"card": [rage2, plus5]}, "compact": true, "scale": 0.8, "caption": "紧凑卡"},
 		{"card": "tiger", "equip": "berserker_axe", "tags": {"card": [tag.call("timing", {"timing": "pre_battle"})]}, "compact": true, "scale": 0.8,
-			"caption": "紧凑卡：加上的时机"},
+			"caption": "紧凑卡：附加的时机"},
 		{"card": "tiger_man", "equip": "war_banner", "tags": {"card": [rage2, plus5]}, "live": {"firing": "on_engage"}, "scale": 0.8, "caption": "战斗中（开战时）"},
-		{"card": "tiger_man", "equip": "war_banner", "tags": {"card": [rage2, plus5]}, "live": {"firing": "on_engage", "strength": 20, "base_skills": {"rally": 4}},
-			"scale": 0.8, "caption": "战斗中又变了的标紫"},
+		{"card": "tiger_man", "equip": "war_banner", "tags": {"card": [rage2, plus5]}, "live": {"firing": "on_engage", "strength": 20, "base_skills": {"rally": 6}},
+			"scale": 0.8, "caption": "战斗中又变了的"},
 		{"card": "paladin", "tags": {"card": [tag.call("keyword", {"keyword": "shelter", "amount": 1})]}, "live": {}, "compact": true, "scale": 0.8,
-			"caption": "战斗中：庇护 +1"},
+			"caption": "战斗中：附加庇护1"},
 		{"equip": "war_banner", "tags": {"equip": [tag.call("strength", {"amount": 3}), skills1]}, "scale": 0.8, "caption": "单独的装备"},
 	]
 	return [["加成：构筑阶段", build], ["紧凑卡、战斗中、单独的装备", other]]
@@ -1233,7 +1233,7 @@ func _record_shots(manager: Node) -> void:
 
 
 ## 加成的标签（docs/plans/card-tags.md 第 7 节）：全队的加成（上场的角色战斗力各 +5、3 名以上动物时狂暴 +2）和牌上的标签
-## （每回合永久 +1，3 次）：备战页面上绿色的数，细看面板的"加成"，战斗开始时
+## （每回合永久 +1，3 次）：备战页面上紫色的数，细看面板的"加成"，战斗开始时
 func _bonus_shots(manager: Node) -> void:
 	var run := await _adventure_run(manager, [], [["tiger_man", "war_banner"], ["tiger", ""], ["minotaur", ""], ["fairy", ""]])
 	var page: Control = manager.current_scene
