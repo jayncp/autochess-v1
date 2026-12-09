@@ -296,14 +296,14 @@ func _test_rounds() -> void:
 	# 经验：每回合 2；升级要 2、4、6、8 → 第 2 回合 2 级，第 4 回合 3 级，第 7 回合 4 级
 	_same(seen, [[2, 9, 2, 0], [3, 13, 2, 2], [4, 18, 3, 0], [5, 23, 3, 2], [6, 29, 3, 4], [7, 35, 4, 0], [8, 41, 4, 2]], "几回合的金币、等级、经验")
 	state.gold = 25
-	_same([state.interest(), state.interest_gap()], [2, 0], "利息到上限时不再差")
+	_same([state.interest(), state.interest_gap(), state.interest_per_tier()], [2, 0, 1], "利息到上限时不再差；一档 1 个")
 	state.gold = 14
 	_same([state.interest(), state.interest_gap()], [1, 6], "14 金币的利息和下一档差几个")
 	state.gold = -3
 	_same([state.interest(), state.interest_gap()], [0, 13], "金币是负数时没有利息")
 	state.gold = 50
 	state.modifiers = [{"stat": "interest_cap", "op": "set", "value": 4}, {"stat": "interest", "op": "mul", "value": 2}]
-	_same([state.interest(), state.interest_gap()], [8, 0], "利息上限提高到 4、利息翻倍")
+	_same([state.interest(), state.interest_gap(), state.interest_per_tier()], [8, 0, 2], "利息上限提高到 4、利息翻倍（一档 2 个）")
 	state.economy.interest_step = 5
 	state.modifiers = []
 	state.gold = 7

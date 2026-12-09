@@ -287,6 +287,11 @@ func interest_tier() -> int:
 	return mini(floori(maxi(gold, 0) / float(economy.interest_step)), interest_cap())
 
 
+## 一档给几个利息（平时 1；利息翻倍的天赋是 2，界面上每枚利息金币画成叠着的两枚）
+func interest_per_tier() -> int:
+	return stat("interest", 1)
+
+
 ## 往下一档走了多少（0 到 1；界面上下一枚利息金币从下往上涂多少）；已经到上限是 0
 func interest_progress() -> float:
 	if interest_tier() >= interest_cap():

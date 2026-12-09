@@ -895,6 +895,23 @@ func _adventure_shots(manager: Node) -> void:
 	await _frames(3)
 	await _shot("adv_build_free")
 	run.player.free_refreshes = 0
+	# 利息的两种变化（样稿 interest）：翻倍（每枚叠着两枚）、上限 6（排两行）、两个都有；收起后的细栏里同样
+	var gold := run.player.gold
+	for name in ["double", "cap6", "both"]:
+		var mods: Array = {"double": [["interest", "mul", 2]], "cap6": [["interest_cap", "add", 3]],
+			"both": [["interest", "mul", 2], ["interest_cap", "add", 3]]}[name]
+		run.player.modifiers = mods.map(func(m): return {"stat": m[0], "op": m[1], "value": m[2], "talent": "capture"})
+		run.player.gold = 21 if name == "double" else 43
+		page.refresh()
+		await _frames(3)
+		await _shot("adv_interest_" + name)
+		if name == "both":
+			page.set_collapsed(true)
+			await _frames(3)
+			await _shot("adv_interest_both_collapsed")
+			page.set_collapsed(false)
+	run.player.modifiers = []
+	run.player.gold = gold
 	page.refresh()
 	var menu: GameMenu = page.open_menu()
 	await _frames(3)
