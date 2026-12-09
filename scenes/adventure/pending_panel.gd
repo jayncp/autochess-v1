@@ -3,7 +3,7 @@ extends Control
 ## 待选的东西占着商店的位置（docs/plans/adventure-mvp-ui.md 4.3、4.4，样稿 mockups/adventure/pack_*.png、talent_*.png）：同样大的一块金框，
 ## 画待选的队列的队首那一项：
 ## - 打开的卡包、天赋给的"几张里选 1 张"：牌是 BuildBoard 的卡牌节点（点一下就是选它、细看和商店的牌一样），这里只画底板，
-##   给出每张牌的中心（card_centers）；
+##   给出每张牌的中心（card_xs）；天赋给的一次拿几张（gain 大于 1）时，牌左边的空里写"选 1 张 / 获得 N 张"；
 ## - 天赋（3a 能用的样子）：3 个位置，每个位置一张素的牌（品质的颜色、类别的名字、说明），下面还盖着一张时往右下错开露出一张暗的；
 ##   点明的那张就是选它（chose），右上角的叉是删掉它（discarded），一共只剩 1 张时没有叉。天赋卡的外框、背面、图标、动画是 3b 的事。
 ## 能不能删问 RunState.can_discard；说明用 TalentDB.desc。
@@ -32,6 +32,8 @@ const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 const CLOSE_ICON := preload("res://assets/ui/icons/close.png")
 
 var state: RunState
+## 卡包的牌左边从哪里开始（本身的坐标，card_xs 算出来的）："选 1 张，获得 N 张"写在它左边的空里
+var cards_left := 0.0
 ## 天赋的位置：每个 {card: 明的那张（按钮）, under: 盖着的那张, close: 叉}；不是天赋时是空的
 var slots: Array = []
 
@@ -67,6 +69,9 @@ func card_xs(n: int, card_w: float) -> Array:
 	var room := minf(gap, (inner - n * card_w) / maxf(1, n - 1))
 	var total := n * card_w + (n - 1) * room
 	var x0 := position.x + PAD + (inner - total) / 2
+	if cards_left != x0 - position.x:
+		cards_left = x0 - position.x
+		queue_redraw()
 	var xs := []
 	for i in n:
 		xs.append(x0 + i * (card_w + room) + card_w / 2)
@@ -97,12 +102,38 @@ func _draw() -> void:
 		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -7), c + Vector2(7, 0), c + Vector2(0, 7), c + Vector2(-7, 0)]), Color.BLACK)
 		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -6), c + Vector2(6, 0), c + Vector2(0, 6), c + Vector2(-6, 0)]), GOLD)
 	if not talent:
+		_draw_gain()
 		return
 	# 删空了的位置：虚线框
 	var geometry := _talent_geometry()
 	for i in RunState.TALENT_SLOTS:
 		if state.pending[0].slots[i].is_empty():
 			DragLayer.dashed_rect(self, Rect2(geometry.xs[i], geometry.top, geometry.w, geometry.h), Color(GOLD, 0.3), 1.5, 16)
+
+
+## 天赋给的"几张里选 1 张"一次拿几张（大于 1 时写出来）；别的是 0
+func gain() -> int:
+	var head: Dictionary = state.pending[0] if state and state.pending else {}
+	return int(head.get("gain", 1)) if head.get("kind", "") == "pick" and int(head.get("gain", 1)) > 1 else 0
+
+
+## 牌左边的空里两行："选 1 张"、"获得 N 张"（金色、大一些）
+func _draw_gain() -> void:
+	var n := gain()
+	if n == 0:
+		return
+	var center := Vector2((PAD + cards_left) / 2, size.y / 2)
+	var top := tr("ui.adventure.pick_one")
+	var bottom := tr("ui.adventure.gain_n") % n
+	_centered(top, SANS_MEDIUM, 26, center - Vector2(0, 24), Color(1, 0.94, 0.84, 0.8))
+	_centered(bottom, SERIF_HEAVY, 36, center + Vector2(0, 22), GOLD)
+
+
+func _centered(text: String, font: Font, font_size: int, center: Vector2, color: Color) -> void:
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var at := Vector2(center.x - width / 2, center.y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2)
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color(0, 0, 0, 0.7))
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 # ---------- 天赋 ----------

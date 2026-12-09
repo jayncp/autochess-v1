@@ -937,6 +937,14 @@ func _adventure_shots(manager: Node) -> void:
 	page.refresh()
 	await _frames(4)
 	await _shot("adv_pack_two")
+	# 天赋给的"几张里选 1 张"一次拿 2 张
+	run.player.pending[0] = {"kind": "pick", "talent": "t085", "cards": ["tiger", "porcupine", "alpha_wolf"], "gain": 2}
+	run.player.pool.take("alpha_wolf")
+	page.refresh()
+	await _frames(4)
+	await _shot("adv_pick_gain")
+	if global_var.touch:
+		await _safe_shot(page, "adv_safe_pick_gain")
 	# 选天赋（3a 是素的牌）：6 张、删了第 1 张露出下面那张、再删就空了、一共只剩 1 张
 	run.player.pending.clear()
 	run.player.talent_order = [2, 2, 2]

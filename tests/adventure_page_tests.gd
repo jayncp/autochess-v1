@@ -280,6 +280,20 @@ func _check_talent() -> void:
 		await runner._frames(1)
 	if state.pending:
 		_fail("选完天赋之后待选的应都处理完")
+	# 天赋给的"几张里选 1 张"一次拿 2 张：面板上写"获得 2 张"，选了进手牌 2 张
+	var cards := ["soldier", "pixie", "tiger"]
+	for c in cards:
+		state.pool.take(c)
+	state.pending.append({"kind": "pick", "talent": "t123", "cards": cards, "gain": 2})
+	page.refresh()
+	await runner._frames(1)
+	if page.pending_panel.gain() != 2:
+		_fail("天赋给的一次拿 2 张时面板上应写“获得 2 张”")
+	var count := state.hand.size()
+	page.choose_pending(2)
+	await runner._frames(1)
+	if page.pending_panel.gain() != 0 or state.hand.size() != count + 2:
+		_fail("选了应进手牌 2 张，实际 %d → %d" % [count, state.hand.size()])
 
 
 ## 快速升级：细看面板里是"使用"（能不能按问 RunState.can_use）；拖出手牌那一排松手就用掉，升 1 级
