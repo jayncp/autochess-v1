@@ -117,13 +117,14 @@ economy module *args:
 fonts:
     cd tools && uv run --group art python -m autochess_tools.art.fonts
 
-# 美术素材：图标、卡牌边框和法阵、界面贴图、战斗飘字的饰板、冒险模式的图标和效果牌的卡面（SVG 渲染成 PNG），之后重建主题
+# 美术素材：图标、卡牌边框和法阵、界面贴图、战斗飘字的饰板、冒险模式的图标和效果牌的卡面、天赋的图标和天赋卡（SVG 渲染成 PNG），之后重建主题
 art:
     cd tools && uv run --group art python -m autochess_tools.art.icons
     cd tools && uv run --group art python -m autochess_tools.art.ornaments
     cd tools && uv run --group art python -m autochess_tools.art.ui
     cd tools && uv run --group art python -m autochess_tools.art.fx
     cd tools && uv run --group art python -m autochess_tools.art.adventure
+    cd tools && uv run --group art python -m autochess_tools.art.talents
     {{godot}} --headless --path . --import > /dev/null 2>&1
     just theme
 
