@@ -8,7 +8,7 @@ extends RefCounted
 ## 每一步查页面上的数和状态一致、该灰的按钮是灰的。用正式的回合表（easy）；对手直接换成数得清的（士兵、三个二郎神），
 ## 结果因此是定的。存档用测试专用的文件。
 
-const SAVE_PATH := "user://test_adventure_run.json"
+const TestFiles := preload("res://tests/test_files.gd")
 ## 弱的打得过（士兵），强的打不过（三个二郎神）
 const WEAK := {"code": "soldier", "tier": 1, "system": "a", "pack": "beast_low", "strong": false}
 const STRONG := {"code": "erlang / erlang / erlang", "tier": 4, "system": "b", "pack": "star_3", "strong": true}
@@ -29,7 +29,7 @@ func _init(test_runner) -> void:
 
 func run_all(manager_: Node) -> Array[String]:
 	manager = manager_
-	RunSave.path = SAVE_PATH
+	RunSave.path = TestFiles.path("adventure_run.json")
 	RunSave.clear()
 	manager.get_node("MenuScene")._on_adventure_pressed()
 	await runner._frames(3)

@@ -5,16 +5,18 @@ extends "res://tests/run_state_tests.gd"
 ## 放弃的一局也存、调试入口记在文件头、没做成的操作不记；读档时没有 current.json 从下一回合记起；100 局的上限和"留着"。
 ## 由 run_tests.gd 调用。用正式数据；存档、记录用测试专用的文件和目录，结束时清掉。
 
-const SAVE_PATH := "user://test_record_run.json"
-const DIR := "user://test_records/unit"
+const TestFiles := preload("res://tests/test_files.gd")
+
+## 记录写在这个进程的临时目录里
+var records_dir := TestFiles.path("records/unit")
 
 var _dir_before := ""
 
 
 func run() -> Array[String]:
 	_dir_before = RunRecord.dir
-	RunRecord.dir = DIR
-	RunSave.path = SAVE_PATH
+	RunRecord.dir = records_dir
+	RunSave.path = TestFiles.path("record_run.json")
 	_clean()
 	_test_version()
 	_test_onlooker()
@@ -31,14 +33,14 @@ func run() -> Array[String]:
 
 func _clean() -> void:
 	RunSave.clear()
-	if DirAccess.dir_exists_absolute(DIR):
-		for name in DirAccess.get_files_at(DIR):
-			DirAccess.remove_absolute(DIR.path_join(name))
+	if DirAccess.dir_exists_absolute(records_dir):
+		for name in DirAccess.get_files_at(records_dir):
+			DirAccess.remove_absolute(records_dir.path_join(name))
 
 
 ## 记录目录里打完的记录（文件名排好序）
 func _finished() -> Array:
-	var names := Array(DirAccess.get_files_at(DIR)).filter(func(name: String): return name.ends_with(RunRecord.SUFFIX))
+	var names := Array(DirAccess.get_files_at(records_dir)).filter(func(name: String): return name.ends_with(RunRecord.SUFFIX))
 	names.sort()
 	return names
 
@@ -103,7 +105,7 @@ func _test_whole_run() -> void:
 		return
 	var name: String = _finished()[0]
 	_check(RegEx.create_from_string("^\\d{8}-\\d{4}-(out|clear|stop)\\.json\\.gz$").search(name) != null, "文件名是结束的时间加结果：" + name)
-	var record := RunRecord.read(DIR.path_join(name))
+	var record := RunRecord.read(records_dir.path_join(name))
 	var h: Dictionary = record.header
 	_same([h.format, h.game_version, h.battle_version, h.state_version, h.mode, h.seed, h.difficulty, h.end, h.platform, h.debug],
 		[RunRecord.FORMAT, GameVersion.number(), BattleSim.VERSION, RunState.VERSION, "adventure", "42", "easy", run.end, "pc", false],
@@ -204,7 +206,7 @@ func _test_abandon() -> void:
 	_check(names.size() == 1 and names[0].ends_with("-abandon.json.gz"), "开新的一局：上一局记成放弃，写成正式文件 %s" % [names])
 	if names.size() != 1:
 		return
-	var record := RunRecord.read(DIR.path_join(names[0]))
+	var record := RunRecord.read(records_dir.path_join(names[0]))
 	_same([record.header.end, record.header.debug, record.rounds.size(), record.rounds[0].ops[0].op], ["abandon", true, 3, "debug_gold"],
 		"放弃的一局：结束方式、用过调试入口、记到第 3 回合")
 	_same(RunRecord.replay(record).ok, true, "放弃的一局也能重演")
@@ -252,7 +254,7 @@ func _test_limit() -> void:
 	_same(names.size(), RunRecord.LIMIT + kept.size(), "留 100 局加上留着的")
 	_check("20260101-0000-out-keep.json.gz" in names, "最早的一局留着：不删")
 	_check(not "20260101-0001-out.json.gz" in names and "20260101-0002-out.json.gz" in names, "没留着的最早一局删掉了")
-	var path := DIR.path_join("20260101-0002-out.json.gz")
+	var path := records_dir.path_join("20260101-0002-out.json.gz")
 	var marked := RunRecord.set_kept(path, true)
 	_same([marked.get_file(), RunRecord.kept(marked), RunRecord.set_kept(marked, true), RunRecord.read(marked).is_empty()],
 		["20260101-0002-out-keep.json.gz", true, marked, false], "标记留着：改名，文件照样读得出")

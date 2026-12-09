@@ -20,10 +20,7 @@ const WINNING := {"tiger_gale": [["tiger_man", "lionheart"], ["half_elf", "venom
 const CARD_CHECKS_PATH := "res://tests/cases/card_checks.json"
 ## 阵容码的用例（正式卡）：docs/plans/lineup-code.md 第 3 节
 const LINEUP_CODES_PATH := "res://tests/cases/lineup_codes.json"
-const TEST_FILES := ["test_settings.cfg", "test_save.json", "test_save.json.bak", "test_save.json.tmp", "test_save.json.broken",
-	"test_run.json", "test_run.json.bak", "test_run.json.tmp"]
-## 对局记录的目录：测试和冒烟流程开的冒险都记在这里，开始时清空
-const TEST_RECORDS := "user://test_records/adventure"
+const TestFiles := preload("res://tests/test_files.gd")
 
 
 class ErrorCatcher extends Logger:
@@ -41,9 +38,10 @@ var _failures: Array[String] = []
 func _initialize() -> void:
 	OS.add_logger(_catcher)
 	create_timer(TIMEOUT_SEC).timeout.connect(_on_timeout)
-	GameSettings.path = "user://test_settings.cfg"
-	SaveData.path = "user://test_save.json"
-	RunRecord.dir = TEST_RECORDS
+	# 设置、进度、对局记录都用这个进程自己的临时目录（user://test_<进程号>/），跑完删掉
+	GameSettings.path = TestFiles.path("settings.cfg")
+	SaveData.path = TestFiles.path("save.json")
+	RunRecord.dir = TestFiles.path("records/adventure")
 	_remove_test_files()
 	await process_frame
 	_check_data()
@@ -61,7 +59,7 @@ func _initialize() -> void:
 	Harness.remove_test_cards()
 	await _run_smoke()
 	await _frames(3)  # 让 queue_free 的节点真正释放，避免退出时报泄漏
-	_remove_test_files()
+	TestFiles.remove()
 	_finish()
 
 
@@ -753,13 +751,9 @@ func _read_json(path: String) -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(path))
 
 
+## 清空这个进程的临时目录（设置、进度、一局的存档、对局记录）
 func _remove_test_files() -> void:
-	for file in TEST_FILES:
-		if FileAccess.file_exists("user://" + file):
-			DirAccess.remove_absolute("user://" + file)
-	if DirAccess.dir_exists_absolute(TEST_RECORDS):
-		for name in DirAccess.get_files_at(TEST_RECORDS):
-			DirAccess.remove_absolute(TEST_RECORDS.path_join(name))
+	TestFiles.reset()
 
 
 ## 测回放时长（cli/replay_time.gd）：不真的等，一次播完，记下时长和每个时点；最后的局面照样和 BattleSim 一致
@@ -2153,7 +2147,7 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 		inside.call("结算页的 " + control.name, hit.call(control), safe)
 	summary.free()
 	var path := RunSave.path
-	RunSave.path = "user://test_safe_run.json"
+	RunSave.path = TestFiles.path("safe_run.json")
 	run.end = ""
 	run.persist = true
 	run._save()

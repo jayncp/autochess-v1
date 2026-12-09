@@ -79,7 +79,7 @@
   - 给开发者看的报错信息可以直接写中文；
   - 改了 CSV 后要重新导入（`godot --import`），生成的 `*.translation` 一起提交。
 - 新增卡牌：在 `data/cards.json` 按序号加数据，`i18n/data.csv` 加中文名（阵容码按卡名认卡：卡名不能和别的卡重复，不能含 `+`、`/`、`*` 和全角的 `＋`、`／`、`＊`；觉醒牌的卡名是原卡名加 `*`），`assets/cards/<id>.png` 放卡图（没有就先不放）；新词条还要加 `keyword.<id>` 和 `keyword_desc.<id>`；描述型特殊技能一种效果一个 id 加参数（先在 `docs/design/battle-rules.md` 6.3 找同类），新效果加 `effect.<id>`。测试的数据检查会核对翻译是否齐全，并列出还没有卡图的卡。
-- 存档在 `user://`（目录 `niuma_autochess`），文件和字段见 `docs/design/save-data.md`（含对局记录 `records/adventure/`）；改存档格式时按那里的规则升版本，改了对局记录的结构 `RunRecord.FORMAT` 加一。测试和截图用各自的文件名和目录，不读写玩家的存档。
+- 存档在 `user://`（目录 `niuma_autochess`），文件和字段见 `docs/design/save-data.md`（含对局记录 `records/adventure/`）；改存档格式时按那里的规则升版本，改了对局记录的结构 `RunRecord.FORMAT` 加一。测试和截图的临时文件放在带进程号的目录里（`user://test_<进程号>/`、`capture_<进程号>/`，`tests/test_files.gd`），两个进程同时跑不会互相覆盖，不读写玩家的存档。
 - 游戏的版本 `x.y.z` 在项目设置里（`application/config/version`），手动改：每个阶段性成果加中间一位，中间的试玩包加最后一位；阶段性的版本打 tag（`v0.2.0`）。
 - 协议暂定：代码 AGPL-3.0-or-later，美术/数据/文档 CC BY-SA 4.0。
 - 开发流程：阶段性任务先在 `docs/plans/` 写计划，用户确认后开 issue，在分支上开发，通过 PR 合并；小修改直接提交到 main。

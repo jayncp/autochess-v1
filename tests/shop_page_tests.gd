@@ -17,11 +17,11 @@ func _init(test_runner) -> void:
 	runner = test_runner
 
 
-const SAVE_PATH := "user://test_shop_run.json"
+const TestFiles := preload("res://tests/test_files.gd")
 
 
 func run(manager: Node) -> Array[String]:
-	RunSave.path = SAVE_PATH
+	RunSave.path = TestFiles.path("shop_run.json")
 	RunSave.clear()
 	manager.get_node("MenuScene")._on_adventure_pressed()
 	await runner._frames(3)

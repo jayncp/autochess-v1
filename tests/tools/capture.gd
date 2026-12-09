@@ -4,7 +4,9 @@ extends SceneTree
 ## 按手机画时按样稿的数模拟安全区（左右 132、底部 50，SafeArea.simulated），第四个参数给 nosafe 不模拟；*_safe 几页把安全区外画成斜纹
 ## 截图：主菜单、主题控件、对话框；卡牌一览（cards_*，缩放 1，和样稿 cards.html 的几页对应）；用到卡牌的各界面（含科研模式的阵容码面板）；
 ## 冒险模式备战页面的商店那一半（shop_*，和样稿 mockups/shop/ 的同名图对应）；冒险模式的一局（adv_*，和样稿 mockups/adventure/ 的同名图对应）；设置
-## 设置和存档用截图专用的文件，不读写玩家的存档
+## 设置、存档和对局记录用截图专用的临时目录（user://capture_<进程号>/），不读写玩家的存档
+
+const TestFiles := preload("res://tests/test_files.gd")
 
 var out: String
 ## 截图画在这个固定大小的视口里（宽 × 高），和窗口、屏幕大小无关
@@ -17,10 +19,12 @@ func _initialize() -> void:
 	var width := int(args[1]) if args.size() > 1 else 1920
 	var height := int(args[2]) if args.size() > 2 else 1080
 	DirAccess.make_dir_recursive_absolute(out)
-	GameSettings.path = "user://capture_settings.cfg"
-	SaveData.path = "user://capture_save.json"
-	RunSave.path = "user://capture_run.json"
-	RunRecord.dir = "user://capture_records/adventure"
+	# 设置、进度、一局的存档、对局记录都用这个进程自己的临时目录（user://capture_<进程号>/），截完删掉
+	TestFiles.reset("capture")
+	GameSettings.path = TestFiles.path("settings.cfg", "capture")
+	SaveData.path = TestFiles.path("save.json", "capture")
+	RunSave.path = TestFiles.path("run.json", "capture")
+	RunRecord.dir = TestFiles.path("records/adventure", "capture")
 	# 手机宽度（2376）按手机的样子画：细看面板、菜单项更大，按钮的点击范围扩到 110
 	global_var.touch = width > 2100
 	if global_var.touch and not (args.size() > 3 and args[3] == "nosafe"):
@@ -47,9 +51,7 @@ func _initialize() -> void:
 
 	await _card_pages()
 	await _screens()
-	RunSave.clear()
-	for file in ["capture_settings.cfg", "capture_save.json", "capture_save.json.bak"]:
-		DirAccess.remove_absolute("user://" + file)
+	TestFiles.remove("capture")
 	quit()
 
 

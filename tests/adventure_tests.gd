@@ -2,7 +2,7 @@ extends "res://tests/run_state_tests.gd"
 ## 冒险模式的流程的测试（docs/plans/adventure-logic.md 第 5 节）：效果牌和待选的牌、对手的抽法、一个回合的结算、
 ## 存档点和重来、存档文件，正式数据对得上，机器人用正式数据打完几局。
 ## 由 run_tests.gd 调用。规则的检查用 run_state_tests.gd 的小经济规则和小卡池，加一张小回合表和小对手库（数得清）；
-## 正式数据只查"读得进来、互相对得上"。存档文件用测试专用的 user://test_run.json。
+## 正式数据只查"读得进来、互相对得上"。存档文件用测试专用的（这个进程的临时目录里的 run.json）。
 
 ## 小对手库：第 1 档是打得过的，第 2 档起有二郎神（打不过）；体系只有 a、b
 const LIBRARY := [
@@ -16,11 +16,11 @@ const LIBRARY := [
 	{"code": "erlang / erlang / erlang", "tier": 4, "system": "b"},
 ]
 const SYSTEMS := ["corrode", "shield", "rage", "rally", "inspire", "assist", "lethal", "big", "mixed"]
-const SAVE_PATH := "user://test_run.json"
+const TestFiles := preload("res://tests/test_files.gd")
 
 
 func run() -> Array[String]:
-	RunSave.path = SAVE_PATH
+	RunSave.path = TestFiles.path("run.json")
 	RunSave.clear()
 	_test_formal_data()
 	_test_items()
