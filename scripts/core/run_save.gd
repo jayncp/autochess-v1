@@ -4,6 +4,7 @@ class_name RunSave
 ## 写法沿用 SaveData：先写 .tmp，原文件改名为 .bak，再改名为正式文件；正式文件读不了时读 .bak。
 ## 读的时候核对版本：格式版本比游戏新，对局状态的版本（RunState.VERSION）和游戏的不一样（旧的不升级，直接作废），
 ## 或者战斗规则的版本（BattleSim.VERSION）不一样，这一局不能继续，由界面提示后 clear()。
+## 数据用宽松的规则：这一局里的卡、天赋、效果牌有认不得的（AdventureRun.unknown）才作废，按来自旧版本（old）提示；只是数值变了的接着打。
 
 const VERSION := 1
 
@@ -31,7 +32,7 @@ static func exists() -> bool:
 
 
 ## 存着的一局能不能继续：""（能）、none（没有）、broken（读不了）、newer（来自更新版本的游戏）、
-## old（来自旧版本的游戏，对局状态的格式改过）、rules（战斗规则变了）
+## old（来自旧版本的游戏：对局状态的格式改过，或者有认不得的卡、天赋、效果牌）、rules（战斗规则变了）
 static func check() -> String:
 	return _load()[0]
 
@@ -81,6 +82,8 @@ static func _load() -> Array:
 		return ["old", {}]
 	if int(data.battle_version) != BattleSim.VERSION:
 		return ["rules", {}]
+	if AdventureRun.unknown(data.run):
+		return ["old", {}]
 	return ["", data]
 
 

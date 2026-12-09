@@ -923,7 +923,8 @@ func to_dict() -> Dictionary:
 	}
 
 
-## 从 to_dict 的结果恢复（经过 JSON 的也行）；读回来接着操作，结果和没存过的一样。版本要是 VERSION（旧的由 RunSave 挡掉）
+## 从 to_dict 的结果恢复（经过 JSON 的也行）；读回来接着操作，结果和没存过的一样。版本要是 VERSION（旧的由 RunSave 挡掉），
+## 里面的卡、天赋、效果牌都要认得（unknown，同样由 RunSave 挡掉）；只是数值变了的照读
 static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 	var state := RunState.new(run_config)
 	state.turn = int(data.turn)
@@ -953,8 +954,14 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 		var entry: Dictionary = raw.duplicate(true)
 		for key in ["turn", "stage", "stored"]:
 			entry[key] = int(entry[key])
+		# 天赋的效果条数在新版本里变了：计数按现在的条数补 0 或截掉
+		var effects: int = run_config.talents[entry.id].effects.size()
 		for key in ["counts", "fired"]:
-			entry[key] = entry[key].map(func(n): return int(n))
+			var counts: Array = entry[key].map(func(n): return int(n))
+			counts.resize(mini(counts.size(), effects))
+			while counts.size() < effects:
+				counts.append(0)
+			entry[key] = counts
 		state.talents.append(entry)
 	state.talent_pool = CardPool.from_dict(data.talent_pool)
 	state.talent_order = data.talent_order.map(func(q): return int(q))
@@ -962,6 +969,40 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 	state.rng.state = str(data.rng.state).to_int()
 	TalentEngine.rebuild(state)
 	return state
+
+
+## 存档（to_dict 的结果）里认不得的 id：牌库、商店、手牌、队列、待选的牌里的卡和效果牌，记住的牌，
+## 选了的、待选的、天赋池里的天赋（talents 是现在的天赋定义，单人的是 TalentDB.solo()）。读档的宽松规则：有认不得的这一局作废
+static func unknown(data: Dictionary, talents: Dictionary) -> Array:
+	var cards: Array = data.pool.counts.keys() + data.pool.removed.keys() + data.shop.filter(func(id): return id != "")
+	var talent_ids: Array = data.talent_pool.counts.keys() + data.talent_pool.removed.keys()
+	var found := []
+	for item in data.hand:
+		if not CardDB.has(item.card) and not ItemDB.has(item.card):
+			found.append(item.card)
+		if item.equip != "":
+			cards.append(item.equip)
+	for unit in data.lineup:
+		if unit:
+			cards.append_array([unit.card] + ([unit.equip] if unit.equip != "" else []))
+	for offer in data.pending_cards:
+		cards.append_array(offer.cards)
+		if offer.kind == "pack" and not ItemDB.has(offer.item):
+			found.append(offer.item)
+		elif offer.kind == "pick":
+			talent_ids.append(offer.talent)
+	for offer in data.pending_talents:
+		for slot in offer.slots:
+			talent_ids.append_array(slot)
+	for entry in data.talents:
+		talent_ids.append(entry.id)
+		if entry.from != "":
+			talent_ids.append(entry.from)
+		if entry.kept != "":
+			cards.append(entry.kept)
+	found.append_array(cards.filter(func(id): return not CardDB.has(id)))
+	found.append_array(talent_ids.filter(func(id): return not talents.has(id)))
+	return found
 
 
 # ---- 内部 ----

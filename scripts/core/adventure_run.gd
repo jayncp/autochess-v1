@@ -354,6 +354,19 @@ func to_dict() -> Dictionary:
 	}
 
 
+## 存档（to_dict 的结果）里认不得的：难度、对手的阵容里的卡、对手的卡包，加上玩家的（RunState.unknown）。有就不能接着打
+static func unknown(data: Dictionary) -> Array:
+	if not RunConfig.has_difficulty(data.difficulty):
+		return [data.difficulty]
+	var found := RunState.unknown(data.player, TalentDB.solo())
+	for foe in data.foes:
+		if not LineupCode.read(foe.code).problems.is_empty():
+			found.append(foe.code)
+		if not ItemDB.has(foe.pack):
+			found.append(foe.pack)
+	return found
+
+
 ## 从 to_dict 的结果恢复（经过 JSON 的也行）；设定另给（RunSave 按种子和难度现读）。读回来的就是最近的存档点
 static func from_dict(data: Dictionary, run_config: RunConfig) -> AdventureRun:
 	var run := AdventureRun.new(run_config)

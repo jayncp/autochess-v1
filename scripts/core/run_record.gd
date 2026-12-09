@@ -3,6 +3,8 @@ extends RefCounted
 ## 冒险模式的对局记录（docs/plans/run-record.md 第 3、4 节；文件和字段见 docs/design/save-data.md 第 5 节）：一局一个文件，边打边记。
 ## 只属于单人的冒险：AdventureRun.start、resume 开一份，接在 AdventureRun.on_op 上（这一局拿着它，它不拿这一局：WeakRef）。
 ## 每个做成了的操作记一笔：操作名（方法名）、参数（照调用时的原样，位置是 [区域, 下标]）、操作针对的牌或天赋的 id；没做成的不记。
+## 每个回合记下开始时的数据指纹（GameVersion.fingerprint），读档接着记时 resume 也记一个：读档只挡认不得的卡、天赋、效果牌，
+## 中途换过数据的一局（mixed）不能重演。
 ##
 ## 正在打的一局在 <dir>/current.json，和 run.json 同一个时机写（进入回合、选定对手、开战）。退出再进来接着记，先记一笔 resume
 ## （读回最近的存档点：选定对手那一刻或回合开始）。一局结束（out、clear、stop）或放弃（abandon：开了新的一局）时写成
@@ -51,7 +53,7 @@ static func resume(adventure_run: AdventureRun, write := true) -> RunRecord:
 	var saved := read(current_path()) if write else {}
 	if _continues(saved, adventure_run):
 		record.data = saved
-		record._add("resume", [], [])
+		record._add("resume", [], []).fingerprint = GameVersion.fingerprint()
 		return record
 	if write:
 		abandon()
@@ -94,6 +96,25 @@ static func read(path: String) -> Dictionary:
 	if not (parsed is Dictionary and parsed.get("header") is Dictionary and parsed.get("rounds") is Array):
 		return {}
 	return _ints(parsed)
+
+
+## 中途换过数据：回合开始、读档接着打时的数据指纹不止一种
+static func mixed(record: Dictionary) -> bool:
+	return fingerprints(record).size() > 1
+
+
+## 这一局里出现过的数据指纹（回合开始时的、读档时的），按先后，不重复
+static func fingerprints(record: Dictionary) -> Array:
+	var found := []
+	for round in record.rounds:
+		var seen: Array = [round.get("fingerprint", "")]
+		for entry in round.ops:
+			if entry.op == "resume":
+				seen.append(entry.get("fingerprint", ""))
+		for value in seen:
+			if not value in found:
+				found.append(value)
+	return found
 
 
 ## 一个回合里最后算数的操作：去掉被退回去的（重来退回选定对手那一刻，调整阵容退回开战前，读档退回最近的存档点）
@@ -177,11 +198,11 @@ func _on_op(op: String, args: Array, events: Array) -> void:
 
 
 ## 记一笔：操作名、参数，操作针对的牌或天赋（第一件事里的 card、talent、item：买的、卖的、摆的牌，用的效果牌，选的牌和哪个卡包，
-## 选的、删的天赋）
-func _add(op: String, args: Array, events: Array) -> void:
-	if data.rounds.is_empty():
-		return
+## 选的、删的天赋）。返回记下的这一笔
+func _add(op: String, args: Array, events: Array) -> Dictionary:
 	var entry := {"op": op, "args": args.duplicate(true)}
+	if data.rounds.is_empty():
+		return entry
 	if events:
 		for key in ["card", "talent", "item"]:
 			var id = events[0].get(key)
@@ -190,6 +211,7 @@ func _add(op: String, args: Array, events: Array) -> void:
 	data.rounds[-1].ops.append(entry)
 	if op in DEBUG_OPS:
 		data.header.debug = true
+	return entry
 
 
 ## 结算之后：这一局结束了就写成正式文件，否则开下一个回合
@@ -209,6 +231,7 @@ func _open_round() -> void:
 	var run := _adventure()
 	data.rounds.append({
 		"turn": run.player.turn,
+		"fingerprint": GameVersion.fingerprint(),
 		"foes": run.foes.duplicate(true),
 		"picked": run.picked,
 		"result": "",
