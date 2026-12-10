@@ -4,7 +4,7 @@ class_name ItemDB
 ## - level：快速升级，立即升 1 级（max_level：这一级及以下才能用）；
 ## - clearance：清仓，把场上的角色和装备都按原价卖出；
 ## - target：对着一张牌用（docs/plans/target-items.md）：target 是能对谁用 {type: 角色还是装备, star: 星级或 [最低, 最高]}，
-##   do 和参数是 TalentEngine 里"对着一张牌做"的一种（复制、进化、重铸、置换、打标签、随机的时机、给同种族的牌），天赋、事件共用。
+##   do 和参数是 RunEffects 里"对着一张牌做"的一种（复制、进化、重铸、置换、打标签、随机的时机、给同种族的牌），天赋、事件共用。
 ## 读取 data/items.json（字段见 data/README.md），加载时校验，出错报错。不进牌库、不进阵容码；
 ## 名字和说明在翻译表 item.<id>、item_desc.<id>，图在 assets/items/<id>.png。
 ## 怎么用在 RunState.use 里。
@@ -63,7 +63,7 @@ static func problems(item: Dictionary) -> Array:
 			bad.append("target 要写 type（%s），可以写 star" % ", ".join(CardDB.TYPES))
 		elif target.has("star") and not CardPool.star_ok(target.star):
 			bad.append("target 的 star 要是 1–5 或 [最低, 最高]")
-		bad.append_array(TalentEngine.act_problems(item))
+		bad.append_array(RunEffects.act_problems(item))
 		return bad
 	if item.kind == "level":
 		if not item.get("max_level") is int or item.max_level < 1 or item.max_level > RunState.MAX_LEVEL:

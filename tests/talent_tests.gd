@@ -84,7 +84,7 @@ func _test_talent_data() -> void:
 		for turn in [1, 20]:
 			for e in EventDB._effects_of(EventDB.at_turn(event, turn)) + EventDB._acts_of(EventDB.at_turn(event, turn)):
 				dos[e.do] = true
-	_same(TalentEngine.DOS.keys().filter(func(d): return not dos.has(d)), [], "没有天赋、效果牌、事件用到的效果")
+	_same((RunEffects.DOS.keys() + TalentEngine.PASSIVES.keys()).filter(func(d): return not dos.has(d)), [], "没有天赋、效果牌、事件用到的效果")
 	var rules := RunConfig.load_adventure("easy")
 	var orders: Array = rules.talent_orders.duplicate()
 	orders.sort()
@@ -548,7 +548,7 @@ func _test_actions() -> void:
 	# 事件做的随机另一条天赋：记作那个事件给的，第几次天赋按自己选了几次算；补偿不算它
 	state = _tstate(pool)
 	_take(state, "s")
-	var got_talent := TalentEngine.run(state, {"do": "random_talent", "quality": 2}, "supply")
+	var got_talent := state._event_effects([{"do": "random_talent", "quality": 2}], "supply")
 	var supply := {"kind": "event", "id": "supply"}
 	_same([state.talents.map(func(e): return [e.id, e.stage, e.source]), got_talent[0], state.talent_stars()],
 		[[["s", 1, {}], ["g", 1, supply]], {"type": "talent", "talent": "g", "source": supply}, 1], "事件给的随机天赋")

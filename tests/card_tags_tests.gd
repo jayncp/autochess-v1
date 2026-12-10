@@ -316,7 +316,7 @@ func _test_team_needs() -> void:
 	state.lineup_slots[2] = _item("soldier")
 	_same(kinds.call(state), [[], [], []], "多了一个只有人族的：没有同一个种族")
 	state = _team_state(same, [])
-	_same(TalentEngine.team_tags(state), {}, "场上没有角色")
+	_same(TeamBonus.tags(state), {}, "场上没有角色")
 
 
 ## "每回合开始时，场上的角色战斗力永久 +1"：存在牌上，次数往上加；下场了还带着；存读不丢

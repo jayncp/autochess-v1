@@ -16,7 +16,7 @@ extends RefCounted
 ## 效果牌（ItemDB：卡包、快速升级、清仓、对着目标用的；docs/plans/adventure-logic.md 3.6、target-items.md）也是手牌里的一项
 ## {card: 效果牌 id, tags: []}：只能待在手牌里挪顺序，不能上场、不能当装备、不参与合成，整理手牌时排在最后；可以卖出（丢掉：得 0 金币，
 ## 不算卖出价格的加成，不回牌库，清仓不管它）；use 用掉它，
-## 对着目标用的（kind 是 target）多给一个目标的位置（targets 列出能用的），做什么在 TalentEngine 的"对着一张牌做"里。
+## 对着目标用的（kind 是 target）多给一个目标的位置（targets 列出能用的），做什么在 RunEffects 的"对着一张牌做"里。
 ## 位置写成 [区域, 下标]，区域是 HAND、LINEUP、SHOP。放进手牌时下标是放好之后的位置，超出范围就放在末尾。
 ## 待选的牌最上面那项的第 i 张拖到场上、手牌里时（choose_card 带 to），它的位置是 [PENDING, i]（只出现在 equip 这件事的 from 里）。
 ## 角色身上装着的装备的位置写成 [区域, 下标, EQUIP]（效果牌的目标、原地换）。
@@ -36,13 +36,13 @@ extends RefCounted
 ## - 待处理的事件 pending_events：排队，第一项是现在的：{offer: 摆出的两个事件,
 ##   event: 选了哪个（没选是 ""）, steps: 办了几步}。两个里必须选一个（choose_event）；选了之后一步一步办（event_step：选项、目标），
 ##   办够了（事件的 steps）自动办完；skip_event 是放弃（一步都没办，能放弃的才行）或停下（办过一步之后）。办完、放弃之后这一项去掉，
-##   记进 event_log。没处理完时别的操作照常（商店也能用），只是不能选对手、开战。事件的定义在设定里（RunConfig.events），效果在 TalentEngine。
+##   记进 event_log。没处理完时别的操作照常（商店也能用），只是不能选对手、开战。事件的定义在设定里（RunConfig.events），效果在 RunEffects。
 ## 摆出来的牌、天赋算已经从牌库、天赋池拿出，没选的放回。三样都会挡住选对手、开战（waiting 给原因，天赋、事件、牌的先后）。
 ## 生命（life、max_life）的上限和每次扣多少由流程（AdventureRun）给，打完一场之后的事在 after_battle 里。
 ## 玩家的操作（PLAYER_OPS）做成之后调 on_op（可以不给）：冒险模式的对局记录经 AdventureRun 接在这里，这里不认识记录。
 ## 存和读（写成字典、读回来、查认不得的 id）在 RunStateCodec。
 ##
-## 天赋（3.9，定义和写法的校验在 TalentDB，效果在 TalentEngine）：每个玩家一个天赋池；流程在天赋的回合调 offer_talents
+## 天赋（3.9，定义和写法的校验在 TalentDB，触发在 TalentEngine，做什么在 RunEffects）：每个玩家一个天赋池；流程在天赋的回合调 offer_talents
 ## 摆出 6 张。这里只存天赋的状态（talents、talent_pool、talent_order），效果都在 TalentEngine：每个操作做完之后，
 ## 天赋看这个操作"发生了什么"（_finish → TalentEngine.react），该触发的做掉，做出来的事也接着看。
 ## 一直生效的（改数的条目、金币的下限、不能做的操作、全队的加成有哪几条）不存档，由 TalentEngine.rebuild 从选了的天赋现算：
@@ -188,7 +188,7 @@ var gold_floor := 0
 var modifiers: Array = []
 ## 这个回合不能做的操作：refresh、buy、level_up、sell（平时是空的）
 var blocked: Array = []
-## 全队的加成有哪几条：每条 {talent, effect}（天赋的 id、那一条效果），给场上的牌的标签由 TalentEngine.team_tags 按阵容现算
+## 全队的加成有哪几条：每条 {talent, effect}（天赋的 id、那一条效果），给场上的牌的标签由 TeamBonus.tags 按阵容现算
 var team: Array = []
 ## 负债：这个回合开始时（发完钱、回合开始时的天赋做完）金币小于 0。透支的天赋按它禁止操作
 var debt := false
@@ -574,14 +574,14 @@ static func equip_id(item: Dictionary) -> String:
 ## 一个位置上的牌现在的全部标签（卡面、细看面板、战斗都按它算）：{card: 角色的, equip: 装备的}。角色的是牌自己的，
 ## 场上的再接上全队的加成现算的；单独的装备是 {card: [], equip: 它自己的}（同卡牌节点的 [角色 id, 装备 id]）；没有牌、效果牌是两个空的
 func tags_at(at: Array) -> Dictionary:
-	var team := TalentEngine.team_tags(self) if at[0] == LINEUP else {}
+	var team := TeamBonus.tags(self) if at[0] == LINEUP else {}
 	return _tags_of(item_at(at), team.get(at[1], []))
 
 
 ## 交给战斗：BattleSim 要的 [[角色 id, 装备 id, 角色的标签, 装备的标签], ...]（标签见 tags_at），只算解锁了的卡位，
 ## 空格去掉、后面的往前补
 func lineup() -> Array:
-	var team := TalentEngine.team_tags(self)
+	var team := TeamBonus.tags(self)
 	var units := []
 	for i in slots():
 		var unit: Dictionary = lineup_slots[i]
@@ -834,7 +834,7 @@ func targets(i: int) -> Array:
 
 
 ## 对着一张牌做的 act（效果牌、事件的）能不能对 at 的牌做：先看 target 写的类型（一种或几种）、星级的范围、觉醒的行不行
-## （awakened 为 false 时不行），再问这种效果自己的条件（TalentEngine.aim）
+## （awakened 为 false 时不行），再问这种效果自己的条件（RunEffects.aim）
 func _aim(target: Dictionary, act: Dictionary, at: Array) -> String:
 	if at.size() < 2 or not at[0] in [HAND, LINEUP] or not at[1] is int \
 			or at.size() > 3 or at.size() > 2 and at[2] != EQUIP:
@@ -847,12 +847,12 @@ func _aim(target: Dictionary, act: Dictionary, at: Array) -> String:
 	var stars: Array = target.star if target.get("star") is Array else [target.get("star", 1), target.get("star", 5)]
 	if star < stars[0] or star > stars[1]:
 		return "invalid"
-	return TalentEngine.aim(self, act, at)
+	return RunEffects.aim(self, act, at)
 
 
 ## 用掉手牌第 i 张效果牌。卡包是打开：按条件从牌库抽几种不同的（按剩余张数和星级的倍数加权，不够有几张出几张），
 ## 拿出牌库，放在待选的牌的最上面（已经有没选完的也能开）。快速升级：立即升 1 级（经验留着）。清仓：场上的角色和装备都按原价卖出。
-## 对着目标用的：at 是目标（用之前的位置），先拿掉这张效果牌，再对目标做（TalentEngine.act）
+## 对着目标用的：at 是目标（用之前的位置），先拿掉这张效果牌，再对目标做（RunEffects.act）
 func use(i: int, at := []) -> Outcome:
 	var why := can_use(i, at)
 	if why:
@@ -883,7 +883,7 @@ func use(i: int, at := []) -> Outcome:
 			if target[0] == HAND and target[1] > i:
 				target[1] -= 1
 			used["at"] = target
-			events.append_array(TalentEngine.act(self, def, target, id))
+			events.append_array(RunEffects.act(self, def, target, id))
 	return _done("use", [i, at] if def.kind == "target" else [i], _finish(events))
 
 
@@ -1022,7 +1022,7 @@ func choose_talent(index: int) -> Outcome:
 	return _done("choose_talent", [index], _finish(events))
 
 
-# ---- 特殊事件（docs/plans/events.md；定义在 RunConfig.events，效果在 TalentEngine）----
+# ---- 特殊事件（docs/plans/events.md；定义在 RunConfig.events，效果在 RunEffects）----
 
 ## 现在要处理的事件（待处理的事件的第一项），没有是 {}
 func event_offer() -> Dictionary:
@@ -1066,8 +1066,7 @@ func choose_event(index: int) -> Outcome:
 	head.event = id
 	var def := event_def()
 	var events: Array = [{"type": "choose", "kind": "event", "index": index, "event": id}]
-	for e in def.get("effects", []):
-		events.append_array(TalentEngine.run(self, e, id))
+	events.append_array(_event_effects(def.get("effects", []), id))
 	if def.steps == 0:
 		events.append_array(_end_event("done"))
 	return _done("choose_event", [index], _finish(events))
@@ -1095,7 +1094,7 @@ func can_event_step(option: int, targets: Array = []) -> String:
 		if targets:
 			return "invalid"
 		for e in opt.effects:
-			var ready := TalentEngine.ready(self, e)
+			var ready := RunEffects.ready(self, e)
 			if ready:
 				return ready
 		return "" if can_afford(event_price(option)) else "no_gold"
@@ -1128,7 +1127,7 @@ func event_price(option: int, targets: Array = []) -> int:
 	return int(price)
 
 
-## 办一步：付钱，做这个选项的效果（不对着牌做的）或对着目标做（熔炼这种 pair 的把两张一起给 TalentEngine.act）；
+## 办一步：付钱，做这个选项的效果（不对着牌做的）或对着目标做（熔炼这种 pair 的把两张一起给 RunEffects.act）；
 ## 办够了（事件的 steps）就办完
 func event_step(option: int, targets: Array = []) -> Outcome:
 	var why := can_event_step(option, targets)
@@ -1141,10 +1140,9 @@ func event_step(option: int, targets: Array = []) -> Outcome:
 	gold -= cost
 	var events: Array = [{"type": "event_step", "event": head.event, "option": option, "at": targets.duplicate(true), "cost": cost}]
 	if opt.has("effects"):
-		for e in opt.effects:
-			events.append_array(TalentEngine.run(self, e, head.event))
+		events.append_array(_event_effects(opt.effects, head.event))
 	else:
-		events.append_array(TalentEngine.act(self, opt.act, targets if def.get("pair", false) else targets[0], head.event))
+		events.append_array(RunEffects.act(self, opt.act, targets if def.get("pair", false) else targets[0], head.event))
 	head.steps += 1
 	if head.steps >= def.steps:
 		events.append_array(_end_event("done"))
@@ -1227,10 +1225,15 @@ func _end_event(end: String) -> Array:
 
 ## 直接做几条事件的效果（流程调：精英赢了给的 reward；source 是事件的 id），做完天赋看一遍
 func run_effects(effects: Array, source: String) -> Outcome:
+	return _finish(_event_effects(effects, source))
+
+
+## 事件 id 做几条一次性的效果（RunEffects.run；第几次天赋按自己选了几次算）：返回发生了什么，不触发天赋
+func _event_effects(effects: Array, id: String) -> Array:
 	var events := []
 	for e in effects:
-		events.append_array(TalentEngine.run(self, e, source))
-	return _finish(events)
+		events.append_array(RunEffects.run(self, e, RunEffects.Context.new("event", id, talent_picks())))
+	return events
 
 
 ## 调试控制台的入口：直接加金币（不触发天赋；对局记录里看得出用过）
