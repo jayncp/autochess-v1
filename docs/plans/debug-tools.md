@@ -1,6 +1,6 @@
 # 调试工具
 
-> 状态：做完了（issue #81，分支 `debug-tools`，等用户审；执行记录在末尾）。排在特殊事件（[events.md](events.md)，#78）之后、系统性的审查和清理之前；用户的整体试玩用得上。
+> 状态：做完了（issue #81，PR #82，执行记录在末尾）。排在特殊事件（[events.md](events.md)，#78）之后、系统性的审查和清理之前；用户的整体试玩用得上。
 > 相关：对局记录 [run-record.md](run-record.md)；机器人 `RunBot`（`just run-demo`、`just adventure-stats` 用的那个）。
 
 ## 1. 要做成什么
