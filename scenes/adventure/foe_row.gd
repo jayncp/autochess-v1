@@ -144,9 +144,13 @@ func show_run(run: AdventureRun) -> void:
 ## 一个对手赢了给的：卡包的图，精英是事件的图标
 static func reward_image(foe: Dictionary, size: float) -> TextureRect:
 	var image := pack_image(foe.pack, size)
-	if foe.get("elite", "") != "":
-		image.texture = EventCard.icon(foe.elite)
+	image.texture = reward_texture(foe)
 	return image
+
+
+## 同上，只要贴图（对局记录的页面用）
+static func reward_texture(foe: Dictionary) -> Texture2D:
+	return EventCard.icon(foe.elite) if foe.get("elite", "") != "" else CardFace.item_art(foe.get("pack", ""))
 
 
 ## 卡包的图（效果牌的卡图），size 见方

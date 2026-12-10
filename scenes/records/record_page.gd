@@ -281,7 +281,7 @@ func _row(round: Dictionary) -> TilePanel:
 		var enemy: Array = RunRecord.lineup_of(battles[-1].enemy) if battles else AdventureRun.lineup_of(foe.code)
 		foe_box.add_child(_units(enemy))
 	line.add_child(foe_box)
-	var pack := _icon(FoeRow.reward_image(foe, 56).texture if foe else null, 56)
+	var pack := _icon(FoeRow.reward_texture(foe) if foe else null, 56)
 	pack.name = "Pack"
 	pack.modulate = Color.WHITE if round.result == "win" else Color(0.55, 0.55, 0.6, 0.55)
 	line.add_child(pack)
