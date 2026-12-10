@@ -17,7 +17,8 @@ extends Control
 ## 从商店拖的牌：follow_price 不为 0 时跟手的小卡左上角带着价格金币（压住星级）。
 ## 盖住整个界面、接收点击（拖动时页面上的按钮不响应）；图层在盖着的一层（Modal）下面。
 ## 点选目标（open_pick，冒险模式对着目标用的效果牌，docs/plans/target-items.md 第 6 节）：同样压暗、画出能选的目标（区域），
-## 没有跟手的小卡和大图；上面一行提示"选一个目标"和这张效果牌的小图。点哪个目标、取消由 BoardDrag 的子类处理（point、zone_at）。
+## 没有跟手的小卡和大图；上面一行提示"选一个目标"和这张效果牌的小图。已经选了的牌（熔炼的第一张）是 style chosen 的区域：
+## 青色的实线框、不写字（和能选的金色虚线分开）。点哪个目标、取消由 BoardDrag 的子类处理（point、zone_at）。
 
 const Z := 1400
 const DIM_SHADER := preload("res://scenes/components/board/drag_dim.gdshader")
@@ -35,6 +36,8 @@ const STYLES := {
 	"use": {"fill": Color(0.45, 0.95, 1, 0.2), "edge": Color(0.6, 1, 1, 0.8), "hot": Color("8ee6ee"), "hot_text": Color("06262a")},
 	"use_off": {"fill": Color(0.62, 0.64, 0.7, 0.12), "edge": Color(0.75, 0.77, 0.82, 0.6), "hot": Color(0.17, 0.18, 0.22, 0.94), "hot_text": Color("b9bdc8")},
 }
+## 已经选了的牌（点选目标时）：青色的实线框
+const CHOSEN := Color("4fd1c5")
 ## 右下角卖出那一条：底色（平时、指针在上面时）、里侧上角的圆角
 const SELL := {"fill": Color(0.5, 0.1, 0.09, 0.94), "hot": Color(0.78, 0.16, 0.12, 0.97), "edge": Color(1, 0.55, 0.45, 0.8)}
 const SELL_RADIUS := 44.0
@@ -296,6 +299,9 @@ func _draw_zones() -> void:
 		if zone["style"] == "sell":
 			_draw_sell(zone, zone == hot)
 			continue
+		if zone["style"] == "chosen":
+			_draw_chosen(zone.rect, zone == hot)
+			continue
 		var style: Dictionary = STYLES[zone["style"]]
 		var on: bool = zone == hot
 		var rect: Rect2 = zone.rect
@@ -343,6 +349,22 @@ func _draw_zones() -> void:
 			center = Vector2(rect.get_center().x, minf(y, rect.end.y - 8 - pill.y / 2))
 		_pill(_marks, Rect2(center - pill / 2, pill), text, font_size,
 			style.hot if on else Color(0.03, 0.04, 0.094, 0.88), style.hot_text if on else style.text, Color.BLACK if on else style.edge, on)
+
+
+## 已经选了的牌：青色的实线框和外发光，不写字；指针在上面时更亮
+func _draw_chosen(rect: Rect2, on: bool) -> void:
+	var glow := StyleBoxFlat.new()
+	glow.draw_center = false
+	glow.set_corner_radius_all(roundi(RADIUS))
+	glow.shadow_color = Color(CHOSEN, 0.7 if on else 0.45)
+	glow.shadow_size = 34 if on else 22
+	_marks.draw_style_box(glow, rect)
+	var box := StyleBoxFlat.new()
+	box.set_corner_radius_all(roundi(RADIUS))
+	box.bg_color = Color(CHOSEN, 0.14 if on else 0.08)
+	box.border_color = CHOSEN.lightened(0.3) if on else CHOSEN
+	box.set_border_width_all(5)
+	_marks.draw_style_box(box, rect.grow(2))
 
 
 ## 右下角卖出那一条：红色底（里侧上角大圆角），"卖出"，下面金币和得几

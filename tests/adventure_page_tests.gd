@@ -53,6 +53,7 @@ func run_all(manager_: Node) -> Array[String]:
 	await _check_talent_shown()
 	await _check_level_item()
 	await _check_event()
+	await _check_event_pick()
 	await _check_extras()
 	await _check_save_quit()
 	await _check_out()
@@ -347,6 +348,32 @@ func _check_talent_shown() -> void:
 	if _badges(status) != run.talent_seats() or not TalentDB.desc(id) in status.find_children("*", "Label", true, false).map(func(l): return l.text):
 		_fail("概况里的天赋应是徽章和说明，没到的是座：%s" % [_badges(status)])
 	status.close()
+	await runner._frames(1)
+
+
+## 事件的点选目标（熔炼）：选了第一张，它用青色的框包着（排在最前面的 chosen 区域，不写字），能选的第二张照旧。查完取消、放弃这个事件
+func _check_event_pick() -> void:
+	page.refresh(state.offer_events(["smelt", "supply"]).events)
+	await runner._frames(2)
+	page.event_layer.chose.emit(0)
+	await runner._frames(1)
+	page.event_layer.stepped.emit(0)
+	await runner._frames(1)
+	var board: BuildBoard = page.board
+	if board.picking == null:
+		_fail("熔炼点“选两张牌”应进入点选目标")
+		return
+	var zone: Dictionary = board.layer.zones.filter(func(z): return board.layer.zone_at(z.rect.get_center()) == z)[0]
+	var first: Array = zone.target
+	board.pick_at(zone.rect.get_center())
+	await runner._frames(2)
+	var chosen: Array = board.layer.zones.filter(func(z): return z.style == "chosen") if board.layer else []
+	if chosen.map(func(z): return z.target) != [first] or board.layer.zones[0].style != "chosen" or chosen[0].label != "" \
+			or not board.layer.zones.any(func(z): return z.style == "slot"):
+		_fail("熔炼选了第一张：它是青色框的区域（排在最前、不写字），后面是能选的第二张")
+	board.end_pick()
+	await runner._frames(1)
+	page.apply(state.skip_event())
 	await runner._frames(1)
 
 

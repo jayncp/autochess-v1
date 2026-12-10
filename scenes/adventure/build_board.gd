@@ -589,28 +589,42 @@ func zones_for(targets: Array, label: String) -> Array:
 	var zones := []
 	var hand_zones := []
 	for at in targets:
-		var place: Array = at.slice(0, 2)
-		var rect: Rect2
-		if at[0] == RunState.LINEUP:
-			rect = slot_rect(slots[at[1]])
-		else:
-			var node = card_at(place)
-			if node == null:
-				continue
-			rect = _rect(node)
-		var zone := {"rect": rect, "label": label, "target": at, "style": "slot"}
-		if at.size() > 2 and place in targets:
-			var node = card_at(place)
-			if node:
-				var box: Rect2 = node.face.equip_rect()
-				zone.rect = Rect2(_rect(node).position + box.position, box.size)
-				zone.label = ""
+		var inset: bool = at.size() > 2 and at.slice(0, 2) in targets
+		var rect := _target_rect(at, inset)
+		if not rect.has_area():
+			continue
+		var zone := {"rect": rect, "label": "" if inset else label, "target": at, "style": "slot"}
+		if inset:
 			insets.append(zone)
 		elif at[0] == RunState.LINEUP:
 			zones.append(zone)
 		else:
 			hand_zones.push_front(zone)
 	return insets + zones + hand_zones
+
+
+## 已经选了的牌的区域（熔炼选第二张时的第一张）：style chosen（青色的实线框、不写字），角色身上的装备是卡上装备的那一小块；
+## 排在能选的目标前面。区域的 target 是它的位置
+func chosen_zones(chosen: Array) -> Array:
+	var zones := []
+	for at in chosen:
+		var rect := _target_rect(at, at.size() > 2)
+		if rect.has_area():
+			zones.append({"rect": rect, "label": "", "target": at, "style": "chosen"})
+	return zones
+
+
+## 一个位置的牌的范围：场上的是卡位，手牌里的是卡牌；inset 为真时是角色卡上装备的那一小块。没有这张牌时是空的
+func _target_rect(at: Array, inset: bool) -> Rect2:
+	var node = card_at(at.slice(0, 2))
+	if inset:
+		if node == null:
+			return Rect2()
+		var box: Rect2 = node.face.equip_rect()
+		return Rect2(_rect(node).position + box.position, box.size)
+	if at[0] == RunState.LINEUP:
+		return slot_rect(slots[at[1]])
+	return _rect(node) if node else Rect2()
 
 
 ## 进入点选目标的状态（细看面板的"使用"、双击）；一个能用的目标都没有时牌抖一下
