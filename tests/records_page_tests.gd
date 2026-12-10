@@ -101,9 +101,7 @@ func _make_records() -> void:
 		var run := AdventureRun.start(seed_value, "easy", true)
 		var bot := RunBot.new(run.player)
 		while run.end == "" and not (seed_value == 43 and run.player.turn == 4):
-			bot.play(run)
-			run.battle()
-			run.settle()
+			bot.play_round(run)
 	AdventureRun.start(44, "easy", true)
 	AdventureRun.current = null
 	RunSave.clear()

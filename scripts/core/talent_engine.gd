@@ -126,7 +126,7 @@ static func listened() -> Array:
 	return _events
 
 
-## 拿到一条天赋（第 stage 次天赋时；source 是来源 {kind, id}：talent 别的天赋给的、event 事件给的、debug 调试版拿的，自己选的是空的）：
+## 拿到一条天赋（第 stage 次天赋时；source 是来源 {kind, id}：talent 别的天赋给的、event 事件给的、debug 调试控制台给的，自己选的是空的）：
 ## 记进 talents，重算一直生效的，拿到时该做的做掉（拿到时的、等级已经到了的"升到几级时"）
 static func take(state: RunState, id: String, stage: int, source := {}) -> Array:
 	var effects: Array = state.config.talents[id].effects

@@ -94,7 +94,18 @@ func _show_record(path: String, back_to: Callable) -> void:
 	var page := RecordPage.create(path)
 	page.back.connect(back_to)
 	page.start_battle.connect(_on_start_battle)
+	page.play_from.connect(func(index: int, redo: bool): _play_from(path, index, redo))
 	_switch(page)
+
+
+## 从对局记录的第 index 个回合接着打（开发模式，docs/plans/debug-tools.md 第 5 节）：进备战页面。redo 为真时（"接着打"）
+## 回到记录停下的那一刻；重做不下去时停在这个回合的开始，进页面之后提示一句
+func _play_from(path: String, index: int, redo: bool) -> void:
+	var record := RunRecord.read(path)
+	var round: Dictionary = record.rounds[index]
+	var redone := redo and RunRecord.redoable(record, round)
+	AdventureRun.start_from(record, round, path.get_file(), redone)
+	_open_adventure(tr("ui.records.redo_failed") if redo and not redone else "")
 
 
 ## 换成新场景：去掉主菜单或当前场景
@@ -142,10 +153,11 @@ func _new_run(difficulty: String) -> void:
 	_open_adventure()
 
 
-## 备战页面（这一局在 AdventureRun.current）；保存并退出回主菜单
-func _open_adventure() -> void:
+## 备战页面（这一局在 AdventureRun.current）；保存并退出回主菜单。调试的代打之后重新载入（note 不为空时载入之后提示一句）
+func _open_adventure(note := "") -> void:
 	var page := ADVENTURE.instantiate()
 	page.start_battle.connect(_on_start_battle)
+	page.reload.connect(_open_adventure)
 	page.back_to_menu.connect(func():
 		AdventureRun.current = null
 		load_menu_scene())
@@ -154,6 +166,8 @@ func _open_adventure() -> void:
 		AdventureRun.current = null
 		_show_summary(run))
 	_switch(page)
+	if note:
+		Dialog.notice(page, tr("ui.dialog.hint"), note)
 
 
 ## 一局结束的结算页（出局、止步、通关）：主菜单，或者再来一局（这一版直接开始，以后进选难度）

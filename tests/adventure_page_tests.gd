@@ -429,7 +429,8 @@ func _check_extras() -> void:
 	if plaque.extra_count() != 0 or plaque._extra_shown or status.find_child("Extras", true, false):
 		_fail("没有额外的天赋时牌子上不应有“+N”，概况里不应有“额外”")
 	status.close()
-	page.open_menu().find_child("DebugTalent", true, false).pressed.emit()
+	var talents: ItemChooser = page.open_console().open_talents()
+	talents.shown().filter(func(b): return not b.disabled)[0].pressed.emit()
 	await runner._frames(1)
 	page.refresh(TalentEngine.take(state, "t132", 2))
 	await runner._frames(1)
@@ -661,7 +662,7 @@ func _check_level_item() -> void:
 ## 摆出两个事件（docs/plans/events.md 第 6 节）：事件的弹窗自动打开，两张事件卡；收起之后主按钮是"处理事件"、指南针亮，
 ## 选对手的那一层只能看（"先处理事件"）；指南针再打开。复制：选了之后是"选择目标"，点了收起弹窗、进入点选目标，点场上第 1 格就复制、
 ## 事件办完（主按钮回到"选对手"、指南针灰）。魔鬼交易：点了先确认（红色的确定），成交之后生命和上限各少 1。特训：选了之后"放弃"
-## 要确认，放弃了记成 skip。精英的回合：对手那一行是"精英"的牌子和精英的图标，选对手的那一层只有一排。调试版"指定下一个事件"
+## 要确认，放弃了记成 skip。精英的回合：对手那一行是"精英"的牌子和精英的图标，选对手的那一层只有一排。调试控制台的"指定下一个事件"
 func _check_event() -> void:
 	var offer := func(pair: Array) -> void:
 		page.refresh(state.offer_events(pair).events)
@@ -744,7 +745,7 @@ func _check_event() -> void:
 	run.foes = foes
 	page.foe_row.set_meta("key", [])
 	page.refresh()
-	var chooser: ItemChooser = page.open_event_chooser()
+	var chooser: ItemChooser = page.open_console().open_events()
 	await runner._frames(1)
 	chooser.find_child("smelt", true, false).pressed.emit()
 	await runner._frames(1)

@@ -21,6 +21,7 @@ func _initialize() -> void:
 	run = AdventureRun.new(RunConfig.for_adventure(seed_value))
 	var rounds := int(args[1]) if args.size() > 1 else run.rounds()
 	bot = RunBot.new(run.player, _do)
+	bot.on_fight = func(_r: AdventureRun) -> void: _print_board()
 	bot.pick_mode = RunBot.STRONG if "strong" in args else RunBot.WEAK
 	print("冒险模式的演示：种子 %d，简单难度，%d 条命，最多 %d 个回合；选对手：%s" % [seed_value, run.player.max_life, rounds,
 		"打得过就选强的" if bot.pick_mode == RunBot.STRONG else "一直选弱的"])
@@ -55,24 +56,14 @@ func _initialize() -> void:
 	quit()
 
 
-## 一个回合：开卡包、运营、选对手（RunBot.play），开战，结算（进入下一回合）
+## 一个回合（RunBot.play_round）：开卡包、运营、选对手，开战，结算（进入下一回合）；出声的那一局先打印对手，开战前打印阵容（on_fight），
+## 每一步由机器人的 on_step 打印
 func _play_round(r: AdventureRun, b: RunBot, loud: bool) -> void:
 	if loud:
 		_print_foes()
-	b.play(r)
-	if loud:
-		_print_board()
-	var fought := r.battle()
-	if loud:
-		_do("开战", fought)
-	if not fought.ok():
-		return
-	var turn := r.player.turn
-	var settled := r.settle()
-	if loud:
-		_do("结算", settled)
-		if r.end == "":
-			print("\n========== 第 %d 回合 ==========" % (turn + 1))
+	var settled := b.play_round(r)
+	if loud and settled.ok() and r.end == "":
+		print("\n========== 第 %d 回合 ==========" % r.player.turn)
 
 
 # ---- 打印 ----

@@ -1,0 +1,10 @@
+{
+  "name": "第 6 回合：打精英",
+  "seed": 3,
+  "steps": [
+    {"op": "debug_event", "args": ["elite"]},
+    {"bot_to": 5},
+    {"op": "choose_event", "args": [0]},
+    {"bot": 1}
+  ]
+}

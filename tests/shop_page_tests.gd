@@ -2,7 +2,7 @@ extends RefCounted
 ## 冒险模式备战页面的商店那一半的冒烟检查（docs/plans/shop-build-dev.md 第 4、6 节），由 run_tests.gd 的冒烟流程调用：
 ## 从主菜单进入；页面上的数和 RunState 一致；点商店的牌买、买不起不买；每一种拖放（商店到手牌、空卡位、有人的卡位、角色身上；
 ## 手牌到卡位、手牌里换位置、卖出；场上互换、回手牌）亮哪些区域、写什么；细看面板的按钮（上场、卖出、拆开、回手牌）和双击上场；
-## 三张合成；刷新、锁定、升级、整理手牌；菜单（调试版的加 50 金币、保存并退出）；开战再回来进入下一回合。
+## 三张合成；刷新、锁定、升级、整理手牌；菜单（开发模式的调试控制台：金币 +50、拿一张效果牌；保存并退出）；开战再回来进入下一回合。
 ## 一局的流程（选对手、卡包、重来、结算页、入口）在 adventure_page_tests.gd。
 ## 用正式数据，开局的牌库和商店由固定种子定；需要的牌直接摆进状态（从牌库拿，张数守恒）。存档用测试专用的文件。
 
@@ -419,25 +419,37 @@ func _check_target_items() -> void:
 		_fail("选了第一张：老虎原地换成它（凑齐三张时合成觉醒），标签留着，实际 %s" % [state.lineup_slots[0]])
 
 
-## 菜单：继续、设置、加 50 金币、拿一张效果牌、指定下一个事件、随机拿一条天赋（调试版才有；测试是调试版）、保存并退出（不确认，最后检查）
+## 菜单：继续、设置、保存并退出（不确认，最后检查）；开发模式开着时多一项"调试"（调试控制台：金币 +50 不关、拿一张效果牌）
 func _check_menu(_manager: Node) -> void:
+	GameSettings.dev_mode = false
 	var menu: GameMenu = page.open_menu()
 	var items: Array = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
-	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.shop.add_gold", "ui.adventure.debug_item", "ui.adventure.debug_event",
-			"ui.adventure.debug_talent", "ui.adventure.save_quit"]:
-		_fail("菜单项应是继续、设置、加 50 金币、拿一张效果牌、指定下一个事件、随机拿一条天赋、保存并退出，实际 %s" % [items])
-	var gold := state.gold
-	menu.find_child("AddGold", true, false).pressed.emit()
-	await runner._frames(1)
-	if state.gold != gold + 50:
-		_fail("加 50 金币后应多 50")
-	# 拿一张效果牌：每种一个按钮，点了进手牌、面板关掉
+	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.adventure.save_quit"]:
+		_fail("开发模式关着：菜单项应是继续、设置、保存并退出，实际 %s" % [items])
+	menu.close()
+	GameSettings.dev_mode = true
 	menu = page.open_menu()
-	menu.find_child("DebugItem", true, false).pressed.emit()
+	items = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
+	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.adventure.debug", "ui.adventure.save_quit"]:
+		_fail("开发模式开着：菜单项应是继续、设置、调试、保存并退出，实际 %s" % [items])
+	menu.find_child("Debug", true, false).pressed.emit()
+	await runner._frames(1)
+	var consoles := page.find_children("*", "DebugConsole", true, false)
+	if consoles.size() != 1:
+		_fail("点“调试”应打开调试控制台")
+		return
+	var gold := state.gold
+	consoles[0].find_child("Gold50", true, false).pressed.emit()
+	await runner._frames(1)
+	if state.gold != gold + 50 or consoles[0].is_queued_for_deletion():
+		_fail("金币 +50 后应多 50、控制台不关")
+	# 拿一张效果牌：每种一个按钮，点了进手牌、面板关掉
+	consoles[0].find_child("Item", true, false).pressed.emit()
 	await runner._frames(1)
 	var choosers := page.find_children("*", "ItemChooser", true, false)
-	if choosers.size() != 1 or choosers[0].find_children("*", "UiButton", true, false).size() != ItemDB.all().size():
-		_fail("拿一张效果牌应打开每种一个按钮的面板")
+	if choosers.size() != 1 or choosers[0].find_children("*", "UiButton", true, false).size() != ItemDB.all().size() \
+			or is_instance_valid(consoles[0]) and not consoles[0].is_queued_for_deletion():
+		_fail("拿一张效果牌应关掉控制台、打开每种一个按钮的面板")
 		return
 	var hand_size := state.hand.size()
 	choosers[0].find_child("protein", true, false).pressed.emit()
@@ -446,6 +458,7 @@ func _check_menu(_manager: Node) -> void:
 		_fail("点蛋白粉应拿到一张、面板关掉")
 	state.hand.pop_back()
 	page.refresh()
+	GameSettings.dev_mode = false
 
 
 ## 开战：双方的阵容交给战斗（对手是这一回合选定的那个）；打完回来进入下一回合（发了金币、商店锁着就不换）

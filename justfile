@@ -48,6 +48,11 @@ adventure-stats games="200":
 run-record file:
     {{limit}} {{godot}} --headless --path . --script res://cli/run_record.gd -- "{{invocation_directory()}}" "{{file}}"
 
+# 构造对局（调试）：按脚本（写法见 scripts/core/run_build.gd 的开头，tests/builds/ 有几份）跑一局，写成一份对局记录放进玩家的对局记录目录、
+# 标上"留着"，打印文件的位置和每个回合的概要；哪一步没做成就停下，报是第几步、为什么
+run-build file:
+    {{limit}} {{godot}} --headless --path . --script res://cli/run_build.gd -- "{{invocation_directory()}}" "{{file}}"
+
 # 冒险模式的对手库（data/opponents.json）：按档、体系列出来，卡名是中文
 opponents *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/opponents.gd -- {{args}}

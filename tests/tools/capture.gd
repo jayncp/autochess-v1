@@ -44,6 +44,11 @@ func _initialize() -> void:
 		TestFiles.remove("capture")
 		quit()
 		return
+	if OS.get_environment("SHOTS") == "debug":
+		await _debug_shots(manager)
+		TestFiles.remove("capture")
+		quit()
+		return
 	await _shot("menu")
 	manager.free()
 
@@ -527,6 +532,7 @@ func _screens() -> void:
 
 	await _shop_shots(manager)
 	await _adventure_shots(manager)
+	await _debug_shots(manager)
 
 	# 设置：第 1 关已通关
 	SaveData.mark_cleared(LevelDB.all().keys()[0])
@@ -1308,7 +1314,7 @@ func _target_item_shots(manager: Node) -> void:
 ## 特殊事件（docs/plans/events.md 第 6 节）：七张事件卡一览；弹窗里摆出的两张（补给、魔鬼交易）、魔鬼交易的确认；
 ## 选了之后的内容（补给的五样，生命满了那一样灰着；特训的三样）；复制的点选目标（虎人身上的战旗是那一小块）；熔炼选第二张；
 ## 变化摆出的三张、选完之后弹窗再打开（还能做 1 次、完成）；收起之后的主按钮和指南针、选对手那一层"先处理事件"；
-## 这一局的概况里选过的事件；精英的回合（牌子、对手那一行、选对手那一层、选了之后）；调试版"指定下一个事件"
+## 这一局的概况里选过的事件；精英的回合（牌子、对手那一行、选对手那一层、选了之后）；调试控制台的"指定下一个事件"
 func _event_shots(manager: Node) -> void:
 	var sheet := ColorRect.new()
 	sheet.color = Color(0.03, 0.04, 0.09)
@@ -1399,7 +1405,7 @@ func _event_shots(manager: Node) -> void:
 	await _shot("adv_event_status")
 	for status in page.find_children("*", "RunStatus", true, false):
 		status.free()
-	page.open_event_chooser()
+	page.open_console().open_events()
 	await _frames(4)
 	await _shot("adv_event_debug")
 	for chooser in page.find_children("*", "ItemChooser", true, false):
@@ -1433,7 +1439,7 @@ func _event_shots(manager: Node) -> void:
 
 
 ## 额外的天赋（不占座的），三种来源各一条：样稿的那一局里第 3 回合选的换成 t132（随机给了另一条），第 5 回合魔鬼交易给一条（现在的事件不给天赋，
-## 直接记一条），再用调试入口随机拿一条：牌子上的"+3"（压着右边框）、PC 悬停在"+N"上右边的小牌子、概况里"额外"一行（徽章、说明、来源）
+## 直接记一条），再用调试入口拿一条（天赋池里的第一条）：牌子上的"+3"（压着右边框）、PC 悬停在"+N"上右边的小牌子、概况里"额外"一行（徽章、说明、来源）
 func _extra_shots(manager: Node) -> void:
 	var run := await _adventure_run(manager)
 	var page: Control = manager.current_scene
@@ -1447,7 +1453,7 @@ func _extra_shots(manager: Node) -> void:
 		state.talent_pool.take("t010")
 	TalentEngine.take(state, "t010", 1, {"kind": "event", "id": "devil"})
 	state.turn = turn
-	state.debug_talent()
+	state.debug_talent(state.talent_pool.counts.keys().filter(func(id): return state.talent_pool.left(id) > 0)[0])
 	state.gold = 21
 	page.refresh()
 	await _frames(4)
@@ -1564,5 +1570,68 @@ func _adventure_battle(manager: Node, kind: String, lineup: Array, foe: int, foe
 			await _frames(5)
 			await _shot("adv_result_%s_confirm" % kind)
 	AdventureRun.current = null
+	manager.load_menu_scene()
+	await _frames(3)
+
+
+## 调试工具（docs/plans/debug-tools.md）：设置里开发模式的开关（settings_dev）、调试控制台（debug_console）、选的面板（debug_cards、debug_talents）；
+## 对局记录的一局的页面里调试的赢、输的回合和开发模式的"从这里开始""接着打"（record_debug：机器人打两个回合，再赢一个、输一个，
+## 第 4 回合加了金币、选了对手之后放弃）；列表里调试的标记和"接自"（records_debug：从那一局的第 2 回合接出来，又放弃了）
+func _debug_shots(manager: Node) -> void:
+	manager.get_node("MenuScene")._on_settings_pressed()
+	await _frames(3)
+	manager.current_scene.set_dev_mode(true)
+	await _frames(3)
+	await _shot("settings_dev")
+	manager.load_menu_scene()
+	await _frames(3)
+	var run := await _adventure_run(manager)
+	var page: Control = manager.current_scene
+	page.open_console()
+	await _frames(4)
+	await _shot("debug_console")
+	for console in page.find_children("*", "DebugConsole", true, false):
+		console.free()
+	# 选的面板：拿一张牌（筛 3★、觉醒版）、给一条天赋（金色；已经有的灰着）
+	var cards: ItemChooser = page.open_console().open_cards()
+	cards.set_filter("star", 3)
+	cards.set_toggled(true)
+	await _frames(4)
+	await _shot("debug_cards")
+	cards.free()
+	var talents: ItemChooser = page.open_console().open_talents()
+	talents.set_filter("quality", 2)
+	await _frames(4)
+	await _shot("debug_talents")
+	talents.free()
+	AdventureRun.current = null
+	run = null
+	RunSave.clear()
+	var played := AdventureRun.start(26, "easy", true)
+	var bot := RunBot.new(played.player)
+	for i in 2:
+		bot.play_round(played)
+	played.debug_win()
+	played.player.choose_talent(0)
+	played.debug_lose()
+	played.player.debug_gold(10)
+	played.pick_opponent(0)
+	RunRecord.abandon()
+	var path := RunRecord.dir.path_join(RunRecord.files()[0])
+	manager._show_record(path, manager.load_menu_scene)
+	await _frames(5)
+	await _shot("record_debug")
+	# 从第 2 回合接出来的一局（放弃了）：列表里有"接自"和调试的标记
+	var record := RunRecord.read(path)
+	AdventureRun.start_from(record, record.rounds[1], path.get_file())
+	RunRecord.abandon()
+	AdventureRun.current = null
+	RunSave.clear()
+	manager._show_records()
+	while manager.current_scene.loading():
+		await _frames(1)
+	await _frames(3)
+	await _shot("records_debug")
+	GameSettings.dev_mode = false
 	manager.load_menu_scene()
 	await _frames(3)

@@ -8,6 +8,9 @@ extends Control
 ## 下面每个回合一行：回合数；选的对手（强弱的牌子、阵容的头像）和赢了给的卡包（没赢的淡）；我方开战时的阵容；结果；
 ## 调整阵容、重来这回合各几次（有才画）；这一回合拿到的天赋（有才画）；这一回合选的事件（图标，放弃了的淡；有才画）；
 ## 开战时的金币、等级、生命；"看战斗"。精英的回合：牌子写"精英"，卡包的位置是精英的图标。
+## 结果是调试的赢、输（不开战，docs/plans/debug-tools.md 第 4 节）的回合：结果的右下角一个小的调试标记，没有"看战斗"。
+## 开发模式开着时（第 5 节）每个回合最右边多一个"从这里开始"（从这个回合开始的那一刻接着打）；没打完的记录最后一个回合另有"接着打"
+## （回到记录停下的那一刻；这个回合没有做过事时不放）。接不了的（同读档的规则）按钮暗着，点了说原因；有正在打的一局时先确认一次。
 ## 不展示买卖、摆阵这些操作。
 ## "看战斗"播这个回合最后一次开战的那一场（按记录里的双方阵容重算），速度、跳过照常，播完只有"返回"，回到这一页。
 ## 战斗规则的版本不一样、双方有认不得的卡、这个回合没开战时灰着（RunRecord.watchable）；只是数值变了的照样能点，
@@ -16,6 +19,8 @@ extends Control
 signal back
 ## 看战斗：options 交给战斗页面（只有算好的结算，播完是"返回"）
 signal start_battle(options: Dictionary)
+## 从第 index 个回合接着打（redo 为真是"接着打"：回到记录停下的那一刻）
+signal play_from(index: int, redo: bool)
 
 const GOLD := Color("ffd98a")
 const RED := Color("ff8a72")
@@ -29,6 +34,9 @@ const SHARE := preload("res://assets/ui/icons/share.png")
 const REWIND := preload("res://assets/ui/icons/back.png")
 const RETRY := preload("res://assets/ui/icons/refresh.png")
 const PLAY := preload("res://assets/ui/icons/play.png")
+const DEBUG := preload("res://assets/ui/icons/debug.png")
+## 调试的标记的颜色
+const DEBUG_TINT := Color("8fd3ff")
 const SERIF := preload("res://assets/fonts/serif.tres")
 const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
@@ -72,8 +80,8 @@ func _ready() -> void:
 		_rows.size_flags_horizontal = SIZE_EXPAND_FILL
 		_rows.add_theme_constant_override("separation", 10)
 		_scroll.add_child(_rows)
-		for round in record.rounds:
-			_rows.add_child(_row(round))
+		for i in record.rounds.size():
+			_rows.add_child(_row(record.rounds[i], i))
 	resized.connect(_layout)
 	_layout()
 
@@ -100,6 +108,19 @@ func watch(round: Dictionary) -> void:
 	global_var.battle_equip_list_2 = mine.map(func(u): return u[1])
 	global_var.battle_level = ""
 	start_battle.emit({"sim": sim, "lineups": {1: enemy, 2: mine}})
+
+
+## 从第 index 个回合接着打（开发模式）：接不了的说原因；有正在打的一局时先确认一次（会放弃它）
+func start_from(index: int, redo := false) -> void:
+	var why := RunRecord.can_continue(record, record.rounds[index])
+	if why:
+		Dialog.notice(self, tr("ui.dialog.hint"), tr("ui.records.cannot_" + why))
+		return
+	if RunSave.check() == "":
+		var ok: bool = await Dialog.confirm(self, tr("ui.records.replace_title"), tr("ui.records.replace_text"), "ui.dialog.confirm", true).closed
+		if not ok:
+			return
+	play_from.emit(index, redo)
 
 
 ## 分享这个文件：Android 调系统的分享，别的平台打开文件夹并选中它；分享不了时说一句
@@ -250,8 +271,8 @@ func _stat(key: String, value: Control) -> VBoxContainer:
 	return box
 
 
-## 一个回合一行
-func _row(round: Dictionary) -> TilePanel:
+## 一个回合一行（第 index 个回合）
+func _row(round: Dictionary, index: int) -> TilePanel:
 	var touch: bool = global_var.touch
 	var row := TilePanel.new()
 	row.name = "Round%d" % round.turn
@@ -298,6 +319,13 @@ func _row(round: Dictionary) -> TilePanel:
 	line.add_child(mine)
 	var result := _icon(RunPlaque.icon_of("round_" + round.result) if round.result else null, 48)
 	result.name = "Result"
+	if round.get("debug", false):
+		var mark := _icon(DEBUG, 24)
+		mark.name = "DebugMark"
+		mark.modulate = DEBUG_TINT
+		mark.position = Vector2(30, 28)
+		mark.size = mark.custom_minimum_size
+		result.add_child(mark)
 	line.add_child(result)
 	# 调整阵容、重来这回合各几次（有才画）
 	var again := HBoxContainer.new()
@@ -333,20 +361,52 @@ func _row(round: Dictionary) -> TilePanel:
 	# 金币、等级、生命（开战时的，没开战的是回合开始时的）
 	var stats: Dictionary = round.at_battle if round.at_battle else round.at_start
 	line.add_child(_stats(stats))
-	var watch_button := UiButton.new()
-	watch_button.name = "Watch"
-	watch_button.theme_type_variation = &"SmallButton"
-	watch_button.text = "ui.records.watch"
-	watch_button.icon = PLAY
-	watch_button.custom_minimum_size = Vector2(150, HitButton.PHONE_BUTTON if touch else 58.0)
-	watch_button.touch_hit = true
-	watch_button.focus_mode = FOCUS_NONE
-	watch_button.size_flags_vertical = SIZE_SHRINK_CENTER
-	watch_button.disabled = RunRecord.watchable(record, round) != ""
-	watch_button.pressed.connect(watch.bind(round))
-	line.add_child(watch_button)
+	# 最右边一列：看战斗（调试的赢、输的回合没有）；开发模式下面再叠"从这里开始""接着打"，按钮矮一点
+	var dev: bool = GameSettings.dev_mode
+	var actions := VBoxContainer.new()
+	actions.name = "Actions"
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("separation", int(HitButton.HIT - HitButton.PHONE_BUTTON) if touch else 6)
+	actions.custom_minimum_size.x = 150
+	actions.size_flags_vertical = SIZE_SHRINK_CENTER
+	if not round.get("debug", false):
+		var watch_button := _action_button("Watch", "ui.records.watch", dev)
+		watch_button.icon = PLAY
+		watch_button.disabled = RunRecord.watchable(record, round) != ""
+		watch_button.pressed.connect(watch.bind(round))
+		actions.add_child(watch_button)
+	if dev:
+		_add_dev_buttons(actions, round, index)
+	line.add_child(actions)
 	row.add_child(line)
 	return row
+
+
+## 最右边那一列的一个按钮；compact 是开发模式（几个叠在一起，PC 上矮一点）
+func _action_button(name_: String, key: String, compact: bool) -> UiButton:
+	var button := UiButton.new()
+	button.name = name_
+	button.theme_type_variation = &"SmallButton"
+	button.text = key
+	button.custom_minimum_size.y = HitButton.PHONE_BUTTON if global_var.touch else 42.0 if compact else 58.0
+	if compact and not global_var.touch:
+		button.add_theme_font_size_override("font_size", 20)
+	button.touch_hit = true
+	button.focus_mode = FOCUS_NONE
+	return button
+
+
+## 开发模式："从这里开始"；没打完的记录最后一个回合（这个回合做过事）另有"接着打"。接不了的暗着（点了说原因）
+func _add_dev_buttons(actions: VBoxContainer, round: Dictionary, index: int) -> void:
+	var buttons := [["PlayFrom", "ui.records.play_from", false]]
+	if index == record.rounds.size() - 1 and not record.header.end in ["out", "clear", "stop"] and RunRecord.redo_ops(round):
+		buttons.append(["PlayOn", "ui.records.play_on", true])
+	var blocked := RunRecord.can_continue(record, round) != ""
+	for spec in buttons:
+		var button := _action_button(spec[0], spec[1], true)
+		button.modulate.a = 0.45 if blocked else 1.0
+		button.pressed.connect(start_from.bind(index, spec[2]))
+		actions.add_child(button)
 
 
 ## 一排头像（不接收输入）

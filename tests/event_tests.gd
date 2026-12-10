@@ -396,7 +396,7 @@ func _test_draw_events() -> void:
 	_check(not draws.call(30).has("devil"), "只剩 1 点生命时不出魔鬼交易")
 	run.player.life = 2
 	_check(draws.call(30).has("devil"), "2 点生命时出魔鬼交易")
-	# 调试版指定下一个事件：下一次摆的第一个就是它（办过的也行），用掉；认不得的不行
+	# 调试控制台指定下一个事件：下一次摆的第一个就是它（办过的也行），用掉；认不得的不行
 	run.player.event_log = [{"event": "copy", "turn": 1, "steps": 1, "end": "done"}]
 	_same([run.player.debug_event("nothing").reason, run.player.debug_event("copy").reason, run.player.next_event], ["unknown", "", "copy"],
 		"指定下一个事件")
@@ -482,6 +482,14 @@ func _test_event_saves() -> void:
 		["choose_event"], "办到一半退出：退回选定那一刻")
 
 
+## 天赋池里还有的、不再给天赋的第一条（按天赋的先后；调试拿一条用）
+func _spare_talent(state: RunState) -> String:
+	for id in state.talent_pool.counts:
+		if state.talent_pool.left(id) > 0 and not state.config.talents[id].effects.any(func(e): return e.do == "random_talent"):
+			return id
+	return ""
+
+
 ## 额外的天赋：别的天赋给的（random_talent，来源是 talent 和那条天赋）、调试拿的（debug_talent，来源是 debug）都不占座，
 ## 按拿到的先后列在 extra_talents 里，补偿不算；来源存档读回来还在，来自认不得的事件、天赋的作废；对局记录里调试过、重演对得上
 func _test_extra_talents() -> void:
@@ -501,10 +509,10 @@ func _test_extra_talents() -> void:
 	_same([run.talent_seats()[0], run.extra_talents(), given.stage, state.talent_picks()],
 		["t132", [{"id": given.id, "source": {"kind": "talent", "id": "t132"}}], stage, 1], "t132 在座上，它给的那条是额外的天赋、来自 t132")
 	var stars := state.talent_stars()
-	var out := state.debug_talent()
+	var out := state.debug_talent(_spare_talent(state))
 	var extra: Dictionary = state.talents[-1]
 	var debug := {"kind": "debug", "id": ""}
-	_check(out.ok() and out.events[0] == {"type": "talent", "talent": extra.id, "source": debug}, "调试：随机拿一条，来源是调试")
+	_check(out.ok() and out.events[0] == {"type": "talent", "talent": extra.id, "source": debug}, "调试：拿一条，来源是调试")
 	_same([run.extra_talents().map(func(e): return [e.id, e.source]), extra.stage, state.talent_stars(), run.summary().extras],
 		[[[given.id, {"kind": "talent", "id": "t132"}], [extra.id, debug]], 1, stars, [given.id, extra.id]],
 		"两条额外的天赋按先后；调试拿的第几次天赋按选了几次算，补偿不算")
@@ -519,7 +527,7 @@ func _test_extra_talents() -> void:
 	# 对局记录：调试拿的额外的天赋记在那个回合里，重演对得上
 	run = AdventureRun.start(62)
 	_play(run, 4)
-	run.player.debug_talent()
+	run.player.debug_talent(_spare_talent(run.player))
 	var fourth_talent: String = run.player.talents[-1].id
 	_play(run)
 	var record := RunRecord.read(records_dir.path_join(_finished()[-1]))

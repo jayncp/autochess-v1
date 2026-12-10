@@ -155,6 +155,9 @@ ui.settings.cleared_count,已通关 %d / %d 关
 ui.settings.clear,清除闯关记录
 ui.settings.clear_text,所有关卡的通关记录都会清除，设置不受影响。
 ui.settings.version,版本 %s
+ui.settings.dev,开发
+ui.settings.dev_mode,开发模式
+ui.settings.dev_mode_hint,打开后冒险里有调试控制台，对局记录里能从某一回合接着打
 ui.save.restored,存档读取失败，已用备份恢复。
 ui.save.reset,存档读取失败，进度已重置。
 ui.save.newer,存档来自更新版本的游戏，这次的进度不会保存。
@@ -169,10 +172,37 @@ ui.shop.sell,卖出
 ui.shop.sell_action,卖出 +%d
 ui.shop.equip_back,装备回手牌
 ui.shop.no_slot,没有空位
-ui.shop.add_gold,加 50 金币
-ui.adventure.debug_item,拿一张效果牌
-ui.adventure.debug_event,指定下一个事件
-ui.adventure.debug_talent,随机拿一条天赋
+ui.adventure.debug,调试
+ui.debug.title,调试
+ui.debug.resources,资源
+ui.debug.gold_10,金币 +10
+ui.debug.gold_50,金币 +50
+ui.debug.life,生命 +1
+ui.debug.round,回合
+ui.debug.win,赢这一回合
+ui.debug.lose,输这一回合
+ui.debug.bot,代打
+ui.debug.bot_round,代打这一回合
+ui.debug.bot_to,代打到第 %d 回合
+ui.debug.less,−
+ui.debug.more,+
+ui.debug.bot_stopped,代打停在第 %d 回合：%s
+ui.debug.cards,牌
+ui.debug.card,拿一张牌
+ui.debug.item,拿一张效果牌
+ui.debug.talents,天赋和事件
+ui.debug.next_talent,指定下一次天赋
+ui.debug.next_talent_set,下一次天赋的第一张：%s
+ui.debug.talent,给一条天赋
+ui.debug.next_event,指定下一个事件
+ui.debug.all,全部
+ui.debug.kind_character,角色
+ui.debug.kind_equipment,装备
+ui.debug.kind_derived,衍生卡
+ui.debug.awakened,觉醒版
+ui.debug.quality_1,银
+ui.debug.quality_2,金
+ui.debug.quality_3,彩
 ui.adventure.swap_out,换掉 %s
 ui.shop.odds_title,商店概率
 ui.shop.odds_hint,每个格子出各星级的概率
@@ -292,6 +322,15 @@ ui.records.old_some,来自旧版本，灰着的战斗不能重看
 ui.records.changed,数据变了，这场战斗和当时不一样
 ui.records.level,级
 ui.records.watch,看战斗
+ui.records.play_from,从这里开始
+ui.records.play_on,接着打
+ui.records.replace_title,会放弃正在打的这一局
+ui.records.replace_text,正在打的这一局会记成未完成，从这里开始新的一局。
+ui.records.cannot_old,这一回合来自旧版本的游戏，接不了。
+ui.records.cannot_newer,这一回合来自更新版本的游戏，这个版本接不了。
+ui.records.cannot_rules,战斗规则改过了，这一回合接不了。
+ui.records.redo_failed,数据变了，重做不下去，回到了这一回合的开始。
+ui.records.from,接自 %s 第 %d 回合
 ui.keys.title,按住显示快捷键，松开就收起
 ui.keys.hover,悬停在牌上
 ui.keys.buttons,按钮

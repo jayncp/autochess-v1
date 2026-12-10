@@ -55,6 +55,7 @@ extends RefCounted
 ## - no_cards：卡包的条件在牌库里一张都抽不出（牌不消耗）；天赋池里没有这一次能出的
 ## - no_units：场上没有角色（清仓）
 ## - last：天赋只剩 1 张，不能删
+## - unavailable：调试控制台拿不到这条天赋（已经有了、正摆着、这一局删掉了；指定下一次天赋：已经有了、删掉了）
 ## - same：已经是这样了（放回原处）
 ## - locked_slot：卡位没解锁
 ## - no_slot：没有空卡位（双击上场时 first_empty_slot() 是 -1）
@@ -100,7 +101,7 @@ extends RefCounted
 ## - discard {index, talent, next}：删掉第 index 个位置最上面的天赋（这一局移除），next 是露出来的那张（没有是 ""）
 ## - talent {talent, from}：拿到一条天赋（from 是给它的那条天赋，自己选的是 ""）
 ## - trigger {talent, effect}：一条天赋的第 effect 条效果触发了（拿到时立刻做的不记），之后是它做的事
-## - gold {gold}：天赋给的（或拿走的）金币；调试版加的金币（debug_gold）
+## - gold {gold}：天赋给的（或拿走的）金币；调试控制台加的金币（debug_gold）
 ## - take {slot, card}：天赋从商店拿走第 slot 格（不花钱），之后是 gain
 ## - talent_quality {stage, quality}：第 stage 次天赋的品质改了
 ## - result {result}：打完一场，win、draw、loss
@@ -109,7 +110,7 @@ extends RefCounted
 ## - tag {at, card, tag}：天赋给场上 at 的牌打上一条标签（存在牌上，"每回合开始时永久 +1"这种）；效果牌打上的标签；
 ##   每回合开始时场上带着成长装备（CardDB.GROW）的角色加的战斗力
 
-const VERSION := 6
+const VERSION := 7
 const MAX_LEVEL := 7
 ## 队列固定 7 格，按等级解锁前几格
 const LINEUP_SIZE := 7
@@ -144,8 +145,8 @@ const TALENT_SLOTS := 3
 const TALENT_OFFER := 6
 ## 玩家的操作（方法名）：做成之后调 on_op。流程调的（start_round、offer_talents、after_battle、gain、lose、replace）不算
 const PLAYER_OPS := ["refresh", "set_locked", "buy", "buy_level", "sell", "drop", "split", "unequip", "sort_hand", "use",
-	"choose_card", "discard_talent", "choose_talent", "choose_event", "event_step", "skip_event", "debug_gold", "debug_item", "debug_event",
-	"debug_talent"]
+	"choose_card", "discard_talent", "choose_talent", "choose_event", "event_step", "skip_event", "debug_gold", "debug_life", "debug_card",
+	"debug_item", "debug_event", "debug_talent", "debug_next_talent"]
 
 
 ## 一个操作的结果：reason 不为空就是没做（原因见文件开头），events 是发生了什么
@@ -206,8 +207,11 @@ var pending_cards: Array = []
 var pending_events: Array = []
 ## 处理过的事件（按先后）：每项 {event, turn, steps: 办了几步, end: done 办过、skip 放弃}。办过的这一局不再出（AdventureRun 抽的时候看）
 var event_log: Array = []
-## 调试版指定的下一个事件（debug_event）：下一个事件的回合摆出的两个里先放它（AdventureRun 抽的时候用掉）；没有是 ""
+## 调试控制台指定的下一个事件（debug_event）：下一个事件的回合摆出的两个里先放它（AdventureRun 抽的时候用掉）；没有是 ""
 var next_event := ""
+## 调试控制台指定的下一次天赋（debug_next_talent）：下一次摆天赋时第一张是它（不管品质和这一次能不能出；那时已经不在天赋池里就不放），
+## 摆的时候用掉；没有是 ""
+var next_talent := ""
 ## 选了的天赋（按选的先后），每项 {id, turn: 第几回合选的, stage: 第几次天赋, from: 别的天赋给的是那条的 id、自己选的是 "",
 ## counts: 每条效果遇到了几次（every 用）, fired: 每条效果触发了几次（limit 用）, kept: 记住的牌, stored: 存入的金币}
 var talents: Array = []
@@ -949,12 +953,16 @@ func swapping_at() -> Array:
 
 
 ## 天赋的回合（第 stage 次）摆出 6 张：从天赋池里这一次能出、这个品质（talent_order）的天赋里抽 6 种不同的，
-## 前 3 张是 3 个位置上明的，后 3 张各盖在下面；不够 6 张时先保证明的。排进待选的天赋
+## 前 3 张是 3 个位置上明的，后 3 张各盖在下面；不够 6 张时先保证明的。排进待选的天赋。
+## 调试控制台指定了下一次天赋（next_talent）、它还在天赋池里时，第一张（第 1 个位置明的那张）是它，其余照常抽；用掉
 func offer_talents(stage: int) -> Outcome:
 	if stage < 1 or stage > talent_order.size():
 		return Outcome.new("invalid")
 	var quality: int = talent_order[stage - 1]
-	var ids := talent_pool.draw_distinct(TALENT_OFFER, func(id): return TalentEngine.offerable(self, id, stage, quality))
+	var first := [next_talent] if next_talent != "" and talent_pool.left(next_talent) > 0 else []
+	next_talent = ""
+	var ids: Array = first + talent_pool.draw_distinct(TALENT_OFFER - first.size(),
+		func(id): return not id in first and TalentEngine.offerable(self, id, stage, quality))
 	if ids.is_empty():
 		return Outcome.new("no_cards")
 	var slots := []
@@ -1227,13 +1235,22 @@ func run_effects(effects: Array, source: String) -> Outcome:
 	return _finish(events)
 
 
-## 调试版的入口：直接加金币（不触发天赋；对局记录里看得出用过）
+## 调试控制台的入口：直接加金币（不触发天赋；对局记录里看得出用过）
 func debug_gold(amount: int) -> Outcome:
 	gold += amount
 	return _done("debug_gold", [amount], Outcome.new("", [{"type": "gold", "gold": amount}]))
 
 
-## 调试版的入口：指定下一个事件的回合摆出的两个里有 id（办过的也行；对局记录里看得出用过）
+## 调试控制台的入口：生命加 amount，不超过上限（满了是 full；不触发天赋；对局记录里看得出用过）
+func debug_life(amount: int) -> Outcome:
+	if life >= max_life:
+		return Outcome.new("full")
+	var change := mini(amount, max_life - life)
+	life += change
+	return _done("debug_life", [amount], Outcome.new("", [{"type": "life", "change": change, "life": life}]))
+
+
+## 调试控制台的入口：指定下一个事件的回合摆出的两个里有 id（办过的也行；对局记录里看得出用过）
 func debug_event(id: String) -> Outcome:
 	if not config.events.has(id):
 		return Outcome.new("unknown")
@@ -1241,24 +1258,48 @@ func debug_event(id: String) -> Outcome:
 	return _done("debug_event", [id], Outcome.new())
 
 
-## 调试版的入口：直接拿一张效果牌（不触发天赋；对局记录里看得出用过）
+## 调试控制台的入口：拿一张牌（角色、装备、衍生卡，觉醒的也行）：走平常拿到一张牌的那一套（放进手牌末尾、凑够三张合成、天赋看一遍），
+## 只是牌库里有就从牌库拿、没有就凭空给（牌库的数不变成负的）；对局记录里看得出用过
+func debug_card(id: String) -> Outcome:
+	if not CardDB.has(id):
+		return Outcome.new("unknown")
+	return _done("debug_card", [id], _finish(_gain(id, false)))
+
+
+## 调试控制台的入口：直接拿一张效果牌（不触发天赋；对局记录里看得出用过）
 func debug_item(id: String) -> Outcome:
 	if not ItemDB.has(id):
 		return Outcome.new("unknown")
 	return _done("debug_item", [id], Outcome.new("", _gain(id)))
 
 
-## 调试版的入口：从天赋池里随机拿一条天赋，来源记成调试（debug）；不管品质和这一次能不能出，不拿再给天赋的；拿到时的效果照做；
-## 对局记录里看得出用过
-func debug_talent() -> Outcome:
-	var id := talent_pool.draw(func(t): return not config.talents[t].effects.any(func(e): return e.do == "random_talent"))
-	if id == "":
-		return Outcome.new("no_cards")
+## 调试控制台的入口：拿一条指定的天赋，来源记成调试（debug，是额外的天赋）；不管品质和这一次能不能出，要还在天赋池里（已经有了、正摆着、
+## 删掉了的拿不到：unavailable）；拿到时的效果照做；对局记录里看得出用过
+func debug_talent(id: String) -> Outcome:
+	if not config.talents.has(id):
+		return Outcome.new("unknown")
+	if talent_pool.left(id) <= 0:
+		return Outcome.new("unavailable")
 	talent_pool.take(id)
-	return _done("debug_talent", [], _finish(TalentEngine.take(self, id, talent_picks(), {"kind": "debug", "id": ""})))
+	return _done("debug_talent", [id], _finish(TalentEngine.take(self, id, talent_picks(), {"kind": "debug", "id": ""})))
 
 
-## 天赋里的一项是不是自己选的（占天赋的座：来源是空的）；有来源的（别的天赋给的、事件给的、调试版拿的）是"额外的天赋"
+## 调试控制台的入口：指定下一次天赋（next_talent，下一次摆天赋时第一张是它）；已经有了、删掉了的不行（unavailable）；对局记录里看得出用过
+func debug_next_talent(id: String) -> Outcome:
+	if not config.talents.has(id):
+		return Outcome.new("unknown")
+	if not can_get_talent(id):
+		return Outcome.new("unavailable")
+	next_talent = id
+	return _done("debug_next_talent", [id], Outcome.new())
+
+
+## 这条天赋这一局还能不能拿到：没有拿到过、没有删掉（正摆着的也算能）
+func can_get_talent(id: String) -> bool:
+	return not talents.any(func(entry): return entry.id == id) and talent_pool.removed.get(id, 0) == 0
+
+
+## 天赋里的一项是不是自己选的（占天赋的座：来源是空的）；有来源的（别的天赋给的、事件给的、调试控制台拿的）是"额外的天赋"
 static func picked_talent(entry: Dictionary) -> bool:
 	return entry.source.is_empty()
 
@@ -1317,6 +1358,7 @@ func to_dict() -> Dictionary:
 		"pending_events": pending_events.duplicate(true),
 		"event_log": event_log.duplicate(true),
 		"next_event": next_event,
+		"next_talent": next_talent,
 		"talents": talents.duplicate(true),
 		"talent_pool": talent_pool.to_dict(),
 		"talent_order": talent_order.duplicate(),
@@ -1354,6 +1396,7 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 	state.pending_events = _ints(data.pending_events)
 	state.event_log = _ints(data.event_log)
 	state.next_event = data.next_event
+	state.next_talent = data.next_talent
 	for raw in data.talents:
 		var entry: Dictionary = raw.duplicate(true)
 		for key in ["turn", "stage", "stored"]:
@@ -1417,6 +1460,8 @@ static func unknown(data: Dictionary, talents: Dictionary, events: Dictionary) -
 	for offer in data.pending_talents:
 		for slot in offer.slots:
 			talent_ids.append_array(slot)
+	if data.next_talent != "":
+		talent_ids.append(data.next_talent)
 	for entry in data.talents:
 		talent_ids.append(entry.id)
 		if entry.source.get("kind") == "talent":
@@ -1542,14 +1587,16 @@ func position_of(item: Dictionary) -> Array:
 	return []
 
 
-## 拿到一张牌（gain 的里面，不触发天赋）：效果牌直接放进手牌末尾；卡牌从牌库拿出（觉醒 3 张），放进手牌末尾，检查合成
-func _gain(id: String) -> Array:
+## 拿到一张牌（gain 的里面，不触发天赋）：效果牌直接放进手牌末尾；卡牌从牌库拿出（觉醒 3 张），放进手牌末尾，检查合成。
+## owe 为假时（调试控制台凭空给）牌库里有几张拿几张、不欠着
+func _gain(id: String, owe := true) -> Array:
 	if ItemDB.has(id):
 		hand.append(new_item(id))
 		return [{"type": "gain", "card": id, "to": [HAND, hand.size() - 1]}]
 	if not CardDB.has(id):
 		return []
-	pool.take(CardDB.base_id(id), _pooled(id))
+	var base := CardDB.base_id(id)
+	pool.take(base, _pooled(id) if owe else mini(_pooled(id), pool.left(base)))
 	hand.append(new_item(id))
 	var events: Array = [{"type": "gain", "card": id, "to": [HAND, hand.size() - 1]}]
 	events.append_array(_merge())

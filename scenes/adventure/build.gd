@@ -16,6 +16,8 @@ signal back_to_menu
 signal start_battle(options: Dictionary)
 ## 这一局结束了（出局、止步、通关）：去结算页
 signal run_over
+## 重新载入这一页（调试的代打之后：状态整个变了，不演动画）；note 不为空时载入之后提示一句
+signal reload(note: String)
 
 const MARGIN := 14.0
 const GAP_ROW := 32.0
@@ -44,11 +46,11 @@ const FOLD_GAP := {false: 12.0, true: 44.0}
 ## 战斗区：图标按钮的图形边长、开始战斗的高
 const ICON_BUTTON := {false: 66.0, true: 96.0}
 const START_HEIGHT := {false: 84.0, true: 104.0}
-const ADD_GOLD := 50
 ## 拿到额外的天赋时飞的徽章多大（落到"+N"时缩到它的高）
 const EXTRA_FLY := 96.0
 const TOAST_TIME := 1.2
 const SAVE_ICON := preload("res://assets/ui/icons/save.png")
+const DEBUG_ICON := preload("res://assets/ui/icons/debug.png")
 const PLAY_ICON := preload("res://assets/ui/icons/play.png")
 const RETRY_ICON := preload("res://assets/ui/icons/refresh.png")
 const REWIND_ICON := preload("res://assets/ui/icons/back.png")
@@ -141,11 +143,9 @@ func _ready() -> void:
 	_auto_open_talent.call_deferred()
 
 
-## 齿轮菜单：继续、设置、（调试版）加 50 金币、拿一张效果牌、指定下一个事件、随机拿一条天赋，保存并退出
-## （不再确认：存档已经是最近的存档点那一刻的，不另存）
+## 齿轮菜单：继续、设置、（开发模式）调试，保存并退出（不再确认：存档已经是最近的存档点那一刻的，不另存）
 func open_menu() -> GameMenu:
-	var extra := [["ui.shop.add_gold", null, add_gold], ["ui.adventure.debug_item", null, open_item_chooser],
-		["ui.adventure.debug_event", null, open_event_chooser], ["ui.adventure.debug_talent", null, debug_talent]] if OS.is_debug_build() else []
+	var extra := [["ui.adventure.debug", DEBUG_ICON, open_console]] if GameSettings.dev_mode else []
 	var menu := GameMenu.open(self, false, false, extra, "ui.adventure.save_quit", SAVE_ICON)
 	menu.back_pressed.connect(func(): back_to_menu.emit())
 	return menu
@@ -161,29 +161,26 @@ func open_status() -> RunStatus:
 	return status
 
 
-## 调试版的入口：直接加金币（和别的备战操作一样，到下一个存档点才存进去，重来会退回；对局记录里记成调试的操作）
-func add_gold() -> void:
-	state.debug_gold(ADD_GOLD)
-	refresh()
+## 调试控制台（开发模式，docs/plans/debug-tools.md 第 4 节）：每一项都是一步记进对局记录的操作，做完按结果重新摆
+func open_console() -> DebugConsole:
+	return DebugConsole.open(self)
 
 
-## 调试版的入口：拿一张效果牌（每种列一个按钮，点了进手牌；同 add_gold，记成调试的操作）
-func open_item_chooser() -> ItemChooser:
-	return ItemChooser.open(self, func(id: String) -> void: apply(state.debug_item(id)))
+## 代打完了（RunBot.take_over 的结果）：这一局结束了去结算页，否则重新载入这一页；中途没做成的一步（比如场上没有角色、开不了战）
+## 载入之后提示一句
+func after_bot(out: RunState.Outcome) -> void:
+	if run.end:
+		run_over.emit()
+		return
+	reload.emit("" if out.ok() else tr("ui.debug.bot_stopped") % [state.turn, out.reason])
 
 
-## 调试版的入口：指定下一个事件（每个事件一个按钮；下一个事件的回合摆出的两个里有它；同 add_gold，记成调试的操作）
-func open_event_chooser() -> ItemChooser:
-	var entries := EventDB.all().keys().map(func(id): return [id, EventDB.event_name(id)])
-	var pick := func(id: String) -> void:
-		if apply(state.debug_event(id)):
-			_toast(tr("ui.event.next") % EventDB.event_name(id))
-	return ItemChooser.open(self, pick, "ui.adventure.debug_event", entries)
-
-
-## 调试版的入口：随机拿一条天赋（来源是调试，是额外的天赋，飞到牌子的"+N"；拿到时的效果照做；同 add_gold，记成调试的操作）
-func debug_talent() -> void:
-	apply(state.debug_talent())
+## 不开战就结算了这一回合（调试的赢、输）：这一局结束了去结算页，否则按发生了什么重新摆（赢到的卡包飞进手牌）
+func after_round(out: RunState.Outcome) -> void:
+	if out.ok() and run.end:
+		run_over.emit()
+		return
+	apply(out)
 
 
 # ---------- 操作的结果 ----------
@@ -194,7 +191,7 @@ func apply(out: RunState.Outcome, source: CanvasItem = null) -> bool:
 		if out.reason in ["no_gold", "no_slot", "blocked", "max_level", "no_target"] and source and is_instance_valid(source):
 			CardDetail.shake(source)
 		if out.reason == "no_slot":
-			_toast(tr("ui.shop.no_slot"))
+			toast(tr("ui.shop.no_slot"))
 		board.sync()
 		return false
 	refresh(out.events)
@@ -969,7 +966,7 @@ func _build_battle() -> void:
 
 
 ## 一句很快消失的提示（没有空位）：在屏幕中间偏下
-func _toast(text: String) -> void:
+func toast(text: String) -> void:
 	var label := Label.new()
 	label.text = text
 	label.theme_type_variation = &"GroupLabel"
