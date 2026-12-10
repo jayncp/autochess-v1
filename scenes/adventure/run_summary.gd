@@ -3,7 +3,7 @@ extends Control
 ## 一局结束的整页（docs/plans/adventure-mvp-ui.md 4.5，样稿 mockups/adventure/result_out_*.png、result_stop_*.png、result_clear_*.png），
 ## 一个页面三种样子：出局（裂开的心）、止步（最后一个回合没打赢、结束了这一局：灰的王冠、银灰的字）、通关（王冠、金色的大字、
 ## 后面一圈光芒、各块金框）。内容：四块数（回合、胜场、生命、天赋：三个座，有额外的天赋时竖线后面小一点的徽章）、每个回合的结果一条（RoundTrack，没打到的淡）、
-## 最后的阵容（头像）和"阵容码"（只能导出）、"主菜单""对局记录"（有这一局的记录文件时）"再来一局"。局外货币那一行这一版不画。
+## 最后的阵容（头像，点开细看、PC 悬停快看）和"阵容码"（只能导出）、"主菜单""对局记录"（有这一局的记录文件时）"再来一局"。局外货币那一行这一版不画。
 ## 右上角齿轮（设置、返回主菜单）。
 ## 数都来自结束时的 AdventureRun（它的 summary 和回合表）。
 
@@ -33,6 +33,8 @@ var _column := VBoxContainer.new()
 var _rays := Control.new()
 var _again: UiButton
 var _menu_button: UiButton
+## 最后的阵容的头像的快看（点头像是细看）
+var _peek := CardPeek.new()
 
 
 static func create(run_: AdventureRun, record_path_ := "") -> RunSummary:
@@ -69,6 +71,7 @@ func _ready() -> void:
 	_column.mouse_filter = MOUSE_FILTER_IGNORE
 	_column.sort_children.connect(_rays.queue_redraw)
 	add_child(_column)
+	add_child(_peek)
 	var icon := TextureRect.new()
 	icon.texture = RunPlaque.icon_of(look.icon)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -186,7 +189,9 @@ func _lineup_row(line: Color) -> PanelContainer:
 	row.add_theme_constant_override("separation", 14)
 	row.add_child(UiLabel.ally_tag(tr("ui.adventure.lineup")))
 	for unit in info.lineup:
-		row.add_child(UnitPortrait.small(unit[0], unit[1], 76))
+		var portrait := UnitPortrait.unit(unit, 76, _peek)
+		portrait.size_flags_vertical = SIZE_SHRINK_CENTER
+		row.add_child(portrait)
 	var code := _button("ui.adventure.lineup_code", CODE, false)
 	code.name = "LineupCode"
 	code.custom_minimum_size = Vector2(220, HitButton.PHONE_BUTTON if global_var.touch else 66.0)

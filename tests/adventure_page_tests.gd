@@ -129,6 +129,13 @@ func _check_win() -> void:
 	opened = page.find_children("*", "PickLayer", true, false)
 	if opened.size() != 1 or not opened[0].view:
 		_fail("选了对手之后点对手那一行应打开查看对手")
+	# 最下面我方的头像：点一下是这个单位的细看
+	var own: Array = runner.units_in(opened[0]) if opened else []
+	var detail: CardDetail = runner.tap_unit(own[0], page) if own else null
+	if own.size() != state.lineup().size() or not runner.unit_detail_ok(detail, state.lineup()[0]):
+		_fail("选对手那一层我方的头像：点一下应打开这个单位的细看")
+	if detail:
+		detail.free()
 	for layer in opened:
 		layer.free()
 	var winner := await _battle("Continue")
@@ -904,6 +911,13 @@ func _check_clear() -> void:
 	if not summary is RunSummary or summary.info.end != "clear" or summary.info.turn != run.rounds():
 		_fail("打赢最后一个回合应进通关的结算页")
 		return
+	# 最后的阵容的头像：点一下是细看，带着加成的标签（二郎神战斗力 +5）
+	var units: Array = runner.units_in(summary)
+	var detail: CardDetail = runner.tap_unit(units[0], summary) if units else null
+	if units.size() != summary.info.lineup.size() or not runner.unit_detail_ok(detail, summary.info.lineup[0]) or detail.tags.card.is_empty():
+		_fail("结算页的头像：点一下应打开这个单位的细看，带着加成的标签")
+	if detail:
+		detail.free()
 	summary.find_child("LineupCode", true, false).pressed.emit()
 	await runner._frames(1)
 	var panels: Array = summary.find_children("*", "LineupCodePanel", true, false)

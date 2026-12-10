@@ -5,6 +5,7 @@ extends Control
 ## 头像（head）、装备圈（ring）可以各自接上快看和点击；它们的 mouse_filter 是 PASS，放在滚动区域里拖动照样能滚。
 ## 未知的角色、装备（id 是 CardFace.UNKNOWN）：灰蓝底、灰圈，里面一个问号，名字写"未知"。
 ## 只要圆头像（冒险模式对手那一行、选对手的我方、结算页、入口）用 small：没有位置号和名字，装备的小圆压在左下角。
+## 能点开细看的圆头像（选对手的我方、结算页、对局记录的列表和一局的页面）用 unit：一个单位一个点击区域，点开是角色带着装备的细看。
 
 const SIZE := 120.0  ## 头像直径
 const EQUIP_SIZE := 62.0
@@ -50,10 +51,8 @@ func _init(card_id_: String, equip_id_: String, number: int) -> void:
 
 ## 只有圆头像：直径 size，装备的小圆（一半大）压在左下角；不接收输入。认不得的卡（旧版本的对局记录）画成未知的牌
 static func small(card_id_: String, equip_id_: String, size: float) -> Control:
-	if card_id_ != CardFace.UNKNOWN and not CardDB.has(card_id_):
-		card_id_ = CardFace.UNKNOWN
-	if equip_id_ != "" and equip_id_ != CardFace.UNKNOWN and not CardDB.has(equip_id_):
-		equip_id_ = CardFace.UNKNOWN
+	card_id_ = _known(card_id_)
+	equip_id_ = _known(equip_id_)
 	var box := Control.new()
 	box.mouse_filter = MOUSE_FILTER_IGNORE
 	box.custom_minimum_size = Vector2.ONE * size
@@ -65,6 +64,32 @@ static func small(card_id_: String, equip_id_: String, size: float) -> Control:
 	for child in box.get_children():
 		child.mouse_filter = MOUSE_FILTER_IGNORE
 	return box
+
+
+## 能点开细看的圆头像（同 small）：unit 是 BattleSim 的格式 [角色, 装备, 角色的标签, 装备的标签]（标签可以不给）。
+## 整个头像是一个点击区域：PC 悬停、长按出快看（peek，页面的），点一下、PC 右键打开"角色带着装备"的细看面板（开在 peek 所在的页面上），
+## 都带着加成的标签（认不得的标签不带）；未知的牌点了抖一下。mouse_filter 是 PASS：放在滚动区域里拖动照样能滚
+static func unit(unit_: Array, size: float, peek: CardPeek) -> Control:
+	var box := small(unit_[0], unit_[1], size)
+	var card := _known(unit_[0])
+	var equip := _known(unit_[1])
+	var tags := {"card": [], "equip": []}
+	for i in [2, 3]:
+		if unit_.size() > i:
+			tags[["card", "equip"][i - 2]] = unit_[i].filter(func(tag): return CardTags.known(tag))
+	box.mouse_filter = MOUSE_FILTER_PASS
+	box.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	box.set_meta("unit", unit_)
+	var open := func() -> void:
+		if CardDetail.open(peek.get_parent(), card, equip, {"tags": tags}) == null:
+			CardDetail.shake(box)
+	peek.watch(box, card, equip, open, open, tags)
+	return box
+
+
+## 认不得的卡（旧版本的对局记录）换成未知的牌；空的、已经是未知的照旧
+static func _known(id: String) -> String:
+	return id if id == "" or id == CardFace.UNKNOWN or CardDB.has(id) else CardFace.UNKNOWN
 
 
 ## 一个圆：外圈（星级色加黑边），里面是卡面同款背景和卡图（裁成圆形）；还没有卡图时淡显种族图标或虚线六边形；未知的牌是问号

@@ -2401,6 +2401,29 @@ func _finish_battle(manager: Node, button: String) -> int:
 
 
 ## 主菜单点"单人模式"，返回弹出来的选择框（SoloSelect）
+## 能点开细看的头像（UnitPortrait.unit，带着 unit 的标记）
+func units_in(node: Node) -> Array:
+	return node.find_children("*", "Control", true, false).filter(func(c): return c.has_meta("unit"))
+
+
+## 点一下头像（按下、松开）：打开的细看面板（在 page 里找；没打开是 null）
+func tap_unit(portrait: Control, page: Node) -> CardDetail:
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.global_position = portrait.get_global_rect().get_center()
+		portrait.gui_input.emit(click)
+	var details := page.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
+	return details[0] if details.size() == 1 else null
+
+
+## 头像点开的细看面板对不对：角色带着装备、标签是记着的（认得的）
+func unit_detail_ok(detail: CardDetail, unit: Array) -> bool:
+	var tags := {"card": unit[2] if unit.size() > 2 else [], "equip": unit[3] if unit.size() > 3 else []}
+	return detail != null and [detail.card_id, detail.equip_id, detail.tags] == [unit[0], unit[1], tags]
+
+
 func solo_box(manager: Node) -> SoloSelect:
 	manager.get_node("MenuScene")._on_single_mode_pressed()
 	var boxes := manager.find_children("*", "SoloSelect", true, false)

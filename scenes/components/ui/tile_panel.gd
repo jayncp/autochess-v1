@@ -2,7 +2,8 @@ class_name TilePanel
 extends PanelContainer
 ## 一块底板（单人模式的选择框里的块、对局记录的一行、一局的页面里的一行）：深色的底、淡金的边，四周留 margins。
 ## clickable 时整块能点：悬停金边、底亮一点；按下和松开在同一处（挪动不超过 DRAG）才算点一下，发 pressed
-## （在滚动的列表里拖动是滚动：事件照样往上传给滚动的那一层）。里面的按钮各管各的。
+## （在滚动的列表里拖动是滚动：事件照样往上传给滚动的那一层）。里面的按钮各管各的；里面能点开细看的头像（UnitPortrait.unit）
+## 点了盖上一层细看面板，这时松开不算点这一块。
 
 signal pressed
 
@@ -63,5 +64,5 @@ func _gui_input(event: InputEvent) -> void:
 	elif _press_at != Vector2.INF:
 		var moved: float = event.global_position.distance_to(_press_at)
 		_press_at = Vector2.INF
-		if moved <= DRAG and get_global_rect().has_point(event.global_position):
+		if moved <= DRAG and get_global_rect().has_point(event.global_position) and Modal.top(get_tree()) == null:
 			pressed.emit()

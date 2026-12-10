@@ -6,6 +6,7 @@ extends Control
 ## 下面拿到的天赋（徽章和说明）；有不能重看的战斗时一句：战斗规则变了是"来自旧版本，不能重看战斗"，
 ## 有的回合里有现在没有的卡是"来自旧版本，灰着的战斗不能重看"。
 ## 下面每个回合一行：回合数；选的对手（强弱的牌子、阵容的头像）和赢了给的卡包（没赢的淡）；我方开战时的阵容；结果；
+## （头像点一下是这张牌带着装备、带着当时的加成的细看，PC 悬停快看）
 ## 调整阵容、重来这回合各几次（有才画）；这一回合拿到的天赋（有才画）；这一回合选的事件（图标，放弃了的淡；有才画）；
 ## 开战时的金币、等级、生命；"看战斗"。精英的回合：牌子写"精英"，卡包的位置是精英的图标。
 ## 结果是调试的赢、输（不开战，docs/plans/debug-tools.md 第 4 节）的回合：结果的右下角一个小的调试标记，没有"看战斗"。
@@ -52,6 +53,8 @@ var _head := HBoxContainer.new()
 var _summary: TilePanel
 var _scroll: ScrollContainer
 var _rows: VBoxContainer
+## 头像的快看（点头像是细看）
+var _peek := CardPeek.new()
 
 
 static func create(path_: String) -> RecordPage:
@@ -82,6 +85,7 @@ func _ready() -> void:
 		_scroll.add_child(_rows)
 		for i in record.rounds.size():
 			_rows.add_child(_row(record.rounds[i], i))
+	add_child(_peek)
 	resized.connect(_layout)
 	_layout()
 
@@ -409,13 +413,13 @@ func _add_dev_buttons(actions: VBoxContainer, round: Dictionary, index: int) -> 
 		actions.add_child(button)
 
 
-## 一排头像（不接收输入）
+## 一排头像（点一下是细看）
 func _units(lineup: Array) -> HBoxContainer:
 	var box := HBoxContainer.new()
 	box.mouse_filter = MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 4)
 	for unit in lineup:
-		var portrait := UnitPortrait.small(unit[0], unit[1], PORTRAIT[global_var.touch])
+		var portrait := UnitPortrait.unit(unit, PORTRAIT[global_var.touch], _peek)
 		portrait.size_flags_vertical = SIZE_SHRINK_CENTER
 		box.add_child(portrait)
 	return box

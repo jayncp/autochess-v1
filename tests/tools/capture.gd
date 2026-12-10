@@ -1644,7 +1644,7 @@ func _debug_shots(manager: Node) -> void:
 
 
 ## 界面的小优化（issue #83）：收起商店下面的"调试"（展开、收起）；选的面板的搜索框（拿一张牌搜卡名、给一条天赋搜编号）；
-## 待选的牌拖到空卡位、装备拖到角色上
+## 待选的牌拖到空卡位、装备拖到角色上；选对手那一层、对局记录里的头像（_polish_record_shots）
 func _polish_shots(manager: Node) -> void:
 	GameSettings.dev_mode = true
 	var run := await _adventure_run(manager)
@@ -1685,9 +1685,72 @@ func _polish_shots(manager: Node) -> void:
 	await _frames(5)
 	await _shot("polish_pending_drag_equip")
 	board.cancel_drag()
+	# 选对手那一层：我方的头像点开细看
+	run.player.lineup_slots[0].tags = [{"kind": "strength", "amount": 5, "source": "t001"}]
+	var layer: PickLayer = page.open_pick()
+	await _frames(3)
+	var own: Array = layer.find_children("*", "Control", true, false).filter(func(c): return c.has_meta("unit"))
+	_tap(own[0])
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("polish_pick_detail")
 	AdventureRun.current = null
 	run = null
 	RunSave.clear()
 	GameSettings.dev_mode = false
+	await _polish_record_shots(manager)
 	manager.load_menu_scene()
 	await _frames(3)
+
+
+## 点一下（按下、松开）一个接了快看的控件（头像）
+func _tap(control: Control) -> void:
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.global_position = control.get_global_rect().get_center()
+		control.gui_input.emit(click)
+
+
+## 对局记录里的头像（issue #83 第 4 条）：列表里点头像的细看、一局的页面里悬停的快看和点开的细看（觉醒的、带着加成的）。
+## 记录由机器人打出来（三局），最新的一局改几个单位：觉醒的、带标签的
+func _polish_record_shots(manager: Node) -> void:
+	for seed_value in [21, 22, 23]:
+		var played := AdventureRun.start(seed_value, "easy", true)
+		var bot := RunBot.new(played.player)
+		while played.end == "":
+			bot.play_round(played)
+	AdventureRun.current = null
+	RunSave.clear()
+	var path := RunRecord.dir.path_join(RunRecord.files()[0])
+	var record := RunRecord.read(path)
+	var tag := {"kind": "strength", "amount": 5, "source": "t139"}
+	for round in record.rounds:
+		for unit in round.lineup + (round.battles[-1].mine if round.battles else []):
+			if CardDB.awakened_id(unit.card) != "" and round.turn % 2 == 0:
+				unit.card = CardDB.awakened_id(unit.card)
+			unit.tags.append(tag)
+	RunRecord._write(path, JSON.stringify(record).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	manager._show_records()
+	while manager.current_scene.loading():
+		await _frames(1)
+	await _frames(4)
+	var list: Control = manager.current_scene
+	var portraits: Array = list.find_children("*", "Control", true, false).filter(func(c): return c.has_meta("unit"))
+	_tap(portraits[0])
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("polish_records_detail")
+	manager._show_record(path, manager._show_records)
+	await _frames(6)
+	var page: Control = manager.current_scene
+	portraits = page.find_children("*", "Control", true, false).filter(func(c): return c.has_meta("unit"))
+	var awakened: Array = portraits.filter(func(c): return CardDB.is_awakened(c.get_meta("unit")[0]))
+	var target: Control = awakened[0] if awakened else portraits[0]
+	var unit: Array = target.get_meta("unit")
+	page._peek.show_card(unit[0], unit[1], target.get_global_rect(), null, false, {"card": unit[2], "equip": unit[3]})
+	await _frames(3)
+	await _shot("polish_record_peek")
+	page._peek.hide_card()
+	_tap(target)
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("polish_record_detail")
