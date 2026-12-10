@@ -368,6 +368,8 @@ func _check_event_pick() -> void:
 		return
 	if board.layer.close_button == null or board.layer.zones.any(func(z): return z.rect.intersects(board.layer._hint_row)):
 		_fail("点选目标的提示右边应有叉，提示不挡能选的目标")
+	if board.layer.zones.any(func(z): return not z.label in ["ui.pick.choose", ""]):
+		_fail("事件的点选目标，卡上写“选这张”：%s" % [board.layer.zones.map(func(z): return z.label)])
 	var zone: Dictionary = board.layer.zones.filter(func(z): return board.layer.zone_at(z.rect.get_center()) == z)[0]
 	var first: Array = zone.target
 	board.pick_at(zone.rect.get_center())

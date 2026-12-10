@@ -48,6 +48,7 @@ ui.drop.swap_card,置换
 ui.drop.apply,使用
 ui.pick.target,选一个目标
 ui.pick.second,再选一张同星级的
+ui.pick.choose,选这张
 ui.level_select.title,闯关模式
 ui.level_select.tutorial,教学关
 ui.level_select.puzzle,解谜关
