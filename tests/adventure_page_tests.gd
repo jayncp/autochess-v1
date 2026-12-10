@@ -352,12 +352,14 @@ func _check_talent_shown() -> void:
 
 
 ## 事件的点选目标（熔炼）：提示那一行右边有叉、不挡能选的目标；选了第一张，它用青色的框包着（排在最前面的 chosen 区域，不写字），
-## 能选的第二张照旧；点叉是取消，回到事件的弹窗。查完放弃这个事件。效果牌的点选目标也有叉，点了取消
+## 能选的第二张照旧；再点它是不要它、重新选第一张；点叉是整个取消：回到事件的弹窗，状态和点"选两张牌"之前逐项相同。
+## 查完放弃这个事件。效果牌的点选目标也有叉，点了取消
 func _check_event_pick() -> void:
 	page.refresh(state.offer_events(["smelt", "supply"]).events)
 	await runner._frames(2)
 	page.event_layer.chose.emit(0)
 	await runner._frames(1)
+	var before := run.to_dict()
 	page.event_layer.stepped.emit(0)
 	await runner._frames(1)
 	var board: BuildBoard = page.board
@@ -374,10 +376,18 @@ func _check_event_pick() -> void:
 	if chosen.map(func(z): return z.target) != [first] or board.layer.zones[0].style != "chosen" or chosen[0].label != "" \
 			or not board.layer.zones.any(func(z): return z.style == "slot"):
 		_fail("熔炼选了第一张：它是青色框的区域（排在最前、不写字），后面是能选的第二张")
+	board.pick_at(chosen[0].rect.get_center())
+	await runner._frames(2)
+	if board.picking == null or board.layer.zones.any(func(z): return z.style == "chosen") or board.layer._hint != "ui.pick.target":
+		_fail("再点已选的那张：不要它，重新选第一张")
+	board.pick_at(zone.rect.get_center())
+	await runner._frames(2)
 	board.layer.close_button.pressed.emit()
 	await runner._frames(1)
 	if board.picking != null or not page.event_open():
 		_fail("点提示上的叉应取消点选、回到事件的弹窗")
+	if run.to_dict() != before:
+		_fail("取消点选之后，状态应和点“选两张牌”之前逐项相同")
 	page.apply(state.skip_event())
 	await runner._frames(1)
 	# 效果牌的点选目标：同一层，也有叉

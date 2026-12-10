@@ -620,13 +620,17 @@ func _event_step(option: int) -> void:
 	_pick_event_target(option, [])
 
 
-## 点选事件的目标：已经选了 chosen（青色的框包着）；够了（熔炼两张，别的一张）就办，取消了再打开弹窗
+## 点选事件的目标：已经选了 chosen（青色的框包着）；够了（熔炼两张，别的一张）就办。再点已选的那张是不要它、重新选第一张；
+## 取消（提示上的叉、空白处、右键、Esc）是整个不办：回到事件的弹窗，选了的清掉，状态没动过（选够了才办这一步、付钱）
 func _pick_event_target(option: int, chosen: Array) -> void:
 	var id: String = state.event_offer().event
 	var act: Dictionary = state.event_options()[option].act
 	var zones := board.chosen_zones(chosen) + board.zones_for(state.event_targets(option, chosen), BuildBoard.AIM_LABELS.get(act.do, "ui.drop.apply"))
 	var need := 2 if state.event_def().get("pair", false) else 1
 	var on_pick := func(at: Array) -> void:
+		if at in chosen:
+			_pick_event_target.call_deferred(option, [])
+			return
 		var picked := chosen + [at]
 		if picked.size() < need:
 			_pick_event_target.call_deferred(option, picked)
