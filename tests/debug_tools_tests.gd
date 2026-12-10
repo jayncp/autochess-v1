@@ -1,7 +1,7 @@
 extends "res://tests/run_state_tests.gd"
 ## 调试工具的测试（docs/plans/debug-tools.md 第 8 节里逻辑的那几条）：
 ## 调试控制台的每一项各做一次，状态对，做完文件头有 debug，整局重演对得上；赢、输这一回合（不开战，走平常的结算）；
-## 拿一张牌（牌库里有就拿，没有就凭空给）、给一条指定的天赋、指定下一次天赋。
+## 拿一张牌（牌库里有就拿，没有就凭空给）、给一条指定的天赋、指定下一次天赋；机器人代打。
 ## 由 run_tests.gd 调用。用正式数据；存档、记录用测试专用的文件和目录，结束时清掉。
 
 const TestFiles := preload("res://tests/test_files.gd")
@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	_test_win_lose_rules()
 	_test_cards()
 	_test_talents()
+	_test_bot()
 	_clean()
 	RunRecord.dir = _dir_before
 	print("调试工具：%d 组" % _groups)
@@ -199,3 +200,30 @@ func _test_talents() -> void:
 	_check(shown[0] == forced and state.next_talent == "" and not forced in shown.slice(1), "第 3 回合摆出的第一张是它，用掉了：%s" % [shown])
 	_same(offer.slots.reduce(func(n, slot): return n + slot.size(), 0), RunState.TALENT_OFFER, "照样摆 6 张")
 	_replays(record, "天赋")
+
+
+## 代打：停在第 N 回合刚开始，天赋、事件自己处理；记一笔代打的标记（文件头记 debug），之后机器人的每一步照常记，重演对得上；
+## 和不记标记、一个回合一个回合打（play_round，演示用的同一个入口）的结果相同；代打到最后一局结束了就停；不在后面的回合不行
+func _test_bot() -> void:
+	_groups += 1
+	var made := _recorded(66)
+	var run: AdventureRun = made[0]
+	var record: RunRecord = made[1]
+	var out := RunBot.new(run.player).take_over(run, 6)
+	_check(out.ok() and run.player.turn == 6 and run.picked < 0 and run.player.talents.size() == 1 and run.player.event_log.size() == 1,
+		"代打到第 6 回合：停在回合开始，第 3 回合的天赋、第 5 回合的事件处理了（实际第 %d 回合）" % run.player.turn)
+	_same([record.data.rounds[0].ops[0].op, record.data.rounds[0].ops[0].args, record.data.header.debug], ["debug_bot", [6], true],
+		"记一笔代打的标记，文件头记 debug")
+	_check(record.data.rounds.size() == 6 and record.data.rounds.slice(0, 5).all(func(r): return r.battles.size() == 1), "每个回合照常记、照常开战")
+	_replays(record, "代打")
+	var plain := AdventureRun.new(RunConfig.for_adventure(66))
+	plain.begin()
+	var bot := RunBot.new(plain.player)
+	while plain.player.turn < 6:
+		bot.play_round(plain)
+	_same(_json(run.to_dict()), _json(plain.to_dict()), "和一个回合一个回合打的结果相同")
+	_same(run.debug_bot(6).reason, "invalid", "代打到的回合要在后面")
+	RunBot.new(run.player).take_over(run, run.rounds() + 1)
+	_check(run.end != "", "代打到最后：这一局结束了（%s）" % run.end)
+	_same(record.data.header.end, run.end, "记录也结束了")
+	_replays(record, "代打到最后")

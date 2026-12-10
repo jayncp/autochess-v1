@@ -2209,9 +2209,7 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 	RunRecord.begin(played)
 	var bot := RunBot.new(played.player)
 	while played.end == "":
-		bot.play(played)
-		played.battle()
-		played.settle()
+		bot.play_round(played)
 	var list := RecordList.new()
 	view.add_child(list)
 	while list.loading():

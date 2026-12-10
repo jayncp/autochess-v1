@@ -52,22 +52,20 @@ func _play(plan: Array, games: int, rules: Dictionary, opponents: Array, talents
 		var bot := RunBot.new(run.player)
 		bot.pick_mode = plan[1]
 		bot.reserve = plan[2]
+		bot.on_fight = func(r: AdventureRun) -> void: s.strong[r.player.turn - 1] += 1 if r.foes[r.picked].strong else 0
 		run.begin()
 		while run.end == "":
 			var r := run.player.turn - 1
 			s.reached[r] += 1
 			s.life[r] += run.player.life
 			s.gold[r] += run.player.gold
-			bot.play(run)
-			s.strong[r] += 1 if run.foes[run.picked].strong else 0
-			var why := run.battle().reason
-			if why:
-				push_error("%s 第 %d 局第 %d 回合：开不了战（%s）" % [plan[0], game + 1, r + 1, why])
+			var out := bot.play_round(run)
+			if not out.ok():
+				push_error("%s 第 %d 局第 %d 回合：开不了战（%s）" % [plan[0], game + 1, r + 1, out.reason])
 				break
-			var result: String = run.fight.result
+			var result: String = run.results[-1]
 			if result != "loss":
 				s[result][r] += 1
-			run.settle()
 		s.wins += run.results.count("win")
 		match run.end:
 			"out":

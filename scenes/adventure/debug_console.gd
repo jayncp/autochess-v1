@@ -4,6 +4,8 @@ extends Modal
 ## 对话框的框（右上角叉、点框外关闭），一组一行：左边组名，右边一排按钮。
 ## - 资源：金币 +10、+50，生命 +1（满了灰着）。点了不关，可以连着点；
 ## - 回合：赢这一回合、输这一回合（不开战，走平常的结算；有天赋、事件、待选的牌没处理完时灰着）；
+## - 代打：代打这一回合、代打到第 N 回合（N 用加减号选，默认是后面第一个天赋或事件的回合）：机器人（RunBot.take_over，一直选弱的）
+##   打到第 N 回合刚开始，天赋、事件自己处理，输了继续；做完重新载入备战页面（不演动画），中途这一局结束了进结算页；
 ## - 牌：拿一张牌（角色、装备、衍生卡，按星级筛、可以拿觉醒版）、拿一张效果牌；
 ## - 天赋和事件：指定下一次天赋、给一条天赋（算额外的天赋，来源是调试；都按品质筛）、指定下一个事件。
 ## 牌、天赋和事件点开是选的面板（ItemChooser），选了做那一步。
@@ -24,6 +26,11 @@ var state: RunState:
 		return run.player
 var _life: UiButton
 var _round_buttons: Array[UiButton] = []
+## 代打到第几回合
+var target := 0
+var _bot_to: UiButton
+var _less: UiButton
+var _more: UiButton
 
 
 static func open(page_: Control) -> DebugConsole:
@@ -51,6 +58,26 @@ func add_life() -> void:
 func end_round(win: bool) -> void:
 	close()
 	page.after_round(run.debug_win() if win else run.debug_lose())
+
+
+## 代打到第 turn 回合的开始；这一回合是现在的下一回合
+func bot_to(turn: int) -> void:
+	close()
+	page.after_bot(RunBot.new(state).take_over(run, turn))
+
+
+## 代打到第几回合：加减（在这一回合后面、不超过最后一个回合）
+func set_target(turn: int) -> void:
+	target = clampi(turn, state.turn + 1, run.rounds())
+	_show_state()
+
+
+## 默认代打到哪：后面第一个天赋或事件的回合，没有就是下一个回合
+func default_target() -> int:
+	for r in range(state.turn + 1, run.rounds() + 1):
+		if run.round_mark(r) in ["talent", "event", "elite"]:
+			return r
+	return mini(state.turn + 1, run.rounds())
 
 
 ## 拿一张牌：角色、装备、衍生卡，按星级筛，"觉醒版"的开关（只对角色）；点了进手牌（牌库里有就从牌库拿，没有就凭空给），凑够三张照常合成。
@@ -114,6 +141,15 @@ func _build() -> void:
 		_life]))
 	_round_buttons = [_button("ui.debug.win", end_round.bind(true)), _button("ui.debug.lose", end_round.bind(false))]
 	rows.add_child(_group("ui.debug.round", _round_buttons))
+	target = default_target()
+	_less = _button("ui.debug.less", func(): set_target(target - 1))
+	_less.name = "Less"
+	_more = _button("ui.debug.more", func(): set_target(target + 1))
+	_more.name = "More"
+	_bot_to = _button("ui.debug.bot_to", func(): bot_to(target))
+	for small in [_less, _more]:
+		small.custom_minimum_size.x = 96 if global_var.touch else 64
+	rows.add_child(_group("ui.debug.bot", [_button("ui.debug.bot_round", func(): bot_to(state.turn + 1)), _less, _bot_to, _more]))
 	rows.add_child(_group("ui.debug.cards", [_button("ui.debug.card", open_cards), _button("ui.debug.item", open_items)]))
 	rows.add_child(_group("ui.debug.talents", [_button("ui.debug.next_talent", open_next_talent), _button("ui.debug.talent", open_talents),
 		_button("ui.debug.next_event", open_events)]))
@@ -154,6 +190,11 @@ func _show_state() -> void:
 	_life.disabled = state.life >= state.max_life
 	for button in _round_buttons:
 		button.disabled = run.can_debug_result() != ""
+	if _bot_to:
+		_bot_to.text = tr("ui.debug.bot_to") % target
+		_bot_to.disabled = target <= state.turn
+		_less.disabled = target <= state.turn + 1
+		_more.disabled = target >= run.rounds()
 
 
 ## 点框外关闭

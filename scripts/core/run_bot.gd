@@ -1,7 +1,8 @@
 class_name RunBot
 extends RefCounted
 ## 自动运营的机器人：按一套简单的打法替一个 RunState 花钱。纯逻辑，只调 RunState（和 AdventureRun）的操作。
-## just run-demo、just adventure-stats 都用它。
+## 冒险模式的一整个回合是 play_round（just run-demo、just adventure-stats、测试、调试控制台的代打、构造对局都用这一个入口），
+## 代打（调试，docs/plans/debug-tools.md 第 4 节）是 take_over。
 ## 打法（act，进入回合之后调用）：商店里的角色，已有一两张的（凑合成）或者场上还有空位的就买，能上场就直接放到第一个空卡位；
 ## 场上满了时，星级比场上最弱的高就买下换掉它（觉醒的按星级加 2 算）；场上有没带装备的角色就买装备直接装上；
 ## 钱多就刷新（每回合最多 2 次）；偶数回合钱够就升级；手牌里的角色能上场的上场，多出来的单张卖掉（只留凑合成的），
@@ -15,7 +16,7 @@ extends RefCounted
 ## 摆出来的牌选自己已有张数最多的那张（一样多选前面的）；事件（docs/plans/events.md）用最简单的选法：选摆出来的第一个，
 ## 选项从前往后第一个能办的就办（目标取第一个能用的，熔炼这种两张的再取和它配的第一张），一个都办不了就放弃或停下；
 ## 再运营；选对手按 pick_mode：weak 一直选弱的，
-## strong 打得过（开战前先算一遍）就选强的。不重来。
+## strong 打得过（开战前先算一遍）就选强的。不重来：平了、输了都是"继续"。
 
 ## 刷新时手里至少要有这么多金币
 const REFRESH_GOLD := 8
@@ -28,6 +29,8 @@ const STRONG := "strong"
 var state: RunState
 ## 每做一个操作调用一次：on_step.call(说明, RunState.Outcome)（演示用来打印；可以不给）
 var on_step := Callable()
+## play_round 开战之前调一次：on_fight.call(AdventureRun)（演示打印阵容、统计记下选了哪个；可以不给）
+var on_fight := Callable()
 ## 存钱：除了补空位的角色，花完至少留这么多金币；0 是不存
 var reserve := 0
 ## 选对手的打法：WEAK、STRONG
@@ -39,7 +42,31 @@ func _init(run_state: RunState, step := Callable()) -> void:
 	on_step = step
 
 
-## 冒险模式的一个回合（进入回合之后、开战之前）：选天赋、开卡包、运营、选对手
+## 冒险模式的一整个回合（进入回合之后）：play（选天赋、开卡包、运营、选对手），开战，结算（平了、输了也是"继续"，不重来），
+## 结算之后是下一个回合的开始（或者这一局结束了）。返回结算的 Outcome；开不了战时是开战的那个（没做成）
+func play_round(run: AdventureRun) -> RunState.Outcome:
+	play(run)
+	if on_fight.is_valid():
+		on_fight.call(run)
+	var fought := run.battle()
+	_do("开战", fought)
+	if not fought.ok():
+		return fought
+	var settled := run.settle()
+	_do("结算", settled)
+	return settled
+
+
+## 代打（调试控制台、构造对局）：先记一笔代打的标记（AdventureRun.debug_bot），再一个回合一个回合打（play_round），
+## 停在第 turn 回合刚开始；这一局中途结束了就停。返回最后一步的 Outcome（没做成时是没做成的那一步）
+func take_over(run: AdventureRun, turn: int) -> RunState.Outcome:
+	var out := run.debug_bot(turn)
+	while out.ok() and run.end == "" and run.player.turn < turn:
+		out = play_round(run)
+	return out
+
+
+## 冒险模式的一个回合的备战那一半（进入回合之后、开战之前）：选天赋、开卡包、运营、选对手
 func play(run: AdventureRun) -> void:
 	state = run.player
 	resolve()

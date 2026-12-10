@@ -1,6 +1,7 @@
 extends RefCounted
 ## 调试工具的页面的冒烟检查（docs/plans/debug-tools.md 第 8 节），由 run_tests.gd 的冒烟流程调用：
 ## 调试控制台：选的面板（拿一张牌：默认是角色、按星级筛、觉醒版；给一条天赋：按品质筛、拿了的灰着；指定下一次天赋）；
+## 代打这一回合、代打到第 N 回合（默认是后面第一个天赋或事件的回合；重新载入备战页面，天赋没选时自动打开选天赋的弹窗）；
 ## 赢这一回合（进下一回合、卡包进手牌）、输这一回合（扣生命）、有天赋没选时灰着、输到出局进结算页；
 ## 对局记录的一局的页面：调试的赢、输的回合有调试的标记、没有"看战斗"。
 ## 存档、记录用这一组自己的文件和目录。
@@ -27,6 +28,7 @@ func run_all(manager_: Node) -> Array[String]:
 	RunSave.clear()
 	GameSettings.dev_mode = true
 	await _check_choosers()
+	await _check_bot()
 	await _check_win_lose()
 	GameSettings.dev_mode = false
 	RunSave.clear()
@@ -108,6 +110,28 @@ func _check_choosers() -> void:
 	await runner._frames(1)
 	if state.next_talent != forced_id or not page.find_children("*", "Label", true, false).any(func(l): return l.text == tr("ui.debug.next_talent_set") % forced_id):
 		_fail("指定下一次天赋：记下、提示一句")
+	AdventureRun.current = null
+	RunSave.clear()
+
+
+## 代打这一回合：进第 2 回合、重新载入了页面；代打到第 N 回合：默认第 3 回合（选天赋），加减号改；停在第 3 回合开始、选天赋的弹窗自动打开
+func _check_bot() -> void:
+	await _open_run(73)
+	if not await _press("BotRound") or run.player.turn != 2 or manager.current_scene == page or not manager.current_scene.has_method("apply"):
+		_fail("代打这一回合：应进第 2 回合、重新载入备战页面，实际第 %d 回合" % run.player.turn)
+	page = manager.current_scene
+	var console: DebugConsole = page.open_console()
+	await runner._frames(1)
+	var to: UiButton = console.find_child("BotTo", true, false)
+	if console.target != 3 or to.text != tr("ui.debug.bot_to") % 3 or not console.find_child("Less", true, false).disabled:
+		_fail("代打到第 N 回合：默认是第 3 回合（选天赋），减号灰着，实际 %d" % console.target)
+	console.find_child("More", true, false).pressed.emit()
+	console.find_child("Less", true, false).pressed.emit()
+	to.pressed.emit()
+	await runner._frames(4)
+	page = manager.current_scene
+	if run.player.turn != 3 or not run.player.talent_offer() or page.find_children("*", "TalentLayer", true, false).is_empty():
+		_fail("代打到第 3 回合：停在回合开始、选天赋的弹窗自动打开，实际第 %d 回合" % run.player.turn)
 	AdventureRun.current = null
 	RunSave.clear()
 

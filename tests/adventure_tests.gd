@@ -483,10 +483,8 @@ func _test_save_points() -> void:
 		r.settle()
 		var bot := RunBot.new(r.player)
 		while r.end == "":
-			bot.play(r)
-			if r.battle().reason:
+			if not bot.play_round(r).ok():
 				break
-			r.settle()
 	_same([_json(copy.to_dict()), copy.results, copy.end], [_json(run.to_dict()), run.results, run.end], "读回来接着打到底，结果逐项相同")
 
 
@@ -594,12 +592,10 @@ func _test_whole_runs() -> void:
 		bot.pick_mode = RunBot.STRONG if game % 2 else RunBot.WEAK
 		run.begin()
 		while run.end == "" and not bad:
-			bot.play(run)
-			var why := run.battle().reason
-			if why:
-				bad.append("开战：" + why)
+			var out := bot.play_round(run)
+			if not out.ok():
+				bad.append("开战：" + out.reason)
 				break
-			run.settle()
 			var state := run.player
 			var count := failures.size()
 			_conserved(state, "整局第 %d 局第 %d 回合" % [game + 1, state.turn])

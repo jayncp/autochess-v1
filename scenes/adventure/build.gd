@@ -16,6 +16,8 @@ signal back_to_menu
 signal start_battle(options: Dictionary)
 ## 这一局结束了（出局、止步、通关）：去结算页
 signal run_over
+## 重新载入这一页（调试的代打之后：状态整个变了，不演动画）；note 不为空时载入之后提示一句
+signal reload(note: String)
 
 const MARGIN := 14.0
 const GAP_ROW := 32.0
@@ -162,6 +164,15 @@ func open_status() -> RunStatus:
 ## 调试控制台（开发模式，docs/plans/debug-tools.md 第 4 节）：每一项都是一步记进对局记录的操作，做完按结果重新摆
 func open_console() -> DebugConsole:
 	return DebugConsole.open(self)
+
+
+## 代打完了（RunBot.take_over 的结果）：这一局结束了去结算页，否则重新载入这一页；中途没做成的一步（比如场上没有角色、开不了战）
+## 载入之后提示一句
+func after_bot(out: RunState.Outcome) -> void:
+	if run.end:
+		run_over.emit()
+		return
+	reload.emit("" if out.ok() else tr("ui.debug.bot_stopped") % [state.turn, out.reason])
 
 
 ## 不开战就结算了这一回合（调试的赢、输）：这一局结束了去结算页，否则按发生了什么重新摆（赢到的卡包飞进手牌）

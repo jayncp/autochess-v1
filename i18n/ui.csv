@@ -181,6 +181,12 @@ ui.debug.life,生命 +1
 ui.debug.round,回合
 ui.debug.win,赢这一回合
 ui.debug.lose,输这一回合
+ui.debug.bot,代打
+ui.debug.bot_round,代打这一回合
+ui.debug.bot_to,代打到第 %d 回合
+ui.debug.less,−
+ui.debug.more,+
+ui.debug.bot_stopped,代打停在第 %d 回合：%s
 ui.debug.cards,牌
 ui.debug.card,拿一张牌
 ui.debug.item,拿一张效果牌

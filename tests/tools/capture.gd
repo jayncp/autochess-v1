@@ -1609,9 +1609,7 @@ func _debug_shots(manager: Node) -> void:
 	var played := AdventureRun.start(26, "easy", true)
 	var bot := RunBot.new(played.player)
 	for i in 2:
-		bot.play(played)
-		played.battle()
-		played.settle()
+		bot.play_round(played)
 	played.debug_win()
 	played.player.choose_talent(0)
 	played.debug_lose()

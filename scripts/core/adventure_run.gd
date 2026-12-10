@@ -29,7 +29,7 @@ extends RefCounted
 ## - pending_talent：有天赋没选（不能选对手、不能开战）
 ## - pending_event：有事件没处理完（同上）
 ## - pending_cards：有待选的牌没选完（同上）。几样都有时按天赋、事件、牌的先后给（RunState.waiting）
-## - invalid：没有这个对手
+## - invalid：没有这个对手；代打到的回合不在后面
 ## - no_pick：还没选对手
 ## - no_units：场上一个角色都没有
 ## - fought：已经打完这一场，等结算
@@ -44,13 +44,14 @@ extends RefCounted
 ## - rewind：读回开战那一刻
 ## - end {end}：这一局结束，out 出局、clear 通关、stop 止步（最后一回合没打赢，选了结束）
 ## - debug_result {result}：调试的赢、输这一回合（不开战），之后同结算
+## - debug_bot {turn}：代打的标记（打到第 turn 回合的开始）
 
 ## BattleSim 的胜者 -> 玩家的结果：对手是第 1 方（战斗页面的上面一排）、玩家是第 2 方，和闯关、科研模式一样，界面直接回放这一份
 const RESULTS := {2: "win", 1: "loss", 3: "draw"}
 ## 最后几个回合是收尾（docs/plans/adventure-mode.md 第 2 节：第 16–20 回合）：界面上牌子和回合进度那一段变暗红
 const FINALE_ROUNDS := 5
 ## 流程的操作（方法名）：做成之后调 on_op
-const FLOW_OPS := ["pick_opponent", "battle", "retry", "rewind", "settle", "debug_win", "debug_lose"]
+const FLOW_OPS := ["pick_opponent", "battle", "retry", "rewind", "settle", "debug_win", "debug_lose", "debug_bot"]
 ## 玩家的操作（RunState.PLAYER_OPS）里做成之后存一次档的（save_point，条件见 is_save_point）：选定天赋、选定事件、事件办一步
 ## （办完了才存）、放弃或停下事件。对局记录按 is_save_point 写 current.json、记下哪一步是存档点（RunRecord.effective 算读档退回到哪）
 const SAVE_OPS := ["choose_talent", "choose_event", "event_step", "skip_event"]
@@ -394,6 +395,16 @@ func _debug_result(op: String, result: String) -> RunState.Outcome:
 	events.append({"type": "debug_result", "result": result})
 	events.append_array(_settle())
 	return _done(op, [], events)
+
+
+## 调试：代打的标记（RunBot.take_over 先记这一笔，之后机器人做的每一步照常记）：自己不做事，只是记进对局记录（文件头记 debug）；
+## turn 是打到第几回合的开始，要在这个回合后面
+func debug_bot(turn: int) -> RunState.Outcome:
+	if end:
+		return RunState.Outcome.new("over")
+	if turn <= player.turn:
+		return RunState.Outcome.new("invalid")
+	return _done("debug_bot", [turn], [{"type": "debug_bot", "turn": turn}])
 
 
 ## 结算的里面（settle、调试的赢输共用）：返回发生了什么

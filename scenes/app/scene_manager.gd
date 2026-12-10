@@ -142,10 +142,11 @@ func _new_run(difficulty: String) -> void:
 	_open_adventure()
 
 
-## 备战页面（这一局在 AdventureRun.current）；保存并退出回主菜单
-func _open_adventure() -> void:
+## 备战页面（这一局在 AdventureRun.current）；保存并退出回主菜单。调试的代打之后重新载入（note 不为空时载入之后提示一句）
+func _open_adventure(note := "") -> void:
 	var page := ADVENTURE.instantiate()
 	page.start_battle.connect(_on_start_battle)
+	page.reload.connect(_open_adventure)
 	page.back_to_menu.connect(func():
 		AdventureRun.current = null
 		load_menu_scene())
@@ -154,6 +155,8 @@ func _open_adventure() -> void:
 		AdventureRun.current = null
 		_show_summary(run))
 	_switch(page)
+	if note:
+		Dialog.notice(page, tr("ui.dialog.hint"), note)
 
 
 ## 一局结束的结算页（出局、止步、通关）：主菜单，或者再来一局（这一版直接开始，以后进选难度）
