@@ -1713,7 +1713,7 @@ func _tap(control: Control) -> void:
 
 
 ## 对局记录里的头像（issue #83 第 4、5 条）：列表（最新的一局里有觉醒的头像，盖着流金）、列表里点头像的细看、
-## 一局的页面里悬停的快看和点开的细看（觉醒的、带着加成的）。
+## 一局的页面里悬停的快看和点开的细看（觉醒的、带着加成的）；一局的页面里天赋的小牌子、事件卡（第 6 条）。
 ## 记录由机器人打出来（三局），最新的一局改几个单位：觉醒的、带标签的
 func _polish_record_shots(manager: Node) -> void:
 	for seed_value in [21, 22, 23]:
@@ -1756,3 +1756,19 @@ func _polish_record_shots(manager: Node) -> void:
 	_tap(target)
 	await create_timer(CardDetail.open_time() + 0.05).timeout
 	await _shot("polish_record_detail")
+	for detail in page.find_children("*", "CardDetail", true, false):
+		detail.free()
+	# 每一行里的天赋、事件：弹出天赋的小牌子、事件卡
+	var talent_row: Variant = record.rounds.filter(func(r): return r.talents).front()
+	var event_row: Variant = record.rounds.filter(func(r): return r.get("event", {}).get("event", "") != "").front()
+	if talent_row:
+		var badge: Control = page.find_child("Round%d" % talent_row.turn, true, false).find_child("Talents", true, false).get_child(0)
+		page.open_popup(badge, RunPlaque.talent_tip([talent_row.talents[0]]))
+		await _frames(3)
+		await _shot("polish_record_talent")
+	if event_row:
+		var icon: Control = page.find_child("Round%d" % event_row.turn, true, false).find_child("Event", true, false)
+		page.open_popup(icon, page._event_card(event_row.event.event, int(event_row.turn)))
+		await _frames(3)
+		await _shot("polish_record_event")
+	page.close_popup()
