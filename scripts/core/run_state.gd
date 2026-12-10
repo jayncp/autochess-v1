@@ -824,13 +824,7 @@ func targets(i: int) -> Array:
 	if item.is_empty() or not ItemDB.has(item.card) or ItemDB.item(item.card).kind != "target":
 		return []
 	var def := ItemDB.item(item.card)
-	var found := []
-	for zone in [LINEUP, HAND]:
-		for k in _zone(zone).size():
-			for at in [[zone, k], [zone, k, EQUIP]]:
-				if not (zone == HAND and k == i) and _aim(def.target, def, at) == "":
-					found.append(at)
-	return found
+	return _places().filter(func(at): return not (at[0] == HAND and at[1] == i) and _aim(def.target, def, at) == "")
 
 
 ## 对着一张牌做的 act（效果牌、事件的）能不能对 at 的牌做：先看 target 写的类型（一种或几种）、星级的范围、觉醒的行不行
@@ -940,23 +934,19 @@ func choose_card(index: int, to := []) -> Outcome:
 	return _done("choose_card", [index, to] if to else [index], _finish(events))
 
 
-## 再拿到一张 id 会不会正好凑够三张合成：场上加手牌已经有两张同样的普通角色（被置换、等着选的不算，同 _triple）
+## 再拿到一张 id 会不会正好凑够三张合成：它能参与合成，场上加手牌已经有两张同样的（_mergeable）
 func _would_merge(id: String) -> bool:
-	if not CardDB.has(id) or CardDB.card(id).type != "character" or CardDB.is_awakened(id) or CardDB.awakened_id(id) == "":
+	if not _mergeable(new_item(id)):
 		return false
-	return (hand + lineup_slots).filter(func(item): return item.get("card", "") == id and not item.get(SWAPPING, false)).size() >= 2
+	return (hand + lineup_slots).filter(func(item): return _mergeable(item) and item.card == id).size() >= 2
 
 
 ## 带着置换标记（被置换、等着选）的那一项的位置（场上、手牌；角色身上的装备是 [区域, 下标, EQUIP]），没有是 []；
 ## 页面在待选的那一块写"换掉 X"
 func swapping_at() -> Array:
-	for zone in [LINEUP, HAND]:
-		var list := _zone(zone)
-		for k in list.size():
-			if list[k] is Dictionary and list[k].get(SWAPPING, false):
-				return [zone, k]
-			if list[k] is Dictionary and list[k].get("equip", {}).get(SWAPPING, false):
-				return [zone, k, EQUIP]
+	for at in _places():
+		if item_at(at).get(SWAPPING, false):
+			return at
 	return []
 
 
@@ -1205,15 +1195,9 @@ func _event_ready(option: int) -> String:
 func _event_aimable(option: int, chosen: Array) -> Array:
 	var def := event_def()
 	var act: Dictionary = _event_option(option).get("act", {})
-	var found := []
 	if act.is_empty():
-		return found
-	for zone in [LINEUP, HAND]:
-		for k in _zone(zone).size():
-			for at in [[zone, k], [zone, k, EQUIP]]:
-				if _event_aim(def, act, at, chosen) == "":
-					found.append(at)
-	return found
+		return []
+	return _places().filter(func(at): return _event_aim(def, act, at, chosen) == "")
 
 
 ## 事件的 act 能不能对 at 做：target 的条件和效果自己的条件（_aim）；不能和 chosen 里的重复；pair 的第二张要和第一张同类型、同星级
@@ -1473,6 +1457,16 @@ static func unknown(data: Dictionary, talents: Dictionary, events: Dictionary) -
 
 # ---- 内部 ----
 
+## 场上、手牌里每一项和它身上装备的位置（效果牌、事件能对着做的都在里面）：场上的卡位从前往后、再手牌里的从前往后，
+## 每一项先是 [区域, 下标]、再是 [区域, 下标, EQUIP]；空的、没带装备的也列着，由调用的地方筛
+func _places() -> Array:
+	var found := []
+	for zone in [LINEUP, HAND]:
+		for k in _zone(zone).size():
+			found.append_array([[zone, k], [zone, k, EQUIP]])
+	return found
+
+
 func _zone(zone: String) -> Array:
 	match zone:
 		HAND:
@@ -1703,14 +1697,19 @@ func _triple() -> Array:
 		var list := _zone(zone)
 		for i in list.size():
 			var item: Dictionary = list[i]
-			if _kind(item) == "character" and not CardDB.is_awakened(item.card) and CardDB.awakened_id(item.card) != "" \
-					and not item.get(SWAPPING, false):
+			if _mergeable(item):
 				if not found.has(item.card):
 					found[item.card] = []
 				found[item.card].append([zone, i])
 				if found[item.card].size() == 3:
 					return found[item.card]
 	return []
+
+
+## 能参与三张合成的一项：有觉醒版的普通角色，没带置换的标记（被置换、等着选的不算）
+func _mergeable(item: Dictionary) -> bool:
+	return _kind(item) == "character" and not CardDB.is_awakened(item.card) and CardDB.awakened_id(item.card) != "" \
+		and not item.get(SWAPPING, false)
 
 
 ## 把这几个区域里的角色和装备（含角色带的）都按原价卖出，牌回牌库；效果牌留着。从后往前卖，手牌的下标按卖的时候算
