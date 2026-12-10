@@ -144,7 +144,7 @@ const TALENT_SLOTS := 3
 const TALENT_OFFER := 6
 ## 玩家的操作（方法名）：做成之后调 on_op。流程调的（start_round、offer_talents、after_battle、gain、lose、replace）不算
 const PLAYER_OPS := ["refresh", "set_locked", "buy", "buy_level", "sell", "drop", "split", "unequip", "sort_hand", "use",
-	"choose_card", "discard_talent", "choose_talent", "choose_event", "event_step", "skip_event", "debug_gold", "debug_item"]
+	"choose_card", "discard_talent", "choose_talent", "choose_event", "event_step", "skip_event", "debug_gold", "debug_item", "debug_event"]
 
 
 ## 一个操作的结果：reason 不为空就是没做（原因见文件开头），events 是发生了什么
@@ -205,6 +205,8 @@ var pending_cards: Array = []
 var pending_events: Array = []
 ## 处理过的事件（按先后）：每项 {event, turn, steps: 办了几步, end: done 办过、skip 放弃}。办过的这一局不再出（AdventureRun 抽的时候看）
 var event_log: Array = []
+## 调试版指定的下一个事件（debug_event）：下一个事件的回合摆出的两个里先放它（AdventureRun 抽的时候用掉）；没有是 ""
+var next_event := ""
 ## 选了的天赋（按选的先后），每项 {id, turn: 第几回合选的, stage: 第几次天赋, from: 别的天赋给的是那条的 id、自己选的是 "",
 ## counts: 每条效果遇到了几次（every 用）, fired: 每条效果触发了几次（limit 用）, kept: 记住的牌, stored: 存入的金币}
 var talents: Array = []
@@ -1230,6 +1232,14 @@ func debug_gold(amount: int) -> Outcome:
 	return _done("debug_gold", [amount], Outcome.new("", [{"type": "gold", "gold": amount}]))
 
 
+## 调试版的入口：指定下一个事件的回合摆出的两个里有 id（办过的也行；对局记录里看得出用过）
+func debug_event(id: String) -> Outcome:
+	if not config.events.has(id):
+		return Outcome.new("unknown")
+	next_event = id
+	return _done("debug_event", [id], Outcome.new())
+
+
 ## 调试版的入口：直接拿一张效果牌（不触发天赋；对局记录里看得出用过）
 func debug_item(id: String) -> Outcome:
 	if not ItemDB.has(id):
@@ -1290,6 +1300,7 @@ func to_dict() -> Dictionary:
 		"pending_cards": pending_cards.duplicate(true),
 		"pending_events": pending_events.duplicate(true),
 		"event_log": event_log.duplicate(true),
+		"next_event": next_event,
 		"talents": talents.duplicate(true),
 		"talent_pool": talent_pool.to_dict(),
 		"talent_order": talent_order.duplicate(),
@@ -1326,6 +1337,7 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 			entry.gain = int(entry.gain)
 	state.pending_events = _ints(data.pending_events)
 	state.event_log = _ints(data.event_log)
+	state.next_event = data.next_event
 	for raw in data.talents:
 		var entry: Dictionary = raw.duplicate(true)
 		for key in ["turn", "stage", "stored"]:
@@ -1380,6 +1392,8 @@ static func unknown(data: Dictionary, talents: Dictionary, events: Dictionary) -
 		event_ids.append_array(offer.offer + ([offer.event] if offer.event != "" else []))
 	for entry in data.event_log:
 		event_ids.append(entry.event)
+	if data.next_event != "":
+		event_ids.append(data.next_event)
 	found.append_array(event_ids.filter(func(id): return not events.has(id)))
 	for offer in data.pending_talents:
 		for slot in offer.slots:

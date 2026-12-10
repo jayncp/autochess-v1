@@ -303,6 +303,7 @@ func _test_elite() -> void:
 	run.player.choose_event(run.player.event_offer().offer.find("elite"))
 	_same([run.player.event_log[-1].end, run.player.event_log[-1].steps, run.foes.size(), run.elite_event()], ["done", 0, 2, ""],
 		"精英选了就办完，这一回合照常两个对手")
+	_same([run.round_mark(5), run.round_mark(6), run.round_mark(7)], ["event", "elite", "talent"], "回合标记：下一回合是精英（再下一回合是天赋）")
 	_play(run, 6)
 	var rules: Dictionary = run.config.adventure
 	var tiers: Array = run.config.opponents.map(func(o): return o.tier)
@@ -314,6 +315,7 @@ func _test_elite() -> void:
 	_same([run.foes.size(), elite.elite, elite.strong, elite.pack, elite.tier], [1, "elite", true, "", expect.call(run)],
 		"下一回合只有一个精英，取往后 4 个回合的强对手的档")
 	_check(not elite.code in run.used.slice(0, -1), "精英是没出现过的阵容")
+	_same([run.round_mark(6), run.elite_round()], ["elite", 6], "这一回合是精英")
 	_same([run.can_pick(1), run.pick_opponent(0).reason], ["invalid", ""], "只能选精英")
 	for undo in ["retry", "rewind"]:
 		run.battle()
@@ -388,6 +390,12 @@ func _test_draw_events() -> void:
 	_check(not draws.call(30).has("devil"), "只剩 1 点生命时不出魔鬼交易")
 	run.player.life = 2
 	_check(draws.call(30).has("devil"), "2 点生命时出魔鬼交易")
+	# 调试版指定下一个事件：下一次摆的第一个就是它（办过的也行），用掉；认不得的不行
+	run.player.event_log = [{"event": "copy", "turn": 1, "steps": 1, "end": "done"}]
+	_same([run.player.debug_event("nothing").reason, run.player.debug_event("copy").reason, run.player.next_event], ["unknown", "", "copy"],
+		"指定下一个事件")
+	var forced := run._draw_events(2)
+	_same([forced[0], forced.size(), run.player.next_event, run._draw_events(2).has("copy")], ["copy", 2, "", false], "指定的先摆、用掉；之后办过的照样不出")
 
 
 ## 从 start 起第一个第 5 回合会摆出 id 的种子（事件用自己的随机数，第 5 回合摆的两个只看种子；生命不到 2 时没有魔鬼交易，

@@ -1,11 +1,12 @@
 class_name PickLayer
 extends Modal
 ## 选对手（docs/plans/adventure-mvp-ui.md 4.2，样稿 mockups/adventure/pick_*.png）：盖在备战页面上的整屏的一层，左上角返回（Esc 也是）。
-## - 两个对手上下两排，位置对齐（交战位都在最左）：左边强弱的牌子（普通钢蓝、强敌暗红，整排的边框和底色跟着变）、赢了给的卡包
+## - 两个对手上下两排（精英的回合只有一排：牌子写"精英"，奖励是精英的图标和赢了给什么），位置对齐（交战位都在最左）：
+##   左边强弱的牌子（普通钢蓝、强敌暗红，整排的边框和底色跟着变）、赢了给的卡包
 ##   （图、"赢了给"、名字、说明）、"选这个"；右边 7 个位置的完整卡，空的位置是虚线框。每张牌点开细看、PC 悬停快看（allow_peek）。
 ## - 最下面一行是我方现在的阵容（头像）。标题旁边只写"第 N 回合"。
 ## - 点"选这个"就是选定（chose 交给页面去调 AdventureRun.pick_opponent），不再确认。有东西没选完时（AdventureRun.can_pick 的原因）
-##   "选这个"灰着，下面写一句"先选天赋"或"先选完牌"：这时这一层只能看。
+##   "选这个"灰着，下面写一句"先选天赋""先处理事件"或"先选完牌"：这时这一层只能看。
 ## - 查看对手（view）：同一层只有选定的那一排，按钮的位置写"已选定"，标题是"对手"。
 ## 数都问 AdventureRun，这里只排。
 
@@ -24,7 +25,8 @@ const PAD := {"x": 20.0, "top": 40.0, "bottom": 18.0}
 const GAP_CARD := 14.0
 const GAP_ROW := 20.0
 ## 有东西没选完、"选这个"灰着时下面写的一句（按 AdventureRun.can_pick 的原因）
-const WAIT_NOTES := {"pending_talent": "ui.adventure.talent_first", "pending_cards": "ui.adventure.cards_first"}
+const WAIT_NOTES := {"pending_talent": "ui.adventure.talent_first", "pending_event": "ui.adventure.event_first",
+	"pending_cards": "ui.adventure.cards_first"}
 
 var run: AdventureRun
 var view := false
@@ -122,18 +124,21 @@ func _build_row(i: int) -> Dictionary:
 	info.mouse_filter = MOUSE_FILTER_IGNORE
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	info.add_theme_constant_override("separation", 14 if touch else 12)
-	info.add_child(TierBadge.make(strong, 26, true))
+	var elite: String = foe.get("elite", "")
+	info.add_child(TierBadge.make(strong, 26, true, elite != ""))
 	var reward := HBoxContainer.new()
 	reward.mouse_filter = MOUSE_FILTER_IGNORE
 	reward.add_theme_constant_override("separation", 14)
-	reward.add_child(FoeRow.pack_image(foe.pack, PACK[touch]))
+	reward.add_child(FoeRow.reward_image(foe, PACK[touch]))
 	var text := VBoxContainer.new()
 	text.mouse_filter = MOUSE_FILTER_IGNORE
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
 	text.add_theme_constant_override("separation", 2)
 	text.add_child(UiLabel.make(tr("ui.adventure.win_gives"), SANS_MEDIUM, 18, Color(1, 0.94, 0.84, 0.6)))
-	text.add_child(UiLabel.make(ItemDB.item_name(foe.pack), SERIF_HEAVY, 30, Color("ffcf6a")))
-	var desc := UiLabel.make(tr("item_desc." + foe.pack), SANS_MEDIUM, 19, Color(1, 0.94, 0.84, 0.8))
+	var title := tr("ui.adventure.elite_reward") if elite else ItemDB.item_name(foe.pack)
+	text.add_child(UiLabel.make(title, SERIF_HEAVY, 30, Color("ffcf6a")))
+	var about := EventCard.reward_text(run.player.event_def(elite)) if elite else tr("item_desc." + foe.pack)
+	var desc := UiLabel.make(about, SANS_MEDIUM, 19, Color(1, 0.94, 0.84, 0.8))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size.x = INFO[touch] - PACK[touch] - 14
 	text.add_child(desc)

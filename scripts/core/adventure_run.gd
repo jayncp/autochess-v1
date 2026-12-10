@@ -143,9 +143,19 @@ func final_round() -> bool:
 	return player.turn >= rounds()
 
 
-## 第 r 个回合有什么（界面的回合标记）：final（最后一个回合的对手）、talent（选天赋）、event（事件）、""（普通的回合）
+## 第 r 个回合有什么（界面的回合标记）：final（最后一个回合的对手）、elite（打精英：这一回合是，或者这一回合办了精英、下一回合打）、
+## talent（选天赋）、event（事件）、""（普通的回合）
 func round_mark(r: int) -> String:
+	if r < rounds() and r == elite_round():
+		return "elite"
 	return mark_in(config.adventure, r)
+
+
+## 打精英的回合：这一回合是精英就是这一回合；这一回合办了精英是下一回合；都不是是 0
+func elite_round() -> int:
+	if elite_event() != "":
+		return player.turn
+	return player.turn + 1 if _elite_in(player.turn) != "" else 0
 
 
 ## 同 round_mark，按一个难度的规则（RunConfig.load_adventure；对局记录的页面用）
@@ -463,8 +473,13 @@ func _fits(foe: Dictionary, tier: int, avoid: String, strict: int) -> bool:
 
 ## 这个回合是不是精英（docs/plans/events.md 第 4 节）：上一回合办了精英（事件的定义里 elite 为真）就是，给那个事件的 id；不是是 ""
 func elite_event() -> String:
+	return _elite_in(player.turn - 1)
+
+
+## 第 turn 回合办了的精英事件的 id，没有是 ""
+func _elite_in(turn: int) -> String:
 	for entry in player.event_log:
-		if entry.turn == player.turn - 1 and entry.end == "done" and config.events.get(entry.event, {}).get("elite", false):
+		if entry.turn == turn and entry.end == "done" and config.events.get(entry.event, {}).get("elite", false):
 			return entry.event
 	return ""
 
@@ -486,11 +501,18 @@ func _draw_elite() -> Array:
 	return [foe]
 
 
-## 抽 count 个不同的事件（docs/plans/events.md）：办过的不出，要求的生命（min_life）不够的不出；按定义的顺序等概率抽，不够有几个出几个
+## 抽 count 个不同的事件（docs/plans/events.md）：办过的不出，要求的生命（min_life）不够的不出；按定义的顺序等概率抽，不够有几个出几个。
+## 调试版指定了下一个事件（RunState.next_event）时先放它（办过的也行，生命不够的不放），用掉
 func _draw_events(count: int) -> Array:
 	var done := player.events_done()
-	var left: Array = config.events.keys().filter(func(id): return not id in done and player.life >= int(config.events[id].get("min_life", 0)))
+	var fits := func(id: String) -> bool: return player.life >= int(config.events[id].get("min_life", 0))
+	var left: Array = config.events.keys().filter(func(id): return not id in done and fits.call(id))
 	var picked := []
+	var forced := player.next_event
+	player.next_event = ""
+	if config.events.has(forced) and fits.call(forced):
+		picked.append(forced)
+		left.erase(forced)
 	while picked.size() < count and left:
 		picked.append(left.pop_at(event_rng.randi_range(0, left.size() - 1)))
 	return picked

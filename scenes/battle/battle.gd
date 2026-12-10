@@ -20,6 +20,7 @@ const HEART := preload("res://assets/ui/adventure/life_full.png")
 ## 开战的一方给的选项（SceneManager 在加进场景树之前设好）：
 ## - sim：算好的结算（BattleSim.simulate 的结果，对手是第 1 方），不给就按 global_var 的阵容现算；
 ## - ending：Callable(winner) -> 结束时放什么 {mark: 结果上面的图标（assets/ui/adventure/ 的名字）, reward: 原因后面的卡包,
+##   reward_art: 卡包以外的奖励的图（精英的奖励：事件的图标；有它时不用卡包的卡图）,
 ##   reward_lost: 卡包灰掉、划掉（平局）, buttons: [{text, icon, style（primary 金色、plain、danger 红色）, note: 按钮里的一句说明,
 ##   life: 按钮上的生命变化（−1 画"♥ −1"）, confirm: {title, ok, emblem}（点了先确认一次）, on_press}]}。
 ##   点了按钮先执行 on_press，再回到开战前的页面。不给就是"返回"；
@@ -144,7 +145,7 @@ func show_result(winner: int, sub: String) -> void:
 		shown.append(_mark)
 	_reward.visible = ending.get("reward", "") != ""
 	if _reward.visible:
-		_reward.texture = CardFace.item_art(ending.reward)
+		_reward.texture = ending.reward_art if ending.get("reward_art") else CardFace.item_art(ending.reward)
 		_reward.set_meta("lost", ending.get("reward_lost", false))
 		_reward.modulate = Color(0.55, 0.55, 0.6, 0.8) if ending.get("reward_lost", false) else Color.WHITE
 		_reward.queue_redraw()

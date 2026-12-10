@@ -3,6 +3,7 @@ extends Modal
 ## 这一局的概况（docs/plans/adventure-mvp-ui.md 4.1，样稿 mockups/adventure/build_status_*.png）：点左下角的牌子展开，挂在它上面，
 ## 尖角指着它；叉在面板自己的右上角，点框外也关。上面是回合进度（RoundTrack），标题旁边是图例；
 ## 下面是天赋，三个座一排：拿到的是徽章和说明（天赋还没有名字），没到的是座和"第 N 回合"。
+## 再下面是选过的特殊事件（docs/plans/events.md 第 6 节）：一个一项，图标、名字和第几回合，放弃了的淡、写"（放弃）"；一个都没有时不画。
 
 const WIDTH_MARGIN := 12.0
 const GAP := 22.0
@@ -11,8 +12,8 @@ const SERIF := preload("res://assets/fonts/serif_heavy.tres")
 const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 ## 图例：图标、文字
 const LEGEND := [["round_talent", "ui.adventure.mark_talent"], ["round_event", "ui.adventure.mark_event"],
-	["round_final", "ui.adventure.mark_final"], ["round_win", "ui.adventure.win"], ["round_draw", "ui.adventure.draw"],
-	["round_loss", "ui.adventure.loss"]]
+	["round_elite", "ui.adventure.mark_elite"], ["round_final", "ui.adventure.mark_final"], ["round_win", "ui.adventure.win"],
+	["round_draw", "ui.adventure.draw"], ["round_loss", "ui.adventure.loss"]]
 
 var run: AdventureRun
 ## 牌子在画布上的范围（面板挂在它上面，尖角指着它的中间）
@@ -82,6 +83,8 @@ func _build() -> void:
 	track.show_run(run)
 	column.add_child(track)
 	column.add_child(_talents())
+	if run.player.event_log:
+		column.add_child(_events())
 	var close := Dialog.add_close_button(_panel, close)
 	close.name = "Close"
 	_tip.mouse_filter = MOUSE_FILTER_IGNORE
@@ -141,6 +144,39 @@ func _talents() -> VBoxContainer:
 			text = UiLabel.make(tr("ui.adventure.round_n") % rounds[i], SANS_MEDIUM, 21, Color(1, 0.94, 0.84, 0.45))
 		text.size_flags_vertical = SIZE_SHRINK_CENTER
 		item.add_child(text)
+		row.add_child(item)
+	block.add_child(row)
+	return block
+
+
+## 选过的事件：标题，一道线，一个一项（图标、名字、第几回合；放弃了的淡、写"（放弃）"）
+func _events() -> VBoxContainer:
+	var block := VBoxContainer.new()
+	block.name = "Events"
+	block.add_theme_constant_override("separation", 16)
+	block.add_child(_title("ui.event.chosen"))
+	var line := ColorRect.new()
+	line.color = Color(GOLD, 0.2)
+	line.custom_minimum_size.y = 1
+	block.add_child(line)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 36)
+	row.add_theme_constant_override("v_separation", 10)
+	for entry in run.player.event_log:
+		var item := HBoxContainer.new()
+		item.add_theme_constant_override("separation", 12)
+		var icon := TextureRect.new()
+		icon.texture = EventCard.icon(entry.event)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.custom_minimum_size = Vector2.ONE * 64
+		item.add_child(icon)
+		var skipped: bool = entry.end == "skip"
+		var text := VBoxContainer.new()
+		text.alignment = BoxContainer.ALIGNMENT_CENTER
+		text.add_child(UiLabel.make(EventDB.event_name(entry.event) + (tr("ui.event.skipped") if skipped else ""), SERIF, 24, Color("ffcf6a")))
+		text.add_child(UiLabel.make(tr("ui.adventure.round_n") % entry.turn, SANS_MEDIUM, 19, Color(1, 0.94, 0.84, 0.6)))
+		item.add_child(text)
+		item.modulate.a = 0.5 if skipped else 1.0
 		row.add_child(item)
 	block.add_child(row)
 	return block

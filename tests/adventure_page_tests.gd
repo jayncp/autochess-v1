@@ -3,7 +3,8 @@ extends RefCounted
 ## 新的一局 → 点对手那一行选对手 → 开战 → 赢了拿到卡包 → 双击打开（动画落定没有跳变）、没选完时选对手只能看、再开一包盖在上面、
 ## 选一张 → 效果牌的拖动（挪位置、整屏的"用"、不能用时弹回）→ 输了调整阵容（回到开战前）→ 重来这回合（回到选定那一刻）
 ## → 输了继续（生命少 1）→ 选天赋的弹窗（自动打开、收起、选对手只能看、再打开、保存并退出再继续又自动打开、删一张、点空白处收起、
-## 买一张牌、再打开选一张）、天赋给的拿 2 张 → 拖出手牌那一排用一张快速升级 → 保存并退出 → 继续（和退出前一样）
+## 买一张牌、再打开选一张）、天赋给的拿 2 张 → 拖出手牌那一排用一张快速升级 → 事件的弹窗（自动打开、收起、主按钮和指南针、
+## 选对手只能看、复制选目标、魔鬼交易确认、放弃确认、精英的对手那一行和选对手那一层、指定下一个事件）→ 保存并退出 → 继续（和退出前一样）
 ## → 出局到结算页 → 再来一局、打到通关到结算页。
 ## 每一步查页面上的数和状态一致、该灰的按钮是灰的。用正式的回合表（easy）；对手直接换成数得清的（士兵、三个二郎神），
 ## 结果因此是定的。存档用测试专用的文件。
@@ -50,6 +51,7 @@ func run_all(manager_: Node) -> Array[String]:
 	await _check_talent()
 	await _check_talent_shown()
 	await _check_level_item()
+	await _check_event()
 	await _check_save_quit()
 	await _check_out()
 	await _check_clear()
@@ -510,6 +512,8 @@ func _check_level_item() -> void:
 		_fail("快速升级应在手牌里")
 		return
 	var level := state.level
+	# 天赋（t051）也可能给一张，按张数算
+	var count := state.hand.filter(func(item): return item.card == "level_up").size()
 	var buttons := _detail(card[0])
 	if buttons.keys() != ["ui.item.use", tr("ui.shop.sell_action") % 0] or buttons["ui.item.use"].disabled != (state.can_use(board.place_of(card[0])[1]) != ""):
 		_fail("快速升级的细看面板应是“使用”“卖出 +0”，使用能不能按问 RunState.can_use")
@@ -522,8 +526,103 @@ func _check_level_item() -> void:
 	board.drag_to(board.slots[0].global_position)
 	board.finish_drag()
 	await runner._frames(1)
-	if state.level != level + 1 or state.hand.any(func(item): return item.card == "level_up"):
+	if state.level != level + 1 or state.hand.filter(func(item): return item.card == "level_up").size() != count - 1:
 		_fail("用了快速升级应升 1 级，实际 %d → %d" % [level, state.level])
+
+
+## 摆出两个事件（docs/plans/events.md 第 6 节）：事件的弹窗自动打开，两张事件卡；收起之后主按钮是"处理事件"、指南针亮，
+## 选对手的那一层只能看（"先处理事件"）；指南针再打开。复制：选了之后是"选择目标"，点了收起弹窗、进入点选目标，点场上第 1 格就复制、
+## 事件办完（主按钮回到"选对手"、指南针灰）。魔鬼交易：点了先确认（红色的确定），成交之后生命和上限各少 1。特训：选了之后"放弃"
+## 要确认，放弃了记成 skip。精英的回合：对手那一行是"精英"的牌子和精英的图标，选对手的那一层只有一排。调试版"指定下一个事件"
+func _check_event() -> void:
+	var offer := func(pair: Array) -> void:
+		page.refresh(state.offer_events(pair).events)
+		await runner._frames(2)
+	await offer.call(["copy", "devil"])
+	var layer: EventLayer = page.event_layer if page.event_open() else null
+	if layer == null or layer.cards.size() != 2 or layer.cards.map(func(c): return c.event) != ["copy", "devil"]:
+		_fail("摆出事件时应自动打开事件的弹窗，两张事件卡")
+		return
+	layer.fold_button.pressed.emit()
+	await runner._frames(1)
+	if page.event_open() or page.start_button.text != "ui.event.handle" or page.start_button.disabled or page.event_button.disabled:
+		_fail("收起之后主按钮应是“处理事件”（能按），指南针亮")
+	await _check_view_only("ui.adventure.event_first")
+	page.event_button.pressed.emit()
+	await runner._frames(1)
+	if not page.event_open():
+		_fail("点指南针应再打开事件的弹窗")
+		return
+	page.event_layer.chose.emit(0)
+	await runner._frames(1)
+	layer = page.event_layer
+	if layer.cards.size() != 1 or layer.options.size() != 1 or layer.options[0].text != "ui.event.pick_target" or layer.end_button.text != "ui.event.skip":
+		_fail("选了复制：一张卡、一个“选择目标”、右上角“放弃”")
+		return
+	state.debug_gold(20)
+	var copied: String = state.lineup_slots[0].card
+	var hand := state.hand.size()
+	layer.stepped.emit(0)
+	await runner._frames(1)
+	if page.event_open() or page.board.picking == null:
+		_fail("点“选择目标”应收起弹窗、进入点选目标")
+		return
+	page.board.pick_at(page.board.slots[0].global_position)
+	await runner._frames(2)
+	if state.hand.size() != hand + 1 or state.hand[-1].card != CardDB.base_id(copied) or state.event_offer() or page.start_button.text != "ui.adventure.pick" \
+			or not page.event_button.disabled:
+		_fail("点场上第 1 格应复制它、事件办完：主按钮回到“选对手”、指南针灰")
+	await offer.call(["supply", "devil"])
+	var life := state.life
+	page.event_layer.chose.emit(1)
+	await runner._frames(2)
+	var dialogs := page.find_children("*", "Dialog", true, false)
+	if dialogs.size() != 1:
+		_fail("选魔鬼交易应先确认一次")
+		return
+	dialogs[0].find_children("*", "UiButton", true, false)[-1].pressed.emit()
+	await runner._frames(2)
+	if state.life != life - 1 or state.max_life != run.life_cap() - 1 or page.event_open():
+		_fail("魔鬼交易成交：生命和上限各少 1，弹窗关掉；实际 %d/%d" % [state.life, state.max_life])
+	await offer.call(["training", "change"])
+	page.event_layer.chose.emit(0)
+	await runner._frames(1)
+	page.event_layer.finished.emit()
+	await runner._frames(2)
+	dialogs = page.find_children("*", "Dialog", true, false)
+	if dialogs.size() != 1:
+		_fail("放弃事件应确认一次")
+		return
+	dialogs[0].find_children("*", "UiButton", true, false)[-1].pressed.emit()
+	await runner._frames(2)
+	if state.event_offer() or state.event_log[-1].end != "skip":
+		_fail("放弃了：事件没了，记成 skip")
+	# 精英的回合（这里直接换对手）：对手那一行是"精英"的牌子、"赢了给"和精英的图标；选对手的那一层只有一排
+	var foes := run.foes.duplicate(true)
+	run.foes = [STRONG.duplicate()]
+	run.foes[0].merge({"pack": "", "elite": "elite"}, true)
+	page.foe_row.set_meta("key", [])
+	page.refresh()
+	var labels: Array = page.foe_row.find_children("*", "Label", true, false).map(func(l): return l.text)
+	if page.foe_row.get_child_count() != 3 or not "ui.adventure.tier_elite" in labels:
+		_fail("精英的回合：对手那一行应是“精英”的牌子、“赢了给”和精英的图标，实际 %s" % [labels])
+	page.foe_row.pressed.emit()
+	await runner._frames(1)
+	var layers := page.find_children("*", "PickLayer", true, false)
+	if layers.size() != 1 or layers[0].find_child("Pick1", true, false) != null or layers[0].find_child("Pick0", true, false) == null:
+		_fail("精英的回合：选对手的那一层只有一排")
+	for opened in layers:
+		opened.close()
+	run.foes = foes
+	page.foe_row.set_meta("key", [])
+	page.refresh()
+	var chooser: ItemChooser = page.open_event_chooser()
+	await runner._frames(1)
+	chooser.find_child("smelt", true, false).pressed.emit()
+	await runner._frames(1)
+	if state.next_event != "smelt" or page.find_children("*", "ItemChooser", true, false).any(func(c): return not c.is_queued_for_deletion()):
+		_fail("指定下一个事件：点了熔炼，下一个事件的回合会摆出它，面板关掉")
+	state.next_event = ""
 
 
 ## 选了对手（存档点）之后保存并退出：回主菜单、存档留着；再点"冒险"弹入口的对话框，继续：和退出前一样

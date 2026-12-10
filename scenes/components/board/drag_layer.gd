@@ -75,9 +75,12 @@ var _caption: Control
 var _follow: CardFace
 ## 点选目标的状态：没有跟手的小卡和大图，上面一行提示
 var picking := false
-## 点选目标时提示里的效果牌小图（_build_pick 里建）
-var _hint_card: CardFace
+## 点选目标时提示里的效果牌小图（_build_pick 里建；事件的是图标）和提示的翻译 key
+var _hint_card
+var _hint := "ui.pick.target"
 const HINT_SCALE := 0.26
+## 事件的图标多大
+const HINT_ICON := 96.0
 
 
 ## 打开拖动层：card_id、equip_id、tags（加成的标签）是拖着的牌；zones 见上；band 是放大图的那一排；bounds 是安全区（跟手的小卡、大图不出去）
@@ -94,10 +97,12 @@ static func open(parent: Node, card_id: String, equip_id: String, zones_: Array,
 	return layer
 
 
-## 打开点选目标的一层：item_id 是在用的效果牌（提示里的小图），zones 是能选的目标（区域的 target 是目标的位置）
-static func open_pick(parent: Node, item_id: String, zones_: Array, bounds: Rect2) -> DragLayer:
+## 打开点选目标的一层：item_id 是在用的效果牌（提示里的小图；特殊事件的 id 是事件的图标），zones 是能选的目标（区域的 target 是目标的位置），
+## hint 是提示的翻译 key
+static func open_pick(parent: Node, item_id: String, zones_: Array, bounds: Rect2, hint := "ui.pick.target") -> DragLayer:
 	var layer := DragLayer.new()
 	layer.picking = true
+	layer._hint = hint
 	layer.zones = zones_
 	for zone in zones_:
 		layer._rects.append(zone.rect)
@@ -163,9 +168,19 @@ func _add_dim_and_marks() -> void:
 func _build_pick(item_id: String) -> void:
 	_add_dim_and_marks()
 	_marks.draw.connect(_draw_pick_hint)
-	_hint_card = CardFace.new()
-	_hint_card.show_cards(item_id, "")
-	_hint_card.display_scale = HINT_SCALE
+	if EventDB.has(item_id):
+		var icon := TextureRect.new()
+		icon.texture = EventCard.icon(item_id)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.size = Vector2.ONE * HINT_ICON
+		icon.pivot_offset = icon.size / 2
+		icon.mouse_filter = MOUSE_FILTER_IGNORE
+		_hint_card = icon
+	else:
+		var card := CardFace.new()
+		card.show_cards(item_id, "")
+		card.display_scale = HINT_SCALE
+		_hint_card = card
 	add_child(_hint_card)
 	resized.connect(_update_dim)
 	resized.connect(_place_hint)
@@ -173,21 +188,32 @@ func _build_pick(item_id: String) -> void:
 	_update_dim()
 
 
-## 提示的那一行：安全区上沿往下一点、水平居中；小图在字的左边
+## 提示的那一行：安全区上沿往下一点、水平居中；小图在字的左边（卡牌节点的位置是中心，事件的图标是左上角）
 func _place_hint() -> void:
-	var text_w := FONT.get_string_size(tr("ui.pick.target"), HORIZONTAL_ALIGNMENT_LEFT, -1, HOT_LABEL_SIZE).x
-	var card := _hint_card.get_size()
+	var text_w := FONT.get_string_size(tr(_hint), HORIZONTAL_ALIGNMENT_LEFT, -1, HOT_LABEL_SIZE).x
+	var card := _hint_size()
 	var top := _bounds.position.y + EDGE
 	var left := _bounds.get_center().x - (card.x + 20 + text_w + 60) / 2
-	_hint_card.position = Vector2(left + card.x / 2, top + card.y / 2)
+	var center := Vector2(left + card.x / 2, top + card.y / 2)
+	_hint_card.position = center if _hint_card is CardFace else center - card / 2
 	_marks.queue_redraw()
 
 
+## 提示里小图的大小
+func _hint_size() -> Vector2:
+	return _hint_card.get_size() if _hint_card is CardFace else _hint_card.size
+
+
+## 提示里小图的中心
+func _hint_center() -> Vector2:
+	return _hint_card.position if _hint_card is CardFace else _hint_card.position + _hint_card.size / 2
+
+
 func _draw_pick_hint() -> void:
-	var text := tr("ui.pick.target")
+	var text := tr(_hint)
 	var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, HOT_LABEL_SIZE).x
 	var pill := Vector2(width + 60, HOT_LABEL_SIZE * 1.25 + 20)
-	var at := Vector2(_hint_card.position.x + _hint_card.get_size().x / 2 + 20, _hint_card.position.y - pill.y / 2)
+	var at := Vector2(_hint_center().x + _hint_size().x / 2 + 20, _hint_center().y - pill.y / 2)
 	_pill(_marks, Rect2(at, pill), text, HOT_LABEL_SIZE, Color(0.03, 0.04, 0.094, 0.92), Color("ffe7a8"), Color(1, 0.851, 0.541, 0.7), false)
 
 
@@ -262,7 +288,9 @@ func _update_dim() -> void:
 func _draw_zones() -> void:
 	if hot.get("style", "") in ["use", "use_off"]:
 		_draw_use(hot)
-	for zone in zones:
+	# 倒着画：先找的（叠在上面的手牌、角色身上的装备那一小块）画在上面
+	for k in range(zones.size() - 1, -1, -1):
+		var zone: Dictionary = zones[k]
 		if zone["style"] in ["", "use", "use_off"]:
 			continue
 		if zone["style"] == "sell":
@@ -295,6 +323,8 @@ func _draw_zones() -> void:
 		else:
 			dashed_rect(_marks, rect.grow(-1.5), style.line, 3.0 if zone["style"] == "slot" else 2.5, RADIUS)
 		var text := tr(zone.label)
+		if text == "":
+			continue
 		var font_size := HOT_LABEL_SIZE if on else LABEL_SIZE
 		var pad := Vector2(26, 8) if on else Vector2(18, 6)
 		var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x

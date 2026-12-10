@@ -47,6 +47,7 @@ ui.drop.reroll,重铸
 ui.drop.swap_card,置换
 ui.drop.apply,使用
 ui.pick.target,选一个目标
+ui.pick.second,再选一张同星级的
 ui.level_select.title,闯关模式
 ui.level_select.tutorial,教学关
 ui.level_select.puzzle,解谜关
@@ -169,6 +170,7 @@ ui.shop.equip_back,装备回手牌
 ui.shop.no_slot,没有空位
 ui.shop.add_gold,加 50 金币
 ui.adventure.debug_item,拿一张效果牌
+ui.adventure.debug_event,指定下一个事件
 ui.adventure.swap_out,换掉 %s
 ui.shop.odds_title,商店概率
 ui.shop.odds_hint,每个格子出各星级的概率
@@ -179,10 +181,13 @@ ui.shop.odds_next,下一级
 ui.adventure.round,回合
 ui.adventure.mark_talent,天赋
 ui.adventure.mark_event,事件
+ui.adventure.mark_elite,精英
 ui.adventure.mark_final,最终对手
 ui.adventure.mark_finale,收尾
 ui.adventure.tier_normal,普通
 ui.adventure.tier_strong,强敌
+ui.adventure.tier_elite,精英
+ui.adventure.elite_reward,精英的奖励
 ui.adventure.win_gives,赢了给
 ui.adventure.or,或
 ui.adventure.pick,选对手
@@ -196,6 +201,44 @@ ui.adventure.choose_talent,选择天赋
 ui.adventure.fold,收起
 ui.adventure.talent_first,先选天赋
 ui.adventure.cards_first,先选完牌
+ui.adventure.event_first,先处理事件
+ui.event.title,特殊事件
+ui.event.round,第 %d 回合
+ui.event.handle,处理事件
+ui.event.skip,放弃
+ui.event.done,完成
+ui.event.skip_title,放弃这个事件？
+ui.event.skip_text,这一次就没了；这个事件以后还会出现
+ui.event.deal_title,选了就成交，不能放弃
+ui.event.pick_target,选择目标
+ui.event.pick_two,选两张牌
+ui.event.left,还能做 %d 次
+ui.event.free,不收钱
+ui.event.price,%d 金币
+ui.event.price_star,按星级 %s 金币
+ui.event.cost,代价：%s
+ui.event.reward,奖励：%s
+ui.event.win_reward,赢了给：%s
+ui.event.reason.no_gold,金币不够
+ui.event.reason.no_target,没有能选的牌
+ui.event.reason.full,生命已满
+ui.event.reason.pending_cards,先选完摆出的牌
+ui.event.chosen,选过的事件
+ui.event.skipped,（放弃）
+ui.event.next,下一个事件会摆出：%s
+ui.event.fx.card,%s★ %s
+ui.event.fx.character,角色
+ui.event.fx.equipment,装备
+ui.event.fx.gold,%d 金币
+ui.event.fx.xp,%d 经验
+ui.event.fx.refresh,%d 次免费刷新
+ui.event.fx.life,恢复 %d 点生命
+ui.event.fx.life_cost,生命和生命上限 −%d
+ui.event.fx.times,%s ×%d
+ui.event.fx.or,或
+ui.event.fx.elite,下一回合直接打精英
+ui.event.group.race_low,低级种族包
+ui.event.group.race_high,高级种族包
 ui.adventure.gain_n,获得 %d 张
 ui.adventure.continue,继续
 ui.adventure.rewind,调整阵容

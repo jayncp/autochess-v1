@@ -18,7 +18,7 @@ const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
 const SERIF := preload("res://assets/fonts/serif.tres")
 const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 ## 小标签的底色：天赋是彩色的（画成一条渐变），事件青色，最终对手和收尾红色
-const TAG_COLORS := {"event": Color("4fd1c5"), "final": Color("ff8a72"), "finale": Color("ff8a72")}
+const TAG_COLORS := {"event": Color("4fd1c5"), "elite": Color("ff8a72"), "final": Color("ff8a72"), "finale": Color("ff8a72")}
 const PRISM: Array[Color] = [Color("ff9ad8"), Color("ffd56e"), Color("8af5c6"), Color("7ab8ff")]
 ## 只剩 1 点生命时心跳的周期
 const BEAT := 1.1
@@ -137,7 +137,8 @@ func _draw() -> void:
 
 ## 最上面一行："回合"，或者这一回合的小标签（天赋、事件、最终对手、收尾）
 func _draw_tag(mark: String, finale: bool, center: Vector2) -> void:
-	var key: String = {"talent": "ui.adventure.mark_talent", "event": "ui.adventure.mark_event", "final": "ui.adventure.mark_final"}.get(mark, "")
+	var key: String = {"talent": "ui.adventure.mark_talent", "event": "ui.adventure.mark_event", "elite": "ui.adventure.mark_elite",
+		"final": "ui.adventure.mark_final"}.get(mark, "")
 	if key == "" and finale:
 		key = "ui.adventure.mark_finale"
 		mark = "finale"

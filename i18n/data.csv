@@ -306,16 +306,16 @@ item_desc.seize_chance,对角色使用，永久附加一个随机的、自己没
 item_desc.all_seeing_eye,对角色使用，永久附加全部三个时机
 item_desc.call_friends,对角色使用，获得 4 张和它有共同种族的随机角色
 event.supply,补给
-event_desc.supply,五样里选一样
+event_desc.supply,五样里选一样，选了就给
 event_option.supply.packs,牌包
 event_option.supply.life,生命
 event_option.supply.refresh,刷新
 event_option.supply.xp,经验
 event_option.supply.equip,装备
 event.copy,复制
-event_desc.copy,选一张角色或装备，按星级付钱，获得一张它的普通版
+event_desc.copy,选一张角色或装备，获得一张它的普通版
 event.training,特训
-event_desc.training,三样里选一样，再选一个角色，付 5 金币
+event_desc.training,三样里选一样，给一个角色永久加上
 event_option.training.strength,战斗力 +15
 event_option.training.skills,基础技能 +2
 event_option.training.timing,附加时机
@@ -324,9 +324,9 @@ event_desc.change,选一张牌，从 3 张同星级的随机牌里选一张换�
 event.smelt,熔炼
 event_desc.smelt,选两张同星级的牌，换成高 1 星的三选一；最多两次
 event.elite,精英
-event_desc.elite,下一回合直接打一个精英，赢了奖励明显多
+event_desc.elite,比这个阶段的对手都强；输了照样扣生命
 event.devil,魔鬼交易
-event_desc.devil,生命和生命上限各 −1，换一份奖励
+event_desc.devil,用生命换一份奖励，奖励随回合变好
 talent_category.resource,直接给资源
 talent_category.income,每回合的收入
 talent_category.interest,利息和存钱
