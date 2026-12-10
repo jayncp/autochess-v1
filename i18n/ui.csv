@@ -182,10 +182,21 @@ ui.debug.round,回合
 ui.debug.win,赢这一回合
 ui.debug.lose,输这一回合
 ui.debug.cards,牌
+ui.debug.card,拿一张牌
 ui.debug.item,拿一张效果牌
 ui.debug.talents,天赋和事件
+ui.debug.next_talent,指定下一次天赋
+ui.debug.next_talent_set,下一次天赋的第一张：%s
+ui.debug.talent,给一条天赋
 ui.debug.next_event,指定下一个事件
-ui.debug.random_talent,随机拿一条天赋
+ui.debug.all,全部
+ui.debug.kind_character,角色
+ui.debug.kind_equipment,装备
+ui.debug.kind_derived,衍生卡
+ui.debug.awakened,觉醒版
+ui.debug.quality_1,银
+ui.debug.quality_2,金
+ui.debug.quality_3,彩
 ui.adventure.swap_out,换掉 %s
 ui.shop.odds_title,商店概率
 ui.shop.odds_hint,每个格子出各星级的概率

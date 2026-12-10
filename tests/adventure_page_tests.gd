@@ -429,7 +429,8 @@ func _check_extras() -> void:
 	if plaque.extra_count() != 0 or plaque._extra_shown or status.find_child("Extras", true, false):
 		_fail("没有额外的天赋时牌子上不应有“+N”，概况里不应有“额外”")
 	status.close()
-	page.open_console().find_child("RandomTalent", true, false).pressed.emit()
+	var talents: ItemChooser = page.open_console().open_talents()
+	talents.shown().filter(func(b): return not b.disabled)[0].pressed.emit()
 	await runner._frames(1)
 	page.refresh(TalentEngine.take(state, "t132", 2))
 	await runner._frames(1)

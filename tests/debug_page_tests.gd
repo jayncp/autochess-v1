@@ -1,6 +1,7 @@
 extends RefCounted
 ## 调试工具的页面的冒烟检查（docs/plans/debug-tools.md 第 8 节），由 run_tests.gd 的冒烟流程调用：
-## 调试控制台：赢这一回合（进下一回合、卡包进手牌）、输这一回合（扣生命）、有天赋没选时灰着、输到出局进结算页；
+## 调试控制台：选的面板（拿一张牌：默认是角色、按星级筛、觉醒版；给一条天赋：按品质筛、拿了的灰着；指定下一次天赋）；
+## 赢这一回合（进下一回合、卡包进手牌）、输这一回合（扣生命）、有天赋没选时灰着、输到出局进结算页；
 ## 对局记录的一局的页面：调试的赢、输的回合有调试的标记、没有"看战斗"。
 ## 存档、记录用这一组自己的文件和目录。
 
@@ -25,6 +26,7 @@ func run_all(manager_: Node) -> Array[String]:
 	RunSave.path = TestFiles.path("debug_pages_run.json")
 	RunSave.clear()
 	GameSettings.dev_mode = true
+	await _check_choosers()
 	await _check_win_lose()
 	GameSettings.dev_mode = false
 	RunSave.clear()
@@ -59,6 +61,55 @@ func _press(button: String) -> bool:
 	found.pressed.emit()
 	await runner._frames(2)
 	return true
+
+
+## 拿一张牌：默认是角色、全部星级；筛 3★、打开觉醒版，点第一张拿到的是它的觉醒版；给一条天赋：筛金色，点第一条拿到（额外的天赋），
+## 再打开时它灰着；指定下一次天赋：点了记下、提示一句
+func _check_choosers() -> void:
+	await _open_run(72)
+	var state := run.player
+	var cards: ItemChooser = page.open_console().open_cards()
+	await runner._frames(1)
+	var kinds := cards.shown().map(func(b): return b.get_meta("entry").tags.kind)
+	if kinds.size() != CardDB.ids("character").size() or kinds.any(func(k): return k != "character"):
+		_fail("拿一张牌：默认是全部的角色，实际 %d 张" % kinds.size())
+	cards.set_filter("star", 3)
+	cards.set_toggled(true)
+	var first: UiButton = cards.shown()[0]
+	var entry: Dictionary = first.get_meta("entry")
+	if entry.tags.star != 3 or not first.text.contains(CardDB.AWAKENED_MARK):
+		_fail("筛 3★、打开觉醒版：按钮上是觉醒版的名字，实际 %s" % first.text)
+	first.pressed.emit()
+	await runner._frames(2)
+	if state.hand[-1].card != CardDB.awakened_id(entry.id) or page.find_children("*", "ItemChooser", true, false).any(func(c): return not c.is_queued_for_deletion()):
+		_fail("点了拿到觉醒版、面板关掉，实际手牌最后一张 %s" % state.hand[-1].card)
+	var talents: ItemChooser = page.open_console().open_talents()
+	await runner._frames(1)
+	talents.set_filter("quality", 2)
+	var gold: Array = talents.shown().filter(func(b): return not b.disabled)
+	if gold.is_empty() or talents.shown().any(func(b): return b.get_meta("entry").tags.quality != 2):
+		_fail("给一条天赋：筛金色只有金色的")
+		return
+	var id: String = gold[0].name
+	gold[0].pressed.emit()
+	await runner._frames(2)
+	if run.extra_talents().map(func(e): return e.id) != [id]:
+		_fail("点了拿到这条天赋（额外的），实际 %s" % [run.extra_talents()])
+	talents = page.open_console().open_talents()
+	await runner._frames(1)
+	if not talents.find_child(id, true, false).disabled:
+		_fail("拿了的天赋再打开时灰着")
+	talents.close()
+	var next: ItemChooser = page.open_console().open_next_talent()
+	await runner._frames(1)
+	var forced: UiButton = next.shown().filter(func(b): return not b.disabled)[0]
+	var forced_id := String(forced.name)
+	forced.pressed.emit()
+	await runner._frames(1)
+	if state.next_talent != forced_id or not page.find_children("*", "Label", true, false).any(func(l): return l.text == tr("ui.debug.next_talent_set") % forced_id):
+		_fail("指定下一次天赋：记下、提示一句")
+	AdventureRun.current = null
+	RunSave.clear()
 
 
 ## 赢这一回合：进第 2 回合、弱的那个对手的卡包进手牌；输这一回合：扣 1 点生命；第 3 回合天赋没选时两个都灰着；

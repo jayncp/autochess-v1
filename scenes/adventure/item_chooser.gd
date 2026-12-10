@@ -1,44 +1,216 @@
 class_name ItemChooser
 extends Modal
-## 调试控制台（DebugConsole）里选的面板："拿一张效果牌"：对话框的框里每种效果牌一个按钮（名字），
-## 点了就拿一张、面板关掉；右上角叉、点框外关闭。方便每种试一次。"指定下一个事件"也用它，按钮是每个事件。
+## 调试控制台（DebugConsole）里选的面板（docs/plans/debug-tools.md 第 4 节）：对话框的框，上面几排筛选（每排单选，第一项是"全部"）
+## 和一个可以没有的开关（拿一张牌的"觉醒版"），下面每一项一个按钮（滚动），点了就选它、面板关掉；右上角叉、点框外关闭。
+## 每一项是 {id, text, icon（可以没有）, tags: {筛选的键: 值}, alt: 开关开着时换成的 {id, text}（没有就不变）, disabled（灰着）}。
+## 按钮的名字是 id（开关开着时也是原来的 id）。
+## 现在用它的：拿一张牌（cards：类型、星级，觉醒版）、拿一张效果牌（items）、给一条天赋、指定下一次天赋（talents：品质）、
+## 指定下一个事件（events）。
 
-const WIDTH := 1200.0
-const COLUMNS := 4
+const WIDTH := {false: 1240.0, true: 1640.0}
+const LIST_HEIGHT := {false: 560.0, true: 520.0}
+const BUTTON_H := {false: 60.0, true: 96.0}
+const FILTER_H := {false: 48.0, true: 64.0}
 
 var _on_pick: Callable
-var _title := "ui.debug.item"
-## 每个按钮 [id, 名字]；不给是全部效果牌
+var _title := ""
 var _entries: Array = []
+## 每排筛选 {key, values: [[值, 名字或 FilterOption 的 spec], ...]}，值是 "" 的是"全部"
+var _filters: Array = []
+## 开关的名字（翻译 key），"" 是没有开关
+var _toggle := ""
+var _columns := 4
+## 现在每排选了哪个值（key -> 值）、开关开着没有
+var _chosen := {}
+var _toggled := false
+var _buttons: Array[UiButton] = []
 
 
-## 打开；on_pick(id) 是点了某一个时做什么；title 是标题的翻译 key，entries 是按钮（[id, 名字]，不给是全部效果牌）
-static func open(parent: Node, on_pick: Callable, title := "ui.debug.item", entries := []) -> ItemChooser:
+## 打开；on_pick(id) 是点了某一个时做什么（面板已经关了）；title 是标题的翻译 key；entries 是每一项（见文件开头）；
+## options：filters（几排筛选）、toggle（开关的名字）、columns（一行几个，默认 4）
+static func open(parent: Node, on_pick: Callable, title: String, entries: Array, options := {}) -> ItemChooser:
 	var chooser := ItemChooser.new()
 	chooser._on_pick = on_pick
 	chooser._title = title
-	chooser._entries = entries if entries else ItemDB.all().keys().map(func(id): return [id, ItemDB.item_name(id)])
+	chooser._entries = entries
+	chooser._filters = options.get("filters", [])
+	chooser._toggle = options.get("toggle", "")
+	chooser._columns = options.get("columns", 4)
 	chooser._build()
 	parent.add_child(chooser)
 	return chooser
 
 
+## 效果牌：每种一项
+static func items() -> Array:
+	return ItemDB.all().keys().map(func(id): return {"id": id, "text": ItemDB.item_name(id)})
+
+
+## 事件：每个一项
+static func events() -> Array:
+	return EventDB.all().keys().map(func(id): return {"id": id, "text": EventDB.event_name(id)})
+
+
+## 卡牌：角色、装备、衍生卡，按星级（同一星级按卡牌的先后），角色带觉醒版
+static func cards() -> Array:
+	var found := []
+	for star in range(1, 6):
+		for id in CardDB.all().keys() + CardDB.all_derived().keys():
+			var card := CardDB.card(id)
+			if card.star != star:
+				continue
+			var kind: String = "derived" if CardDB.is_derived(id) else card.type
+			var entry := {"id": id, "text": _card_text(id), "tags": {"kind": kind, "star": star}}
+			if kind == "character" and CardDB.awakened_id(id) != "":
+				entry.alt = {"id": CardDB.awakened_id(id), "text": _card_text(CardDB.awakened_id(id))}
+			found.append(entry)
+	return found
+
+
+## 卡牌的筛选：类型（角色、装备、衍生卡）、星级
+static func card_filters() -> Array:
+	var stars := [["", {"text": TranslationServer.translate("ui.debug.all")}]]
+	for star in range(1, 6):
+		stars.append([star, {"stars": star}])
+	return [
+		{"key": "kind", "values": [["character", {"text": TranslationServer.translate("ui.debug.kind_character")}],
+			["equipment", {"text": TranslationServer.translate("ui.debug.kind_equipment")}],
+			["derived", {"text": TranslationServer.translate("ui.debug.kind_derived")}]]},
+		{"key": "star", "values": stars},
+	]
+
+
+## 天赋：全部（按 id），按钮上是图标、id 和说明；can_take(id) 为假的灰着
+static func talents(can_take: Callable) -> Array:
+	var ids := TalentDB.solo().keys()
+	ids.sort()
+	return ids.map(func(id): return {"id": id, "text": "%s  %s" % [id, TalentDB.desc(id)], "icon": TalentBadge.texture(id),
+		"tags": {"quality": int(TalentDB.talent(id).quality)}, "disabled": not can_take.call(id)})
+
+
+## 天赋的筛选：品质（银、金、彩）
+static func talent_filters() -> Array:
+	var values := [["", {"text": TranslationServer.translate("ui.debug.all")}]]
+	for quality in [1, 2, 3]:
+		values.append([quality, {"text": TranslationServer.translate("ui.debug.quality_%d" % quality)}])
+	return [{"key": "quality", "values": values}]
+
+
+static func _card_text(id: String) -> String:
+	return "%s %d★" % [CardDB.card_name(id), CardDB.card(id).star]
+
+
+## 这一项现在点了是哪个 id（开关开着、有 alt 时是 alt 的）
+func current_id(entry: Dictionary) -> String:
+	return entry.alt.id if _toggled and entry.has("alt") else entry.id
+
+
+## 选一排筛选的值（测试也用）
+func set_filter(key: String, value: Variant) -> void:
+	_chosen[key] = value
+	for chip in find_children("Filter_%s_*" % key, "FilterOption", true, false):
+		chip.set_pressed_no_signal(_same(chip.get_meta("value"), value))
+	_show()
+
+
+## 开关（觉醒版）
+func set_toggled(on: bool) -> void:
+	_toggled = on
+	var chip := find_child("Toggle", true, false) as FilterOption
+	if chip:
+		chip.set_pressed_no_signal(on)
+	_show()
+
+
+## 现在看得到的按钮（筛选过的）
+func shown() -> Array:
+	return _buttons.filter(func(b): return b.visible)
+
+
 func _build() -> void:
-	var column := Dialog.frame(self, tr(_title), WIDTH)
+	var touch: bool = global_var.touch
+	var column := Dialog.frame(self, tr(_title), WIDTH[touch])
 	Dialog.add_close_button(column.get_parent().get_parent(), close)
+	for row in _filters:
+		_chosen[row.key] = row.values[0][0]
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 24 if touch else 12)
+		var group := ButtonGroup.new()
+		for value in row.values:
+			var chip := FilterOption.new(value[1], FILTER_H[touch], false)
+			chip.name = "Filter_%s_%s" % [row.key, value[0]]
+			chip.set_meta("value", value[0])
+			chip.button_group = group
+			chip.touch_hit = true
+			chip.button_pressed = _same(value[0], _chosen[row.key])
+			chip.pressed.connect(set_filter.bind(row.key, value[0]))
+			line.add_child(chip)
+		if row == _filters[-1] and _toggle != "":
+			var spacer := Control.new()
+			spacer.size_flags_horizontal = SIZE_EXPAND_FILL
+			line.add_child(spacer)
+			var toggle := FilterOption.new({"text": tr(_toggle)}, FILTER_H[touch])
+			toggle.name = "Toggle"
+			toggle.touch_hit = true
+			toggle.toggled.connect(set_toggled)
+			line.add_child(toggle)
+		column.add_child(line)
+		column.add_child(Dialog.gap(14 if touch else 10))
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.y = LIST_HEIGHT[touch]
+	column.add_child(scroll)
 	var grid := GridContainer.new()
-	grid.columns = COLUMNS
+	grid.columns = _columns
+	grid.size_flags_horizontal = SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 12)
-	column.add_child(grid)
+	grid.add_theme_constant_override("v_separation", 26 if touch else 12)
+	scroll.add_child(grid)
+	var width: float = (WIDTH[touch] - 160 - 20) / _columns - 16
 	for entry in _entries:
-		var id: String = entry[0]
 		var button := UiButton.new()
-		button.text = entry[1]
-		button.name = id
-		button.custom_minimum_size = Vector2((WIDTH - 160) / COLUMNS - 16, 64 if not global_var.touch else 96)
-		button.add_theme_font_size_override("font_size", 24)
-		button.pressed.connect(func():
-			close()
-			_on_pick.call(id))
+		button.name = entry.id
+		button.set_meta("entry", entry)
+		button.text = entry.text
+		button.disabled = entry.get("disabled", false)
+		button.custom_minimum_size = Vector2(width, BUTTON_H[touch])
+		button.add_theme_font_size_override("font_size", 26 if touch else 22)
+		button.touch_hit = true
+		button.focus_mode = FOCUS_NONE
+		if entry.has("icon"):
+			button.icon = entry.icon
+			button.expand_icon = false
+			button.add_theme_constant_override("icon_max_width", 56 if touch else 44)
+			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			button.add_theme_font_size_override("font_size", 22 if touch else 18)
+		button.pressed.connect(_pick.bind(button))
 		grid.add_child(button)
+		_buttons.append(button)
+	_show()
+
+
+## 按筛选和开关显示按钮、换上开关后的名字
+func _show() -> void:
+	for button in _buttons:
+		var entry: Dictionary = button.get_meta("entry")
+		var tags: Dictionary = entry.get("tags", {})
+		button.visible = _chosen.keys().all(func(key): return _same(_chosen[key], "") or _same(tags.get(key), _chosen[key]))
+		button.text = entry.alt.text if _toggled and entry.has("alt") else entry.text
+
+
+## 筛选的值一样（类型也一样："全部"是 ""，星级、品质是数）
+static func _same(a: Variant, b: Variant) -> bool:
+	return typeof(a) == typeof(b) and a == b
+
+
+func _pick(button: UiButton) -> void:
+	var id := current_id(button.get_meta("entry"))
+	close()
+	_on_pick.call(id)
+
+
+## 点框外关闭
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		close()

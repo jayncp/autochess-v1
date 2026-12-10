@@ -1439,7 +1439,7 @@ func _event_shots(manager: Node) -> void:
 
 
 ## 额外的天赋（不占座的），三种来源各一条：样稿的那一局里第 3 回合选的换成 t132（随机给了另一条），第 5 回合魔鬼交易给一条（现在的事件不给天赋，
-## 直接记一条），再用调试入口随机拿一条：牌子上的"+3"（压着右边框）、PC 悬停在"+N"上右边的小牌子、概况里"额外"一行（徽章、说明、来源）
+## 直接记一条），再用调试入口拿一条（天赋池里的第一条）：牌子上的"+3"（压着右边框）、PC 悬停在"+N"上右边的小牌子、概况里"额外"一行（徽章、说明、来源）
 func _extra_shots(manager: Node) -> void:
 	var run := await _adventure_run(manager)
 	var page: Control = manager.current_scene
@@ -1453,7 +1453,7 @@ func _extra_shots(manager: Node) -> void:
 		state.talent_pool.take("t010")
 	TalentEngine.take(state, "t010", 1, {"kind": "event", "id": "devil"})
 	state.turn = turn
-	state.debug_talent()
+	state.debug_talent(state.talent_pool.counts.keys().filter(func(id): return state.talent_pool.left(id) > 0)[0])
 	state.gold = 21
 	page.refresh()
 	await _frames(4)
@@ -1574,7 +1574,7 @@ func _adventure_battle(manager: Node, kind: String, lineup: Array, foe: int, foe
 	await _frames(3)
 
 
-## 调试工具（docs/plans/debug-tools.md）：设置里开发模式的开关（settings_dev）、调试控制台（debug_console）；
+## 调试工具（docs/plans/debug-tools.md）：设置里开发模式的开关（settings_dev）、调试控制台（debug_console）、选的面板（debug_cards、debug_talents）；
 ## 对局记录的一局的页面里调试的赢、输的回合（record_debug：机器人打两个回合，再赢一个、输一个）
 func _debug_shots(manager: Node) -> void:
 	manager.get_node("MenuScene")._on_settings_pressed()
@@ -1591,6 +1591,18 @@ func _debug_shots(manager: Node) -> void:
 	await _shot("debug_console")
 	for console in page.find_children("*", "DebugConsole", true, false):
 		console.free()
+	# 选的面板：拿一张牌（筛 3★、觉醒版）、给一条天赋（金色；已经有的灰着）
+	var cards: ItemChooser = page.open_console().open_cards()
+	cards.set_filter("star", 3)
+	cards.set_toggled(true)
+	await _frames(4)
+	await _shot("debug_cards")
+	cards.free()
+	var talents: ItemChooser = page.open_console().open_talents()
+	talents.set_filter("quality", 2)
+	await _frames(4)
+	await _shot("debug_talents")
+	talents.free()
 	AdventureRun.current = null
 	run = null
 	RunSave.clear()

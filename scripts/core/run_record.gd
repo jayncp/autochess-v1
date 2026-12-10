@@ -27,7 +27,8 @@ const SUFFIX := ".json.gz"
 ## 标记了"留着"的文件名在 SUFFIX 前面加这个
 const KEEP := "-keep"
 ## 调试的操作：用过就在文件头记下（header.debug）
-const DEBUG_OPS := ["debug_gold", "debug_life", "debug_item", "debug_event", "debug_talent", "debug_win", "debug_lose"]
+const DEBUG_OPS := ["debug_gold", "debug_life", "debug_card", "debug_item", "debug_event", "debug_talent", "debug_next_talent", "debug_win",
+	"debug_lose"]
 ## 读一个压缩的记录最多解出多少字节（别人给的文件）
 const MAX_SIZE := 64 << 20
 

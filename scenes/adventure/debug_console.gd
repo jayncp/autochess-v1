@@ -4,8 +4,9 @@ extends Modal
 ## 对话框的框（右上角叉、点框外关闭），一组一行：左边组名，右边一排按钮。
 ## - 资源：金币 +10、+50，生命 +1（满了灰着）。点了不关，可以连着点；
 ## - 回合：赢这一回合、输这一回合（不开战，走平常的结算；有天赋、事件、待选的牌没处理完时灰着）；
-## - 牌：拿一张效果牌；
-## - 天赋和事件：指定下一个事件、随机拿一条天赋（点开是选的面板 ItemChooser）。
+## - 牌：拿一张牌（角色、装备、衍生卡，按星级筛、可以拿觉醒版）、拿一张效果牌；
+## - 天赋和事件：指定下一次天赋、给一条天赋（算额外的天赋，来源是调试；都按品质筛）、指定下一个事件。
+## 牌、天赋和事件点开是选的面板（ItemChooser），选了做那一步。
 ## 别的点了就关（页面要跟着变）。每一项都是一步正常的操作（RunState、AdventureRun 的 debug_*），记进对局记录（文件头记 debug），
 ## 页面按结果重新摆。
 
@@ -52,28 +53,51 @@ func end_round(win: bool) -> void:
 	page.after_round(run.debug_win() if win else run.debug_lose())
 
 
-## 拿一张效果牌：每种列一个按钮，点了进手牌。选的面板打开时控制台已经关了：点了之后做的事只用 target（页面），不碰控制台
+## 拿一张牌：角色、装备、衍生卡，按星级筛，"觉醒版"的开关（只对角色）；点了进手牌（牌库里有就从牌库拿，没有就凭空给），凑够三张照常合成。
+## 选的面板打开时控制台已经关了：点了之后做的事只用 target（页面），不碰控制台
+func open_cards() -> ItemChooser:
+	close()
+	var target := page
+	return ItemChooser.open(target, func(id: String) -> void: target.apply(target.state.debug_card(id)), "ui.debug.card",
+		ItemChooser.cards(), {"filters": ItemChooser.card_filters(), "toggle": "ui.debug.awakened", "columns": 5})
+
+
+## 拿一张效果牌：每种列一个按钮，点了进手牌
 func open_items() -> ItemChooser:
 	close()
 	var target := page
-	return ItemChooser.open(target, func(id: String) -> void: target.apply(target.state.debug_item(id)))
+	return ItemChooser.open(target, func(id: String) -> void: target.apply(target.state.debug_item(id)), "ui.debug.item", ItemChooser.items())
 
 
 ## 指定下一个事件：每个事件一个按钮；下一个事件的回合摆出的两个里有它
 func open_events() -> ItemChooser:
 	close()
 	var target := page
-	var entries := EventDB.all().keys().map(func(id): return [id, EventDB.event_name(id)])
 	var pick := func(id: String) -> void:
 		if target.apply(target.state.debug_event(id)):
 			target.toast(target.tr("ui.event.next") % EventDB.event_name(id))
-	return ItemChooser.open(target, pick, "ui.debug.next_event", entries)
+	return ItemChooser.open(target, pick, "ui.debug.next_event", ItemChooser.events())
 
 
-## 随机拿一条天赋（来源是调试，是额外的天赋，飞到牌子的"+N"；拿到时的效果照做）
-func random_talent() -> void:
+## 给一条天赋：全部天赋，按品质筛；已经有了、正摆着、删掉了的灰着。拿到的是额外的天赋（来源是调试），飞到牌子的"+N"，拿到时的效果照做
+func open_talents() -> ItemChooser:
 	close()
-	page.apply(state.debug_talent())
+	var target := page
+	var player := state
+	return ItemChooser.open(target, func(id: String) -> void: target.apply(target.state.debug_talent(id)), "ui.debug.talent",
+		ItemChooser.talents(func(id): return player.talent_pool.left(id) > 0), {"filters": ItemChooser.talent_filters(), "columns": 2})
+
+
+## 指定下一次天赋：同上的面板（已经有了、删掉了的灰着）；下一次摆天赋时第一张是它
+func open_next_talent() -> ItemChooser:
+	close()
+	var target := page
+	var player := state
+	var pick := func(id: String) -> void:
+		if target.apply(target.state.debug_next_talent(id)):
+			target.toast(target.tr("ui.debug.next_talent_set") % id)
+	return ItemChooser.open(target, pick, "ui.debug.next_talent", ItemChooser.talents(player.can_get_talent),
+		{"filters": ItemChooser.talent_filters(), "columns": 2})
 
 
 func _build() -> void:
@@ -90,8 +114,9 @@ func _build() -> void:
 		_life]))
 	_round_buttons = [_button("ui.debug.win", end_round.bind(true)), _button("ui.debug.lose", end_round.bind(false))]
 	rows.add_child(_group("ui.debug.round", _round_buttons))
-	rows.add_child(_group("ui.debug.cards", [_button("ui.debug.item", open_items)]))
-	rows.add_child(_group("ui.debug.talents", [_button("ui.debug.next_event", open_events), _button("ui.debug.random_talent", random_talent)]))
+	rows.add_child(_group("ui.debug.cards", [_button("ui.debug.card", open_cards), _button("ui.debug.item", open_items)]))
+	rows.add_child(_group("ui.debug.talents", [_button("ui.debug.next_talent", open_next_talent), _button("ui.debug.talent", open_talents),
+		_button("ui.debug.next_event", open_events)]))
 	_show_state()
 
 
