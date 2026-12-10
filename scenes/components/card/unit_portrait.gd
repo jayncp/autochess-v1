@@ -4,6 +4,7 @@ extends Control
 ## 右上角标位置号，下面写角色名。底色、圈的颜色和卡面一致（种族色背景，圈随星级）。
 ## 头像（head）、装备圈（ring）可以各自接上快看和点击；它们的 mouse_filter 是 PASS，放在滚动区域里拖动照样能滚。
 ## 未知的角色、装备（id 是 CardFace.UNKNOWN）：灰蓝底、灰圈，里面一个问号，名字写"未知"。
+## 觉醒牌的头像盖着和卡面一样的流金蒙版（CardFace 的 card_gild 着色器，按 GILD_CARD 那么大的一块圆画）。
 ## 只要圆头像（冒险模式对手那一行、选对手的我方、结算页、入口）用 small：没有位置号和名字，装备的小圆压在左下角。
 ## 能点开细看的圆头像（选对手的我方、结算页、对局记录的列表和一局的页面）用 unit：一个单位一个点击区域，点开是角色带着装备的细看。
 
@@ -13,6 +14,8 @@ const WIDTH := 128.0
 const BADGE := 32.0  ## 位置号的圆
 const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
 const GOLD := Color("ffd98a")
+## 流金蒙版按多大的卡画（着色器的 card，单位同卡面）：头像比卡小得多，按小一些的卡画，金光和光点才看得出
+const GILD_CARD := 150.0
 
 var card_id := ""
 var equip_id := ""
@@ -138,6 +141,16 @@ static func circle(id: String, is_character: bool, at: Vector2, size: float, rin
 		placeholder.size = holder.size
 		placeholder.draw.connect(func(): CardFace.draw_placeholder(placeholder, main, placeholder.size / 2, size * 0.6))
 		background.add_child(placeholder)
+	if character and CardDB.is_awakened(main.id):
+		var gild := ColorRect.new()
+		gild.mouse_filter = MOUSE_FILTER_IGNORE
+		gild.size = holder.size
+		gild.material = ShaderMaterial.new()
+		gild.material.shader = CardFace.GILD_SHADER
+		gild.material.set_shader_parameter("size", holder.size)
+		gild.material.set_shader_parameter("card", Vector2.ONE * GILD_CARD)
+		gild.material.set_shader_parameter("radius", GILD_CARD / 2)
+		background.add_child(gild)
 	return holder
 
 

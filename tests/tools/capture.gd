@@ -1712,7 +1712,8 @@ func _tap(control: Control) -> void:
 		control.gui_input.emit(click)
 
 
-## 对局记录里的头像（issue #83 第 4 条）：列表里点头像的细看、一局的页面里悬停的快看和点开的细看（觉醒的、带着加成的）。
+## 对局记录里的头像（issue #83 第 4、5 条）：列表（最新的一局里有觉醒的头像，盖着流金）、列表里点头像的细看、
+## 一局的页面里悬停的快看和点开的细看（觉醒的、带着加成的）。
 ## 记录由机器人打出来（三局），最新的一局改几个单位：觉醒的、带标签的
 func _polish_record_shots(manager: Node) -> void:
 	for seed_value in [21, 22, 23]:
@@ -1736,6 +1737,7 @@ func _polish_record_shots(manager: Node) -> void:
 		await _frames(1)
 	await _frames(4)
 	var list: Control = manager.current_scene
+	await _shot("polish_records")
 	var portraits: Array = list.find_children("*", "Control", true, false).filter(func(c): return c.has_meta("unit"))
 	_tap(portraits[0])
 	await create_timer(CardDetail.open_time() + 0.05).timeout

@@ -149,6 +149,14 @@ func _check_record_page() -> void:
 			_fail("一局的页面：点头像应打开这个单位的细看 %s" % [units[-1].get_meta("unit")])
 		if detail:
 			detail.free()
+	# 觉醒牌的头像盖着流金蒙版（和卡面同一个着色器），原版的没有
+	var gilded := func(id: String) -> bool:
+		var portrait := UnitPortrait.small(id, "", 40)
+		var found := portrait.find_children("*", "ColorRect", true, false).any(func(c): return c.material is ShaderMaterial and c.material.shader == CardFace.GILD_SHADER)
+		portrait.free()
+		return found
+	if not gilded.call("tiger_awakened") or gilded.call("tiger"):
+		_fail("觉醒牌的小头像应盖着流金蒙版，原版的没有")
 	await _check_watch(page, record)
 	page.find_child("Back", true, false).pressed.emit()
 	await runner._frames(2)
