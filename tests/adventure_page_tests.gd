@@ -351,7 +351,8 @@ func _check_talent_shown() -> void:
 	await runner._frames(1)
 
 
-## 事件的点选目标（熔炼）：选了第一张，它用青色的框包着（排在最前面的 chosen 区域，不写字），能选的第二张照旧。查完取消、放弃这个事件
+## 事件的点选目标（熔炼）：提示那一行右边有叉、不挡能选的目标；选了第一张，它用青色的框包着（排在最前面的 chosen 区域，不写字），
+## 能选的第二张照旧；点叉是取消，回到事件的弹窗。查完放弃这个事件。效果牌的点选目标也有叉，点了取消
 func _check_event_pick() -> void:
 	page.refresh(state.offer_events(["smelt", "supply"]).events)
 	await runner._frames(2)
@@ -363,6 +364,8 @@ func _check_event_pick() -> void:
 	if board.picking == null:
 		_fail("熔炼点“选两张牌”应进入点选目标")
 		return
+	if board.layer.close_button == null or board.layer.zones.any(func(z): return z.rect.intersects(board.layer._hint_row)):
+		_fail("点选目标的提示右边应有叉，提示不挡能选的目标")
 	var zone: Dictionary = board.layer.zones.filter(func(z): return board.layer.zone_at(z.rect.get_center()) == z)[0]
 	var first: Array = zone.target
 	board.pick_at(zone.rect.get_center())
@@ -371,9 +374,29 @@ func _check_event_pick() -> void:
 	if chosen.map(func(z): return z.target) != [first] or board.layer.zones[0].style != "chosen" or chosen[0].label != "" \
 			or not board.layer.zones.any(func(z): return z.style == "slot"):
 		_fail("熔炼选了第一张：它是青色框的区域（排在最前、不写字），后面是能选的第二张")
-	board.end_pick()
+	board.layer.close_button.pressed.emit()
 	await runner._frames(1)
+	if board.picking != null or not page.event_open():
+		_fail("点提示上的叉应取消点选、回到事件的弹窗")
 	page.apply(state.skip_event())
+	await runner._frames(1)
+	# 效果牌的点选目标：同一层，也有叉
+	state.debug_item("copier_high")
+	page.refresh()
+	await runner._frames(1)
+	board.start_pick(board.card_at([RunState.HAND, state.hand.size() - 1]))
+	await runner._frames(1)
+	if board.picking == null or board.layer.close_button == null:
+		_fail("效果牌的点选目标也应有叉")
+		return
+	var close := board.layer.close_button
+	if not board.layer.on_close(close.position + close.size / 2) or board.layer.zones.any(func(z): return board.layer.on_close(z.rect.get_center())):
+		_fail("点在叉上算点叉，点在目标上不算")
+	close.pressed.emit()
+	await runner._frames(1)
+	if board.picking != null or state.hand[-1].card != "copier_high":
+		_fail("点效果牌点选目标的叉应取消，效果牌还在手里")
+	page.apply(state.sell([RunState.HAND, state.hand.size() - 1]))
 	await runner._frames(1)
 
 

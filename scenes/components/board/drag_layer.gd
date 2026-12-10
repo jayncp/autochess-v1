@@ -16,9 +16,10 @@ extends Control
 ## paint 是底色的范围（手机上铺到屏幕边），price 是卖出得几金币，写在"卖出"下面。
 ## 从商店拖的牌：follow_price 不为 0 时跟手的小卡左上角带着价格金币（压住星级）。
 ## 盖住整个界面、接收点击（拖动时页面上的按钮不响应）；图层在盖着的一层（Modal）下面。
-## 点选目标（open_pick，冒险模式对着目标用的效果牌，docs/plans/target-items.md 第 6 节）：同样压暗、画出能选的目标（区域），
-## 没有跟手的小卡和大图；上面一行提示"选一个目标"和这张效果牌的小图。已经选了的牌（熔炼的第一张）是 style chosen 的区域：
-## 青色的实线框、不写字（和能选的金色虚线分开）。点哪个目标、取消由 BoardDrag 的子类处理（point、zone_at）。
+## 点选目标（open_pick，冒险模式对着目标用的效果牌，docs/plans/target-items.md 第 6 节；特殊事件的也是）：同样压暗、画出能选的目标（区域），
+## 没有跟手的小卡和大图；上面一行提示：这张效果牌的小图（事件是图标）、"选一个目标"，右边一个叉（点了取消，cancelled）。
+## 这一行在安全区上沿往下一点，挡住能选的目标时往下挪到不挡的地方。已经选了的牌（熔炼的第一张）是 style chosen 的区域：
+## 青色的实线框、不写字（和能选的金色虚线分开）。点哪个目标、取消由 BoardDrag 的子类处理（point、zone_at、on_close）。
 
 const Z := 1400
 const DIM_SHADER := preload("res://scenes/components/board/drag_dim.gdshader")
@@ -81,9 +82,19 @@ var picking := false
 ## 点选目标时提示里的效果牌小图（_build_pick 里建；事件的是图标）和提示的翻译 key
 var _hint_card
 var _hint := "ui.pick.target"
+## 点选目标时提示右边的叉（点了是 cancelled；BoardDrag 在 _input 里先问 on_close）
+var close_button: HitButton
+## 提示那一行（小图、字条、叉）的范围
+var _hint_row := Rect2()
 const HINT_SCALE := 0.26
 ## 事件的图标多大
 const HINT_ICON := 96.0
+## 提示那一行：小图和字条、字条和叉之间的空，往下挪时一步多少
+const HINT_GAP := 20.0
+const HINT_STEP := 8.0
+
+## 点选目标时点了提示右边的叉
+signal cancelled
 
 
 ## 打开拖动层：card_id、equip_id、tags（加成的标签）是拖着的牌；zones 见上；band 是放大图的那一排；bounds 是安全区（跟手的小卡、大图不出去）
@@ -185,21 +196,55 @@ func _build_pick(item_id: String) -> void:
 		card.display_scale = HINT_SCALE
 		_hint_card = card
 	add_child(_hint_card)
+	close_button = HitButton.make(Dialog.CLOSE_ICON, Dialog.CLOSE_SIZE)
+	close_button.name = "CancelPick"
+	close_button.size = Vector2.ONE * Dialog.CLOSE_SIZE
+	close_button.pressed.connect(func(): cancelled.emit())
+	add_child(close_button)
 	resized.connect(_update_dim)
 	resized.connect(_place_hint)
 	_place_hint()
 	_update_dim()
 
 
-## 提示的那一行：安全区上沿往下一点、水平居中；小图在字的左边（卡牌节点的位置是中心，事件的图标是左上角）
+## 提示的那一行（小图、字条、叉）：水平居中，安全区上沿往下一点；挡住能选的目标（叉算上手机上的点击范围）时一步步往下挪，
+## 挪到底也不行就放回上面。小图在字条的左边（卡牌节点的位置是中心，事件的图标是左上角），叉在右边
 func _place_hint() -> void:
-	var text_w := FONT.get_string_size(tr(_hint), HORIZONTAL_ALIGNMENT_LEFT, -1, HOT_LABEL_SIZE).x
 	var card := _hint_size()
-	var top := _bounds.position.y + EDGE
-	var left := _bounds.get_center().x - (card.x + 20 + text_w + 60) / 2
-	var center := Vector2(left + card.x / 2, top + card.y / 2)
+	var pill := _pill_size()
+	var close := Dialog.CLOSE_SIZE
+	var width := card.x + HINT_GAP + pill.x + HINT_GAP + close
+	var height := maxf(card.y, maxf(pill.y, close))
+	var left := _bounds.get_center().x - width / 2
+	var first := _bounds.position.y + EDGE
+	var top := first
+	while _hint_blocks(Rect2(left, top, width, height)) and top + height + HINT_STEP <= _bounds.end.y:
+		top += HINT_STEP
+	if _hint_blocks(Rect2(left, top, width, height)):
+		top = first
+	_hint_row = Rect2(left, top, width, height)
+	var center := Vector2(left + card.x / 2, top + height / 2)
 	_hint_card.position = center if _hint_card is CardFace else center - card / 2
+	close_button.position = Vector2(_hint_row.end.x - close, top + (height - close) / 2)
 	_marks.queue_redraw()
+
+
+## 提示那一行放在 row 时挡不挡能选的目标（叉的点击范围算进去）
+func _hint_blocks(row: Rect2) -> bool:
+	var pad := close_button.hit_pad if close_button else Vector2.ZERO
+	var hit := Rect2(Vector2(row.end.x - Dialog.CLOSE_SIZE, row.get_center().y - Dialog.CLOSE_SIZE / 2) - pad, Vector2.ONE * Dialog.CLOSE_SIZE + pad * 2)
+	return zones.any(func(zone): return zone.rect.intersects(row) or zone.rect.intersects(hit))
+
+
+## p 在不在提示的叉上（手机上算扩大的点击范围）
+func on_close(p: Vector2) -> bool:
+	return close_button != null and close_button._has_point(p - close_button.position)
+
+
+## 提示的字条的大小
+func _pill_size() -> Vector2:
+	var width := FONT.get_string_size(tr(_hint), HORIZONTAL_ALIGNMENT_LEFT, -1, HOT_LABEL_SIZE).x
+	return Vector2(width + 60, HOT_LABEL_SIZE * 1.25 + 20)
 
 
 ## 提示里小图的大小
@@ -207,17 +252,10 @@ func _hint_size() -> Vector2:
 	return _hint_card.get_size() if _hint_card is CardFace else _hint_card.size
 
 
-## 提示里小图的中心
-func _hint_center() -> Vector2:
-	return _hint_card.position if _hint_card is CardFace else _hint_card.position + _hint_card.size / 2
-
-
 func _draw_pick_hint() -> void:
-	var text := tr(_hint)
-	var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, HOT_LABEL_SIZE).x
-	var pill := Vector2(width + 60, HOT_LABEL_SIZE * 1.25 + 20)
-	var at := Vector2(_hint_center().x + _hint_size().x / 2 + 20, _hint_center().y - pill.y / 2)
-	_pill(_marks, Rect2(at, pill), text, HOT_LABEL_SIZE, Color(0.03, 0.04, 0.094, 0.92), Color("ffe7a8"), Color(1, 0.851, 0.541, 0.7), false)
+	var pill := _pill_size()
+	var at := Vector2(_hint_row.position.x + _hint_size().x + HINT_GAP, _hint_row.get_center().y - pill.y / 2)
+	_pill(_marks, Rect2(at, pill), tr(_hint), HOT_LABEL_SIZE, Color(0.03, 0.04, 0.094, 0.92), Color("ffe7a8"), Color(1, 0.851, 0.541, 0.7), false)
 
 
 ## 指针移到 p：小卡跟着走，大图在指针的另一侧，指针下的区域发光（点选目标时只有区域发光）

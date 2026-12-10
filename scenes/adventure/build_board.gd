@@ -640,11 +640,12 @@ func start_pick(card) -> void:
 	if peek:
 		peek.cancel()
 	layer = DragLayer.open_pick(get_parent(), card.card_id, zones, safe_rect())
+	layer.cancelled.connect(end_pick)
 	layer.point(get_global_mouse_position())
 
 
 ## 事件的点选目标（同 start_pick）：zones 是能选的目标的区域（zones_for），event_id 是哪个事件（提示里的图标），hint 是提示的翻译 key；
-## 点一个目标调 on_pick(位置)，点空白处、右键、Esc 调 on_cancel。一个能选的都没有时直接 on_cancel
+## 点一个目标调 on_pick(位置)，点提示上的叉、空白处、右键、Esc 调 on_cancel。一个能选的都没有时直接 on_cancel
 func start_event_pick(event_id: String, zones: Array, hint: String, on_pick: Callable, on_cancel: Callable) -> void:
 	if card_being_dragged or zones.is_empty():
 		on_cancel.call()
@@ -655,6 +656,7 @@ func start_event_pick(event_id: String, zones: Array, hint: String, on_pick: Cal
 	if peek:
 		peek.cancel()
 	layer = DragLayer.open_pick(get_parent(), event_id, zones, safe_rect(), hint)
+	layer.cancelled.connect(end_pick)
 	layer.point(get_global_mouse_position())
 
 
@@ -671,7 +673,7 @@ func end_pick(cancelled := true) -> void:
 		cancel.call()
 
 
-## 点选目标时：指针下的目标发光；点一个目标就用，点空白处、右键取消；别的输入都不往下传
+## 点选目标时：指针下的目标发光；点一个目标就用，点提示上的叉、空白处、右键取消；别的输入都不往下传（指针移动照传，叉有悬停的样子）
 func _input(event: InputEvent) -> void:
 	if picking == null:
 		super._input(event)
@@ -680,7 +682,7 @@ func _input(event: InputEvent) -> void:
 		layer.point(get_global_mouse_position())
 	elif event is InputEventMouseButton and event.pressed:
 		get_viewport().set_input_as_handled()
-		if event.button_index == MOUSE_BUTTON_LEFT:
+		if event.button_index == MOUSE_BUTTON_LEFT and not layer.on_close(get_global_mouse_position()):
 			pick_at(get_global_mouse_position())
 		else:
 			end_pick()
