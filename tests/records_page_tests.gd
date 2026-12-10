@@ -139,10 +139,10 @@ func _check_record_page() -> void:
 		_fail("每个回合一行：%s" % [round_rows.map(func(r): return r.name)])
 	if page.find_child("OldNote", true, false) != null:
 		_fail("版本一样的记录不写“来自旧版本”")
-	# 头像：点一下是这个单位（角色带着装备、带着当时的加成）的细看
+	# 头像：点一下是这个单位（角色带着装备、带着当时的加成）的细看；没有快看（悬停不接）
 	var units: Array = runner.units_in(round_rows[0])
-	if units.is_empty() or not units.all(func(u): return u.mouse_filter == Control.MOUSE_FILTER_PASS):
-		_fail("一局的页面：每个回合一行里的头像能点（PASS，滚动照常）")
+	if units.is_empty() or not units.all(func(u): return u.mouse_filter == Control.MOUSE_FILTER_PASS and u.mouse_entered.get_connections().is_empty()):
+		_fail("一局的页面：每个回合一行里的头像能点（PASS，滚动照常），悬停没有快看")
 	else:
 		var detail: CardDetail = runner.tap_unit(units[-1], page)
 		if not runner.unit_detail_ok(detail, units[-1].get_meta("unit")):

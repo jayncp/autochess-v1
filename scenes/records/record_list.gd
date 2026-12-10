@@ -2,7 +2,7 @@ class_name RecordList
 extends Control
 ## 对局记录的列表（docs/plans/run-record.md 第 6 节）：整屏的页面，左上角返回（回到单人模式的选择框），右上角齿轮。
 ## 打过的每一局一行（RunRecord.files，新的在上面；正在打的那一局不在这里）：结束的时间、怎么结束的（图标和字：通关、出局、止步、未完成）、
-## 打到第几回合和难度、最后的阵容（头像：点一下是这张牌的细看，PC 悬停快看）；右边"留着"（书签：实心的是留着，点一下标记或取消，RunRecord.set_kept 改文件名）和删除（叉，确认一次）。
+## 打到第几回合和难度、最后的阵容（头像：点一下是这张牌的细看）；右边"留着"（书签：实心的是留着，点一下标记或取消，RunRecord.set_kept 改文件名）和删除（叉，确认一次）。
 ## 点一行（头像以外的地方）进这一局的页面。PC 上标题那一行右边有"打开文件夹"。
 ## 调试的标记（docs/plans/debug-tools.md 第 5 节）：文件头有 debug 的结果后面一个小的调试图标；从记录接出来的（from）下面一行小字
 ## "接自 xx 第 N 回合"（xx 是原记录的时间，看文件名），构造出来的（built）小字写脚本里起的名字。
@@ -44,8 +44,6 @@ var _folder: UiButton
 var _scroll := ScrollContainer.new()
 var _rows := VBoxContainer.new()
 var _empty: Label
-## 头像的快看（点头像是细看）
-var _peek := CardPeek.new()
 
 
 func _ready() -> void:
@@ -62,7 +60,6 @@ func _ready() -> void:
 	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_empty)
 	GameMenu.add_gear(self, open_menu)
-	add_child(_peek)
 	_pending = RunRecord.files()
 	_show_count()
 	resized.connect(_layout)
@@ -272,7 +269,7 @@ func _row(name: String) -> TilePanel:
 		units.add_theme_constant_override("separation", 8)
 		units.size_flags_horizontal = SIZE_EXPAND_FILL
 		for unit in info.lineup:
-			var portrait := UnitPortrait.unit(unit, PORTRAIT[touch], _peek)
+			var portrait := UnitPortrait.unit(unit, PORTRAIT[touch], self)
 			portrait.size_flags_vertical = SIZE_SHRINK_CENTER
 			units.add_child(portrait)
 		line.add_child(units)

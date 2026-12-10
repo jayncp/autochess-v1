@@ -1702,7 +1702,7 @@ func _polish_shots(manager: Node) -> void:
 	await _frames(3)
 
 
-## 点一下（按下、松开）一个接了快看的控件（头像）
+## 点一下（按下、松开）一个能点的控件（头像）
 func _tap(control: Control) -> void:
 	for pressed in [true, false]:
 		var click := InputEventMouseButton.new()
@@ -1713,7 +1713,7 @@ func _tap(control: Control) -> void:
 
 
 ## 对局记录里的头像（issue #83 第 4、5 条）：列表（最新的一局里有觉醒的头像，盖着流金）、列表里点头像的细看、
-## 一局的页面里悬停的快看和点开的细看（觉醒的、带着加成的）；一局的页面里天赋的小牌子、事件卡（第 6 条）。
+## 一局的页面里点开的细看（觉醒的、带着加成的）；一局的页面里天赋的小牌子、事件卡（第 6 条）。
 ## 记录由机器人打出来（三局），最新的一局改几个单位：觉醒的、带标签的
 func _polish_record_shots(manager: Node) -> void:
 	for seed_value in [21, 22, 23]:
@@ -1748,11 +1748,6 @@ func _polish_record_shots(manager: Node) -> void:
 	portraits = page.find_children("*", "Control", true, false).filter(func(c): return c.has_meta("unit"))
 	var awakened: Array = portraits.filter(func(c): return CardDB.is_awakened(c.get_meta("unit")[0]))
 	var target: Control = awakened[0] if awakened else portraits[0]
-	var unit: Array = target.get_meta("unit")
-	page._peek.show_card(unit[0], unit[1], target.get_global_rect(), null, false, {"card": unit[2], "equip": unit[3]})
-	await _frames(3)
-	await _shot("polish_record_peek")
-	page._peek.hide_card()
 	_tap(target)
 	await create_timer(CardDetail.open_time() + 0.05).timeout
 	await _shot("polish_record_detail")

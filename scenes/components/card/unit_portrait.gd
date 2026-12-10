@@ -6,7 +6,7 @@ extends Control
 ## 未知的角色、装备（id 是 CardFace.UNKNOWN）：灰蓝底、灰圈，里面一个问号，名字写"未知"。
 ## 觉醒牌的头像盖着和卡面一样的流金蒙版（CardFace 的 card_gild 着色器，按 GILD_CARD 那么大的一块圆画）。
 ## 只要圆头像（冒险模式对手那一行、选对手的我方、结算页、入口）用 small：没有位置号和名字，装备的小圆压在左下角。
-## 能点开细看的圆头像（选对手的我方、结算页、对局记录的列表和一局的页面）用 unit：一个单位一个点击区域，点开是角色带着装备的细看。
+## 能点开细看的圆头像（选对手的我方、结算页、对局记录的列表和一局的页面）用 unit：一个单位一个点击区域，点一下是角色带着装备的细看，没有快看。
 
 const SIZE := 120.0  ## 头像直径
 const EQUIP_SIZE := 62.0
@@ -70,9 +70,9 @@ static func small(card_id_: String, equip_id_: String, size: float) -> Control:
 
 
 ## 能点开细看的圆头像（同 small）：unit 是 BattleSim 的格式 [角色, 装备, 角色的标签, 装备的标签]（标签可以不给）。
-## 整个头像是一个点击区域：PC 悬停、长按出快看（peek，页面的），点一下、PC 右键打开"角色带着装备"的细看面板（开在 peek 所在的页面上），
-## 都带着加成的标签（认不得的标签不带）；未知的牌点了抖一下。mouse_filter 是 PASS：放在滚动区域里拖动照样能滚
-static func unit(unit_: Array, size: float, peek: CardPeek) -> Control:
+## 整个头像是一个点击区域，只有点一下（没怎么动）：打开"角色带着装备"的细看面板（开在 parent 上），带着加成的标签（认得的）；
+## 未知的牌点了抖一下。没有快看（小圆悬停放大挡着看，用户定的）。mouse_filter 是 PASS：放在滚动区域里拖动照样能滚
+static func unit(unit_: Array, size: float, parent: Node) -> Control:
 	var box := small(unit_[0], unit_[1], size)
 	var card := _known(unit_[0])
 	var equip := _known(unit_[1])
@@ -83,10 +83,17 @@ static func unit(unit_: Array, size: float, peek: CardPeek) -> Control:
 	box.mouse_filter = MOUSE_FILTER_PASS
 	box.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	box.set_meta("unit", unit_)
-	var open := func() -> void:
-		if CardDetail.open(peek.get_parent(), card, equip, {"tags": tags}) == null:
-			CardDetail.shake(box)
-	peek.watch(box, card, equip, open, open, tags)
+	var press := {}
+	box.gui_input.connect(func(event: InputEvent):
+		if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+			return
+		if event.pressed:
+			press["at"] = event.global_position
+		elif press.has("at"):
+			var moved: bool = event.global_position.distance_to(press.at) > CardPeek.TAP_DISTANCE
+			press.clear()
+			if not moved and CardDetail.open(parent, card, equip, {"tags": tags}) == null:
+				CardDetail.shake(box))
 	return box
 
 
