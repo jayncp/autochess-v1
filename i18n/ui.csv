@@ -155,6 +155,9 @@ ui.settings.cleared_count,已通关 %d / %d 关
 ui.settings.clear,清除闯关记录
 ui.settings.clear_text,所有关卡的通关记录都会清除，设置不受影响。
 ui.settings.version,版本 %s
+ui.settings.dev,开发
+ui.settings.dev_mode,开发模式
+ui.settings.dev_mode_hint,打开后冒险里有调试控制台，对局记录里能从某一回合接着打
 ui.save.restored,存档读取失败，已用备份恢复。
 ui.save.reset,存档读取失败，进度已重置。
 ui.save.newer,存档来自更新版本的游戏，这次的进度不会保存。
@@ -169,10 +172,17 @@ ui.shop.sell,卖出
 ui.shop.sell_action,卖出 +%d
 ui.shop.equip_back,装备回手牌
 ui.shop.no_slot,没有空位
-ui.shop.add_gold,加 50 金币
-ui.adventure.debug_item,拿一张效果牌
-ui.adventure.debug_event,指定下一个事件
-ui.adventure.debug_talent,随机拿一条天赋
+ui.adventure.debug,调试
+ui.debug.title,调试
+ui.debug.resources,资源
+ui.debug.gold_10,金币 +10
+ui.debug.gold_50,金币 +50
+ui.debug.life,生命 +1
+ui.debug.cards,牌
+ui.debug.item,拿一张效果牌
+ui.debug.talents,天赋和事件
+ui.debug.next_event,指定下一个事件
+ui.debug.random_talent,随机拿一条天赋
 ui.adventure.swap_out,换掉 %s
 ui.shop.odds_title,商店概率
 ui.shop.odds_hint,每个格子出各星级的概率

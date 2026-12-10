@@ -12,6 +12,7 @@ const TalentTests := preload("res://tests/talent_tests.gd")
 const CardTagsTests := preload("res://tests/card_tags_tests.gd")
 const TargetItemsTests := preload("res://tests/target_items_tests.gd")
 const EventTests := preload("res://tests/event_tests.gd")
+const DebugToolsTests := preload("res://tests/debug_tools_tests.gd")
 const ShopPageTests := preload("res://tests/shop_page_tests.gd")
 const AdventurePageTests := preload("res://tests/adventure_page_tests.gd")
 const RecordsPageTests := preload("res://tests/records_page_tests.gd")
@@ -57,6 +58,7 @@ func _initialize() -> void:
 	_failures.append_array(CardTagsTests.new().run())
 	_failures.append_array(TargetItemsTests.new().run())
 	_failures.append_array(EventTests.new().run())
+	_failures.append_array(DebugToolsTests.new().run())
 	# 测试卡（tests/cases/cards.json）只在规则用例、单元测试、回放检查里用，之后移除，不影响数据检查和冒烟流程
 	Harness.add_test_cards()
 	_run_battle_cases()
@@ -704,14 +706,15 @@ func _run_save_tests() -> void:
 	var fail := func(label: String, message: String) -> void: _failures.append("[save-%s] %s" % [label, message])
 	GameSettings.speed = 0.5
 	GameSettings.compact = true
+	GameSettings.dev_mode = true
 	GameSettings.save()
 	GameSettings.load()
-	if GameSettings.speed != 0.5 or not GameSettings.compact:
-		fail.call("settings", "读写往返应是 0.5× 和打开，实际 %s×、%s" % [GameSettings.speed, GameSettings.compact])
-	_write(GameSettings.path, "[battle]\nspeed=3\n[board]\ncompact=\"yes\"\n")
+	if GameSettings.speed != 0.5 or not GameSettings.compact or not GameSettings.dev_mode:
+		fail.call("settings", "读写往返应是 0.5×、打开、打开，实际 %s×、%s、%s" % [GameSettings.speed, GameSettings.compact, GameSettings.dev_mode])
+	_write(GameSettings.path, "[battle]\nspeed=3\n[board]\ncompact=\"yes\"\n[dev]\ndev_mode=1\n")
 	GameSettings.load()
-	if GameSettings.speed != 1.0 or GameSettings.compact:
-		fail.call("settings", "不合法的值应该用默认值，实际 %s×、%s" % [GameSettings.speed, GameSettings.compact])
+	if GameSettings.speed != 1.0 or GameSettings.compact or GameSettings.dev_mode:
+		fail.call("settings", "不合法的值应该用默认值，实际 %s×、%s、%s" % [GameSettings.speed, GameSettings.compact, GameSettings.dev_mode])
 
 	var path := SaveData.path
 	SaveData.load()
@@ -882,6 +885,19 @@ func _run_smoke() -> void:
 		_failures.append("[smoke-settings] 改了设置应立刻保存，实际 %s×" % GameSettings.speed)
 	if settings.has_method("set_compact"):
 		_failures.append("[smoke-settings] 紧凑模式应只在齿轮菜单里")
+	# 开发模式：默认关，切了立刻保存
+	var dev: CheckButton = settings.find_child("DevMode", true, false)
+	if dev == null or dev.button_pressed or GameSettings.dev_mode:
+		_failures.append("[smoke-settings] 应有开发模式的开关，默认关")
+	else:
+		dev.button_pressed = true
+		GameSettings.load()
+		if not GameSettings.dev_mode:
+			_failures.append("[smoke-settings] 打开开发模式应立刻保存")
+		settings.set_dev_mode(false)
+		GameSettings.load()
+		if GameSettings.dev_mode or dev.button_pressed:
+			_failures.append("[smoke-settings] 关掉开发模式应立刻保存")
 	var version: Label = settings.find_child("Version", true, false)
 	if GameVersion.number() == "" or version == null or not version.text.ends_with(" " + GameVersion.number()):
 		_failures.append("[smoke-settings] 最下面应有一行版本号（项目设置里是 %s）" % GameVersion.number())

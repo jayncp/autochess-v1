@@ -139,6 +139,13 @@ ICONS = {
         '<path fill="none" stroke="currentColor" stroke-width="2" d="M8.7 10.6 15.3 6.4M8.7 13.4l6.6 4.2"/>'
     ),
     "record": _x2('<path fill-rule="evenodd" d="M5 2h10l4 4v16H5zm3 4v2h5V6zm0 4v2h8v-2zm0 4v2h8v-2z"/>'),
+    # 调试（开发模式的控制台、对局记录里用过调试的标记）：一只虫子
+    "debug": _x2(
+        '<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M7 11H3M7 15H2.5M7.6 18.6 4.5 21'
+        'M17 11h4M17 15h4.5M16.4 18.6l3.1 2.4M10.6 4.2 9 1.8M13.4 4.2 15 1.8"/>'
+        '<path fill-rule="evenodd" d="M12 7.5c2.8 0 5 3 5 6.5s-2.2 7-5 7-5-3.5-5-7 2.2-6.5 5-6.5zm-.8 3.2v9.2h1.6v-9.2z"/>'
+        '<circle cx="12" cy="6" r="2.8"/>'
+    ),
 }
 ## 压在卡图上的图标（种族、时机），要导出描边版
 OUTLINED = ["human", "beast", "divine", "elf", "nature", "treasure", "pre_battle", "on_enter", "on_engage"]

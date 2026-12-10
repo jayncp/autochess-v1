@@ -429,7 +429,7 @@ func _check_extras() -> void:
 	if plaque.extra_count() != 0 or plaque._extra_shown or status.find_child("Extras", true, false):
 		_fail("没有额外的天赋时牌子上不应有“+N”，概况里不应有“额外”")
 	status.close()
-	page.open_menu().find_child("DebugTalent", true, false).pressed.emit()
+	page.open_console().find_child("RandomTalent", true, false).pressed.emit()
 	await runner._frames(1)
 	page.refresh(TalentEngine.take(state, "t132", 2))
 	await runner._frames(1)
@@ -744,7 +744,7 @@ func _check_event() -> void:
 	run.foes = foes
 	page.foe_row.set_meta("key", [])
 	page.refresh()
-	var chooser: ItemChooser = page.open_event_chooser()
+	var chooser: ItemChooser = page.open_console().open_events()
 	await runner._frames(1)
 	chooser.find_child("smelt", true, false).pressed.emit()
 	await runner._frames(1)

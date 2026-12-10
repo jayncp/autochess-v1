@@ -144,8 +144,8 @@ const TALENT_SLOTS := 3
 const TALENT_OFFER := 6
 ## 玩家的操作（方法名）：做成之后调 on_op。流程调的（start_round、offer_talents、after_battle、gain、lose、replace）不算
 const PLAYER_OPS := ["refresh", "set_locked", "buy", "buy_level", "sell", "drop", "split", "unequip", "sort_hand", "use",
-	"choose_card", "discard_talent", "choose_talent", "choose_event", "event_step", "skip_event", "debug_gold", "debug_item", "debug_event",
-	"debug_talent"]
+	"choose_card", "discard_talent", "choose_talent", "choose_event", "event_step", "skip_event", "debug_gold", "debug_life", "debug_item",
+	"debug_event", "debug_talent"]
 
 
 ## 一个操作的结果：reason 不为空就是没做（原因见文件开头），events 是发生了什么
@@ -1231,6 +1231,15 @@ func run_effects(effects: Array, source: String) -> Outcome:
 func debug_gold(amount: int) -> Outcome:
 	gold += amount
 	return _done("debug_gold", [amount], Outcome.new("", [{"type": "gold", "gold": amount}]))
+
+
+## 调试版的入口：生命加 amount，不超过上限（满了是 full；不触发天赋；对局记录里看得出用过）
+func debug_life(amount: int) -> Outcome:
+	if life >= max_life:
+		return Outcome.new("full")
+	var change := mini(amount, max_life - life)
+	life += change
+	return _done("debug_life", [amount], Outcome.new("", [{"type": "life", "change": change, "life": life}]))
 
 
 ## 调试版的入口：指定下一个事件的回合摆出的两个里有 id（办过的也行；对局记录里看得出用过）

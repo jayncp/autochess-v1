@@ -44,6 +44,11 @@ func _initialize() -> void:
 		TestFiles.remove("capture")
 		quit()
 		return
+	if OS.get_environment("SHOTS") == "debug":
+		await _debug_shots(manager)
+		TestFiles.remove("capture")
+		quit()
+		return
 	await _shot("menu")
 	manager.free()
 
@@ -527,6 +532,7 @@ func _screens() -> void:
 
 	await _shop_shots(manager)
 	await _adventure_shots(manager)
+	await _debug_shots(manager)
 
 	# 设置：第 1 关已通关
 	SaveData.mark_cleared(LevelDB.all().keys()[0])
@@ -1399,7 +1405,7 @@ func _event_shots(manager: Node) -> void:
 	await _shot("adv_event_status")
 	for status in page.find_children("*", "RunStatus", true, false):
 		status.free()
-	page.open_event_chooser()
+	page.open_console().open_events()
 	await _frames(4)
 	await _shot("adv_event_debug")
 	for chooser in page.find_children("*", "ItemChooser", true, false):
@@ -1564,5 +1570,28 @@ func _adventure_battle(manager: Node, kind: String, lineup: Array, foe: int, foe
 			await _frames(5)
 			await _shot("adv_result_%s_confirm" % kind)
 	AdventureRun.current = null
+	manager.load_menu_scene()
+	await _frames(3)
+
+
+## 调试工具（docs/plans/debug-tools.md）：设置里开发模式的开关（settings_dev）、调试控制台（debug_console）
+func _debug_shots(manager: Node) -> void:
+	manager.get_node("MenuScene")._on_settings_pressed()
+	await _frames(3)
+	manager.current_scene.set_dev_mode(true)
+	await _frames(3)
+	await _shot("settings_dev")
+	manager.load_menu_scene()
+	await _frames(3)
+	var run := await _adventure_run(manager)
+	var page: Control = manager.current_scene
+	page.open_console()
+	await _frames(4)
+	await _shot("debug_console")
+	for console in page.find_children("*", "DebugConsole", true, false):
+		console.free()
+	GameSettings.dev_mode = false
+	AdventureRun.current = null
+	run = null
 	manager.load_menu_scene()
 	await _frames(3)
