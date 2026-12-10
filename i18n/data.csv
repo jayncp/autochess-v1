@@ -315,7 +315,7 @@ event_option.supply.equip,装备
 event.copy,复制
 event_desc.copy,选一张角色或装备，获得一张它的普通版
 event.training,特训
-event_desc.training,三样里选一样，给一个角色永久加上
+event_desc.training,给一个角色永久加上一样
 event_option.training.strength,战斗力 +15
 event_option.training.skills,基础技能 +2
 event_option.training.timing,附加时机
