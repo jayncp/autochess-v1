@@ -4,6 +4,8 @@ extends Control
 ## 打过的每一局一行（RunRecord.files，新的在上面；正在打的那一局不在这里）：结束的时间、怎么结束的（图标和字：通关、出局、止步、未完成）、
 ## 打到第几回合和难度、最后的阵容（头像）；右边"留着"（书签：实心的是留着，点一下标记或取消，RunRecord.set_kept 改文件名）和删除（叉，确认一次）。
 ## 点一行进这一局的页面。PC 上标题那一行右边有"打开文件夹"。
+## 调试的标记（docs/plans/debug-tools.md 第 5 节）：文件头有 debug 的结果后面一个小的调试图标；从记录接出来的（from）下面一行小字
+## "接自 xx 第 N 回合"（xx 是原记录的时间，看文件名），构造出来的（built）小字写脚本里起的名字。
 ## 一行要读一个文件：进页面时先画出标题，行一帧读几个往下加（PER_FRAME），一百局也不卡。
 
 signal back
@@ -27,6 +29,9 @@ const CLOSE_ICON := preload("res://assets/ui/icons/close.png")
 const KEEP := preload("res://assets/ui/icons/keep.png")
 const KEEP_OFF := preload("res://assets/ui/icons/keep_off.png")
 const FOLDER := preload("res://assets/ui/icons/folder.png")
+const DEBUG := preload("res://assets/ui/icons/debug.png")
+## 调试的标记和"接自"的小字的颜色
+const DEBUG_TINT := Color("8fd3ff")
 const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
 const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
@@ -110,6 +115,23 @@ func delete(row: TilePanel) -> void:
 ## "12-10 21:35"：结束的时间（本地时间，记录里是 2026-12-10T21:35:02）
 static func short_time(stamp: String) -> String:
 	return "%s %s" % [stamp.substr(5, 5), stamp.substr(11, 5)] if stamp.length() >= 16 else stamp
+
+
+## "12-10 21:35"：记录的文件名（20261210-2135-clear.json.gz）里的结束时间；不是这样的名字写原样
+static func file_time(name: String) -> String:
+	if name.length() < 13 or not name.left(8).is_valid_int() or name[8] != "-":
+		return name
+	return "%s-%s %s:%s" % [name.substr(4, 2), name.substr(6, 2), name.substr(9, 2), name.substr(11, 2)]
+
+
+## 一局是从哪来的（列表里那一行小字）：构造出来的是脚本的名字，从记录接出来的是"接自 xx 第 N 回合"，别的是 ""
+static func origin(header: Dictionary) -> String:
+	if header.get("built", "") != "":
+		return header.built
+	var from: Dictionary = header.get("from", {})
+	if from:
+		return TranslationServer.translate("ui.records.from") % [file_time(from.file), int(from.turn)]
+	return ""
 
 
 ## 难度的名字（认不得的写原样）
@@ -217,11 +239,30 @@ func _row(name: String) -> TilePanel:
 		words.alignment = BoxContainer.ALIGNMENT_CENTER
 		words.add_theme_constant_override("separation", 0)
 		words.custom_minimum_size.x = 210
+		var head := HBoxContainer.new()
+		head.mouse_filter = MOUSE_FILTER_IGNORE
+		head.add_theme_constant_override("separation", 10)
 		var result := UiLabel.make(tr(look[1]), SERIF_HEAVY, 30, look[2])
 		result.name = "Result"
-		words.add_child(result)
+		head.add_child(result)
+		if record.header.get("debug", false):
+			var mark := TextureRect.new()
+			mark.name = "DebugMark"
+			mark.mouse_filter = MOUSE_FILTER_IGNORE
+			mark.texture = DEBUG
+			mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			mark.custom_minimum_size = Vector2(26, 26)
+			mark.size_flags_vertical = SIZE_SHRINK_CENTER
+			mark.modulate = DEBUG_TINT
+			head.add_child(mark)
+		words.add_child(head)
 		words.add_child(UiLabel.make("%s · %s" % [tr("ui.adventure.round_n") % info.turn, difficulty_name(info.difficulty)],
 			SANS_MEDIUM, 22, Color(1, 1, 1, 0.65)))
+		var note := origin(record.header)
+		if note:
+			var origin_label := UiLabel.make(note, SANS_MEDIUM, 18, DEBUG_TINT)
+			origin_label.name = "Origin"
+			words.add_child(origin_label)
 		line.add_child(words)
 		var units := HBoxContainer.new()
 		units.mouse_filter = MOUSE_FILTER_IGNORE

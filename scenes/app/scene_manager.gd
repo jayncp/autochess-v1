@@ -94,7 +94,18 @@ func _show_record(path: String, back_to: Callable) -> void:
 	var page := RecordPage.create(path)
 	page.back.connect(back_to)
 	page.start_battle.connect(_on_start_battle)
+	page.play_from.connect(func(index: int, redo: bool): _play_from(path, index, redo))
 	_switch(page)
+
+
+## 从对局记录的第 index 个回合接着打（开发模式，docs/plans/debug-tools.md 第 5 节）：进备战页面。redo 为真时（"接着打"）
+## 回到记录停下的那一刻；重做不下去时停在这个回合的开始，进页面之后提示一句
+func _play_from(path: String, index: int, redo: bool) -> void:
+	var record := RunRecord.read(path)
+	var round: Dictionary = record.rounds[index]
+	var redone := redo and RunRecord.redoable(record, round)
+	AdventureRun.start_from(record, round, path.get_file(), redone)
+	_open_adventure(tr("ui.records.redo_failed") if redo and not redone else "")
 
 
 ## 换成新场景：去掉主菜单或当前场景

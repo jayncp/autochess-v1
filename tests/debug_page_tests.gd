@@ -3,7 +3,9 @@ extends RefCounted
 ## 调试控制台：选的面板（拿一张牌：默认是角色、按星级筛、觉醒版；给一条天赋：按品质筛、拿了的灰着；指定下一次天赋）；
 ## 代打这一回合、代打到第 N 回合（默认是后面第一个天赋或事件的回合；重新载入备战页面，天赋没选时自动打开选天赋的弹窗）；
 ## 赢这一回合（进下一回合、卡包进手牌）、输这一回合（扣生命）、有天赋没选时灰着、输到出局进结算页；
-## 对局记录的一局的页面：调试的赢、输的回合有调试的标记、没有"看战斗"。
+## 对局记录的一局的页面：调试的赢、输的回合有调试的标记、没有"看战斗"；开发模式开着时每个回合有"从这里开始"、没打完的记录最后一个回合
+## 有"接着打"（关着时都没有）；从这里开始进备战页面、有正在打的一局时先确认；接着打回到记录停下的那一刻；接不了的暗着、点了说原因；
+## 对局记录的列表：用过调试的有调试的标记，接出来的有"接自 xx 第 N 回合"。
 ## 存档、记录用这一组自己的文件和目录。
 
 const TestFiles := preload("res://tests/test_files.gd")
@@ -30,6 +32,7 @@ func run_all(manager_: Node) -> Array[String]:
 	await _check_choosers()
 	await _check_bot()
 	await _check_win_lose()
+	await _check_play_from()
 	GameSettings.dev_mode = false
 	RunSave.clear()
 	AdventureRun.current = null
@@ -173,3 +176,87 @@ func _check_win_lose() -> void:
 	var marked := rows.filter(func(r): return r.find_child("DebugMark", true, false) != null)
 	if rows.is_empty() or marked.size() != rows.size() or rows.any(func(r): return r.find_child("Watch", true, false) != null):
 		_fail("对局记录：调试的赢、输的回合都有调试的标记、没有“看战斗”，实际 %d 行里 %d 行有标记" % [rows.size(), marked.size()])
+
+
+## 一局的页面上的"从这里开始""接着打"，列表里的标记
+func _check_play_from() -> void:
+	AdventureRun.current = null
+	RunSave.clear()
+	# 打到第 4 回合，加点金币、运营、选了对手，放弃
+	run = AdventureRun.start(74)
+	var bot := RunBot.new(run.player)
+	while run.player.turn < 4:
+		bot.play_round(run)
+	run.player.debug_gold(9)
+	bot.play(run)
+	var stopped := RunRecord._norm(run.to_dict())
+	RunRecord.abandon()
+	AdventureRun.current = null
+	RunSave.clear()
+	var path := RunRecord.dir.path_join(RunRecord.files()[0])
+	GameSettings.dev_mode = false
+	var record_page := await _open_record(path)
+	if not record_page.find_children("PlayFrom", "", true, false).is_empty():
+		_fail("开发模式关着：没有“从这里开始”")
+	GameSettings.dev_mode = true
+	record_page = await _open_record(path)
+	var rows: Array = record_page._rows.get_children()
+	if rows.size() != 4 or rows.any(func(r): return r.find_child("PlayFrom", true, false) == null) \
+			or rows.filter(func(r): return r.find_child("PlayOn", true, false) != null) != [rows[-1]]:
+		_fail("开发模式开着：每个回合有“从这里开始”，最后一个回合有“接着打”")
+		return
+	# 从第 2 回合开始：没有正在打的一局，直接进备战页面
+	rows[1].find_child("PlayFrom", true, false).pressed.emit()
+	await runner._frames(3)
+	if AdventureRun.current == null or AdventureRun.current.player.turn != 2 or not manager.current_scene.has_method("apply"):
+		_fail("从第 2 回合开始：应进备战页面、第 2 回合")
+		return
+	# 有正在打的一局：先确认；取消就不动
+	record_page = await _open_record(path)
+	record_page._rows.get_child(3).find_child("PlayOn", true, false).pressed.emit()
+	await runner._frames(1)
+	var dialogs := record_page.find_children("*", "Dialog", true, false)
+	if dialogs.size() != 1:
+		_fail("有正在打的一局时应先确认一次")
+		return
+	dialogs[0]._close(true)
+	await runner._frames(3)
+	if AdventureRun.current == null or RunRecord._norm(AdventureRun.current.to_dict()) != stopped:
+		_fail("接着打：应回到记录停下的那一刻")
+	# 接不了的：暗着、点了说原因
+	var data := RunRecord.read(path)
+	data.rounds[1].start.player.version = RunState.VERSION - 1
+	var old_path := RunRecord.dir.path_join("20000101-0000-abandon.json.gz")
+	var file := FileAccess.open(old_path, FileAccess.WRITE)
+	file.store_buffer(JSON.stringify(data).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	file.close()
+	record_page = await _open_record(old_path)
+	var blocked: UiButton = record_page._rows.get_child(1).find_child("PlayFrom", true, false)
+	var turn := AdventureRun.current.player.turn
+	blocked.pressed.emit()
+	await runner._frames(1)
+	var notes := record_page.find_children("*", "Dialog", true, false)
+	if blocked.modulate.a >= 1.0 or notes.size() != 1 or AdventureRun.current.player.turn != turn:
+		_fail("接不了的：按钮暗着，点了说原因、不动正在打的一局")
+	for note in notes:
+		note.close()
+	DirAccess.remove_absolute(old_path)
+	# 列表：接出来的这一局放弃之后，有调试的标记（原来那一局用过调试）和"接自"
+	RunRecord.abandon()
+	AdventureRun.current = null
+	RunSave.clear()
+	var list := RecordList.new()
+	manager._switch(list)
+	while list.loading():
+		await runner._frames(1)
+	await runner._frames(1)
+	var first: Node = list._rows.get_child(0)
+	var origin: Label = first.find_child("Origin", true, false)
+	if origin == null or origin.text != tr("ui.records.from") % [RecordList.file_time(path.get_file()), 4] or first.find_child("DebugMark", true, false) == null:
+		_fail("列表：接出来的一局写着“接自 …… 第 4 回合”、有调试的标记，实际 %s" % (origin.text if origin else "没有"))
+
+
+func _open_record(path: String) -> RecordPage:
+	manager._show_record(path, manager.load_menu_scene)
+	await runner._frames(3)
+	return manager.current_scene

@@ -1575,7 +1575,8 @@ func _adventure_battle(manager: Node, kind: String, lineup: Array, foe: int, foe
 
 
 ## 调试工具（docs/plans/debug-tools.md）：设置里开发模式的开关（settings_dev）、调试控制台（debug_console）、选的面板（debug_cards、debug_talents）；
-## 对局记录的一局的页面里调试的赢、输的回合（record_debug：机器人打两个回合，再赢一个、输一个）
+## 对局记录的一局的页面里调试的赢、输的回合和开发模式的"从这里开始""接着打"（record_debug：机器人打两个回合，再赢一个、输一个，
+## 第 4 回合加了金币、选了对手之后放弃）；列表里调试的标记和"接自"（records_debug：从那一局的第 2 回合接出来，又放弃了）
 func _debug_shots(manager: Node) -> void:
 	manager.get_node("MenuScene")._on_settings_pressed()
 	await _frames(3)
@@ -1613,11 +1614,24 @@ func _debug_shots(manager: Node) -> void:
 	played.debug_win()
 	played.player.choose_talent(0)
 	played.debug_lose()
-	manager._show_record(RunRecord.current_path(), manager.load_menu_scene)
+	played.player.debug_gold(10)
+	played.pick_opponent(0)
+	RunRecord.abandon()
+	var path := RunRecord.dir.path_join(RunRecord.files()[0])
+	manager._show_record(path, manager.load_menu_scene)
 	await _frames(5)
 	await _shot("record_debug")
+	# 从第 2 回合接出来的一局（放弃了）：列表里有"接自"和调试的标记
+	var record := RunRecord.read(path)
+	AdventureRun.start_from(record, record.rounds[1], path.get_file())
+	RunRecord.abandon()
 	AdventureRun.current = null
 	RunSave.clear()
+	manager._show_records()
+	while manager.current_scene.loading():
+		await _frames(1)
+	await _frames(3)
+	await _shot("records_debug")
 	GameSettings.dev_mode = false
 	manager.load_menu_scene()
 	await _frames(3)

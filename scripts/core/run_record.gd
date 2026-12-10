@@ -11,6 +11,10 @@ extends RefCounted
 ## 重演（replay）：按记录从第一个回合打一遍，每一步照原样调同一个操作，每回合核对开始时的状态、每次开战的结果，对不上就停下来报是第几回合。
 ## 能不能重演、重看战斗（replayable）：记录格式、战斗规则、对局状态的版本和每个回合的数据指纹都要和现在的游戏一样。
 ##
+## 从记录接着打（调试，docs/plans/debug-tools.md 第 5 节）：每个回合"从这里开始"读的是那个回合的 start（can_continue 查能不能接，
+## 同读档的规则）；没打完的记录最后一个回合另有"接着打"，从 start 把这一回合算数的操作（redo_ops）重做一遍（redoable 先试一遍）。
+## 接出来的是独立的一份新记录，文件头的 from 记原记录的文件名和第几回合；构造出来的（RunBuild）文件头的 built 是脚本的名字。
+##
 ## 正在打的一局在 <dir>/current.json，和 run.json 同一个时机写（进入回合、选定天赋、选定事件、事件办完或放弃、选定对手、开战）。
 ## 存档点的那一笔带 save（AdventureRun.is_save_point）。退出再进来接着记，先记一笔 resume（读回最近的存档点：回合开始、
 ## 带 save 的那一笔或选定对手那一刻）。一局结束（out、clear、stop）或放弃（abandon：开了新的一局）时写成
@@ -51,9 +55,11 @@ func _init(adventure_run: AdventureRun, write := true) -> void:
 	adventure_run.on_op = func(op: String, args: Array, events: Array) -> void: _on_op(op, args, events)
 
 
-## 新的一局（已经进入第 1 回合）：从第 1 回合记起，写一次 current.json
-static func begin(adventure_run: AdventureRun, write := true) -> RunRecord:
+## 新的一局（已经进入第 1 回合，或者从记录的某一回合接出来的：从这一回合记起），写一次 current.json；
+## from 是接自哪（{file: 原记录的文件名, turn: 第几回合}），不是接出来的是 {}
+static func begin(adventure_run: AdventureRun, write := true, from := {}) -> RunRecord:
 	var record := RunRecord.new(adventure_run, write)
+	record.data.header.from = from.duplicate()
 	record._open_round()
 	record._save()
 	return record
@@ -188,11 +194,10 @@ static func replay(record: Dictionary) -> Dictionary:
 			if op == "resume":
 				run = AdventureRun.from_dict(JSON.parse_string(JSON.stringify(run.snapshot)), config)
 				continue
-			var target: Object = run if op in AdventureRun.FLOW_OPS else run.player if op in RunState.PLAYER_OPS else null
-			if target == null:
+			var out := apply_op(run, op, entry.args)
+			if out.reason == "unknown_op":
 				result.reason = "不认得的操作 %s" % op
 				return result
-			var out: RunState.Outcome = target.callv(op, _ints(entry.args))
 			if not out.ok():
 				result.reason = "%s 没做成（%s）" % [op, out.reason]
 				return result
@@ -212,6 +217,49 @@ static func replay(record: Dictionary) -> Dictionary:
 	result.ok = true
 	result.turn = 0
 	return result
+
+
+## 照记录里的一笔再做一次（重演、接着打、构造对局）：对这一局（流程的操作，AdventureRun.FLOW_OPS）或玩家（RunState.PLAYER_OPS）
+## 调同名的方法，参数照原样（整数变回整数）。不认得的操作名是 unknown_op，参数的个数不对、调不成的是 bad_args（都不做）
+static func apply_op(run: AdventureRun, op: String, args: Array) -> RunState.Outcome:
+	var target: Object = run if op in AdventureRun.FLOW_OPS else run.player if op in RunState.PLAYER_OPS else null
+	if target == null:
+		return RunState.Outcome.new("unknown_op")
+	var method: Array = target.get_method_list().filter(func(m): return m.name == op)
+	if method.is_empty() or args.size() > method[0].args.size() or args.size() < method[0].args.size() - method[0].default_args.size():
+		return RunState.Outcome.new("bad_args")
+	var out = target.callv(op, _ints(args))
+	return out if out is RunState.Outcome else RunState.Outcome.new("bad_args")
+
+
+## 能不能从记录的这个回合开始接着打（同读档的规则，RunSave.check）：""（能）、newer（对局状态来自更新版本的游戏）、
+## old（对局状态的版本旧了，或者有现在认不得的难度、卡、天赋、效果牌、事件）、rules（战斗规则的版本不一样）
+static func can_continue(record: Dictionary, round: Dictionary) -> String:
+	var start = round.get("start")
+	if not (start is Dictionary and start.get("player") is Dictionary):
+		return "old"
+	var version := int(start.player.get("version", 0))
+	if version > RunState.VERSION:
+		return "newer"
+	if version < RunState.VERSION:
+		return "old"
+	if int(record.header.get("battle_version", 0)) != BattleSim.VERSION:
+		return "rules"
+	return "old" if AdventureRun.unknown(start) else ""
+
+
+## "接着打"要重做的操作：这个回合最后算数的（effective），去掉最后那一笔开战（开战不存档：战斗中途退出等于回到开战之前）
+static func redo_ops(round: Dictionary) -> Array:
+	var ops := effective(round.ops)
+	if ops and ops[-1].op == "battle":
+		ops.pop_back()
+	return ops
+
+
+## "接着打"重做得下去：在一个不存档、不记录的局里从这个回合的 start 把 redo_ops 试一遍，每一步都做成（数据变了做不下去时是 false）
+static func redoable(record: Dictionary, round: Dictionary) -> bool:
+	var run := AdventureRun.from_dict(round.start.duplicate(true), RunConfig.for_adventure(str(record.header.seed).to_int(), record.header.difficulty))
+	return redo_ops(round).all(func(entry): return apply_op(run, entry.op, entry.args).ok())
 
 
 ## BattleSim 的阵容（[[角色, 装备, 角色的标签, 装备的标签], ...]，标签可以不给）写成记录里的单位：每个一项 {card, equip, tags, equip_tags}
@@ -483,6 +531,8 @@ func _header(run: AdventureRun) -> Dictionary:
 		"end": "",
 		"platform": "mobile" if OS.has_feature("mobile") else "pc",
 		"debug": false,
+		"from": {},
+		"built": "",
 	}
 
 

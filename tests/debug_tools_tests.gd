@@ -1,7 +1,7 @@
 extends "res://tests/run_state_tests.gd"
 ## 调试工具的测试（docs/plans/debug-tools.md 第 8 节里逻辑的那几条）：
 ## 调试控制台的每一项各做一次，状态对，做完文件头有 debug，整局重演对得上；赢、输这一回合（不开战，走平常的结算）；
-## 拿一张牌（牌库里有就拿，没有就凭空给）、给一条指定的天赋、指定下一次天赋；机器人代打。
+## 拿一张牌（牌库里有就拿，没有就凭空给）、给一条指定的天赋、指定下一次天赋；机器人代打；从对局记录的某一回合接着打、"接着打"。
 ## 由 run_tests.gd 调用。用正式数据；存档、记录用测试专用的文件和目录，结束时清掉。
 
 const TestFiles := preload("res://tests/test_files.gd")
@@ -23,6 +23,8 @@ func run() -> Array[String]:
 	_test_cards()
 	_test_talents()
 	_test_bot()
+	_test_continue()
+	_test_continue_rules()
 	_clean()
 	RunRecord.dir = _dir_before
 	print("调试工具：%d 组" % _groups)
@@ -227,3 +229,91 @@ func _test_bot() -> void:
 	_check(run.end != "", "代打到最后：这一局结束了（%s）" % run.end)
 	_same(record.data.header.end, run.end, "记录也结束了")
 	_replays(record, "代打到最后")
+
+
+## 机器人打到第 6 回合，第 6 回合里加点金币、运营、选了对手，然后放弃（开了新的一局）：返回这一局停下时的状态和记录的路径
+func _abandoned(seed_value: int) -> Array:
+	var run := AdventureRun.start(seed_value)
+	var bot := RunBot.new(run.player)
+	while run.player.turn < 6:
+		bot.play_round(run)
+	run.player.debug_gold(7)
+	bot.play(run)
+	var stopped: Variant = _json(run.to_dict())
+	RunRecord.abandon()
+	AdventureRun.current = null
+	return [stopped, RunRecord.dir.path_join(RunRecord.files()[0])]
+
+
+## 从记录的某一回合接着打：接出来的状态和那一回合的 start 逐项相同，写了存档；新的记录从那个回合记起、from 对；打到底能重演；
+## 从接出来的记录再接一次，from 指向它；"接着打"回到记录停下的那一刻（状态逐项相同），重做的每一步记进新的记录；
+## 有正在打的一局时把它记成放弃
+func _test_continue() -> void:
+	_groups += 1
+	_clean()
+	var made := _abandoned(67)
+	var stopped: Variant = made[0]
+	var path: String = made[1]
+	var record := RunRecord.read(path)
+	_same([record.header.end, record.rounds.size()], ["abandon", 6], "放弃的记录记到第 6 回合")
+	_same(record.rounds.map(func(r): return RunRecord.can_continue(record, r)), ["", "", "", "", "", ""], "每个回合都能接")
+	var run := AdventureRun.start_from(record, record.rounds[3], path.get_file())
+	_same(RunRecord._norm(run.to_dict()), RunRecord._norm(record.rounds[3].start), "接出来的和第 4 回合的 start 一样")
+	_check(AdventureRun.current == run and RunSave.check() == "" and RunRecord._norm(RunSave.load_run().to_dict()) == RunRecord._norm(run.to_dict()),
+		"放进 current、写了存档")
+	var current := RunRecord.read(RunRecord.current_path())
+	_same([current.header.from, current.rounds[0].turn, current.rounds.size()], [{"file": path.get_file(), "turn": 4}, 4, 1],
+		"新的记录从第 4 回合记起，from 是原记录和第 4 回合")
+	var bot := RunBot.new(run.player)
+	while run.end == "":
+		bot.play_round(run)
+	var second := RunRecord.dir.path_join(RunRecord.files()[0])
+	var finished := RunRecord.read(second)
+	_same([finished.header.from, finished.rounds[0].turn, finished.header.end], [{"file": path.get_file(), "turn": 4}, 4, run.end],
+		"打到底：写成正式文件，from 还在")
+	var replayed := RunRecord.replay(finished)
+	_check(replayed.ok, "接出来的记录能重演：%s" % replayed)
+	_check(FileAccess.file_exists(path), "原记录还在、没动")
+	# 从接出来的记录再接一次
+	run = AdventureRun.start_from(finished, finished.rounds[2], second.get_file())
+	_same([run.player.turn, RunRecord.read(RunRecord.current_path()).header.from], [6, {"file": second.get_file(), "turn": 6}], "再接一次：from 指向上一份")
+	# "接着打"：有正在打的一局（上面那一局）时它记成放弃；回到记录停下的那一刻
+	var count := RunRecord.files().size()
+	var last: Dictionary = record.rounds[-1]
+	_check(RunRecord.redoable(record, last), "最后一个回合的操作重做得下去")
+	run = AdventureRun.start_from(record, last, path.get_file(), true)
+	_same(RunRecord.files().size(), count + 1, "正在打的那一局记成放弃")
+	_same(RunRecord._norm(run.to_dict()), RunRecord._norm(stopped), "接着打：和记录停下时逐项相同")
+	var redone: Array = RunRecord.read(RunRecord.current_path()).rounds[0].ops.map(func(e): return e.op)
+	_same(redone, RunRecord.redo_ops(last).map(func(e): return e.op), "重做的每一步记进新的记录")
+	AdventureRun.current = null
+	_clean()
+
+
+## 能不能接（同读档的规则）：对局状态的版本旧了、新了，战斗规则变了，有认不得的卡；"接着打"做不下去时 redoable 为假
+## （接的时候停在回合开始）；最后那一笔开战不重做
+func _test_continue_rules() -> void:
+	_groups += 1
+	_clean()
+	var path: String = _abandoned(68)[1]
+	var record := RunRecord.read(path)
+	var cases := [["old", func(r): r.rounds[1].start.player.version = RunState.VERSION - 1],
+		["newer", func(r): r.rounds[1].start.player.version = RunState.VERSION + 1],
+		["rules", func(r): r.header.battle_version = 0],
+		["old", func(r): r.rounds[1].start.player.hand.append({"card": "ghost", "tags": []})]]
+	for c in cases:
+		var copy := record.duplicate(true)
+		c[1].call(copy)
+		_same(RunRecord.can_continue(copy, copy.rounds[1]), c[0], "接不了：%s" % c[0])
+	var broken := record.duplicate(true)
+	broken.rounds[-1].ops.push_front({"op": "buy", "args": [99]})
+	_check(not RunRecord.redoable(broken, broken.rounds[-1]), "重做不下去")
+	var run := AdventureRun.start_from(broken, broken.rounds[-1], path.get_file())
+	_same(RunRecord._norm(run.to_dict()), RunRecord._norm(broken.rounds[-1].start), "做不下去时停在回合开始")
+	var fought := record.duplicate(true)
+	fought.rounds[-1].ops.append({"op": "battle", "args": []})
+	_same(RunRecord.redo_ops(fought.rounds[-1]).size(), RunRecord.redo_ops(record.rounds[-1]).size(), "最后那一笔开战不重做")
+	_same(RunRecord.apply_op(run, "nothing", []).reason, "unknown_op", "不认得的操作")
+	_same(RunRecord.apply_op(run, "debug_gold", []).reason, "bad_args", "参数的个数不对")
+	AdventureRun.current = null
+	_clean()

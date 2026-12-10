@@ -322,6 +322,15 @@ ui.records.old_some,来自旧版本，灰着的战斗不能重看
 ui.records.changed,数据变了，这场战斗和当时不一样
 ui.records.level,级
 ui.records.watch,看战斗
+ui.records.play_from,从这里开始
+ui.records.play_on,接着打
+ui.records.replace_title,会放弃正在打的这一局
+ui.records.replace_text,正在打的这一局会记成未完成，从这里开始新的一局。
+ui.records.cannot_old,这一回合来自旧版本的游戏，接不了。
+ui.records.cannot_newer,这一回合来自更新版本的游戏，这个版本接不了。
+ui.records.cannot_rules,战斗规则改过了，这一回合接不了。
+ui.records.redo_failed,数据变了，重做不下去，回到了这一回合的开始。
+ui.records.from,接自 %s 第 %d 回合
 ui.keys.title,按住显示快捷键，松开就收起
 ui.keys.hover,悬停在牌上
 ui.keys.buttons,按钮

@@ -118,6 +118,25 @@ static func start(seed_value := randi(), difficulty_name := "easy", save := true
 	return run
 
 
+## 从对局记录的一个回合开始的那一刻接着打（调试，docs/plans/debug-tools.md 第 5 节）：读这个回合的 start（file 是记录的文件名），
+## 写存档，开一份新的对局记录（文件头的 from 记原记录的文件名和第几回合），放进 current；正在打的那一局记成放弃。
+## redo 为真时（"接着打"）再把这个回合算数的操作（RunRecord.redo_ops）重做一遍（记进新的记录），回到记录停下的那一刻。
+## 能不能接先用 RunRecord.can_continue 查，重做得下去先用 RunRecord.redoable 查
+static func start_from(record: Dictionary, round: Dictionary, file: String, redo := false) -> AdventureRun:
+	RunRecord.abandon()
+	RunSave.clear()
+	var config := RunConfig.for_adventure(str(record.header.seed).to_int(), record.header.difficulty)
+	var run := AdventureRun.from_dict(round.start.duplicate(true), config)
+	run.persist = true
+	run._save()
+	RunRecord.begin(run, true, {"file": file, "turn": int(round.turn)})
+	if redo:
+		for entry in RunRecord.redo_ops(round):
+			RunRecord.apply_op(run, entry.op, entry.args)
+	current = run
+	return run
+
+
 ## 继续存着的一局（读存档文件，能不能继续先用 RunSave.check 查），放进 current；对局记录接着记
 static func resume() -> AdventureRun:
 	var run := RunSave.load_run()
