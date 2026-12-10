@@ -442,17 +442,19 @@ func _pack_opened(leaving: Array, cards: Array) -> void:
 
 
 ## 选待选的牌里的第 i 张（卡包、天赋给的、事件摆的）：进手牌（从这张牌的位置飞过去），凑够三张接着播合成；
-## 事件摆的（变化、熔炼）选完了、事件还能接着办时再打开事件的弹窗
-func choose_pending(i: int) -> void:
+## 给了 to（拖到场上、手牌里）是放到那里（RunState.choose_card 的 to）。
+## 事件摆的（变化、熔炼）选完了、事件还能接着办时再打开事件的弹窗。返回做成了没有
+func choose_pending(i: int, to := []) -> bool:
 	if i >= board.pending_cards.size():
-		return
+		return false
 	var head := state.card_offer()
 	var from_event: bool = head.get("kind", "") == "event" or head.get("kind", "") == "swap" and EventDB.has(head.get("item", ""))
 	board.gain_origin = board.pending_cards[i].position
-	apply(state.choose_card(i))
+	var done := apply(state.choose_card(i, to))
 	board.gain_origin = size / 2
 	if from_event and state.event_in_progress() and not event_open() and Modal.top(get_tree()) == null:
 		open_event()
+	return done
 
 
 ## 拖动时战斗区收起来（手牌区一直到卖出那一条）

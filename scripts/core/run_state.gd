@@ -17,6 +17,7 @@ extends RefCounted
 ## 不算卖出价格的加成，不回牌库，清仓不管它）；use 用掉它，
 ## 对着目标用的（kind 是 target）多给一个目标的位置（targets 列出能用的），做什么在 TalentEngine 的"对着一张牌做"里。
 ## 位置写成 [区域, 下标]，区域是 HAND、LINEUP、SHOP。放进手牌时下标是放好之后的位置，超出范围就放在末尾。
+## 待选的牌最上面那项的第 i 张拖到场上、手牌里时（choose_card 带 to），它的位置是 [PENDING, i]（只出现在 equip 这件事的 from 里）。
 ## 角色身上装着的装备的位置写成 [区域, 下标, EQUIP]（效果牌的目标、原地换）。
 ##
 ## 待选的东西（docs/plans/talent-popup.md 第 2、3 节、docs/plans/events.md）：等玩家决定的事，分三样存，互不影响：
@@ -27,6 +28,8 @@ extends RefCounted
 ##   第三种：swap 置换（效果牌对着一个角色用了之后摆出的几张同星级的，选中的原地换掉它；事件"变化"也是它，item 是事件的 id）。
 ##   被置换的那一项（角色身上的装备也行）带着 SWAPPING 的标记，搬动照常（标记跟着走），不能卖、不参与合成，选完去掉标记。
 ##   第四种：event 事件给的"几张里选 1 张"（熔炼）；
+##   选的时候可以直接放到场上、手牌里的某处（choose_card 的 to，同从商店拖）：置换的不行；正好凑够三张合成的只算选中，照常进手牌末尾；
+##   天赋给的"获得 N 张"放下的是一张，其余进手牌末尾；
 ## - 待处理的事件 pending_events：排队，第一项是现在的：{offer: 摆出的两个事件,
 ##   event: 选了哪个（没选是 ""）, steps: 办了几步}。两个里必须选一个（choose_event）；选了之后一步一步办（event_step：选项、目标），
 ##   办够了（事件的 steps）自动办完；skip_event 是放弃（一步都没办，能放弃的才行）或停下（办过一步之后）。办完、放弃之后这一项去掉，
@@ -88,7 +91,7 @@ extends RefCounted
 ##   对着目标用的 at 是目标（去掉这张效果牌之后的位置），别的效果牌没有这两项；之后是它做的事（升级、卖出、复制的 gain、
 ##   变掉的 replace、打标签的 tag、置换摆出来的 offer）
 ## - choose {kind, index, card, item | talent | event}：选了待选的第 index 个。卡包（pack）：item 是哪个卡包，card 是选中的牌，
-##   之后是它的 gain，其余放回牌库；天赋给的（pick）：talent 是哪条天赋，之后是 gain（几张）；置换（swap）：item 是哪张效果牌
+##   之后是它的 gain（放到场上、手牌里某处时同从商店拖：gain，装备是 gain 和 equip，被换下的 move、unequip），其余放回牌库；天赋给的（pick）：talent 是哪条天赋，之后是 gain（几张）；置换（swap）：item 是哪张效果牌
 ##   （或哪个事件），之后是被置换的那张的 replace；事件给的（event）：event 是哪个事件，之后是 gain；
 ##   天赋（talent）：talent 是选中的天赋，之后是它的 talent 和拿到时的效果，其余放回天赋池；
 ##   事件（kind 是 event、没有 card）：event 是选中的事件，之后是选定时做的事（魔鬼交易的代价和奖励），不用办的接着是 event_end
@@ -119,6 +122,8 @@ const AWAKENED_COPIES := 3
 const HAND := "hand"
 const LINEUP := "lineup"
 const SHOP := "shop"
+## 待选的牌（最上面那项）里的一张：拖到场上、手牌里时的来处（见文件开头）
+const PENDING := "pending"
 ## 位置的第三项：那个角色身上装着的装备
 const EQUIP := "equip"
 ## 被置换、等着选的那一项身上的标记（见文件开头）
@@ -509,7 +514,11 @@ func can_drop(from: Array, to: Array) -> String:
 			return why
 	elif item_at(from).is_empty():
 		return "empty"
-	var item := item_at(from)
+	return _can_place(item_at(from), from, to)
+
+
+## 能不能把 from 来的 item 放到 to（can_drop、can_choose_card 的后一半）：手牌里挪到原处是 same；上场、装备的条件
+func _can_place(item: Dictionary, from: Array, to: Array) -> String:
 	match to[0]:
 		HAND:
 			if from[0] == HAND and _hand_slot(to[1], hand.size() - 1) == from[1] and equip_id(item) == "":
@@ -908,14 +917,30 @@ func use(i: int, at := []) -> Outcome:
 	return _done("use", [i, at] if def.kind == "target" else [i], _finish(events))
 
 
-## 选待选的牌最上面那项（卡包、天赋给的、置换、事件给的）的第 index 张：选中的那张走"拿到一张牌"的入口（检查合成；天赋给的拿 gain 张），
-## 置换的原地换掉带着标记的那一项（找不到时当作拿到一张）；其余放回牌库；下面那项露出来
-func choose_card(index: int) -> Outcome:
+## 能不能选待选的牌最上面那项的第 index 张、放到 to（不给是进手牌末尾）：放的规则同从商店拖（_can_place，拖动时哪些区域亮）；
+## 置换的不能放（invalid，只能点）
+func can_choose_card(index: int, to := []) -> String:
 	var head := card_offer()
 	if head.is_empty():
-		return Outcome.new("empty")
+		return "empty"
 	if index < 0 or index >= head.cards.size():
-		return Outcome.new("invalid")
+		return "invalid"
+	if to.is_empty():
+		return ""
+	if head.kind == "swap" or to.size() != 2 or not to[1] is int:
+		return "invalid"
+	return _can_place(new_item(head.cards[index]), [PENDING, index], to)
+
+
+## 选待选的牌最上面那项（卡包、天赋给的、置换、事件给的）的第 index 张：选中的那张走"拿到一张牌"的入口（检查合成；天赋给的拿 gain 张），
+## 置换的原地换掉带着标记的那一项（找不到时当作拿到一张）；其余放回牌库；下面那项露出来。
+## 给了 to（拖到场上、手牌里）：这一张按从商店拖放过去（空卡位、替换、装备上、手牌里的位置），天赋给的其余几张进手牌末尾；
+## 这一张正好凑够三张合成时不放，照常进手牌末尾（只算选中）
+func choose_card(index: int, to := []) -> Outcome:
+	var why := can_choose_card(index, to)
+	if why:
+		return Outcome.new(why)
+	var head := card_offer()
 	pending_cards.pop_back()
 	for c in head.cards:
 		pool.put(CardDB.base_id(c), _copies(c))
@@ -930,13 +955,26 @@ func choose_card(index: int) -> Outcome:
 			chosen["event"] = head.event
 	var events: Array = [chosen]
 	var marked := swapping_at()
+	var count: int = head.get("gain", 1)
 	if head.kind == "swap" and marked:
 		item_at(marked).erase(SWAPPING)
 		events.append_array(_replace(marked, card))
-	else:
-		for n in head.get("gain", 1):
-			events.append_array(_gain(card))
-	return _done("choose_card", [index], _finish(events))
+		count = 0
+	elif to and not _would_merge(card):
+		pool.take(CardDB.base_id(card), _pooled(card))
+		events.append_array(_place(new_item(card), [PENDING, index], to, hand.size()))
+		events.append_array(_merge())
+		count -= 1
+	for n in count:
+		events.append_array(_gain(card))
+	return _done("choose_card", [index, to] if to else [index], _finish(events))
+
+
+## 再拿到一张 id 会不会正好凑够三张合成：场上加手牌已经有两张同样的普通角色（被置换、等着选的不算，同 _triple）
+func _would_merge(id: String) -> bool:
+	if not CardDB.has(id) or CardDB.card(id).type != "character" or CardDB.is_awakened(id) or CardDB.awakened_id(id) == "":
+		return false
+	return (hand + lineup_slots).filter(func(item): return item.get("card", "") == id and not item.get(SWAPPING, false)).size() >= 2
 
 
 ## 带着置换标记（被置换、等着选）的那一项的位置（场上、手牌；角色身上的装备是 [区域, 下标, EQUIP]），没有是 []；
@@ -1631,16 +1669,17 @@ func _hand_slot(i: int, last: int) -> int:
 	return i if i >= 0 and i <= last else last
 
 
-## 把已经拿起来的 item（从 from 来）放到 to；被换下来的牌放回手牌的 back
+## 把已经拿起来的 item（从 from 来）放到 to；被换下来的牌放回手牌的 back。从商店、待选的牌来的是新拿到的（gain）
 func _place(item: Dictionary, from: Array, to: Array, back: int) -> Array:
 	var events := []
+	var fresh: bool = from[0] in [SHOP, PENDING]
 	if to[0] == HAND:
 		var at := _hand_slot(to[1], hand.size())
 		var equip: Dictionary = item.get("equip", {})
 		if equip:
 			item.equip = {}
 		hand.insert(at, item)
-		if from[0] == SHOP:
+		if fresh:
 			events.append({"type": "gain", "card": item.card, "to": [HAND, at]})
 		else:
 			events.append({"type": "move", "card": item.get("card", ""), "from": from, "to": [HAND, at]})
@@ -1650,7 +1689,7 @@ func _place(item: Dictionary, from: Array, to: Array, back: int) -> Array:
 		return events
 	var k: int = to[1]
 	var target: Dictionary = lineup_slots[k]
-	if from[0] == SHOP:
+	if fresh:
 		events.append({"type": "gain", "card": item.card, "to": to})
 	if _kind(item) == "equipment":
 		var old: Dictionary = target.equip
@@ -1661,7 +1700,7 @@ func _place(item: Dictionary, from: Array, to: Array, back: int) -> Array:
 			events.append({"type": "unequip", "card": old.card, "from": to, "to": [HAND, back]})
 		return events
 	lineup_slots[k] = item
-	if from[0] != SHOP:
+	if not fresh:
 		events.append({"type": "move", "card": item.card, "from": from, "to": to})
 	if target.is_empty():
 		return events

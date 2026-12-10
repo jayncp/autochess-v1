@@ -25,6 +25,7 @@ func run() -> Array[String]:
 	_test_formal_data()
 	_test_items()
 	_test_pending()
+	_test_pending_drops()
 	_test_draw_foes()
 	_test_flow_checks()
 	_test_round_marks()
@@ -241,6 +242,74 @@ func _test_pending() -> void:
 	state.choose_card(0)
 	_check(state.waiting() == "" and state.can_refresh() == "" and state.can_buy(slot) == "", "选完商店能用了")
 	_same([state.card_offer(), state.choose_card(0).reason], [{}, "empty"], "没有待选的牌")
+	_conserved(state, "都选完之后")
+
+
+## 摆一项待选的牌（从牌库拿出，同打开卡包；pick 是天赋给的，gain 张）
+func _offer(state: RunState, cards: Array, kind := "pack", gain := 1) -> void:
+	for c in cards:
+		state.pool.take(c)
+	var entry := {"kind": kind, "cards": cards}
+	if kind == "pick":
+		entry.merge({"talent": "t001", "gain": gain})
+	else:
+		entry["item"] = "beast_low"
+	state.pending_cards.append(entry)
+
+
+## 待选的牌拖到场上、手牌里（choose_card 带 to，规则同从商店拖）：空卡位上场、有人的替换（换下来的在手牌末尾）、装备拖到角色上、
+## 拖到手牌的某处；卡位没解锁、装备拖到空卡位不行（什么都不改）；天赋给的"获得 2 张"放下一张、另一张进手牌末尾；
+## 正好凑够三张合成的只算选中（进手牌末尾再合成）；置换的不能拖；记进对局记录的参数带着 to，不带 to 的和原来一样；张数守恒
+func _test_pending_drops() -> void:
+	_groups += 1
+	var H := RunState.HAND
+	var L := RunState.LINEUP
+	var state := _state(5)
+	state.level = 3
+	var ops := []
+	state.on_op = func(op: String, args: Array, _events: Array) -> void: ops.append([op, args])
+	_deal(state, [_item("soldier")], {0: _item("tiger_man")})
+	_offer(state, ["minotaur", "tiger", "venom_sac"])
+	_same([state.can_choose_card(0, [L, 5]), state.can_choose_card(2, [L, 1]), state.can_choose_card(0, [RunState.SHOP, 0]),
+		state.can_choose_card(5, [L, 1]), state.can_choose_card(0, [L])], ["locked_slot", "no_target", "invalid", "invalid", "invalid"], "放不下的地方")
+	var before: Variant = _json(state.to_dict())
+	_same([state.choose_card(0, [L, 5]).reason, _json(state.to_dict()), ops], ["locked_slot", before, []], "放不下：什么都不改、不记")
+	var out := state.choose_card(0, [L, 1])
+	_same([state.lineup_slots[1], state.card_offer(), _types(out.events)], [_item("minotaur"), {}, ["choose", "gain"]], "拖到空卡位直接上场")
+	_same(out.events[1], {"type": "gain", "card": "minotaur", "to": [L, 1]}, "拿到的这一张落在卡位上")
+	_same(ops[-1], ["choose_card", [0, [L, 1]]], "记的参数带着放到哪")
+	_conserved(state, "拖到空卡位之后")
+	_offer(state, ["tiger", "venom_sac"])
+	out = state.choose_card(0, [L, 0])
+	_same([state.lineup_slots[0], state.hand[-1], _types(out.events)], [_item("tiger"), _item("tiger_man"), ["choose", "gain", "move"]],
+		"拖到有人的卡位替换，换下来的放在手牌末尾")
+	_offer(state, ["tiger", "venom_sac"])
+	out = state.choose_card(1, [L, 1])
+	_same([state.lineup_slots[1], _types(out.events)], [_item("minotaur", "venom_sac"), ["choose", "gain", "equip"]], "装备拖到场上的角色直接装上")
+	_same(out.events[2].from, [RunState.PENDING, 1], "装上的装备从待选的牌来")
+	_offer(state, ["lionheart", "soldier"])
+	state.choose_card(1, [H, 0])
+	_same(state.hand.map(func(i): return i.card), ["soldier", "soldier", "tiger_man"], "拖到手牌的指定位置")
+	_conserved(state, "拖到手牌之后")
+	_offer(state, ["soldier", "tiger"])
+	out = state.choose_card(0, [L, 2])
+	_same([state.lineup_slots[2], state.hand[0].card, _types(out.events)], [{}, "soldier_awakened", ["choose", "gain", "awaken"]],
+		"正好凑够三张：只算选中，进手牌末尾再合成")
+	_same(out.events[1].to, [H, 3], "合成的那一张照常进手牌末尾")
+	_offer(state, ["tiger", "soldier"], "pick", 2)
+	out = state.choose_card(1, [L, 2])
+	_same([state.lineup_slots[2], state.hand[-1], _types(out.events)], [_item("soldier"), _item("soldier"), ["choose", "gain", "gain"]],
+		"获得 2 张：放下一张，另一张进手牌末尾")
+	_same(out.events[2].to, [H, state.hand.size() - 1], "另一张在手牌末尾")
+	_conserved(state, "获得 2 张之后")
+	_offer(state, ["tiger", "minotaur"])
+	state.pending_cards[-1].kind = "swap"
+	_same([state.can_choose_card(0), state.can_choose_card(0, [L, 2]), state.choose_card(0, [H, 0]).reason], ["", "invalid", "invalid"],
+		"置换的只能点、不能拖")
+	ops.clear()
+	state.pending_cards[-1].kind = "pack"
+	state.choose_card(0)
+	_same(ops, [["choose_card", [0]]], "点选的参数和原来一样")
 	_conserved(state, "都选完之后")
 
 

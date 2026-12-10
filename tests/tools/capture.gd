@@ -1643,7 +1643,8 @@ func _debug_shots(manager: Node) -> void:
 	await _frames(3)
 
 
-## 界面的小优化（issue #83）：收起商店下面的"调试"（展开、收起）；选的面板的搜索框（拿一张牌搜卡名、给一条天赋搜编号）
+## 界面的小优化（issue #83）：收起商店下面的"调试"（展开、收起）；选的面板的搜索框（拿一张牌搜卡名、给一条天赋搜编号）；
+## 待选的牌拖到空卡位、装备拖到角色上
 func _polish_shots(manager: Node) -> void:
 	GameSettings.dev_mode = true
 	var run := await _adventure_run(manager)
@@ -1666,6 +1667,24 @@ func _polish_shots(manager: Node) -> void:
 	await _frames(4)
 	await _shot("polish_search_talents")
 	talents.free()
+	# 待选的牌（打开了的 1★ 包）：角色拖到空卡位、装备拖到角色上
+	var state := run.player
+	for c in ["soldier", "lionheart", "pixie"]:
+		state.pool.take(c)
+	state.pending_cards.append({"kind": "pack", "item": "star_1", "cards": ["soldier", "lionheart", "pixie"]})
+	page.refresh()
+	await _frames(3)
+	var board: BuildBoard = page.board
+	board.start_drag(board.pending_cards[2])
+	board.drag_to(board.slots[4].position)
+	await _frames(5)
+	await _shot("polish_pending_drag")
+	board.cancel_drag()
+	board.start_drag(board.pending_cards[1])
+	board.drag_to(board.slots[1].position)
+	await _frames(5)
+	await _shot("polish_pending_drag_equip")
+	board.cancel_drag()
 	AdventureRun.current = null
 	run = null
 	RunSave.clear()

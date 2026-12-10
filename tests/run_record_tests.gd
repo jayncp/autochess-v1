@@ -26,6 +26,7 @@ func run() -> Array[String]:
 	_test_abandon()
 	_test_resume_fresh()
 	_test_tagged_record()
+	_test_choose_drop()
 	_test_talent_save_point()
 	_test_limit()
 	_clean()
@@ -372,6 +373,27 @@ func _test_tagged_record() -> void:
 	var watched: Array = record.rounds.filter(func(r): return r.battles).map(func(r): return [RunRecord.watchable(record, r),
 		RunRecord.same_fight(r.battles[-1], BattleSim.simulate(RunRecord.lineup_of(r.battles[-1].enemy), RunRecord.lineup_of(r.battles[-1].mine)))])
 	_check(watched.size() == 3 and watched.all(func(w): return w == ["", true]), "看战斗按标签重算，和记的一样：%s" % [watched])
+	AdventureRun.current = null
+	_clean()
+
+
+## 待选的牌拖到场上、手牌里（choose_card 带 to，issue #83）：记的参数带着放到哪，读出来重演对得上；只带一个参数的（以前的记录、点选）
+## 照样重演（记录的格式不升）
+func _test_choose_drop() -> void:
+	_groups += 1
+	_clean()
+	var run := AdventureRun.start(48)
+	var state := run.player
+	for target in [[RunState.LINEUP, state.first_empty_slot()], [RunState.HAND, 0], []]:
+		state.debug_item("star_1")
+		state.use(state.hand.size() - 1)
+		_check(state.choose_card(0, target).ok(), "选待选的牌放到 %s" % [target])
+	_play(run, 3)
+	var record := RunRecord.read(RunRecord.current_path())
+	var args: Array = record.rounds[0].ops.filter(func(e): return e.op == "choose_card").map(func(e): return e.args)
+	_same(args.slice(0, 3), [[0, [RunState.LINEUP, 0]], [0, [RunState.HAND, 0]], [0]], "记的参数：拖的带着放到哪，点的只有一个")
+	_check(args.slice(3).all(func(a): return a.size() == 1), "机器人点选的只有一个参数")
+	_same([int(record.header.format), RunRecord.replay(record).ok], [RunRecord.FORMAT, true], "格式不升；拖到场上的、只带一个参数的都能重演")
 	AdventureRun.current = null
 	_clean()
 

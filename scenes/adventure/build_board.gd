@@ -11,14 +11,15 @@ extends BoardDrag
 ## - 效果牌（卡包、快速升级、清仓，在手牌最后）：点一下和角色、装备一样打开细看面板，里面是"打开 / 使用"（不能用时灰着，
 ##   问 RunState.can_use）、"卖出 +0"；双击就是用；拖在手牌那一排里是挪位置，拖到右下角的卖出就是丢掉（得 0 金币），拖出这一排
 ##   别处整屏铺一层淡青、写"松开就打开 / 使用"，松手就是用，不能用时灰色写"现在不能用"，松手弹回。
-## - 待选的牌（打开的卡包、天赋给的几张里选 1 张、置换）：占着商店的位置（中心由页面给），下面写"已有 N"；点一下就是选它，
-##   长按、PC 右键细看（同商店的牌）；拿不起来。
+## - 待选的牌（打开的卡包、天赋给的几张里选 1 张、事件给的、置换）：占着商店的位置（中心由页面给），下面写"已有 N"；点一下就是选它
+##   （进手牌末尾），长按、PC 右键细看（同商店的牌）；拖到卡位、手牌区就是选它、放到那里（同从商店拖：上场、替换、装备，排进手牌，
+##   没有卖出；问 RunState.can_choose_card）。置换的拿不起来，只能点。
 ## - 对着目标用的效果牌（docs/plans/target-items.md 第 6 节）：拖到场上能用的目标上（卡位亮、写动作名，装备的效果牌拖到带装备的角色上
 ##   是对它身上那件用），拖到右下角的卖出是丢掉，拖到别处是放回手牌；没有整屏的"用"。点"使用"、双击是点选目标（start_pick）：压暗、场上和手牌里能用的
 ##   目标亮，点一个就用；点空白处、右键、Esc 取消，这时别的操作都不响应。用了之后：变掉的牌原地翻一下，打上标签的飘一个加成的数。
 ## - 事件的点选目标（docs/plans/events.md 第 6 节，start_event_pick）：同一个状态，能选的目标由页面给（RunState.event_targets），
 ##   点一个交给页面的回调。角色和它身上的装备都能选时（复制、变化、熔炼），装备是卡上装备的那一小块（先找它），角色是整张卡。
-## 拖动时能放的区域和动作名都问 RunState.can_drop。
+## 拖动时能放的区域和动作名都问 RunState.can_drop（待选的牌问 can_choose_card）。
 
 ## 卡位、手牌之间移动的时长（放回原处用 BoardDrag.MOVE_TIME）
 const SETTLE_TIME := 0.14
@@ -372,7 +373,7 @@ func card_at(at: Array):
 
 func can_pick(card) -> bool:
 	if card.has_meta("pending"):
-		return false
+		return state.card_offer().get("kind", "") != "swap"
 	if card.has_meta("shop"):
 		return state.can_buy(card.get_meta("shop")) == ""
 	return true
@@ -389,7 +390,7 @@ func tap_card(card) -> void:
 	super.tap_card(card)
 
 
-## 商店的牌、待选的牌：长按出快看后原地松开，固定成细看面板
+## 商店的牌、待选的牌：长按出快看后原地松开，固定成细看面板（待选的牌拿起来过的先放回原处）
 func long_press_release(card) -> void:
 	super.long_press_release(card)
 	if card.has_meta("shop") or card.has_meta("pending"):
@@ -481,6 +482,8 @@ func drag_price(card) -> int:
 func begin_drag() -> void:
 	if card_being_dragged and card_being_dragged.has_meta("shop"):
 		card_being_dragged.face.glow = false
+	elif card_being_dragged and card_being_dragged.has_meta("pending"):
+		card_being_dragged.face.glow = card_being_dragged.get_meta("near", false)
 	super.begin_drag()
 	page.set_dragging(true)
 
@@ -494,11 +497,12 @@ func preview_band() -> Rect2:
 	return preview
 
 
-## 这次能放的区域：解锁了的卡位（问 can_drop，动作名按那一格有没有人）、手牌区和两边的空带、右下角卖出（从商店拖的没有）；
+## 这次能放的区域：解锁了的卡位（问 can_drop，待选的牌问 can_choose_card；动作名按那一格有没有人）、手牌区和两边的空带、
+## 右下角卖出（从商店拖的、待选的牌没有）；
 ## 效果牌是卖出（+0）、手牌区、空带和整屏的"用"（排在最后，手牌那一排以外都是它；不能用时松手弹回）；
 ## 对着目标用的是场上能用的目标、卖出、手牌区和空带
 func drop_zones(card) -> Array:
-	var from := place_of(card)
+	var from := _from(card)
 	var zones := []
 	if ItemDB.has(card.card_id) and ItemDB.item(card.card_id).kind == "target":
 		zones = target_zones(from[1], false)
@@ -520,7 +524,7 @@ func drop_zones(card) -> Array:
 	var kind: String = "equipment" if card.card_id == "" else "character"
 	for k in state.slots():
 		var to := [RunState.LINEUP, k]
-		if to == from or state.can_drop(from, to) != "":
+		if to == from or _can_drop(from, to) != "":
 			continue
 		var filled: bool = not state.lineup_slots[k].is_empty()
 		var label := "ui.drop.equip"
@@ -530,33 +534,54 @@ func drop_zones(card) -> Array:
 			label = "ui.drop.replace" if filled else "ui.drop.deploy"
 		zones.append({"rect": slot_rect(slots[k]), "label": label, "target": slots[k], "style": "slot", "empty": not filled})
 	zones.append_array(_sell_zone(from))
-	var hand_label := "ui.drop.into_hand" if from[0] == RunState.SHOP else "ui.drop.hand"
+	var hand_label := "ui.drop.into_hand" if from[0] in [RunState.SHOP, RunState.PENDING] else "ui.drop.hand"
 	zones.append({"rect": hand_zone, "label": hand_label, "target": "hand", "style": "hand"})
 	for band in band_zones:
 		zones.append({"rect": band, "label": "", "target": "hand", "style": ""})
 	return zones
 
 
-## 右下角的卖出区（写卖出价格）：从商店拖的、卖不了的（被置换的、禁止卖出时）没有
+## 一张牌从哪里拿起来：待选的牌是 [PENDING, 第几张]，别的同 place_of
+func _from(card) -> Array:
+	return [RunState.PENDING, card.get_meta("pending")] if card.has_meta("pending") else place_of(card)
+
+
+## 能不能把 from 的牌放到 to：待选的牌问 can_choose_card，别的问 can_drop
+func _can_drop(from: Array, to: Array) -> String:
+	return state.can_choose_card(from[1], to) if from[0] == RunState.PENDING else state.can_drop(from, to)
+
+
+## 右下角的卖出区（写卖出价格）：从商店拖的、待选的牌、卖不了的（被置换的、禁止卖出时）没有
 func _sell_zone(from: Array) -> Array:
-	if from[0] == RunState.SHOP or state.can_sell(from) != "":
+	if from[0] in [RunState.SHOP, RunState.PENDING] or state.can_sell(from) != "":
 		return []
 	return [{"rect": sell_rect, "paint": sell_paint, "label": "ui.shop.sell", "target": "sell", "style": "sell",
 		"price": state.sell_price(state.item_at(from).card)}]
 
 
 ## 放下：卡位、手牌区（按松手的位置排进去）、卖出；松在别处放回原处。
-## 手牌的牌松在别处也按"放回手牌原来的位置"交给 RunState（带装备的角色拖起来又留在手牌里就拆开）
+## 手牌的牌松在别处也按"放回手牌原来的位置"交给 RunState（带装备的角色拖起来又留在手牌里就拆开）。
+## 待选的牌放到卡位、手牌区是选它、放在那里（交给页面的 choose_pending，放到场上的新牌从松手的地方过去）
 func drop_card(target) -> void:
 	var card = card_being_dragged
-	var from := place_of(card)
+	var from := _from(card)
 	var pointer: Vector2 = layer.pointer if layer else card.position
 	end_drag()
-	var out: RunState.Outcome = null
+	var to := []
 	if target is CardSlot:
-		out = state.drop(from, [RunState.LINEUP, slots.find(target)])
+		to = [RunState.LINEUP, slots.find(target)]
 	elif target is String and target == "hand":
-		out = state.drop(from, [RunState.HAND, _hand_index(pointer.x, card)])
+		to = [RunState.HAND, _hand_index(pointer.x, card)]
+	if from[0] == RunState.PENDING:
+		_spawn = card.position
+		var done: bool = not to.is_empty() and page.choose_pending(from[1], to)
+		_spawn = null
+		if not done:
+			return_card(card)
+		return
+	var out: RunState.Outcome = null
+	if to:
+		out = state.drop(from, to)
 	elif target is String and target == "sell":
 		out = state.sell(from)
 	elif target is String and target == "use":
@@ -754,7 +779,7 @@ func _hand_index(x: float, dragged) -> int:
 
 ## 放回原处（点一下、取消、放不下）：按状态重新摆
 func return_card(card) -> void:
-	if card.has_meta("shop"):
+	if card.has_meta("shop") or card.has_meta("pending"):
 		card.move_to(card.starting_position, MOVE_TIME)
 		return
 	sync([], MOVE_TIME)
