@@ -204,9 +204,7 @@ static func replay(record: Dictionary) -> Dictionary:
 				var expected: Dictionary = round.battles[fights] if fights < round.battles.size() else {}
 				fights += 1
 				result.battles += 1
-				var got := {"foe": run.fight.foe, "enemy": units(run.foe_lineup(run.fight.foe)), "mine": units(run.player.lineup()),
-					"result": run.fight.result, "fortune": run.fight.fortune}
-				if _norm(got) != _norm(expected):
+				if _norm(_fight_of(run)) != _norm(expected):
 					result.reason = "第 %d 次开战不一样" % fights
 					return result
 		result.rounds += 1
@@ -410,8 +408,7 @@ func _on_op(op: String, args: Array, events: Array) -> void:
 			round.picked = run.picked
 			_save()
 		"battle":
-			round.battles.append({"foe": run.fight.foe, "enemy": units(run.foe_lineup(run.fight.foe)), "mine": units(run.player.lineup()),
-				"result": run.fight.result, "fortune": run.fight.fortune})
+			round.battles.append(_fight_of(run))
 			round.at_battle = _stats(run.player)
 			round.lineup = units(run.player.lineup())
 			_save()
@@ -526,6 +523,12 @@ func _header(run: AdventureRun) -> Dictionary:
 		"from": {},
 		"built": "",
 	}
+
+
+## 刚打完的这一场记成一项：对手是第几个、双方的阵容（units）、结果、财富
+static func _fight_of(run: AdventureRun) -> Dictionary:
+	return {"foe": run.fight.foe, "enemy": units(run.foe_lineup(run.fight.foe)), "mine": units(run.player.lineup()),
+		"result": run.fight.result, "fortune": run.fight.fortune}
 
 
 static func _stats(state: RunState) -> Dictionary:
