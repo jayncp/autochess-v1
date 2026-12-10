@@ -18,15 +18,12 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var games := int(args[0]) if args.size() > 0 else 200
 	var rules := RunConfig.load_adventure("easy")
-	var opponents := RunConfig.load_opponents()
-	var talents := TalentDB.solo()
-	var events := EventDB.all()
 	var rounds: int = rules.rounds.size()
 	print("冒险模式的统计：简单难度，%d 条命，%d 个回合；每种打法 %d 局（种子 1–%d）" % [rules.life, rounds, games, games])
 	var started := Time.get_ticks_msec()
 	var stats := []
 	for plan in PLANS:
-		stats.append(_play(plan, games, rules, opponents, talents, events))
+		stats.append(_play(plan, games, rounds))
 	print("（用时 %.1f 秒）\n" % ((Time.get_ticks_msec() - started) / 1000.0))
 	_print_rounds(stats, rules)
 	_print_ends(stats, rounds, games)
@@ -34,21 +31,14 @@ func _initialize() -> void:
 
 
 ## 一种打法打 games 局，按回合记：打到这个回合的局数、胜平负、回合开始时的生命和金币、选了强的；怎么结束的
-func _play(plan: Array, games: int, rules: Dictionary, opponents: Array, talents: Dictionary, events: Dictionary) -> Dictionary:
-	var rounds: int = rules.rounds.size()
+func _play(plan: Array, games: int, rounds: int) -> Dictionary:
 	var s := {"name": plan[0], "reached": [], "win": [], "draw": [], "life": [], "gold": [], "strong": [],
 		"out": [], "clear": 0, "stop": 0, "wins": 0}
 	for key in ["reached", "win", "draw", "life", "gold", "strong", "out"]:
 		s[key].resize(rounds)
 		s[key].fill(0)
 	for game in games:
-		var config := RunConfig.new(game + 1)
-		config.difficulty = "easy"
-		config.adventure = rules
-		config.opponents = opponents
-		config.talents = talents
-		config.events = events
-		var run := AdventureRun.new(config)
+		var run := AdventureRun.new(RunConfig.for_adventure(game + 1))
 		var bot := RunBot.new(run.player)
 		bot.pick_mode = plan[1]
 		bot.reserve = plan[2]

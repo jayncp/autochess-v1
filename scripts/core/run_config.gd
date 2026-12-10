@@ -9,6 +9,9 @@ const ECONOMY_PATH := "res://data/economy.json"
 const ADVENTURE_PATH := "res://data/adventure.json"
 const OPPONENTS_PATH := "res://data/opponents.json"
 
+## 回合表文件读一次之后的内容（整数已经变回整数），只读：要改的拿 load_adventure 的副本
+static var _adventure_file := {}
+
 ## 经济规则（data/economy.json，字段见 data/README.md）；测试可以整个换成别的数
 var economy: Dictionary
 ## 卡池：会进牌库、出现在商店里的牌（原卡 id），默认全部原卡
@@ -52,27 +55,28 @@ static func load_economy() -> Dictionary:
 
 ## 回合表里有没有这个难度
 static func has_difficulty(difficulty_name: String) -> bool:
-	return JSON.parse_string(FileAccess.get_file_as_string(ADVENTURE_PATH)).difficulties.has(difficulty_name)
+	return _adventure_data().difficulties.has(difficulty_name)
 
 
-## 一个难度的规则，卡包的分组（pack_groups）、天赋品质的几种顺序（talent_orders）并进来
+## 一个难度的规则（一份新的，可以改），卡包的分组（pack_groups）、天赋品质的几种顺序（talent_orders）并进来
 static func load_adventure(difficulty_name: String) -> Dictionary:
-	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ADVENTURE_PATH))
-	var rules: Dictionary = data.difficulties[difficulty_name]
-	rules.pack_groups = data.pack_groups
-	rules["talent_orders"] = data.talent_orders.map(func(order): return order.map(func(q): return int(q)))
-	rules.life = int(rules.life)
-	rules.strong_gap = int(rules.strong_gap)
-	for r in rules.rounds:
-		r.tier = int(r.tier)
-		for key in r.event:
-			r.event[key] = int(r.event[key])
+	var data := _adventure_data()
+	var rules: Dictionary = data.difficulties[difficulty_name].duplicate(true)
+	rules.pack_groups = data.pack_groups.duplicate(true)
+	rules.talent_orders = data.talent_orders.duplicate(true)
 	return rules
 
 
-## 卡包的分组（回合表文件里的 pack_groups，事件的写法检查用）
+## 卡包的分组（回合表文件里的 pack_groups，事件的写法检查用；只读）
 static func load_pack_groups() -> Dictionary:
-	return JSON.parse_string(FileAccess.get_file_as_string(ADVENTURE_PATH)).pack_groups
+	return _adventure_data().pack_groups
+
+
+## 回合表文件（data/adventure.json）：第一次用时读，之后都用这一份
+static func _adventure_data() -> Dictionary:
+	if _adventure_file.is_empty():
+		_adventure_file = JsonIO.ints(JSON.parse_string(FileAccess.get_file_as_string(ADVENTURE_PATH)))
+	return _adventure_file
 
 
 static func load_opponents() -> Array:
