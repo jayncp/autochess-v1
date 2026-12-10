@@ -343,12 +343,14 @@ func _test_elite() -> void:
 	_same(run._draw_elite()[0].tier, expect.call(run), "第 15 回合选的第 16 回合打，档取到最后一个回合")
 
 
-## 战斗结束时（battle_end）：草稿 201（t179）每上场 1 名财宝，每场战斗结束后获得 1 金币，最多 3；赢、平、输都算；手牌里的不算
+## 战斗结束时（battle_end）：草稿 201（t179）只在第 1 次天赋（第 3 回合）出现；每上场 1 名财宝，每场战斗结束后获得 1 金币，最多 3；
+## 赢、平、输都算；手牌里的不算
 func _test_battle_end() -> void:
 	_groups += 1
 	var state := _event_state(1, 11)
+	_same([1, 2, 3].map(func(stage): return TalentEngine.offerable(state, "t179", stage, 1)), [true, false, false], "t179 在第 1 次天赋能出")
 	state.level = RunState.MAX_LEVEL
-	TalentEngine.take(state, "t179", 3, "")
+	TalentEngine.take(state, "t179", 1, "")
 	_same(TalentDB.desc("t179"), "每上场 1 名财宝，每场战斗结束后获得 1 金币（最多 3）", "草稿 201 的说明")
 	_deal(state, [_item("mimic")], {0: _item("mimic"), 1: _item("leopard"), 2: _item("tiger")})
 	var gold := func(result: String) -> Array: return _values(state.after_battle(result, 0, 0).events, "gold", "gold")
