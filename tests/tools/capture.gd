@@ -5,8 +5,7 @@ extends SceneTree
 ## 截图：主菜单、单人模式的选择框（solo_*）、对局记录（records、record_*）、主题控件、对话框；卡牌一览（cards_*，缩放 1，和样稿 cards.html 的几页对应）；用到卡牌的各界面（含科研模式的阵容码面板）；
 ## 冒险模式备战页面的商店那一半（shop_*，和样稿 mockups/shop/ 的同名图对应）；冒险模式的一局（adv_*，和样稿 mockups/adventure/ 的同名图对应）；设置
 ## 设置、存档和对局记录用截图专用的临时目录（user://capture_<进程号>/），不读写玩家的存档
-## 环境变量 SHOTS=events 时只截特殊事件的几张（adv_event_*、adv_elite_*、cards_events，改界面时看得快）；SHOTS=extras 时只截额外的天赋的几张
-## （adv_extra_*）和没有额外的天赋时的牌子、概况（adv_build_default、adv_build_status、PC 的 adv_build_tip_pc，对照用）
+## 环境变量 SHOTS=events 时只截特殊事件和额外的天赋的几张（cards_events、adv_event_*、adv_elite_*、adv_extra_*，改这几处界面时看得快）
 
 const TestFiles := preload("res://tests/test_files.gd")
 
@@ -39,12 +38,9 @@ func _initialize() -> void:
 	var manager: Node = load("res://scenes/app/scene_manager.tscn").instantiate()
 	_view.add_child(manager)
 	await _frames(5)
-	if OS.get_environment("SHOTS") in ["events", "extras"]:
-		if OS.get_environment("SHOTS") == "events":
-			await _event_shots(manager)
-		else:
-			await _plaque_shots(manager)
-			await _extra_shots(manager)
+	if OS.get_environment("SHOTS") == "events":
+		await _event_shots(manager)
+		await _extra_shots(manager)
 		TestFiles.remove("capture")
 		quit()
 		return
@@ -920,9 +916,26 @@ func _talent_sheet() -> Control:
 ## 选中飞到一半、落到牌子上），战斗之后（战斗中、赢、输、只剩 1 点生命、
 ## 确认、平、最后一个回合、确认），结算页（出局、止步、通关），入口（主菜单、继续还是新的一局、放弃的确认）；手机另有安全区
 func _adventure_shots(manager: Node) -> void:
-	var run := await _plaque_shots(manager)
+	var run := await _adventure_run(manager)
 	var page: Control = manager.current_scene
 	var board: BuildBoard = page.board
+	await _shot("adv_build_default")
+	if global_var.touch:
+		await _safe_shot(page, "adv_safe_build")
+	page.open_status()
+	await _frames(4)
+	await _shot("adv_build_status")
+	if global_var.touch:
+		await _safe_shot(page, "adv_safe_status")
+	Modal.top(self).free()
+	if not global_var.touch:
+		# PC 悬停在牌子上的天赋：右边的小牌子
+		var motion := InputEventMouseMotion.new()
+		motion.position = page.plaque._seats[0][0].get_center()
+		page.plaque._gui_input(motion)
+		await _frames(3)
+		await _shot("adv_build_tip_pc")
+		page.plaque._hover_talent("")
 	page.set_collapsed(true)
 	await _frames(4)
 	await _shot("adv_build_collapsed")
@@ -1417,29 +1430,6 @@ func _event_shots(manager: Node) -> void:
 	AdventureRun.current = null
 	manager.load_menu_scene()
 	await _frames(3)
-
-
-## 样稿的那一局的备战页面（默认的样子）、概况、PC 悬停在牌子上的天赋（右边的小牌子）；手机另有安全区。返回这一局，页面开着
-func _plaque_shots(manager: Node) -> AdventureRun:
-	var run := await _adventure_run(manager)
-	var page: Control = manager.current_scene
-	await _shot("adv_build_default")
-	if global_var.touch:
-		await _safe_shot(page, "adv_safe_build")
-	page.open_status()
-	await _frames(4)
-	await _shot("adv_build_status")
-	if global_var.touch:
-		await _safe_shot(page, "adv_safe_status")
-	Modal.top(self).free()
-	if not global_var.touch:
-		var motion := InputEventMouseMotion.new()
-		motion.position = page.plaque._seats[0][0].get_center()
-		page.plaque._gui_input(motion)
-		await _frames(3)
-		await _shot("adv_build_tip_pc")
-		page.plaque._hover_talent("")
-	return run
 
 
 ## 额外的天赋（不占座的），三种来源各一条：样稿的那一局里第 3 回合选的换成 t132（随机给了另一条），第 5 回合魔鬼交易给一条（现在的事件不给天赋，
