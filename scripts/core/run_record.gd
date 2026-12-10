@@ -18,8 +18,8 @@ extends RefCounted
 ## 不删，也不算在 LIMIT 局里；清理只看文件名，不读文件。
 
 ## 记录格式的版本：文件的结构变了加一（2：阵容的单位是一项 {card, equip}；3：单位带标签，对局状态里的牌是 {card, tags, equip}；
-## 4：特殊事件：回合的 event，存档点的那一笔带 save）
-const FORMAT := 4
+## 4：特殊事件：回合的 event，存档点的那一笔带 save；5：调试工具：回合的 debug（调试的赢、输，没有战斗），文件头的 from、built）
+const FORMAT := 5
 ## 留最近几局（标记了"留着"的不算）
 const LIMIT := 100
 const CURRENT := "current.json"
@@ -27,7 +27,7 @@ const SUFFIX := ".json.gz"
 ## 标记了"留着"的文件名在 SUFFIX 前面加这个
 const KEEP := "-keep"
 ## 调试的操作：用过就在文件头记下（header.debug）
-const DEBUG_OPS := ["debug_gold", "debug_life", "debug_item", "debug_event", "debug_talent"]
+const DEBUG_OPS := ["debug_gold", "debug_life", "debug_item", "debug_event", "debug_talent", "debug_win", "debug_lose"]
 ## 读一个压缩的记录最多解出多少字节（别人给的文件）
 const MAX_SIZE := 64 << 20
 
@@ -115,10 +115,12 @@ static func parse(text: String) -> Dictionary:
 	return _ints(parsed)
 
 
-## 能不能重看一个回合的战斗（这个回合最后一次开战的那一场，按记录里的双方阵容和标签重算）：""（能）、none（没开战）、
-## battle（战斗规则的版本不一样）、cards（双方的阵容里有现在认不得的卡或标签）。数据的指纹不看：只是数值变了照样能重算，
-## 重算的结果和记录里的不一样时由页面提示、不播（same_fight）
+## 能不能重看一个回合的战斗（这个回合最后一次开战的那一场，按记录里的双方阵容和标签重算）：""（能）、debug（结果是调试的赢、输，
+## 不是哪一场战斗打出来的）、none（没开战）、battle（战斗规则的版本不一样）、cards（双方的阵容里有现在认不得的卡或标签）。
+## 数据的指纹不看：只是数值变了照样能重算，重算的结果和记录里的不一样时由页面提示、不播（same_fight）
 static func watchable(record: Dictionary, round: Dictionary) -> String:
+	if round.get("debug", false):
+		return "debug"
 	if round.battles.is_empty():
 		return "none"
 	if int(record.header.get("battle_version", 0)) != BattleSim.VERSION:
@@ -354,7 +356,7 @@ func _adventure() -> AdventureRun:
 func _on_op(op: String, args: Array, events: Array) -> void:
 	if data.rounds.is_empty():
 		# 读档时已经选了对手：这一回合不记，从下一回合记起
-		if op == "settle":
+		if op in ["settle", "debug_win", "debug_lose"]:
 			_after_settle()
 		return
 	var entry := _add(op, args, events)
@@ -376,6 +378,10 @@ func _on_op(op: String, args: Array, events: Array) -> void:
 			round.rewinds += 1
 		"settle":
 			round.result = run.results[-1]
+			_after_settle()
+		"debug_win", "debug_lose":
+			round.result = run.results[-1]
+			round.debug = true
 			_after_settle()
 	if run.is_save_point(op):
 		entry.save = true
@@ -420,6 +426,7 @@ func _open_round() -> void:
 		"foes": run.foes.duplicate(true),
 		"picked": run.picked,
 		"result": "",
+		"debug": false,
 		"rewinds": 0,
 		"retries": 0,
 		"at_start": _stats(run.player),

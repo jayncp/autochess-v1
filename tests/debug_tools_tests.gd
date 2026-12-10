@@ -1,6 +1,6 @@
 extends "res://tests/run_state_tests.gd"
 ## 调试工具的测试（docs/plans/debug-tools.md 第 8 节里逻辑的那几条）：
-## 调试控制台的每一项各做一次，状态对，做完文件头有 debug，整局重演对得上。
+## 调试控制台的每一项各做一次，状态对，做完文件头有 debug，整局重演对得上；赢、输这一回合（不开战，走平常的结算）。
 ## 由 run_tests.gd 调用。用正式数据；存档、记录用测试专用的文件和目录，结束时清掉。
 
 const TestFiles := preload("res://tests/test_files.gd")
@@ -17,6 +17,8 @@ func run() -> Array[String]:
 	RunSave.path = TestFiles.path("debug_run.json")
 	_clean()
 	_test_resources()
+	_test_win_lose()
+	_test_win_lose_rules()
 	_clean()
 	RunRecord.dir = _dir_before
 	print("调试工具：%d 组" % _groups)
@@ -63,3 +65,80 @@ func _test_resources() -> void:
 	_same([out.events, state.life], [[{"type": "life", "change": 1, "life": 4}], 4], "生命 +1")
 	state.debug_life(5)
 	_same(state.life, 5, "不超过上限")
+
+
+## 赢、输这一回合：没选对手时选弱的（选对手自己记一笔），不开战；赢了拿到卡包，输了扣生命；记录里这个回合没有战斗、结果照记、
+## 标着 debug；精英的回合是精英、赢了给精英的奖励；输到出局；整局重演对得上
+func _test_win_lose() -> void:
+	_groups += 1
+	var made := _recorded(62)
+	var run: AdventureRun = made[0]
+	var record: RunRecord = made[1]
+	var pack: String = run.foes[0].pack
+	var hand := run.player.hand.size()
+	var out := run.debug_win()
+	_check(out.ok() and run.results == ["win"] and run.player.turn == 2, "赢这一回合：结算了，进第 2 回合")
+	_check(run.player.hand.size() == hand + 1 and run.player.hand[-1].card == pack, "赢了拿到弱的那个对手的卡包 %s" % pack)
+	var first: Dictionary = record.data.rounds[0]
+	_same([first.ops.map(func(e): return e.op), first.picked, first.battles, first.result, first.debug, record.data.header.debug],
+		[["pick_opponent", "debug_win"], 0, [], "win", true, true], "记录：先选弱的、没有战斗、结果是赢、标着调试")
+	var life := run.player.life
+	run.pick_opponent(1)
+	run.debug_lose()
+	_same([run.results, run.player.life, record.data.rounds[1].picked], [["win", "loss"], life - 1, 1], "输这一回合：选了的照用，扣 1 点生命")
+	# 第 3 回合有天赋没选：不能用
+	_same([run.debug_win().reason, run.debug_lose().reason], ["pending_talent", "pending_talent"], "有天赋没选时不能用")
+	run.player.choose_talent(0)
+	run.player.debug_event("elite")
+	run.debug_win()
+	run.debug_win()
+	# 第 5 回合：事件摆出的第一个是精英，选了之后下一回合打精英
+	_same(run.debug_win().reason, "pending_event", "有事件没处理完时不能用")
+	run.player.choose_event(0)
+	run.debug_win()
+	_check(run.foes.size() == 1 and run.foes[0].get("elite", "") == "elite", "第 6 回合是精英")
+	hand = run.player.hand.size()
+	out = run.debug_win()
+	var gold: Array = out.events.filter(func(e): return e.type == "gold").map(func(e): return e.gold)
+	_check(10 in gold and run.player.hand.size() == hand + 2, "赢了精英：给精英的奖励（两个卡包和 10 金币），实际 %s" % [gold])
+	while run.end == "":
+		if run.player.talent_offer():
+			run.player.choose_talent(0)
+		elif run.player.event_offer():
+			if run.player.event_offer().event == "":
+				run.player.choose_event(0)
+			else:
+				run.player.skip_event()
+		elif not run.debug_lose().ok():
+			break
+	_same([run.end, record.data.header.end], ["out", "out"], "一直输到出局")
+	_replays(record, "赢、输这一回合")
+
+
+## 赢、输这一回合的规则：打完了等结算时不能用；"战斗结束时"的天赋照常触发（t179，场上一个财宝）；财富是 0；最后一个回合输了是止步、不扣生命
+func _test_win_lose_rules() -> void:
+	_groups += 1
+	var run := AdventureRun.new(RunConfig.for_adventure(63))
+	run.begin()
+	_field(run.player, ["mimic"])
+	run.pick_opponent(0)
+	run.battle()
+	_same(run.debug_win().reason, "fought", "打完了等结算时不能用")
+	run.settle()
+	TalentEngine.take(run.player, "t179", 1)
+	var out := run.debug_lose()
+	var triggered: Array = out.events.filter(func(e): return e.type == "trigger").map(func(e): return e.talent)
+	_check("t179" in triggered and not out.events.any(func(e): return e.type == "fortune"), "战斗结束时的天赋照常触发、没有财富")
+	if run.player.talent_offer():
+		run.player.choose_talent(0)
+	run.player.turn = run.rounds()
+	var life := run.player.life
+	run.debug_lose()
+	_same([run.end, run.player.life], ["stop", life], "最后一个回合输了是止步，不扣生命")
+
+
+## 把场上换成 ids（从牌库拿）
+func _field(state: RunState, ids: Array) -> void:
+	for id in ids:
+		state.gain(id)
+		state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, state.first_empty_slot()])

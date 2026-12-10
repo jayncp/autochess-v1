@@ -79,7 +79,8 @@ func _print_round(round: Dictionary) -> void:
 		again.append("调整阵容 %d 次" % round.rewinds)
 	if round.retries:
 		again.append("重来这回合 %d 次" % round.retries)
-	print("\n第 %d 回合：%s→ %s%s" % [round.turn, foe, RESULTS.get(round.result, round.result), "；" + "、".join(again) if again else ""])
+	var result: String = RESULTS.get(round.result, round.result) + ("（调试的结果，没开战）" if round.get("debug", false) else "")
+	print("\n第 %d 回合：%s→ %s%s" % [round.turn, foe, result, "；" + "、".join(again) if again else ""])
 	var a: Dictionary = round.at_start
 	var b: Dictionary = round.at_battle
 	if b:

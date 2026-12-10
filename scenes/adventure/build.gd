@@ -164,6 +164,14 @@ func open_console() -> DebugConsole:
 	return DebugConsole.open(self)
 
 
+## 不开战就结算了这一回合（调试的赢、输）：这一局结束了去结算页，否则按发生了什么重新摆（赢到的卡包飞进手牌）
+func after_round(out: RunState.Outcome) -> void:
+	if out.ok() and run.end:
+		run_over.emit()
+		return
+	apply(out)
+
+
 # ---------- 操作的结果 ----------
 
 ## 一个操作的结果：没做成按原因给反馈（抖一下，没有空位时再提示一句）；做成了按"发生了什么"重新摆。返回做成了没有

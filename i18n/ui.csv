@@ -178,6 +178,9 @@ ui.debug.resources,资源
 ui.debug.gold_10,金币 +10
 ui.debug.gold_50,金币 +50
 ui.debug.life,生命 +1
+ui.debug.round,回合
+ui.debug.win,赢这一回合
+ui.debug.lose,输这一回合
 ui.debug.cards,牌
 ui.debug.item,拿一张效果牌
 ui.debug.talents,天赋和事件

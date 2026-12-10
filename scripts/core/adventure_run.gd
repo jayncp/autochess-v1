@@ -19,6 +19,10 @@ extends RefCounted
 ## 对局记录（RunRecord）：start、resume 开一份记录接在 on_op 上；流程的操作（FLOW_OPS）和玩家的备战操作（RunState.on_op 转过来）
 ## 做成之后都调 on_op。没有记录时（测试、机器人的统计）on_op 是空的，什么都不多做。
 ##
+## 调试（docs/plans/debug-tools.md 第 4 节）：赢、输这一回合（debug_win、debug_lose）是两个流程的操作：没选对手先选弱的（精英的回合是精英），
+## 不开战，直接把结果记成赢或输，走平常的结算（settle 的里面那一半）；财富的金币是 0。代打的标记（debug_bot）自己不做事，
+## 之后机器人做的每一步照常记。三个都记进对局记录（文件头记 debug），重演照样对得上。
+##
 ## 原因（Outcome.reason）：
 ## - over：这一局已经结束
 ## - picked：已经选定对手，不能改
@@ -39,13 +43,14 @@ extends RefCounted
 ## - retry：读回选定对手那一刻
 ## - rewind：读回开战那一刻
 ## - end {end}：这一局结束，out 出局、clear 通关、stop 止步（最后一回合没打赢，选了结束）
+## - debug_result {result}：调试的赢、输这一回合（不开战），之后同结算
 
 ## BattleSim 的胜者 -> 玩家的结果：对手是第 1 方（战斗页面的上面一排）、玩家是第 2 方，和闯关、科研模式一样，界面直接回放这一份
 const RESULTS := {2: "win", 1: "loss", 3: "draw"}
 ## 最后几个回合是收尾（docs/plans/adventure-mode.md 第 2 节：第 16–20 回合）：界面上牌子和回合进度那一段变暗红
 const FINALE_ROUNDS := 5
 ## 流程的操作（方法名）：做成之后调 on_op
-const FLOW_OPS := ["pick_opponent", "battle", "retry", "rewind", "settle"]
+const FLOW_OPS := ["pick_opponent", "battle", "retry", "rewind", "settle", "debug_win", "debug_lose"]
 ## 玩家的操作（RunState.PLAYER_OPS）里做成之后存一次档的（save_point，条件见 is_save_point）：选定天赋、选定事件、事件办一步
 ## （办完了才存）、放弃或停下事件。对局记录按 is_save_point 写 current.json、记下哪一步是存档点（RunRecord.effective 算读档退回到哪）
 const SAVE_OPS := ["choose_talent", "choose_event", "event_step", "skip_event"]
@@ -279,6 +284,15 @@ func can_settle() -> String:
 	return "" if fight else "not_fought"
 
 
+## 调试的赢、输这一回合能不能用：同选对手、开战（这一局结束了、打完了等结算、有天赋、事件、待选的牌没处理完时不能）；不用场上有角色
+func can_debug_result() -> String:
+	if end:
+		return "over"
+	if fight:
+		return "fought"
+	return player.waiting()
+
+
 ## 一局的小结（结算页、入口的对话框）：打到第几回合、每个回合的结果、赢了几场、生命（和一开始的上限）、
 ## 拿到的天赋（id，含额外的）、有天赋的回合和天赋的座（talent_seats）、额外的天赋（id，按先后）、最后的阵容（BattleSim 的格式）、怎么结束的
 func summary() -> Dictionary:
@@ -355,6 +369,35 @@ func settle() -> RunState.Outcome:
 	var why := can_settle()
 	if why:
 		return RunState.Outcome.new(why)
+	return _done("settle", [], _settle())
+
+
+## 调试：赢这一回合（不开战，走平常的结算）
+func debug_win() -> RunState.Outcome:
+	return _debug_result("debug_win", "win")
+
+
+## 调试：输这一回合（不开战，走平常的结算：扣 1 点生命，最后一个回合是止步）
+func debug_lose() -> RunState.Outcome:
+	return _debug_result("debug_lose", "loss")
+
+
+## 赢、输这一回合：没选对手先选弱的（选对手是一步自己记的操作；精英的回合只有精英，也是第 0 个），把结果记成 result、财富 0，结算
+func _debug_result(op: String, result: String) -> RunState.Outcome:
+	var why := can_debug_result()
+	if why:
+		return RunState.Outcome.new(why)
+	var events := []
+	if picked < 0:
+		events.append_array(pick_opponent(0).events)
+	fight = {"foe": picked, "result": result, "fortune": 0, "sim": {}}
+	events.append({"type": "debug_result", "result": result})
+	events.append_array(_settle())
+	return _done(op, [], events)
+
+
+## 结算的里面（settle、调试的赢输共用）：返回发生了什么
+func _settle() -> Array:
 	var result: String = fight.result
 	var last := final_round()
 	var events := player.after_battle(result, fight.fortune, 1 if result == "loss" and not last else 0).events
@@ -369,14 +412,14 @@ func settle() -> RunState.Outcome:
 		events.append({"type": "end", "end": end})
 		if persist:
 			RunSave.clear()
-		return _done("settle", [], events)
+		return events
 	if result == "win" and foes[picked].get("elite", "") != "":
 		var elite: String = foes[picked].elite
 		events.append_array(player.run_effects(player.event_def(elite).reward, elite).events)
 	elif result == "win":
 		events.append_array(player.gain(foes[picked].pack).events)
 	events.append_array(_start_round().events)
-	return _done("settle", [], events)
+	return events
 
 
 # ---- 存和读 ----

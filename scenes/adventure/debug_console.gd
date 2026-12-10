@@ -3,9 +3,11 @@ extends Modal
 ## 调试控制台（docs/plans/debug-tools.md 第 4 节）：冒险的备战页面里齿轮菜单的"调试"打开，开发模式（GameSettings.dev_mode）开着才有。
 ## 对话框的框（右上角叉、点框外关闭），一组一行：左边组名，右边一排按钮。
 ## - 资源：金币 +10、+50，生命 +1（满了灰着）。点了不关，可以连着点；
+## - 回合：赢这一回合、输这一回合（不开战，走平常的结算；有天赋、事件、待选的牌没处理完时灰着）；
 ## - 牌：拿一张效果牌；
 ## - 天赋和事件：指定下一个事件、随机拿一条天赋（点开是选的面板 ItemChooser）。
-## 别的点了就关（页面要跟着变）。每一项都是一步正常的操作（RunState 的 debug_*），记进对局记录（文件头记 debug），页面按结果重新摆。
+## 别的点了就关（页面要跟着变）。每一项都是一步正常的操作（RunState、AdventureRun 的 debug_*），记进对局记录（文件头记 debug），
+## 页面按结果重新摆。
 
 const WIDTH := {false: 1180.0, true: 1500.0}
 const LABEL_W := {false: 180.0, true: 230.0}
@@ -20,6 +22,7 @@ var state: RunState:
 	get:
 		return run.player
 var _life: UiButton
+var _round_buttons: Array[UiButton] = []
 
 
 static func open(page_: Control) -> DebugConsole:
@@ -41,6 +44,12 @@ func add_gold(amount: int) -> void:
 func add_life() -> void:
 	page.apply(state.debug_life(1))
 	_show_state()
+
+
+## 赢、输这一回合：没选对手时选弱的（精英的回合是精英），不开战，直接结算；页面接着走（进下一回合，或者结算页）
+func end_round(win: bool) -> void:
+	close()
+	page.after_round(run.debug_win() if win else run.debug_lose())
 
 
 ## 拿一张效果牌：每种列一个按钮，点了进手牌。选的面板打开时控制台已经关了：点了之后做的事只用 target（页面），不碰控制台
@@ -79,6 +88,8 @@ func _build() -> void:
 	_life = _button("ui.debug.life", add_life)
 	rows.add_child(_group("ui.debug.resources", [_button("ui.debug.gold_10", add_gold.bind(10)), _button("ui.debug.gold_50", add_gold.bind(50)),
 		_life]))
+	_round_buttons = [_button("ui.debug.win", end_round.bind(true)), _button("ui.debug.lose", end_round.bind(false))]
+	rows.add_child(_group("ui.debug.round", _round_buttons))
 	rows.add_child(_group("ui.debug.cards", [_button("ui.debug.item", open_items)]))
 	rows.add_child(_group("ui.debug.talents", [_button("ui.debug.next_event", open_events), _button("ui.debug.random_talent", random_talent)]))
 	_show_state()
@@ -113,9 +124,11 @@ func _button(key: String, action: Callable) -> UiButton:
 	return button
 
 
-## 按状态灰掉不能用的：生命满了
+## 按状态灰掉不能用的：生命满了；有天赋、事件、待选的牌没处理完时不能赢、输这一回合
 func _show_state() -> void:
 	_life.disabled = state.life >= state.max_life
+	for button in _round_buttons:
+		button.disabled = run.can_debug_result() != ""
 
 
 ## 点框外关闭

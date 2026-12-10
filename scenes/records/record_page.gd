@@ -8,6 +8,7 @@ extends Control
 ## 下面每个回合一行：回合数；选的对手（强弱的牌子、阵容的头像）和赢了给的卡包（没赢的淡）；我方开战时的阵容；结果；
 ## 调整阵容、重来这回合各几次（有才画）；这一回合拿到的天赋（有才画）；这一回合选的事件（图标，放弃了的淡；有才画）；
 ## 开战时的金币、等级、生命；"看战斗"。精英的回合：牌子写"精英"，卡包的位置是精英的图标。
+## 结果是调试的赢、输（不开战，docs/plans/debug-tools.md 第 4 节）的回合：结果的右下角一个小的调试标记，没有"看战斗"。
 ## 不展示买卖、摆阵这些操作。
 ## "看战斗"播这个回合最后一次开战的那一场（按记录里的双方阵容重算），速度、跳过照常，播完只有"返回"，回到这一页。
 ## 战斗规则的版本不一样、双方有认不得的卡、这个回合没开战时灰着（RunRecord.watchable）；只是数值变了的照样能点，
@@ -29,6 +30,9 @@ const SHARE := preload("res://assets/ui/icons/share.png")
 const REWIND := preload("res://assets/ui/icons/back.png")
 const RETRY := preload("res://assets/ui/icons/refresh.png")
 const PLAY := preload("res://assets/ui/icons/play.png")
+const DEBUG := preload("res://assets/ui/icons/debug.png")
+## 调试的标记的颜色
+const DEBUG_TINT := Color("8fd3ff")
 const SERIF := preload("res://assets/fonts/serif.tres")
 const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
@@ -298,6 +302,13 @@ func _row(round: Dictionary) -> TilePanel:
 	line.add_child(mine)
 	var result := _icon(RunPlaque.icon_of("round_" + round.result) if round.result else null, 48)
 	result.name = "Result"
+	if round.get("debug", false):
+		var mark := _icon(DEBUG, 24)
+		mark.name = "DebugMark"
+		mark.modulate = DEBUG_TINT
+		mark.position = Vector2(30, 28)
+		mark.size = mark.custom_minimum_size
+		result.add_child(mark)
 	line.add_child(result)
 	# 调整阵容、重来这回合各几次（有才画）
 	var again := HBoxContainer.new()
@@ -333,12 +344,20 @@ func _row(round: Dictionary) -> TilePanel:
 	# 金币、等级、生命（开战时的，没开战的是回合开始时的）
 	var stats: Dictionary = round.at_battle if round.at_battle else round.at_start
 	line.add_child(_stats(stats))
+	var watch_size := Vector2(150, HitButton.PHONE_BUTTON if touch else 58.0)
+	if round.get("debug", false):
+		var spacer := Control.new()
+		spacer.mouse_filter = MOUSE_FILTER_IGNORE
+		spacer.custom_minimum_size = watch_size
+		line.add_child(spacer)
+		row.add_child(line)
+		return row
 	var watch_button := UiButton.new()
 	watch_button.name = "Watch"
 	watch_button.theme_type_variation = &"SmallButton"
 	watch_button.text = "ui.records.watch"
 	watch_button.icon = PLAY
-	watch_button.custom_minimum_size = Vector2(150, HitButton.PHONE_BUTTON if touch else 58.0)
+	watch_button.custom_minimum_size = watch_size
 	watch_button.touch_hit = true
 	watch_button.focus_mode = FOCUS_NONE
 	watch_button.size_flags_vertical = SIZE_SHRINK_CENTER

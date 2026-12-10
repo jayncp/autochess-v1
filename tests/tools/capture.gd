@@ -1574,7 +1574,8 @@ func _adventure_battle(manager: Node, kind: String, lineup: Array, foe: int, foe
 	await _frames(3)
 
 
-## 调试工具（docs/plans/debug-tools.md）：设置里开发模式的开关（settings_dev）、调试控制台（debug_console）
+## 调试工具（docs/plans/debug-tools.md）：设置里开发模式的开关（settings_dev）、调试控制台（debug_console）；
+## 对局记录的一局的页面里调试的赢、输的回合（record_debug：机器人打两个回合，再赢一个、输一个）
 func _debug_shots(manager: Node) -> void:
 	manager.get_node("MenuScene")._on_settings_pressed()
 	await _frames(3)
@@ -1590,8 +1591,23 @@ func _debug_shots(manager: Node) -> void:
 	await _shot("debug_console")
 	for console in page.find_children("*", "DebugConsole", true, false):
 		console.free()
-	GameSettings.dev_mode = false
 	AdventureRun.current = null
 	run = null
+	RunSave.clear()
+	var played := AdventureRun.start(26, "easy", true)
+	var bot := RunBot.new(played.player)
+	for i in 2:
+		bot.play(played)
+		played.battle()
+		played.settle()
+	played.debug_win()
+	played.player.choose_talent(0)
+	played.debug_lose()
+	manager._show_record(RunRecord.current_path(), manager.load_menu_scene)
+	await _frames(5)
+	await _shot("record_debug")
+	AdventureRun.current = null
+	RunSave.clear()
+	GameSettings.dev_mode = false
 	manager.load_menu_scene()
 	await _frames(3)
