@@ -5,7 +5,7 @@ extends RefCounted
 ## 赢这一回合（进下一回合、卡包进手牌）、输这一回合（扣生命）、有天赋没选时灰着、输到出局进结算页；
 ## 对局记录的一局的页面：调试的赢、输的回合有调试的标记、没有"看战斗"；开发模式开着时每个回合有"从这里开始"、没打完的记录最后一个回合
 ## 有"接着打"（关着时都没有）；从这里开始进备战页面、有正在打的一局时先确认；接着打回到记录停下的那一刻；接不了的暗着、点了说原因；
-## 对局记录的列表：用过调试的有调试的标记，接出来的有"接自 xx 第 N 回合"。
+## 对局记录的列表：用过调试的有调试的标记，接出来的有"接自 xx 第 N 回合"，构造出来的写脚本的名字、能接着打。
 ## 存档、记录用这一组自己的文件和目录。
 
 const TestFiles := preload("res://tests/test_files.gd")
@@ -33,6 +33,7 @@ func run_all(manager_: Node) -> Array[String]:
 	await _check_bot()
 	await _check_win_lose()
 	await _check_play_from()
+	await _check_built()
 	GameSettings.dev_mode = false
 	RunSave.clear()
 	AdventureRun.current = null
@@ -254,6 +255,24 @@ func _check_play_from() -> void:
 	var origin: Label = first.find_child("Origin", true, false)
 	if origin == null or origin.text != tr("ui.records.from") % [RecordList.file_time(path.get_file()), 4] or first.find_child("DebugMark", true, false) == null:
 		_fail("列表：接出来的一局写着“接自 …… 第 4 回合”、有调试的标记，实际 %s" % (origin.text if origin else "没有"))
+
+
+## 构造出来的记录（tests/builds/supply_mid.json）：列表里写脚本的名字、有调试的标记；一局的页面上最后一个回合有"接着打"
+func _check_built() -> void:
+	var script: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/builds/supply_mid.json"))
+	var path := RunRecord.store_kept(RunBuild.run(script).record.data)
+	var list := RecordList.new()
+	manager._switch(list)
+	while list.loading():
+		await runner._frames(1)
+	await runner._frames(1)
+	var rows: Array = list._rows.get_children().filter(func(r): return r.get_meta("path") == path)
+	var origin: Label = rows[0].find_child("Origin", true, false) if rows else null
+	if origin == null or origin.text != script.name or rows[0].find_child("DebugMark", true, false) == null:
+		_fail("列表：构造出来的一局写脚本的名字、有调试的标记")
+	var record_page := await _open_record(path)
+	if record_page._rows.get_child(record_page._rows.get_child_count() - 1).find_child("PlayOn", true, false) == null:
+		_fail("构造出来的一局停在回合中间：最后一个回合有“接着打”")
 
 
 func _open_record(path: String) -> RecordPage:

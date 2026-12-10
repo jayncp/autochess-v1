@@ -1,0 +1,9 @@
+{
+  "name": "第 3 回合：三条额外的天赋",
+  "seed": 4,
+  "steps": [
+    {"op": "debug_talent", "args": ["t132"]},
+    {"op": "debug_talent", "args": ["t012"]},
+    {"bot_to": 3}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "第 5 回合中间：选了补给，加了 30 金币",
+  "seed": 5,
+  "steps": [
+    {"op": "debug_event", "args": ["supply"]},
+    {"bot_to": 5},
+    {"op": "debug_gold", "args": [30]},
+    {"op": "choose_event", "args": [0]}
+  ]
+}

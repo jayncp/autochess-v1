@@ -1,7 +1,8 @@
 extends "res://tests/run_state_tests.gd"
 ## 调试工具的测试（docs/plans/debug-tools.md 第 8 节里逻辑的那几条）：
 ## 调试控制台的每一项各做一次，状态对，做完文件头有 debug，整局重演对得上；赢、输这一回合（不开战，走平常的结算）；
-## 拿一张牌（牌库里有就拿，没有就凭空给）、给一条指定的天赋、指定下一次天赋；机器人代打；从对局记录的某一回合接着打、"接着打"。
+## 拿一张牌（牌库里有就拿，没有就凭空给）、给一条指定的天赋、指定下一次天赋；机器人代打；从对局记录的某一回合接着打、"接着打"；
+## 构造对局（RunBuild，tests/builds/ 的每份脚本都跑得成、哪一步做不成报得清楚）。
 ## 由 run_tests.gd 调用。用正式数据；存档、记录用测试专用的文件和目录，结束时清掉。
 
 const TestFiles := preload("res://tests/test_files.gd")
@@ -25,6 +26,8 @@ func run() -> Array[String]:
 	_test_bot()
 	_test_continue()
 	_test_continue_rules()
+	_test_builds()
+	_test_build_errors()
 	_clean()
 	RunRecord.dir = _dir_before
 	print("调试工具：%d 组" % _groups)
@@ -317,3 +320,53 @@ func _test_continue_rules() -> void:
 	_same(RunRecord.apply_op(run, "debug_gold", []).reason, "bad_args", "参数的个数不对")
 	AdventureRun.current = null
 	_clean()
+
+
+## tests/builds/ 的每份脚本都跑得成：文件头记 built 和 debug，重演对得上；停在回合中间的那份"接着打"回到停下的那一刻；
+## 写成正式文件标着"留着"，不动正在打的 current.json
+func _test_builds() -> void:
+	_groups += 1
+	_clean()
+	var names := Array(DirAccess.get_files_at("res://tests/builds")).filter(func(n: String): return n.ends_with(".json"))
+	_check(names.size() >= 6, "tests/builds/ 里有几份脚本")
+	for name in names:
+		var script: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/builds".path_join(name)))
+		var built := RunBuild.run(script)
+		if not built.ok:
+			_check(false, "%s：第 %d 步没做成：%s" % [name, built.step, built.reason])
+			continue
+		var data: Dictionary = _json(built.record.data)
+		_same([data.header.built, data.header.debug, data.header.end != ""], [script.name, true, true], "%s：文件头" % name)
+		var replayed := RunRecord.replay(RunRecord._ints(data))
+		_check(replayed.ok, "%s：重演对得上：%s" % [name, replayed])
+	# 停在回合中间的：写成文件、接着打回到停下的那一刻
+	var mid := RunBuild.run(JSON.parse_string(FileAccess.get_file_as_string("res://tests/builds/supply_mid.json")))
+	var stopped := RunRecord._norm(mid.run.to_dict())
+	FileAccess.open(RunRecord.current_path(), FileAccess.WRITE).store_string("{}")
+	var path := RunRecord.store_kept(mid.record.data)
+	_check(RunRecord.kept(path) and FileAccess.file_exists(path) and FileAccess.file_exists(RunRecord.current_path()), "写成正式文件、标着留着，current.json 还在")
+	DirAccess.remove_absolute(RunRecord.current_path())
+	var record := RunRecord.read(path)
+	_check(RunRecord.redoable(record, record.rounds[-1]), "停在回合中间的能接着打")
+	var run := AdventureRun.start_from(record, record.rounds[-1], path.get_file(), true)
+	_same(RunRecord._norm(run.to_dict()), stopped, "接着打回到脚本停下的那一刻（选了补给、还没办）")
+	AdventureRun.current = null
+	_clean()
+
+
+## 脚本做不成时报第几步、为什么：写法不对（第 0 步）、操作做不成、代打到前面的回合、这一局中途结束了
+func _test_build_errors() -> void:
+	_groups += 1
+	var cases := [
+		[{"steps": []}, 0, "要有名字（name）"],
+		[{"name": "x", "steps": [{"bot_to": 3, "win": 1}]}, 0, "第 1 步：要是 bot_to、bot、win、lose、op 里的一种"],
+		[{"name": "x", "steps": [{"op": "debug_gold", "args": [5]}, {"op": "buy", "args": [99]}]}, 2, "buy 没做成（empty）"],
+		[{"name": "x", "steps": [{"op": "fly", "args": []}]}, 1, "fly 没做成（unknown_op）"],
+		[{"name": "x", "steps": [{"win": 1}, {"bot_to": 2}]}, 2, "代打停在第 2 回合（invalid）"],
+		[{"name": "x", "steps": [{"lose": 2}, {"win": 1}]}, 2, "第 3 回合赢没做成（pending_talent）"],
+		[{"name": "x", "steps": [{"op": "debug_event", "args": ["elite"]}, {"lose": 2}, {"op": "choose_talent", "args": [0]}, {"lose": 2},
+			{"op": "choose_event", "args": [0]}, {"lose": 3}]}, 6, "第 5 回合这一局结束了（out）"],
+	]
+	for c in cases:
+		var built := RunBuild.run(c[0])
+		_same([built.ok, built.step, built.reason], [false, c[1], c[2]], "做不成：%s" % c[2])

@@ -548,9 +548,17 @@ static func _continues(saved: Dictionary, run: AdventureRun) -> bool:
 		and int(saved.rounds[-1].turn) == run.player.turn
 
 
-## 写成正式文件（<结束的时间>-<结果>.json.gz，同一分钟已经有记录时加 -2、-3……），删掉 current.json，留最近 LIMIT 局。没有回合的不写
-static func _store(record: Dictionary) -> String:
-	if FileAccess.file_exists(current_path()):
+## 一份不是正在打的记录（构造出来的，RunBuild）写成记录目录里的正式文件、标上"留着"；不动正在打的 current.json。
+## 返回文件路径（没有回合、写不成是 ""）
+static func store_kept(record: Dictionary) -> String:
+	var path := _store(record, false)
+	return set_kept(path, true) if path else ""
+
+
+## 写成正式文件（<结束的时间>-<结果>.json.gz，同一分钟已经有记录时加 -2、-3……），删掉 current.json（drop_current 为假时不删），
+## 留最近 LIMIT 局。没有回合的不写
+static func _store(record: Dictionary, drop_current := true) -> String:
+	if drop_current and FileAccess.file_exists(current_path()):
 		DirAccess.remove_absolute(current_path())
 	if record.rounds.is_empty():
 		return ""
