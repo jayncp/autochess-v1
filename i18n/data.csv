@@ -323,6 +323,8 @@ event.change,变化
 event_desc.change,选一张牌，从 3 张同星级的随机牌里选一张换掉它；最多两次
 event.smelt,熔炼
 event_desc.smelt,选两张同星级的牌，换成高 1 星的三选一；最多两次
+event.elite,精英
+event_desc.elite,下一回合直接打一个精英，赢了奖励明显多
 event.devil,魔鬼交易
 event_desc.devil,生命和生命上限各 −1，换一份奖励
 talent_category.resource,直接给资源
@@ -516,3 +518,4 @@ talent_desc.t175,获得 {0.count} 张装备进化（对 1★–4★ 装备使用
 talent_desc.t176,获得 {0.count} 张置换（对角色使用，从 3 张同星级的随机角色里选一张换掉它，觉醒保留）
 talent_desc.t177,获得 {0.count} 张技能书（对角色使用，每个基础技能数值永久 +2）
 talent_desc.t178,获得 {0.amount} 金币；每回合开始时，手牌里的角色、单独的装备各变成同星级的另一张随机牌（觉醒保留）
+talent_desc.t179,每上场 1 名财宝，每场战斗结束后获得 {0.amount.times} 金币（最多 {0.amount.max}）

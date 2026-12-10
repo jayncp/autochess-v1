@@ -14,6 +14,7 @@
 ]},
 {"id": "change", "steps": 2, "skip": true, "target": {"type": ["character", "equipment"]}, "act": {"do": "swap", "count": 3}},
 {"id": "smelt", "steps": 2, "skip": true, "target": {"type": ["character", "equipment"], "star": [1, 4], "awakened": false}, "pair": true, "act": {"do": "smelt", "count": 3}},
+{"id": "elite", "steps": 0, "skip": false, "elite": true, "reward": [{"do": "pack", "packs": ["race_high"], "count": 2}, {"do": "gold", "amount": 10}]},
 {"id": "devil", "steps": 0, "skip": false, "min_life": 2, "effects": [
   {"do": "life", "amount": -1, "cap": -1},
   {"do": "card", "filter": {"type": "character"}, "star": {"by_turn": [[1, 4], [9, 5]]}},

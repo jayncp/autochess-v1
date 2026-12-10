@@ -128,8 +128,9 @@ func _test_whole_run() -> void:
 	for r in rounds:
 		var ops: Array = r.ops
 		var battles := ops.filter(func(e): return e.op == "battle").size()
-		_check(r.fingerprint == GameVersion.fingerprint() and r.start.player.turn == r.turn and r.picked in [0, 1] and r.foes.size() == 2,
-			"第 %d 回合：指纹、开始时的状态、选的对手" % r.turn)
+		# 精英的回合只有一个对手
+		_check(r.fingerprint == GameVersion.fingerprint() and r.start.player.turn == r.turn and r.picked >= 0 and r.picked < r.foes.size()
+			and r.foes.size() == (1 if r.foes[0].get("elite", "") else 2), "第 %d 回合：指纹、开始时的状态、选的对手" % r.turn)
 		_check(r.lineup.all(func(u): return u is Dictionary and u.has_all(["card", "equip", "tags", "equip_tags"]) and u.size() == 4)
 			and r.battles.all(func(b): return (b.enemy + b.mine).all(func(u): return u is Dictionary)),
 			"第 %d 回合：阵容的每个单位是一项 {card, equip, tags, equip_tags}" % r.turn)

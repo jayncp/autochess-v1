@@ -200,8 +200,9 @@ func _print_foes() -> void:
 	print("  这个回合的对手（回合表的档 %d，天赋的补偿 %+.2f 档）：" % [tier, run.talent_shift()])
 	for i in run.foes.size():
 		var foe: Dictionary = run.foes[i]
-		print("    %s · 第 %d 档 · %s · 赢了给 %s：%s" % ["强" if foe.strong else "弱", foe.tier, foe.system, _name(foe.pack),
-			LineupCode.write(AdventureRun.lineup_of(foe.code))])
+		var reward := "精英的奖励" if foe.get("elite", "") else _name(foe.pack)
+		print("    %s · 第 %d 档 · %s · 赢了给 %s：%s" % ["精英" if foe.get("elite", "") else "强" if foe.strong else "弱", foe.tier, foe.system,
+			reward, LineupCode.write(AdventureRun.lineup_of(foe.code))])
 
 
 func _print_board() -> void:

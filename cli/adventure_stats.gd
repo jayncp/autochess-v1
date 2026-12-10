@@ -59,7 +59,7 @@ func _play(plan: Array, games: int, rules: Dictionary, opponents: Array, talents
 			s.life[r] += run.player.life
 			s.gold[r] += run.player.gold
 			bot.play(run)
-			s.strong[r] += run.picked
+			s.strong[r] += 1 if run.foes[run.picked].strong else 0
 			var why := run.battle().reason
 			if why:
 				push_error("%s 第 %d 局第 %d 回合：开不了战（%s）" % [plan[0], game + 1, r + 1, why])

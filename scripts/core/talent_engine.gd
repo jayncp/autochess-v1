@@ -30,6 +30,7 @@ static var WHENS := {
 	"refresh": {"event": "refresh", "hit": _hit_refresh},
 	"buy": {"event": "buy"},
 	"awaken": {"event": "awaken"},
+	"battle_end": {"event": "result"},
 }
 
 ## 做什么：每种一项。check(e)：参数的问题（没有是 []，没写就是不要参数）；
@@ -86,8 +87,8 @@ static var NEEDS := {
 const DEFAULTS := {"after": 1, "count": 1, "gain": 1, "step": 1, "times": 1, "add": 0}
 ## 用数量的写法的参数（写成 [最小, 最大] 的是范围）
 const AMOUNTS := ["amount", "star"]
-## 数量按什么算（amount 写成 {of, …}）：手里的金币、等级、这件事那张牌的星级、存入的金币
-const AMOUNT_OF := ["gold", "level", "star", "stored"]
+## 数量按什么算（amount 写成 {of, …}）：手里的金币、等级、这件事那张牌的星级、存入的金币、场上符合 to 的有几名
+const AMOUNT_OF := ["gold", "level", "star", "stored", "field"]
 const OPS := ["add", "mul", "set"]
 ## 能禁止的操作（RunState.blocked）
 const BLOCKS := ["buy", "refresh", "level_up", "sell"]
@@ -228,7 +229,7 @@ static func act(state: RunState, e: Dictionary, at: Array, source: String) -> Ar
 
 
 ## 数量的写法：整数；[最小, 最大]（均匀随机）；{dice, sides, times}（掷骰子，点数之和乘 times）；
-## {of, step, times, add, max}（按 of 算：floor(of / step) × times + add，不超过 max）
+## {of, step, times, add, max}（按 of 算：floor(of / step) × times + add，不超过 max；of 是 field 时可以写 to：场上符合的才数，写法同全队的加成）
 static func amount_ok(amount: Variant) -> bool:
 	if amount is int:
 		return true
@@ -238,7 +239,9 @@ static func amount_ok(amount: Variant) -> bool:
 		return false
 	if amount.has("dice"):
 		return ["dice", "sides", "times"].all(func(k): return amount.get(k) is int and amount[k] > 0) and amount.size() == 3
-	return amount.get("of") in AMOUNT_OF and amount.keys().all(func(k): return k == "of" or k in ["step", "times", "add", "max"] and amount[k] is int)
+	if amount.has("to") and (amount.get("of") != "field" or _filter_errors(amount.to, false)):
+		return false
+	return amount.get("of") in AMOUNT_OF and amount.keys().all(func(k): return k in ["of", "to"] or k in ["step", "times", "add", "max"] and amount[k] is int)
 
 
 # ---- 触发 ----
@@ -938,6 +941,8 @@ static func _amount(state: RunState, spec: Variant, entry: Dictionary, ev: Dicti
 			x = CardDB.card(ev.card).star if CardDB.has(ev.get("card", "")) else 0
 		"stored":
 			x = entry.stored
+		"field":
+			x = _targets(_field(state), spec.get("to", {})).size()
 	var n: int = floori(x / float(spec.get("step", DEFAULTS.step))) * spec.get("times", DEFAULTS.times) + spec.get("add", DEFAULTS.add)
 	return mini(n, spec.max) if spec.has("max") else n
 

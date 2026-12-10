@@ -1216,6 +1216,14 @@ func _end_event(end: String) -> Array:
 	return [{"type": "event_end", "event": head.event, "end": end}]
 
 
+## 直接做几条事件的效果（流程调：精英赢了给的 reward；source 是事件的 id），做完天赋看一遍
+func run_effects(effects: Array, source: String) -> Outcome:
+	var events := []
+	for e in effects:
+		events.append_array(TalentEngine.run(self, e, source))
+	return _finish(events)
+
+
 ## 调试版的入口：直接加金币（不触发天赋；对局记录里看得出用过）
 func debug_gold(amount: int) -> Outcome:
 	gold += amount

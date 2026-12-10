@@ -1,7 +1,8 @@
 class_name AdventureRun
 extends RefCounted
 ## 冒险模式（单人）的一局（docs/plans/adventure-logic.md 3.4、3.7、3.9）：玩家的 RunState 加上一局的流程：
-## 进入回合时抽两个对手（一弱一强、体系不同，各带一个卡包），天赋的回合摆出天赋，事件的回合摆出两个事件；选定一个对手，开战，结算，下一回合；
+## 进入回合时抽两个对手（一弱一强、体系不同，各带一个卡包；上一回合办了精英的只有一个精英），天赋的回合摆出天赋，事件的回合摆出两个事件；
+## 选定一个对手，开战，结算，下一回合；
 ## 生命、出局、通关；存档点和"重来"。纯逻辑，不依赖场景。多人以后是另一个流程，共用 RunState。
 ## 开局时抽这一局三次天赋的品质（设定里的 talent_order）；对手的档按拿到的天赋补偿（talent_shift）。
 ##
@@ -54,7 +55,8 @@ static var current: AdventureRun
 
 var config: RunConfig
 var player: RunState
-## 这个回合的两个对手：[弱的, 强的]，每个 {code: 阵容码（英文 id）, tier: 档, system: 体系, pack: 赢了给的卡包, strong: 是不是强的}
+## 这个回合的两个对手：[弱的, 强的]，每个 {code: 阵容码（英文 id）, tier: 档, system: 体系, pack: 赢了给的卡包, strong: 是不是强的}；
+## 精英的回合只有一个 [精英]，pack 是 ""，elite 是办了的那个事件的 id（赢了给它的 reward）
 var foes: Array = []
 ## 选定了第几个对手，没选是 -1
 var picked := -1
@@ -329,7 +331,7 @@ func rewind() -> RunState.Outcome:
 	return _done("rewind", [], [{"type": "rewind"}])
 
 
-## 结算（赢了，或者平了、输了选"继续"）：财富的金币入账，输了扣 1 点生命，赢了这个对手的卡包进手牌；
+## 结算（赢了，或者平了、输了选"继续"）：财富的金币入账，输了扣 1 点生命，赢了这个对手的卡包进手牌（精英给事件的 reward）；
 ## 生命到 0 出局，打赢最后一个回合通关，最后一个回合平了、输了是止步（不扣生命）：这一局结束，删掉存档文件。
 ## 否则进入下一回合（存档）
 func settle() -> RunState.Outcome:
@@ -351,7 +353,10 @@ func settle() -> RunState.Outcome:
 		if persist:
 			RunSave.clear()
 		return _done("settle", [], events)
-	if result == "win":
+	if result == "win" and foes[picked].get("elite", "") != "":
+		var elite: String = foes[picked].elite
+		events.append_array(player.run_effects(player.event_def(elite).reward, elite).events)
+	elif result == "win":
 		events.append_array(player.gain(foes[picked].pack).events)
 	events.append_array(_start_round().events)
 	return _done("settle", [], events)
@@ -382,8 +387,10 @@ static func unknown(data: Dictionary) -> Array:
 	for foe in data.foes:
 		if not LineupCode.read(foe.code).problems.is_empty():
 			found.append(foe.code)
-		if not ItemDB.has(foe.pack):
+		if foe.pack != "" and not ItemDB.has(foe.pack):
 			found.append(foe.pack)
+		if foe.get("elite", "") != "" and not EventDB.has(foe.elite):
+			found.append(foe.elite)
 	return found
 
 
@@ -406,7 +413,7 @@ func _start_round() -> RunState.Outcome:
 		var ids := _draw_events(int(round_info().event.count))
 		if ids:
 			events.append_array(player.offer_events(ids).events)
-	foes = _draw_foes()
+	foes = _draw_elite() if elite_event() != "" else _draw_foes()
 	picked = -1
 	attempt = 0
 	events.append({"type": "foes", "foes": foes.duplicate(true)})
@@ -452,6 +459,31 @@ func _fits(foe: Dictionary, tier: int, avoid: String, strict: int) -> bool:
 	if strict >= 2 and foe.system == avoid:
 		return false
 	return strict < 1 or not foe.code in used
+
+
+## 这个回合是不是精英（docs/plans/events.md 第 4 节）：上一回合办了精英（事件的定义里 elite 为真）就是，给那个事件的 id；不是是 ""
+func elite_event() -> String:
+	for entry in player.event_log:
+		if entry.turn == player.turn - 1 and entry.end == "done" and config.events.get(entry.event, {}).get("elite", false):
+			return entry.event
+	return ""
+
+
+## 精英：只有一个对手，从对手库里取往后几个回合的强对手（办精英的那个回合在回合表里写的 elite_ahead；那个回合的档同 _draw_foes：
+## 回合表的档加天赋的补偿、经过改数的条目，再加 strong_gap，不超过最后一个回合），没出现过的里抽一套。赢了给事件的 reward，没有卡包
+func _draw_elite() -> Array:
+	var ahead := int(config.adventure.rounds[player.turn - 2].event.get("elite_ahead", 0))
+	var later: Dictionary = config.adventure.rounds[mini(player.turn - 1 + ahead, rounds() - 1)]
+	var tiers: Array = config.opponents.map(func(o): return o.tier)
+	var low: int = tiers.min()
+	var high: int = tiers.max()
+	var tier := clampi(player.stat("opponent_tier", later.tier + talent_shift()), low, high)
+	var foe := _draw_foe(mini(tier + int(config.adventure.strong_gap), high), "", low, high)
+	foe.pack = ""
+	foe.strong = true
+	foe.elite = elite_event()
+	used.append(foe.code)
+	return [foe]
 
 
 ## 抽 count 个不同的事件（docs/plans/events.md）：办过的不出，要求的生命（min_life）不够的不出；按定义的顺序等概率抽，不够有几个出几个

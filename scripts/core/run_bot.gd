@@ -129,9 +129,9 @@ func handle_event() -> void:
 	_do("%s事件 %s" % ["停下" if head.steps > 0 else "放弃", EventDB.event_name(head.event)], state.skip_event())
 
 
-## 选哪个对手：WEAK 是 0；STRONG 是打得过强的就 1，否则 0
+## 选哪个对手：WEAK 是 0；STRONG 是打得过强的就 1，否则 0；精英的回合只有一个，是 0
 func pick_foe(run: AdventureRun) -> int:
-	if pick_mode == STRONG and BattleSim.simulate(state.lineup(), run.foe_lineup(1)).winner == 1:
+	if run.foes.size() > 1 and pick_mode == STRONG and BattleSim.simulate(state.lineup(), run.foe_lineup(1)).winner == 1:
 		return 1
 	return 0
 

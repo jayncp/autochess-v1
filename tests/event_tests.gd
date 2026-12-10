@@ -19,6 +19,8 @@ func run() -> Array[String]:
 	_test_training()
 	_test_change()
 	_test_smelt()
+	_test_elite()
+	_test_battle_end()
 	_test_draw_events()
 	_test_event_saves()
 	_clean()
@@ -291,6 +293,70 @@ func _test_smelt() -> void:
 	_conserved(state, "熔炼两次之后")
 
 
+## 精英：选了就办完，这一回合照常两个对手；下一回合只有一个（取往后 4 个回合的强对手的档），标着 elite、没有卡包，只能选它；
+## 两种重来读回来的还是它；赢了给两个高级种族包和 10 金币，输了照样扣生命、没有奖励；第 15 回合选的第 16 回合打（往后取到最后一个回合为止）
+func _test_elite() -> void:
+	_groups += 1
+	var run := AdventureRun.new(RunConfig.for_adventure(_seed_offering("elite", 70)))
+	run.begin()
+	_play(run, 5)
+	run.player.choose_event(run.player.event_offer().offer.find("elite"))
+	_same([run.player.event_log[-1].end, run.player.event_log[-1].steps, run.foes.size(), run.elite_event()], ["done", 0, 2, ""],
+		"精英选了就办完，这一回合照常两个对手")
+	_play(run, 6)
+	var rules: Dictionary = run.config.adventure
+	var tiers: Array = run.config.opponents.map(func(o): return o.tier)
+	var expect := func(r: AdventureRun) -> int:
+		var later: Dictionary = rules.rounds[mini(r.player.turn - 1 + 4, rules.rounds.size() - 1)]
+		var tier := clampi(r.player.stat("opponent_tier", later.tier + r.talent_shift()), tiers.min(), tiers.max())
+		return mini(tier + rules.strong_gap, tiers.max())
+	var elite: Dictionary = run.foes[0]
+	_same([run.foes.size(), elite.elite, elite.strong, elite.pack, elite.tier], [1, "elite", true, "", expect.call(run)],
+		"下一回合只有一个精英，取往后 4 个回合的强对手的档")
+	_check(not elite.code in run.used.slice(0, -1), "精英是没出现过的阵容")
+	_same([run.can_pick(1), run.pick_opponent(0).reason], ["invalid", ""], "只能选精英")
+	for undo in ["retry", "rewind"]:
+		run.battle()
+		run.fight.result = "loss"
+		run.call(undo)
+		_same([run.foes, run.picked], [[elite], 0], "%s 之后还是这个精英" % undo)
+	var copy := AdventureRun.from_dict(_json(run.snapshot), run.config)
+	copy.battle()
+	copy.fight.result = "loss"
+	var life := copy.player.life
+	var lost := copy.settle()
+	_same([copy.player.life, _values(lost.events, "gold", "gold")], [life - 1, []], "精英输了：扣生命，没有奖励")
+	run.battle()
+	run.fight.result = "win"
+	var won := run.settle()
+	var high: Array = RunConfig.load_pack_groups().race_high
+	_same([_gained(won.events).filter(func(id): return id in high).size(), _values(won.events, "gold", "gold")], [2, [10]],
+		"精英赢了：两个高级种族包、10 金币")
+	_same(run.foes.size(), 2, "再下一回合照常两个对手")
+	_conserved(run.player, "精英之后")
+	run.player.turn = 16
+	run.player.event_log.append({"event": "elite", "turn": 15, "steps": 0, "end": "done"})
+	_same(run._draw_elite()[0].tier, expect.call(run), "第 15 回合选的第 16 回合打，档取到最后一个回合")
+
+
+## 战斗结束时（battle_end）：草稿 201（t179）每上场 1 名财宝，每场战斗结束后获得 1 金币，最多 3；赢、平、输都算；手牌里的不算
+func _test_battle_end() -> void:
+	_groups += 1
+	var state := _event_state(1, 11)
+	state.level = RunState.MAX_LEVEL
+	TalentEngine.take(state, "t179", 3, "")
+	_same(TalentDB.desc("t179"), "每上场 1 名财宝，每场战斗结束后获得 1 金币（最多 3）", "草稿 201 的说明")
+	_deal(state, [_item("mimic")], {0: _item("mimic"), 1: _item("leopard"), 2: _item("tiger")})
+	var gold := func(result: String) -> Array: return _values(state.after_battle(result, 0, 0).events, "gold", "gold")
+	_same(["win", "draw", "loss"].map(gold), [[2], [2], [2]], "两名财宝：每场 2 金币，赢、平、输都算（手牌里的不算）")
+	state.lineup_slots[3] = _item("golden_elf")
+	state.lineup_slots[4] = _item("fortune_god")
+	_same(gold.call("win"), [3], "四名财宝：最多 3 金币")
+	for k in 5:
+		state.lineup_slots[k] = {}
+	_same(gold.call("win"), [], "没有财宝：不给")
+
+
 ## 抽事件（AdventureRun）：事件的回合进商店时摆两个不同的；用自己的随机数（没有事件时对手、商店都一样）；
 ## 办过的不再出，放弃的可以再出，只剩 1 点生命时不出魔鬼交易
 func _test_draw_events() -> void:
@@ -347,7 +413,7 @@ func _test_event_saves() -> void:
 	_same(_json(run.to_dict()), round_start, "选定事件之前退出：回到回合开始")
 	var supply: int = run.player.event_offer().offer.find("supply")
 	run.player.debug_gold(30)
-	_buy(run.player)
+	run.player.debug_item("clearance")
 	_check(run.player.choose_event(supply).ok(), "选补给")
 	var chosen: Variant = _json(run.to_dict())
 	_same([_json(run.snapshot), _json(RunSave.load_run().to_dict())], [chosen, chosen], "选定事件时存档，连同之前的操作")
@@ -365,7 +431,7 @@ func _test_event_saves() -> void:
 	var fifth: Dictionary = record.rounds.filter(func(r): return int(r.turn) == 5)[0]
 	_same(fifth.event, {"offer": round_start.player.pending_events[0].offer, "event": "supply", "end": "done", "steps": 1}, "记录里第 5 回合的事件")
 	_same([fifth.ops.slice(0, 5).map(func(e): return e.op), RunRecord.effective(fifth.ops).slice(0, 4).map(func(e): return e.op)],
-		[["resume", "debug_gold", "buy", "choose_event", "resume"], ["debug_gold", "buy", "choose_event", "event_step"]],
+		[["resume", "debug_gold", "debug_item", "choose_event", "resume"], ["debug_gold", "debug_item", "choose_event", "event_step"]],
 		"选定事件之后读档：退回选定那一刻，选定和之前的操作都算数")
 	var replayed := RunRecord.replay(record)
 	_check(replayed.ok and replayed.rounds == record.rounds.size(), "选事件、读档过的一局，重演都对上：%s" % replayed)

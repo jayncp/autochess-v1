@@ -176,5 +176,6 @@
   {"id": "t175", "draft": 177, "category": "item", "quality": 1, "stages": [2], "solo": true, "multi": true, "effects": [{"when": "now", "do": "card", "card": "equip_evolution", "count": 2}]},
   {"id": "t176", "draft": 178, "category": "item", "quality": 1, "stages": [2, 3], "solo": true, "multi": true, "effects": [{"when": "now", "do": "card", "card": "swap", "count": 2}]},
   {"id": "t177", "draft": 179, "category": "item", "quality": 2, "stages": [1, 2, 3], "solo": true, "multi": true, "effects": [{"when": "now", "do": "card", "card": "skill_book"}]},
-  {"id": "t178", "draft": 211, "category": "gamble", "quality": 1, "stages": [1], "solo": true, "multi": true, "effects": [{"when": "now", "do": "gold", "amount": 4}, {"when": "round_start", "do": "each", "zone": "hand", "act": {"do": "reroll"}}]}
+  {"id": "t178", "draft": 211, "category": "gamble", "quality": 1, "stages": [1], "solo": true, "multi": true, "effects": [{"when": "now", "do": "gold", "amount": 4}, {"when": "round_start", "do": "each", "zone": "hand", "act": {"do": "reroll"}}]},
+  {"id": "t179", "draft": 201, "category": "race", "quality": 1, "stages": [3], "solo": true, "multi": true, "effects": [{"when": "battle_end", "do": "gold", "amount": {"of": "field", "to": {"race": "treasure"}, "max": 3}}]}
 ]
