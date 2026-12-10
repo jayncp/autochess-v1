@@ -45,7 +45,7 @@ func _print_round(round: Dictionary) -> void:
 	var picked: int = round.picked
 	var foe: String = "选了%s的" % Common.foe_kind(round.foes[picked]) if picked >= 0 else "还没选对手"
 	var marks := []
-	if round.get("debug", false):
+	if round.debug:
 		marks.append("调试的结果，没开战")
 	if round.talents:
 		marks.append("天赋 " + "、".join(round.talents))

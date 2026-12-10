@@ -5,7 +5,7 @@ extends SceneTree
 ## 用法：just run-record <文件>（相对路径从运行命令的目录算）
 
 const Common := preload("res://cli/common.gd")
-const WHY := {"format": "记录格式的版本不一样", "battle": "战斗规则的版本不一样", "state": "对局状态的版本不一样",
+const WHY := {"battle": "战斗规则的版本不一样", "state": "对局状态的版本不一样",
 	"content": "有现在没有的内容来源", "empty": "一个回合都没有", "mixed": "中途换过数据", "data": "数据和现在的不一样"}
 
 
@@ -17,7 +17,11 @@ func _initialize() -> void:
 		return
 	var record := RunRecord.read(path)
 	if record.is_empty():
-		printerr("读不了这个文件（没有、不是对局记录）：%s" % path)
+		var format := RunRecord.format_of(path)
+		if format:
+			printerr("来自旧版本（记录格式 %d，现在是 %d），只读当前格式的记录：%s" % [format, RunRecord.FORMAT, path])
+		else:
+			printerr("读不了这个文件（没有、不是对局记录）：%s" % path)
 		quit(2)
 		return
 	print("对局记录：%s\n" % path)
@@ -27,7 +31,7 @@ func _initialize() -> void:
 	print("")
 	var why := RunRecord.replayable(record)
 	if why:
-		print("不能重演：%s%s" % [WHY.get(why, why), _versions(record.header) if why in ["battle", "state", "format"] else ""])
+		print("不能重演：%s%s" % [WHY.get(why, why), _versions(record.header) if why in ["battle", "state"] else ""])
 		quit(0)
 		return
 	var replayed := RunRecord.replay(record)
@@ -77,7 +81,7 @@ func _print_round(round: Dictionary) -> void:
 		again.append("调整阵容 %d 次" % round.rewinds)
 	if round.retries:
 		again.append("重来这回合 %d 次" % round.retries)
-	var result: String = Common.RESULTS[round.result] + ("（调试的结果，没开战）" if round.get("debug", false) else "")
+	var result: String = Common.RESULTS[round.result] + ("（调试的结果，没开战）" if round.debug else "")
 	print("\n第 %d 回合：%s→ %s%s" % [round.turn, foe, result, "；" + "、".join(again) if again else ""])
 	var a: Dictionary = round.at_start
 	var b: Dictionary = round.at_battle

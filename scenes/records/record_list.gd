@@ -3,7 +3,8 @@ extends Control
 ## 对局记录的列表（docs/plans/run-record.md 第 6 节）：整屏的页面，左上角返回（回到单人模式的选择框），右上角齿轮。
 ## 打过的每一局一行（RunRecord.files，新的在上面；正在打的那一局不在这里）：结束的时间、怎么结束的（图标和字：通关、出局、止步、未完成）、
 ## 打到第几回合和难度、最后的阵容（头像：点一下是这张牌的细看）；右边"留着"（书签：实心的是留着，点一下标记或取消，RunRecord.set_kept 改文件名）和删除（叉，确认一次）。
-## 点一行（头像以外的地方）进这一局的页面。PC 上标题那一行右边有"打开文件夹"。
+## 点一行（头像以外的地方）进这一局的页面。别的格式的记录（来自旧版本，只读当前格式的：RunRecord.read）只写一行时间和"来自旧版本"，
+## 不能点开，可以删除；读不了的写一句和文件名，也能删。PC 上标题那一行右边有"打开文件夹"。
 ## 调试的标记（docs/plans/debug-tools.md 第 5 节）：文件头有 debug 的结果后面一个小的调试图标；从记录接出来的（from）下面一行小字
 ## "接自 xx 第 N 回合"（xx 是原记录的时间，看文件名），构造出来的（built）小字写脚本里起的名字。
 ## 一行要读一个文件：进页面时先画出标题，行一帧读几个往下加（PER_FRAME），一百局也不卡。
@@ -126,11 +127,10 @@ static func file_time(name: String) -> String:
 
 ## 一局是从哪来的（列表里那一行小字）：构造出来的是脚本的名字，从记录接出来的是"接自 xx 第 N 回合"，别的是 ""
 static func origin(header: Dictionary) -> String:
-	if header.get("built", "") != "":
+	if header.built != "":
 		return header.built
-	var from: Dictionary = header.get("from", {})
-	if from:
-		return TranslationServer.translate("ui.records.from") % [file_time(from.file), int(from.turn)]
+	if header.from:
+		return TranslationServer.translate("ui.records.from") % [file_time(header.from.file), int(header.from.turn)]
 	return ""
 
 
@@ -203,7 +203,7 @@ func _show_count() -> void:
 	_empty.visible = n == 0
 
 
-## 一行：时间、怎么结束的、第几回合和难度、阵容，右边留着和删除；读不了的只写一句、能删
+## 一行：时间、怎么结束的、第几回合和难度、阵容，右边留着和删除；别的格式的只写时间和"来自旧版本"、读不了的只写一句，都能删
 func _row(name: String) -> TilePanel:
 	var touch: bool = global_var.touch
 	var path := RunRecord.dir.path_join(name)
@@ -215,7 +215,15 @@ func _row(name: String) -> TilePanel:
 	var line := HBoxContainer.new()
 	line.mouse_filter = MOUSE_FILTER_IGNORE
 	line.add_theme_constant_override("separation", 30)
-	if record.is_empty():
+	if record.is_empty() and RunRecord.format_of(path) > 0:
+		var time := UiLabel.make(file_time(name), SANS_BOLD, 26, Color(1, 1, 1, 0.6))
+		time.custom_minimum_size.x = 170
+		line.add_child(time)
+		var outdated := UiLabel.make(tr("ui.records.outdated"), SANS_MEDIUM, 24, Color(1, 1, 1, 0.5))
+		outdated.name = "Outdated"
+		outdated.size_flags_horizontal = SIZE_EXPAND_FILL
+		line.add_child(outdated)
+	elif record.is_empty():
 		var broken := UiLabel.make("%s  %s" % [tr("ui.records.broken"), name], SANS_MEDIUM, 24, Color(1, 1, 1, 0.5))
 		broken.size_flags_horizontal = SIZE_EXPAND_FILL
 		line.add_child(broken)
@@ -245,7 +253,7 @@ func _row(name: String) -> TilePanel:
 		var result := UiLabel.make(tr(look[1]), SERIF_HEAVY, 30, look[2])
 		result.name = "Result"
 		head.add_child(result)
-		if record.header.get("debug", false):
+		if record.header.debug:
 			var mark := TextureRect.new()
 			mark.name = "DebugMark"
 			mark.mouse_filter = MOUSE_FILTER_IGNORE

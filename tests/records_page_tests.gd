@@ -30,6 +30,7 @@ func run_all(manager_: Node) -> Array[String]:
 	_make_records()
 	await _check_record_page()
 	await _check_watch_rules()
+	await _check_outdated()
 	await _check_list()
 	RunSave.clear()
 	RunRecord.dir = _dir_before
@@ -315,6 +316,39 @@ func _check_watch(page: RecordPage, record: Dictionary) -> void:
 	await runner._frames(3)
 	if manager.has_node("main") or manager.current_scene != page or not page.visible:
 		_fail("看战斗的返回应回到这一局的页面")
+
+
+## 别的格式的记录（来自旧版本，只读当前格式的）：读不出来、认得出格式；列表里只写一行时间和"来自旧版本"，不能点开、没有书签，能删
+func _check_outdated() -> void:
+	var path := RunRecord.dir.path_join("20000103-0000-out.json.gz")
+	var old := RunRecord.read(RunRecord.dir.path_join(RunRecord.files()[-1]))
+	old.header.format = RunRecord.FORMAT - 1
+	JsonIO.write(path, JSON.stringify(old).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	if not RunRecord.read(path).is_empty() or RunRecord.format_of(path) != RunRecord.FORMAT - 1:
+		_fail("别的格式的记录：读不出来，认得出是哪个格式")
+	runner.click_tile(runner.solo_box(manager).find_child("Records", true, false))
+	await runner._frames(2)
+	var list = manager.current_scene
+	while list.loading():
+		await runner._frames(1)
+	var rows: Array = list._rows.get_children().filter(func(r): return r.get_meta("path") == path)
+	if rows.size() != 1:
+		_fail("别的格式的记录在列表里有一行")
+	else:
+		var row: TilePanel = rows[0]
+		var texts: Array = row.find_children("*", "Label", true, false).map(func(l): return l.text)
+		if texts != [RecordList.file_time(path.get_file()), tr("ui.records.outdated")] or row.clickable \
+				or row.find_child("Keep", true, false) != null or row.find_child("Delete", true, false) == null:
+			_fail("别的格式的记录：只写时间和“来自旧版本”，不能点开、没有书签，能删：%s" % [texts])
+		row.find_child("Delete", true, false).pressed.emit()
+		await runner._frames(1)
+		list.find_children("*", "Dialog", true, false)[0]._close(true)
+		await runner._frames(2)
+		if FileAccess.file_exists(path):
+			_fail("别的格式的记录：确认删除之后文件没了")
+	DirAccess.remove_absolute(path)
+	manager.load_menu_scene()
+	await runner._frames(2)
 
 
 ## 列表：从选择框进；几局、每一行；留着、删除；返回回到选择框

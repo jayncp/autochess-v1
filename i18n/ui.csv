@@ -315,6 +315,7 @@ ui.records.delete_title,删除这一局的记录？
 ui.records.delete,删除
 ui.records.abandon,未完成
 ui.records.broken,这一局的记录读不了
+ui.records.outdated,来自旧版本
 ui.records.difficulty_easy,简单
 ui.records.share,分享
 ui.records.share_failed,这台设备上不能分享
