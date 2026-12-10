@@ -64,7 +64,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 冒险模式正在打的一局（规则见 [../plans/adventure-logic.md](../plans/adventure-logic.md) 3.7、3.8）。和进度分开，**只有一份**：
 
-- 存档点有三处：进入回合、选定天赋、选定对手（选定天赋这类玩家的操作是 `AdventureRun.SAVE_OPS`，做成之后 `save_point` 存一次；以后的选定事件、事件办完也加在这里）。每个存档点整份覆盖。选定天赋存的是选定之后的状态，连同这之前的买卖、摆阵、用掉的效果牌；删天赋不存。有天赋没选时不能选对手，所以选定天赋总在选定对手之前；选定对手之后不再存（`save_point` 不存），开战也不存档（只把 `attempt` 加一写进去），所以战斗中途退出、"重来"读到的都是选定对手那一刻。
+- 存档点：进入回合、选定天赋、选定事件、事件办完或放弃（停下也算办完）、选定对手。选定天赋、事件这类玩家的操作在 `AdventureRun.SAVE_OPS` 里（`choose_talent`、`choose_event`、`event_step`、`skip_event`），做成之后由 `is_save_point` 判断这一刻是不是存档点：还没选定对手，事件也没有办到一半（办了一步、还没办完：变化、熔炼做了一次还没停）。每个存档点整份覆盖。存的是做成之后的状态，连同这之前的买卖、摆阵、用掉的效果牌；删天赋、办到一半的那一步不存。魔鬼交易选定就成交并存档，退出重进救不回来。有天赋、事件没处理完时不能选对手，所以这些存档点总在选定对手之前；选定对手之后不再存，开战也不存档（只把 `attempt` 加一写进去），所以战斗中途退出、"重来"读到的都是选定对手那一刻。
 - 随机的结果不另外存档（`docs/plans/target-items.md` 第 2 节）：用效果牌（进化、重铸、置换、呼朋引伴、见机行事）、开卡包之后退出再进来，回到最近的存档点，换一个操作顺序会得到不一样的随机结果，允许。
 - 一局结束（出局、通关、止步）时删掉。这一局的对局记录另存（第 5 节）。
 
@@ -75,10 +75,11 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
   "attempt": 0,
   "run": {
     "seed": "123", "difficulty": "easy",
-    "player": {"version": 5, "turn": 3, "gold": 14, "life": 5, "max_life": 5, "pending_talents": [], "pending_cards": [], "hand": [...], ...},
+    "player": {"version": 6, "turn": 5, "gold": 14, "life": 5, "max_life": 5, "pending_talents": [], "pending_cards": [],
+      "pending_events": [{"offer": ["supply", "copy"], "event": "", "steps": 0}], "event_log": [], "next_event": "", "hand": [...], ...},
     "foes": [{"code": "soldier / angel", "tier": 1, "system": "mixed", "pack": "star_2", "strong": false}, {...}],
     "picked": -1, "results": ["win", "loss"], "used": ["..."],
-    "rng": {"seed": "...", "state": "..."}
+    "rng": {"seed": "...", "state": "..."}, "event_rng": {"seed": "...", "state": "..."}
   }
 }
 ```
@@ -88,15 +89,16 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `version` | 文件格式的版本，现在是 1 |
 | `battle_version` | 写的时候的 `BattleSim.VERSION`：战斗规则变了，对手库的强度不再作数 |
 | `attempt` | 这是第几次打这个对手（开战时加一，选定对手时清零）；不在 `run` 里，"重来"不退回 |
-| `run.seed`、`run.difficulty` | 种子（字符串）和难度；读的时候按难度现读回合表、对手库和天赋（`data/adventure.json`、`data/opponents.json`、`data/talents.json`），三次天赋的品质顺序按种子重新抽（和开局时一样） |
-| `run.player` | 玩家的对局状态 `RunState.to_dict()`：回合、金币、经验、等级、按玩家存的经济规则、这个回合是不是负债（回合开始时发完钱金币还小于 0）、牌库（含随机数）、商店、手牌（含效果牌）、队列（手牌、队列里一张牌是一项：角色 `{card, tags, equip}`，`equip` 是装着的装备，自己也是一项 `{card, tags}`，没带是 `{}`；单独的装备、效果牌 `{card, tags}`；`tags` 是跟着这张牌走的加成的标签，见 `docs/plans/card-tags.md`；成长装备是衍生卡 `growth_gear_1`、`growth_gear_2`，每回合加的战斗力是带着它的角色身上一条普通的战斗力标签，来源是这件装备）、生命和上限、待选的天赋 `pending_talents`（排队，先来的先选：摆出来的 6 张天赋，每个位置明的和盖着的）、待选的牌 `pending_cards`（后来的在后面、先选：打开了的卡包摆出来的几张、天赋给的几张、置换摆出来的几张 `{kind: "swap", item, cards}`，被置换的那一项身上带着 `swapping: true`）、选了的天赋（每条的回合、第几次、谁给的、每条效果的计数、记住的牌、存入的金币）、天赋池（含随机数、删掉的）、三次天赋的品质（改过的）、玩家的随机数。天赋一直生效的（改数的条目、金币的下限、这个回合不能做的操作、全队的加成）不存，读的时候按 `data/talents.json` 现算；全队的加成给哪些牌按场上的阵容现算，不在牌上（"每回合永久 +1"这种存在牌上的标签除外）。`RunState.VERSION` 现在是 5 |
-| `run.foes` | 这个回合的两个对手（弱的在前）：阵容码（英文 id）、档、体系、赢了给的卡包、是不是强的 |
+| `run.seed`、`run.difficulty` | 种子（字符串）和难度；读的时候按难度现读回合表、对手库、天赋和事件（`data/adventure.json`、`data/opponents.json`、`data/talents.json`、`data/events.json`），三次天赋的品质顺序按种子重新抽（和开局时一样） |
+| `run.player` | 玩家的对局状态 `RunState.to_dict()`：回合、金币、经验、等级、按玩家存的经济规则、这个回合是不是负债（回合开始时发完钱金币还小于 0）、牌库（含随机数）、商店、手牌（含效果牌）、队列（手牌、队列里一张牌是一项：角色 `{card, tags, equip}`，`equip` 是装着的装备，自己也是一项 `{card, tags}`，没带是 `{}`；单独的装备、效果牌 `{card, tags}`；`tags` 是跟着这张牌走的加成的标签，见 `docs/plans/card-tags.md`；成长装备是衍生卡 `growth_gear_1`、`growth_gear_2`，每回合加的战斗力是带着它的角色身上一条普通的战斗力标签，来源是这件装备）、生命和上限、待选的天赋 `pending_talents`（排队，先来的先选：摆出来的 6 张天赋，每个位置明的和盖着的）、待选的牌 `pending_cards`（后来的在后面、先选：打开了的卡包摆出来的几张、天赋给的几张、置换和事件"变化"摆出来的几张 `{kind: "swap", item: 效果牌或事件的 id, cards}`（被置换的那一项身上带着 `swapping: true`，角色身上的装备也可以）、事件"熔炼"摆出来的几张 `{kind: "event", event, cards}`）、待处理的事件 `pending_events`（排队：`{offer: 摆出的两个, event: 选了哪个, steps: 办了几步}`）、处理过的事件 `event_log`（`{event, turn, steps, end}`，`end` 是 `done` 办过、`skip` 放弃）、调试版指定的下一个事件 `next_event`、选了的天赋（每条的回合、第几次、谁给的、每条效果的计数、记住的牌、存入的金币）、天赋池（含随机数、删掉的）、三次天赋的品质（改过的）、玩家的随机数。天赋一直生效的（改数的条目、金币的下限、这个回合不能做的操作、全队的加成）不存，读的时候按 `data/talents.json` 现算；全队的加成给哪些牌按场上的阵容现算，不在牌上（"每回合永久 +1"这种存在牌上的标签除外）。`RunState.VERSION` 现在是 6 |
+| `run.foes` | 这个回合的两个对手（弱的在前）：阵容码（英文 id）、档、体系、赢了给的卡包、是不是强的；精英的回合只有一个，`pack` 是 `""`，`elite` 是办了的精英事件的 id |
 | `run.picked` | 选定了第几个，没选是 -1 |
 | `run.results` | 打过的每个回合的结果：`win`、`draw`、`loss` |
 | `run.used` | 这一局出现过的对手的阵容码（不再抽到） |
 | `run.rng` | 对手和卡包的抽取用的随机数（种子和状态都是字符串，64 位整数经过 JSON 会丢精度） |
+| `run.event_rng` | 事件的抽取用的随机数（同上），不占对手的 |
 
-**不能重抽**：牌库、玩家、天赋池、对手四个随机数的状态都在存档里；两个对手和卡包、天赋的 6 张在进入回合时就抽好（天赋要在选对手之前选，重来改不了）；卡包打开时才抽，重进之后按同样的顺序操作，开出来的一样。
+**不能重抽**：牌库、玩家、天赋池、对手、事件五个随机数的状态都在存档里；两个对手和卡包、天赋的 6 张、事件的两个在进入回合时就抽好（天赋要在选对手之前选，重来改不了）；卡包打开时才抽，重进之后按同样的顺序操作，开出来的一样。
 
 **读的时候**（`RunSave.check()`）：
 
@@ -111,7 +113,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 后四种这一局不能继续，由界面提示之后 `RunSave.clear()` 删掉。写法和 `save.json` 一样（先写 `.tmp`、留 `.bak`）。一局的存档不做升级：`RunState` 的格式改了（`RunState.VERSION` 加一），旧的直接作废（`old`）。
 
-**数据用宽松的规则**：卡、天赋、效果牌、对手库、回合表、经济规则的数值变了，存着的一局照样接着打（数值按现在的数据算；经济规则是开局时复制进 `run.player.economy` 的那份）。只有这一局里用到的 id 认不得时作废：牌库、商店、手牌、队列、待选的牌里的卡和效果牌，记住的牌，选了的、待选的、天赋池里的天赋（单人的），两个对手的阵容和卡包，难度，牌上认不得的标签（以后版本的种类）。标签里存的是打上去时的数，调了数值也不变。天赋的效果条数变了时，它的计数（`counts`、`fired`）按现在的条数补 0 或截掉。中途换过数据的一局在对局记录里看得出来（第 5 节）。
+**数据用宽松的规则**：卡、天赋、效果牌、对手库、回合表、经济规则的数值变了，存着的一局照样接着打（数值按现在的数据算；经济规则是开局时复制进 `run.player.economy` 的那份）。只有这一局里用到的 id 认不得时作废：牌库、商店、手牌、队列、待选的牌里的卡和效果牌，记住的牌，选了的、待选的、天赋池里的天赋（单人的），待处理的、处理过的事件，两个对手的阵容和卡包（精英的事件），难度，牌上认不得的标签（以后版本的种类）。标签里存的是打上去时的数，调了数值也不变。天赋的效果条数变了时，它的计数（`counts`、`fired`）按现在的条数补 0 或截掉。中途换过数据的一局在对局记录里看得出来（第 5 节）。
 
 ## 3. 写入和读取
 
@@ -143,7 +145,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 存档目录下的 `records/adventure/`：
 
-- **正在打的一局**：`current.json`（JSON，不压缩），和 `run.json` 同一个时机写（进入回合、选定天赋、选定对手、开战），先写 `.tmp` 再改名。退出再进来接着记，先记一笔 `resume`（读回最近的存档点）。读档时 `current.json` 不是这一局的（没有、种子或难度不同、回合对不上），就把它记成放弃，从这里重新记：读回来的是回合开始就从这一回合记起，已经选了对手就从下一回合记起。
+- **正在打的一局**：`current.json`（JSON，不压缩），和 `run.json` 同一个时机写（进入回合、选定天赋、选定事件、事件办完或放弃、选定对手、开战），先写 `.tmp` 再改名。退出再进来接着记，先记一笔 `resume`（读回最近的存档点）。读档时 `current.json` 不是这一局的（没有、种子或难度不同、回合对不上），就把它记成放弃，从这里重新记：读回来的是回合开始就从这一回合记起，已经选了对手就从下一回合记起。
 - **打完的一局**（出局、通关、止步）：写成 `<结束的时间>-<结果>.json.gz`（如 `20261210-2135-clear.json.gz`，gzip 压缩的 JSON；同一分钟已经有记录时，不管结果，接着加 `-2`、`-3`，列表按时间和这个数排，新的在前），删掉 `current.json`。
 - **没打完就开了新的一局**：`current.json` 写成 `<时间>-abandon.json.gz`。
 - 留最近 100 局（按文件名，前面是结束的时间），更早的自动删；标记了"留着"的文件名结尾加 `-keep`（如 `20261210-2135-clear-keep.json.gz`），不删，也不算在这 100 局里。标记和取消就是改名，清理只看文件名，不读文件。一局压缩后约 8 KB。一个回合都没记到的不写。
@@ -154,7 +156,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 ```json
 {
   "header": {
-    "format": 3, "game_version": "0.2.0", "battle_version": 12, "state_version": 5,
+    "format": 4, "game_version": "0.2.0", "battle_version": 12, "state_version": 6,
     "content": [{"name": "base", "version": "0.2.0", "fingerprint": "31c57d96f3604fdc"}],
     "mode": "adventure", "started": "2026-12-10T21:02:11", "ended": "2026-12-10T21:35:40",
     "seed": "123", "difficulty": "easy", "end": "clear", "platform": "pc", "debug": false
@@ -166,6 +168,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
       "picked": 0, "result": "win", "rewinds": 0, "retries": 0,
       "at_start": {"gold": 4, "level": 1, "xp": 0, "life": 5}, "at_battle": {"gold": 0, "level": 1, "xp": 0, "life": 5},
       "lineup": [{"card": "tiger", "equip": "", "tags": [{"kind": "strength", "amount": 5, "source": "t139"}], "equip_tags": []}, {"...": "..."}], "talents": [], "packs": [{"item": "star_2", "card": "porcupine"}],
+      "event": {"offer": [], "event": "", "end": "", "steps": 0},
       "start": {"seed": "123", "difficulty": "easy", "player": {"...": "..."}, "foes": ["..."], "picked": -1, "results": [], "used": [], "rng": {}},
       "ops": [
         {"op": "buy", "args": [1], "card": "tiger"},
@@ -182,7 +185,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 | 字段 | 说明 |
 |---|---|
-| `format` | 记录格式的版本，现在是 3（2 的单位没有标签、对局状态里的牌是 `{card, equip}`；1 的阵容是 `[角色, 装备]` 的数组、"留着"在文件头里；旧的照样能看概要、看战斗，不能重演） |
+| `format` | 记录格式的版本，现在是 4（3 没有事件：回合没有 `event`、存档点的那一笔不带 `save`；2 的单位没有标签、对局状态里的牌是 `{card, equip}`；1 的阵容是 `[角色, 装备]` 的数组、"留着"在文件头里；旧的照样能看概要、看战斗，不能重演） |
 | `game_version` | 开始记的时候游戏的版本（项目设置里的 `application/config/version`） |
 | `battle_version`、`state_version` | `BattleSim.VERSION`、`RunState.VERSION`。一局中途不会变（变了 `run.json` 读不了） |
 | `content` | 内容来源，一项一个：名字、版本、数据的指纹。现在只有 `base`（游戏自带的数据）；以后有模组就多几项 |
@@ -191,7 +194,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `seed`、`difficulty` | 种子（字符串）、难度，同 `run.json` |
 | `end` | 怎么结束的：`out` 出局、`clear` 通关、`stop` 止步、`abandon` 没打完就放弃；正在打的是 `""` |
 | `platform` | `mobile` 或 `pc` |
-| `debug` | 用没用过调试入口（调试版的加金币） |
+| `debug` | 用没用过调试入口（调试版的加金币、拿一张效果牌、指定下一个事件） |
 
 每个回合 `rounds[]`（从开始记的那个回合起，一个回合一项）：
 
@@ -199,25 +202,26 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 |---|---|
 | `turn` | 第几回合 |
 | `fingerprint` | 这个回合开始时的数据指纹 |
-| `foes` | 两个对手，同 `run.json` 的 `foes`（阵容码、档、体系、赢了给的卡包、是不是强的） |
+| `foes` | 两个对手，同 `run.json` 的 `foes`（阵容码、档、体系、赢了给的卡包、是不是强的；精英的回合只有一个） |
 | `picked` | 选了哪个，没选是 -1 |
 | `result` | 结算了的结果 `win`、`draw`、`loss`，没结算是 `""` |
 | `rewinds`、`retries` | 调整阵容、重来这回合各几次 |
 | `at_start`、`at_battle` | 回合开始、最后一次开战时的金币、等级、经验、生命（没开战是 `{}`） |
 | `lineup` | 最后一次开战时我方的阵容：每个单位一项 `{card, equip, tags, equip_tags}`（没带装备是 `""`；`tags` 是开战时角色身上的全部标签：牌自己的和全队的加成现算的，`equip_tags` 是装备的） |
 | `talents` | 这个回合拿到的天赋（含别的天赋给的） |
-| `packs` | 这个回合开的卡包和选的牌 `{item, card}`（被重来退回去的不算） |
+| `packs` | 这个回合开的卡包和选的牌 `{item, card}`（被重来退回去的不算；置换、事件摆出来的不算） |
+| `event` | 这个回合的特殊事件：`offer` 摆出的两个（没有事件是 `[]`）、`event` 选了哪个、`end` 怎么结束的（`done` 办过、`skip` 放弃，还没处理完是 `""`）、`steps` 办了几步 |
 | `start` | 这个回合开始时的完整状态（`AdventureRun.to_dict()`，同 `run.json` 的 `run`） |
 | `ops` | 这个回合做成了的每一步操作，按先后（见下） |
 | `battles` | 每次开战：选的第几个对手、双方的阵容（`enemy` 对手、`mine` 我方，单位同 `lineup`）、结果、财富的金币。战斗的过程不存，按阵容和标签重算（看战斗、重演） |
 
-**操作** `ops[]`：`op` 是方法名，`args` 是调用时的参数原样（位置是 `[区域, 下标]`，区域是 `hand`、`lineup`、`shop`）；操作针对的牌或天赋另记 id：`card`（买、卖、摆的牌（卖掉的可以是效果牌，得 0 金币），用掉的效果牌，选的牌）、`item`（选的牌来自哪个卡包）、`talent`（选的、删的天赋，天赋给的选牌）。没做成的操作不记。
+**操作** `ops[]`：`op` 是方法名，`args` 是调用时的参数原样（位置是 `[区域, 下标]`，区域是 `hand`、`lineup`、`shop`）；操作针对的牌或天赋另记 id：`card`（买、卖、摆的牌（卖掉的可以是效果牌，得 0 金币），用掉的效果牌，选的牌）、`item`（选的牌来自哪个卡包）、`talent`（选的、删的天赋，天赋给的选牌）、`event`（选的、办的、放弃的事件，事件摆出来的选牌）。做成之后是存档点的那一笔带 `save: true`（`AdventureRun.is_save_point`：选定天赋、选定事件、事件办完或放弃）。没做成的操作不记。
 
 | 种类 | 操作 |
 |---|---|
-| 备战（`RunState.PLAYER_OPS`） | `refresh`、`set_locked`、`buy`、`buy_level`、`sell`、`drop`（摆阵的每种拖放）、`split`、`unequip`、`sort_hand`、`use`（对着一张牌用的效果牌多一个目标的位置：`[区域, 下标]`，角色身上的装备是 `[区域, 下标, "equip"]`）、`choose_card`、`discard_talent`、`choose_talent`、`debug_gold`（调试的加金币）、`debug_item`（调试的拿一张效果牌） |
+| 备战（`RunState.PLAYER_OPS`） | `refresh`、`set_locked`、`buy`、`buy_level`、`sell`、`drop`（摆阵的每种拖放）、`split`、`unequip`、`sort_hand`、`use`（对着一张牌用的效果牌多一个目标的位置：`[区域, 下标]`，角色身上的装备是 `[区域, 下标, "equip"]`）、`choose_card`、`discard_talent`、`choose_talent`、`choose_event`（两个里选一个）、`event_step`（办一步：选项、目标的位置）、`skip_event`（放弃或停下）、`debug_gold`（调试的加金币）、`debug_item`（调试的拿一张效果牌）、`debug_event`（调试的指定下一个事件） |
 | 流程（`AdventureRun.FLOW_OPS`） | `pick_opponent`、`battle`、`rewind`（调整阵容）、`retry`（重来这回合）、`settle`（结算，之后是下一个回合） |
-| 读档 | `resume`：退出再进来，读回最近的存档点（回合开始、选定天赋或选定对手那一刻；之后的操作不算数，`RunRecord.effective`）；另记当时的数据指纹 `fingerprint` |
+| 读档 | `resume`：退出再进来，读回最近的存档点（回合开始、带 `save` 的那一笔或选定对手那一刻；之后的操作不算数，`RunRecord.effective`）；另记当时的数据指纹 `fingerprint` |
 
 重来、读档也是一步操作，之后的接着往下记：文件里是玩家真实做过的全部事情。
 
@@ -228,7 +232,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | 游戏版本（`game_version`） | 每个阶段性成果加中间一位，中间的试玩包加最后一位 | 手动，项目设置里；设置页面最下面显示 |
 | 记录格式（`format`） | 文件的结构变了 | 手动（`RunRecord.FORMAT`） |
 | 战斗规则、对局状态 | 已有的规则（`BattleSim.VERSION`、`RunState.VERSION`） | 手动 |
-| 数据的指纹（`fingerprint`） | 八个数据文件任何一个的内容变了：`cards`、`awakened`、`derived`、`talents`、`items`、`economy`、`adventure`、`opponents`。文字、卡图、界面不算 | 自动：SHA-256 的前 16 位十六进制，第一次用到时算一次（`GameVersion.fingerprint()`） |
+| 数据的指纹（`fingerprint`） | 九个数据文件任何一个的内容变了：`cards`、`awakened`、`derived`、`talents`、`items`、`events`、`economy`、`adventure`、`opponents`。文字、卡图、界面不算 | 自动：SHA-256 的前 16 位十六进制，第一次用到时算一次（`GameVersion.fingerprint()`） |
 
 - **能不能重演**（`RunRecord.replayable`）：记录格式、战斗规则、对局状态的版本和现在的游戏一样，内容来源只有 `base`，每个回合（和每次读档）的数据指纹都和现在的一样。不一样时概况和每回合的内容照样能看，只是不能重演。
 - **能不能重看一个回合的战斗**（`RunRecord.watchable`，对局记录的页面的"看战斗"）：按记录里最后一次开战的双方阵容和标签重算，只要战斗规则的版本一样、双方的卡和标签现在都认得就能看；数据的指纹不看。重算出来的结果或财富和记录里的不一样（`RunRecord.same_fight`，数值变了）时提示"数据变了，这场战斗和当时不一样"，不播。
