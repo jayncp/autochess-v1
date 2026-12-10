@@ -2050,12 +2050,16 @@ func _check_safe_area() -> void:
 
 	# 冒险模式的备战页面：齿轮、经济区的按钮、战斗区的按钮点击范围不小于 110、不重叠，都在安全区里面；
 	# 商店的牌、卡位、手牌那一排、卖出的判定范围、左下角的牌子也在里面（卖出的底色铺到屏幕边）
+	# （开发模式开着：齿轮、收起下面的"调试"也算进去）
 	AdventureRun.start(3, "easy", false)
+	var dev_mode := GameSettings.dev_mode
+	GameSettings.dev_mode = true
 	var build: Control = load("res://scenes/adventure/build.tscn").instantiate()
 	view.add_child(build)
 	await _frames(2)
 	var econ: EconPanel = build.econ
-	var econ_buttons: Array = [build.get_node("Gear"), econ.level_block, econ.upgrade, econ.refresh_button, econ.lock_button]
+	var econ_buttons: Array = [build.get_node("Gear"), build.fold_button, build.debug_button, econ.level_block, econ.upgrade, econ.refresh_button,
+		econ.lock_button]
 	check_hits.call("备战页面的齿轮和经济区", econ_buttons)
 	var battle_buttons: Array = build.battle.find_children("*", "HitButton", true, false) + [build.start_button]
 	check_hits.call("备战页面的战斗区", battle_buttons)
@@ -2095,7 +2099,8 @@ func _check_safe_area() -> void:
 	# 收起成细栏：细栏里的简写和经济区的按钮、齿轮、收起按钮，点击范围不小于 110、不重叠，都在安全区里面；队列让开齿轮那一竖条
 	build.set_collapsed(true)
 	await _frames(2)
-	var bar_buttons: Array = build.minis + [econ.refresh_button, econ.lock_button, econ.level_block, econ.upgrade, build.get_node("Gear"), build.fold_button]
+	var bar_buttons: Array = build.minis + [econ.refresh_button, econ.lock_button, econ.level_block, econ.upgrade, build.get_node("Gear"), build.fold_button,
+		build.debug_button]
 	check_hits.call("备战页面收起后的细栏", bar_buttons)
 	for control in bar_buttons:
 		inside.call("细栏的 " + control.name, hit.call(control), safe)
@@ -2110,11 +2115,13 @@ func _check_safe_area() -> void:
 		fail.call("拖动层的区域让开大图后不应是负的宽")
 	build.board.cancel_drag()
 	var last_slot: CardSlot = build.slots[6]
-	if hit.call(build.fold_button).intersects(Rect2(last_slot.global_position - last_slot.size / 2, last_slot.size).grow(-1)):
-		fail.call("收起后队列应让开收起按钮")
+	for button in [build.fold_button, build.debug_button]:
+		if hit.call(button).intersects(Rect2(last_slot.global_position - last_slot.size / 2, last_slot.size).grow(-1)):
+			fail.call("收起后队列应让开 %s" % button.name)
 	build.set_collapsed(false)
 	await _check_adventure_safe(build, view, safe, fail, hit, inside, check_hits)
 	await _check_debug_safe(build, safe, inside, check_hits)
+	GameSettings.dev_mode = dev_mode
 	AdventureRun.current = null
 	view.free()
 	global_var.touch = touch

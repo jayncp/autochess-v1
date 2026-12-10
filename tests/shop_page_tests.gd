@@ -419,20 +419,27 @@ func _check_target_items() -> void:
 		_fail("选了第一张：老虎原地换成它（凑齐三张时合成觉醒），标签留着，实际 %s" % [state.lineup_slots[0]])
 
 
-## 菜单：继续、设置、保存并退出（不确认，最后检查）；开发模式开着时多一项"调试"（调试控制台：金币 +50 不关、拿一张效果牌）
+## 菜单：继续、设置、保存并退出（不确认，最后检查），开发模式开着也一样；开发模式开着时收起商店下面有"调试"（调试控制台：金币 +50 不关、
+## 拿一张效果牌），关着时没有；在菜单里的设置开关了开发模式，关掉设置时"调试"跟着变
 func _check_menu(_manager: Node) -> void:
-	GameSettings.dev_mode = false
-	var menu: GameMenu = page.open_menu()
-	var items: Array = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
-	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.adventure.save_quit"]:
-		_fail("开发模式关着：菜单项应是继续、设置、保存并退出，实际 %s" % [items])
-	menu.close()
-	GameSettings.dev_mode = true
-	menu = page.open_menu()
-	items = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
-	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.adventure.debug", "ui.adventure.save_quit"]:
-		_fail("开发模式开着：菜单项应是继续、设置、调试、保存并退出，实际 %s" % [items])
-	menu.find_child("Debug", true, false).pressed.emit()
+	for dev in [false, true]:
+		GameSettings.dev_mode = dev
+		var menu: GameMenu = page.open_menu()
+		var items: Array = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
+		if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.adventure.save_quit"]:
+			_fail("菜单项应是继续、设置、保存并退出，实际 %s" % [items])
+		var settings: Modal = menu.open_settings()
+		settings.close()
+		await runner._frames(1)
+		if page.debug_button.visible != dev:
+			_fail("开发模式%s：关掉设置后“调试”应%s" % ["开着" if dev else "关着", "出现" if dev else "藏起来"])
+		menu.close()
+		await runner._frames(1)
+	var fold: Rect2 = page.fold_button.get_global_rect()
+	var debug: Rect2 = page.debug_button.get_global_rect()
+	if not is_equal_approx(debug.position.x, fold.position.x) or debug.position.y <= fold.end.y or debug.intersects(page.econ.get_global_rect()):
+		_fail("“调试”应在收起的正下方、不碰经济区：收起 %s，调试 %s" % [fold, debug])
+	page.debug_button.pressed.emit()
 	await runner._frames(1)
 	var consoles := page.find_children("*", "DebugConsole", true, false)
 	if consoles.size() != 1:

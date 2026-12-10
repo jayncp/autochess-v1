@@ -1,6 +1,6 @@
 class_name DebugConsole
 extends Modal
-## 调试控制台（docs/plans/debug-tools.md 第 4 节）：冒险的备战页面里齿轮菜单的"调试"打开，开发模式（GameSettings.dev_mode）开着才有。
+## 调试控制台（docs/plans/debug-tools.md 第 4 节）：冒险的备战页面右上角收起商店下面的"调试"打开，开发模式（GameSettings.dev_mode）开着才有。
 ## 对话框的框（右上角叉、点框外关闭），一组一行：左边组名，右边一排按钮。
 ## - 资源：金币 +10、+50，生命 +1（满了灰着）。点了不关，可以连着点；
 ## - 回合：赢这一回合、输这一回合（不开战，走平常的结算；有天赋、事件、待选的牌没处理完时灰着）；

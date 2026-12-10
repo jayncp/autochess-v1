@@ -172,7 +172,6 @@ ui.shop.sell,卖出
 ui.shop.sell_action,卖出 +%d
 ui.shop.equip_back,装备回手牌
 ui.shop.no_slot,没有空位
-ui.adventure.debug,调试
 ui.debug.title,调试
 ui.debug.resources,资源
 ui.debug.gold_10,金币 +10

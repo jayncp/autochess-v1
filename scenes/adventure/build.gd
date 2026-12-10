@@ -4,7 +4,7 @@ extends Control
 ## 三条横带：上排商店（4 张角色、2 件装备）和右边的经济区，中间我方队列（7 格，按等级解锁），下排左下角的牌子（RunPlaque：回合、生命、
 ## 天赋的座）、手牌和右边的战斗区（这一回合的对手 FoeRow；查看对手、特殊事件（有事件没处理完时亮，打开事件的弹窗）、整理手牌；
 ## 选对手 / 开始战斗）。
-## 齿轮在右上角（统一交互的约定），经济区让开它。
+## 齿轮在右上角（统一交互的约定），下面是收起商店、开发模式开着时的"调试"（打开调试控制台），经济区让开这一竖条。
 ## 状态是唯一的事实：备战那一半问 RunState，一局的流程问 AdventureRun；页面不另存金币、商店、手牌、队列、对手，每个操作调它们的方法，
 ## 按 Outcome 给反馈、按事件重新摆卡（apply）；数和"能不能"都问它们的查询。存不存档是 AdventureRun 的事。
 ## 卡牌和拖放在 BuildBoard（cards），手牌的排法沿用闯关布阵的 player_hand。
@@ -23,7 +23,7 @@ const MARGIN := 14.0
 const GAP_ROW := 32.0
 ## 队列和手牌之间
 const GAP_AH := 24.0
-## 齿轮那一竖条的宽（齿轮在安全区的右上角，经济区、收起时的队列让开它；手机上让开点击范围）
+## 齿轮那一竖条的宽（齿轮在安全区的右上角，下面是收起商店、开发模式的调试；经济区、收起时的队列让开它；手机上让开点击范围）
 const GEAR_STRIP := {false: GameMenu.GEAR_INSET.x + GameMenu.GEAR_SIZE + 12, true: GameMenu.GEAR_INSET.x + (GameMenu.GEAR_SIZE + HitButton.HIT) / 2 + 8}
 ## 经济区、战斗区的宽：PC、手机
 const RIGHT_W := {false: 352.0, true: 420.0}
@@ -41,7 +41,7 @@ const BAND := 60.0
 const BAR_HEIGHT := {false: 100.0, true: 110.0}
 const BAR_PAD := 14.0
 const MINI_GAP := 10.0
-## 齿轮下面的收起 / 展开按钮离齿轮多远（手机上两个的点击范围各 110、不重叠）
+## 齿轮下面的收起 / 展开按钮离齿轮多远、调试离收起多远（手机上点击范围各 110、不重叠）
 const FOLD_GAP := {false: 12.0, true: 44.0}
 ## 战斗区：图标按钮的图形边长、开始战斗的高
 const ICON_BUTTON := {false: 66.0, true: 96.0}
@@ -87,6 +87,8 @@ var peek := CardPeek.new()
 ## 商店收起成细栏（这一页里记着，不存档）
 var collapsed := false
 var fold_button: HitButton
+## 收起下面的"调试"（开发模式开着时才有，打开调试控制台）
+var debug_button: HitButton
 var shop_bar := Control.new()
 var minis: Array[ShopMini] = []
 ## 按住 Tab 显示的快捷键（PC）
@@ -143,11 +145,12 @@ func _ready() -> void:
 	_auto_open_talent.call_deferred()
 
 
-## 齿轮菜单：继续、设置、（开发模式）调试，保存并退出（不再确认：存档已经是最近的存档点那一刻的，不另存）
+## 齿轮菜单：继续、设置、保存并退出（不再确认：存档已经是最近的存档点那一刻的，不另存）。
+## 在盖着的设置里开关了开发模式：关掉设置时"调试"跟着出现、消失
 func open_menu() -> GameMenu:
-	var extra := [["ui.adventure.debug", DEBUG_ICON, open_console]] if GameSettings.dev_mode else []
-	var menu := GameMenu.open(self, false, false, extra, "ui.adventure.save_quit", SAVE_ICON)
+	var menu := GameMenu.open(self, false, false, "ui.adventure.save_quit", SAVE_ICON)
 	menu.back_pressed.connect(func(): back_to_menu.emit())
+	menu.settings_closed.connect(func(): debug_button.visible = GameSettings.dev_mode)
 	return menu
 
 
@@ -161,7 +164,7 @@ func open_status() -> RunStatus:
 	return status
 
 
-## 调试控制台（开发模式，docs/plans/debug-tools.md 第 4 节）：每一项都是一步记进对局记录的操作，做完按结果重新摆
+## 调试控制台（开发模式，docs/plans/debug-tools.md 第 4 节；收起下面的"调试"打开）：每一项都是一步记进对局记录的操作，做完按结果重新摆
 func open_console() -> DebugConsole:
 	return DebugConsole.open(self)
 
@@ -704,10 +707,12 @@ func _layout() -> void:
 	var side := 20.0 if touch else 40.0
 	var right_w: float = RIGHT_W[touch]
 
-	# 齿轮下面是收起 / 展开商店
+	# 齿轮下面是收起 / 展开商店，再下面是调试
 	var gear_top: float = HitButton.top_inset() + safe.top
 	fold_button.position = Vector2(x1 - GameMenu.GEAR_INSET.x - GameMenu.GEAR_SIZE, gear_top + GameMenu.GEAR_SIZE + FOLD_GAP[touch])
 	fold_button.size = Vector2.ONE * GameMenu.GEAR_SIZE
+	debug_button.position = fold_button.position + Vector2(0, GameMenu.GEAR_SIZE + FOLD_GAP[touch])
+	debug_button.size = fold_button.size
 	shop_frame.visible = not collapsed and state.card_offer().is_empty()
 	shop_bar.visible = collapsed
 	board.show_shop = not collapsed and state.card_offer().is_empty()
@@ -885,12 +890,17 @@ func _draw_bar() -> void:
 
 # ---------- 搭界面 ----------
 
-## 齿轮下面的收起 / 展开按钮和收起后的细栏（简写按钮；经济区在细栏里时由 econ 自己排）
+## 齿轮下面的收起 / 展开按钮、开发模式的调试和收起后的细栏（简写按钮；经济区在细栏里时由 econ 自己排）
 func _build_bar() -> void:
 	fold_button = HitButton.make(load("res://assets/ui/icons/fold_up.png"), GameMenu.GEAR_SIZE)
 	fold_button.name = "Fold"
 	fold_button.pressed.connect(func(): set_collapsed(not collapsed))
 	add_child(fold_button)
+	debug_button = HitButton.make(DEBUG_ICON, GameMenu.GEAR_SIZE)
+	debug_button.name = "Debug"
+	debug_button.visible = GameSettings.dev_mode
+	debug_button.pressed.connect(open_console)
+	add_child(debug_button)
 	shop_bar.mouse_filter = MOUSE_FILTER_IGNORE
 	shop_bar.draw.connect(_draw_bar)
 	shop_bar.visible = false

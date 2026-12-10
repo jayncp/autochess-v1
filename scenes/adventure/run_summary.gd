@@ -119,7 +119,7 @@ func _ready() -> void:
 
 ## 齿轮菜单：继续、设置、返回主菜单
 func open_menu() -> GameMenu:
-	var menu := GameMenu.open(self, false, false, [], "ui.adventure.main_menu", HOME)
+	var menu := GameMenu.open(self, false, false, "ui.adventure.main_menu", HOME)
 	menu.back_pressed.connect(func(): to_menu.emit())
 	return menu
 
