@@ -187,6 +187,7 @@ ui.adventure.mark_elite,精英
 ui.adventure.extra,额外
 ui.adventure.extra_from,来自
 ui.adventure.extra_from_talent,第 %d 回合的天赋
+ui.adventure.extra_from_debug,调试
 ui.adventure.mark_final,最终对手
 ui.adventure.mark_finale,收尾
 ui.adventure.tier_normal,普通

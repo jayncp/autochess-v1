@@ -3,7 +3,7 @@ extends Modal
 ## 这一局的概况（docs/plans/adventure-mvp-ui.md 4.1，样稿 mockups/adventure/build_status_*.png）：点左下角的牌子展开，挂在它上面，
 ## 尖角指着它；叉在面板自己的右上角，点框外也关。上面是回合进度（RoundTrack），标题旁边是图例；
 ## 下面是天赋，三个座一排：拿到的是徽章和说明（天赋还没有名字），没到的是座和"第 N 回合"；有额外的天赋（不占座的）时下面一行"额外"，
-## 每条是徽章、说明和小字的来源（"来自"那条天赋的小徽章和第几回合，或那个事件的图标和名字），三条一排、和座对齐，多了换行。
+## 每条是徽章、说明和小字的来源（"来自"那条天赋的小徽章和第几回合、那个事件的图标和名字，或"调试"），三条一排、和座对齐，多了换行。
 ## 再下面是选过的特殊事件（docs/plans/events.md 第 6 节）：一个一项，图标、名字和第几回合，放弃了的淡、写"（放弃）"；一个都没有时不画。
 
 const WIDTH_MARGIN := 12.0
@@ -189,28 +189,32 @@ func _extras(extras: Array, columns: int) -> VBoxContainer:
 	return box
 
 
-## 一条额外的天赋的来源（小字）："来自"，给它的天赋的小徽章和"第 N 回合的天赋"，或给它的事件的图标和名字
+## 一条额外的天赋的来源（小字）："来自"，按来源的种类：给它的天赋的小徽章和"第 N 回合的天赋"、给它的事件的图标和名字、"调试"
 func _source(entry: Dictionary) -> HBoxContainer:
 	var line := HBoxContainer.new()
 	line.name = "Source"
 	line.add_theme_constant_override("separation", 6)
 	var dim := Color(1, 0.94, 0.84, 0.6)
 	line.add_child(UiLabel.make(tr("ui.adventure.extra_from"), SANS_MEDIUM, 17, dim))
-	var icon: Control
+	var source: Dictionary = entry.source
 	var caption := ""
-	if entry.event != "":
-		var texture := TextureRect.new()
-		texture.texture = EventCard.icon(entry.event)
-		texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		texture.custom_minimum_size = Vector2.ONE * 24
-		icon = texture
-		caption = EventDB.event_name(entry.event)
-	else:
-		icon = TalentBadge.make(entry.from, 22)
-		var giver: Array = run.player.talents.filter(func(t): return t.id == entry.from)
-		caption = tr("ui.adventure.extra_from_talent") % int(giver[0].turn) if giver else ""
-	icon.size_flags_vertical = SIZE_SHRINK_CENTER
-	line.add_child(icon)
+	match source.kind:
+		"talent":
+			var badge := TalentBadge.make(source.id, 22)
+			badge.size_flags_vertical = SIZE_SHRINK_CENTER
+			line.add_child(badge)
+			var giver: Array = run.player.talents.filter(func(t): return t.id == source.id)
+			caption = tr("ui.adventure.extra_from_talent") % int(giver[0].turn) if giver else ""
+		"event":
+			var icon := TextureRect.new()
+			icon.texture = EventCard.icon(source.id)
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.custom_minimum_size = Vector2.ONE * 24
+			icon.size_flags_vertical = SIZE_SHRINK_CENTER
+			line.add_child(icon)
+			caption = EventDB.event_name(source.id)
+		"debug":
+			caption = tr("ui.adventure.extra_from_debug")
 	var label := UiLabel.make(caption, SANS_MEDIUM, 17, dim)
 	label.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
 	line.add_child(label)

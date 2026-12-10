@@ -383,7 +383,7 @@ func _test_formal_team() -> void:
 		state.gain(id)
 		state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, state.first_empty_slot()])
 	for id in ["t150", "t151"]:
-		TalentEngine.take(state, id, 1, "")
+		TalentEngine.take(state, id, 1)
 	var units: Array = state.lineup().map(func(u): return CardDB.combine(u[0], u[1], u[2], u[3]))
 	_same(units.map(func(u): return [u.special_skills.get("shelter", 0), u.special_skills.has("awaken")]),
 		[[1, false], [2, false], [2, false], [1, false], [1, true], [0, false], [0, false]], "神族都有庇护 +1；精灵里的第 3 位（精灵祭司）多一个战前唤醒")

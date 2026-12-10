@@ -356,7 +356,7 @@ func _test_tagged_record() -> void:
 	for unit in run.player.lineup_slots:
 		if unit:
 			unit.tags = [tag]
-	TalentEngine.take(run.player, "t139", 1, "")  # 全队的加成：上场的角色战斗力各 +5
+	TalentEngine.take(run.player, "t139", 1)  # 全队的加成：上场的角色战斗力各 +5
 	run._save()
 	DirAccess.remove_absolute(RunRecord.current_path())
 	run = AdventureRun.resume()

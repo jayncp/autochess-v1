@@ -199,10 +199,10 @@ func talent_seats() -> Array:
 	return seats
 
 
-## 额外的天赋（不占座的：别的天赋给的、事件给的），按拿到的先后：{id, from（给它的天赋）, event（给它的事件）}
+## 额外的天赋（不占座的：别的天赋给的、事件给的、调试版拿的），按拿到的先后：{id, source（来源 {kind, id}）}
 func extra_talents() -> Array:
 	return player.talents.filter(func(entry): return not RunState.picked_talent(entry)).map(func(entry):
-		return {"id": entry.id, "from": entry.from, "event": entry.event})
+		return {"id": entry.id, "source": entry.source})
 
 
 ## 生命的上限一开始是几（这个难度的生命）；现在的上限比它少的是被扣掉的（界面的裂开的灰心）

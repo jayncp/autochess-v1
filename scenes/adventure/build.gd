@@ -247,12 +247,12 @@ func refresh(events: Array = []) -> void:
 	_show_buttons()
 
 
-## 拿到额外的天赋（别的天赋给的、事件给的）：徽章从给它的天赋的座（没有就是屏幕中间）冒出来，飞到牌子的"+N"，落下时"+N"才加上
+## 拿到额外的天赋（有来源的）：徽章从给它的天赋的座（不是天赋给的就是屏幕中间）冒出来，飞到牌子的"+N"，落下时"+N"才加上
 func _fly_extras(events: Array) -> void:
-	var extras: Array = events.filter(func(e): return e.type == "talent" and (e.from != "" or e.event != ""))
+	var extras: Array = events.filter(func(e): return e.type == "talent" and not e.source.is_empty())
 	for k in extras.size():
 		var e: Dictionary = extras[k]
-		var from_seat: int = run.talent_seats().find(e.from) + 1
+		var from_seat: int = run.talent_seats().find(e.source.id) + 1 if e.source.kind == "talent" else 0
 		var origin: Vector2 = plaque.seat_rect(from_seat).get_center() if from_seat > 0 else get_global_rect().get_center()
 		var target := plaque.extra_rect()
 		var badge := TalentBadge.make(e.talent, EXTRA_FLY)

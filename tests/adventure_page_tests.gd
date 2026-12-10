@@ -413,7 +413,7 @@ func _check_event_pick() -> void:
 
 
 ## 额外的天赋：没有时牌子上没有"+N"、概况里没有"额外"；调试入口拿一条（算作魔鬼交易给的）、t132 给的一条：徽章飞到"+N"，落下之前不算，
-## 落下后是"+2"；PC 悬停在"+N"上，小牌子列出这两条；概况里"额外"一行两项，小字写着来源。查完拿掉这几条，后面照常
+## 落下后是"+2"；PC 悬停在"+N"上，小牌子列出这两条；概况里"额外"一行，三种来源各自的写法（再加一条调试的）。查完拿掉这几条，后面照常
 func _check_extras() -> void:
 	var plaque: RunPlaque = page.plaque
 	var kept: Array = state.talents.duplicate(true)
@@ -430,10 +430,11 @@ func _check_extras() -> void:
 	status.close()
 	page.open_talent_chooser().find_child("devil", true, false).pressed.emit()
 	await runner._frames(1)
-	page.refresh(TalentEngine.take(state, "t132", 2, ""))
+	page.refresh(TalentEngine.take(state, "t132", 2))
 	await runner._frames(1)
 	var extras := run.extra_talents()
-	if extras.size() != 2 or extras[0].event != "devil" or extras[1].from != "t132" or plaque.landing != 2 or plaque.extra_count() != 0:
+	if extras.size() != 2 or extras[0].source != {"kind": "event", "id": "devil"} or extras[1].source != {"kind": "talent", "id": "t132"} \
+			or plaque.landing != 2 or plaque.extra_count() != 0:
 		_fail("调试拿的、t132 给的是两条额外的天赋，飞过来时“+N”还不算它们：%s，在飞 %d" % [extras, plaque.landing])
 		return
 	await runner.create_timer(1.6).timeout
@@ -448,13 +449,18 @@ func _check_extras() -> void:
 	if extras.any(func(e): return not TalentDB.desc(e.id) in tip_text) or tip.position.x < plaque._extra.end.x:
 		_fail("PC 悬停在“+N”上，右边的小牌子应列出两条额外的天赋的说明")
 	plaque._hover_talent("")
+	TalentEngine.take(state, "t001", 1, {"kind": "debug", "id": ""})
 	status = page.open_status()
 	await runner._frames(2)
-	var sources: Array = ["Extra0", "Extra1"].map(func(n):
+	var sources: Array = ["Extra0", "Extra1", "Extra2"].map(func(n):
 		var item := status.find_child(n, true, false)
 		return " ".join(item.find_child("Source", true, false).find_children("*", "Label", true, false).map(func(l): return l.text)) if item else "")
-	if not EventDB.event_name("devil") in sources[0] or not tr("ui.adventure.extra_from_talent") % state.turn in sources[1]:
-		_fail("概况里“额外”一行应写来源：%s" % [sources])
+	var badges: Array = ["Extra0", "Extra1", "Extra2"].map(func(n): return status.find_child(n, true, false).find_child("Source", true, false) \
+		.find_children("*", "TalentBadge", true, false).map(func(b): return b.talent))
+	var from := tr("ui.adventure.extra_from")
+	if sources != ["%s %s" % [from, EventDB.event_name("devil")], "%s %s" % [from, tr("ui.adventure.extra_from_talent") % state.turn],
+			"%s %s" % [from, tr("ui.adventure.extra_from_debug")]] or badges != [[], ["t132"], []]:
+		_fail("概况里“额外”一行的来源：事件是图标和名字，天赋是小徽章和第几回合，调试写“调试”：%s %s" % [sources, badges])
 	status.close()
 	state.talents = kept
 	state.pending_cards.clear()

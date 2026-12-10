@@ -855,7 +855,7 @@ func _adventure_run(manager: Node, items: Array = [], lineup: Array = []) -> Adv
 	var state := run.player
 	run.results = ["win", "win", "win", "loss", "win"]
 	# 第 3 回合选了"获得 10 金币"（样稿的零花钱，银色），金币下面再改
-	TalentEngine.take(state, "t001", 1, "")
+	TalentEngine.take(state, "t001", 1)
 	state.turn = 6
 	state.life = 4
 	state.level = 3
@@ -1145,7 +1145,7 @@ func _adventure_shots(manager: Node) -> void:
 	run.begin()
 	run.player.life = 4
 	run.player.turn = 6
-	TalentEngine.take(run.player, "t001", 1, "")
+	TalentEngine.take(run.player, "t001", 1)
 	for unit in [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]]:
 		var k := run.player.first_empty_slot()
 		run.player.gain(unit[0])
@@ -1451,7 +1451,7 @@ func _extra_shots(manager: Node) -> void:
 	var turn := state.turn
 	state.talents = []
 	state.turn = 3
-	TalentEngine.take(state, "t132", 1, "")
+	TalentEngine.take(state, "t132", 1)
 	state.turn = 5
 	state.debug_talent("devil")
 	state.turn = turn
@@ -1494,7 +1494,7 @@ func _bonus_shots(manager: Node) -> void:
 	var page: Control = manager.current_scene
 	var state := run.player
 	for id in ["t139", "t148", "t151"]:
-		TalentEngine.take(state, id, 2, "")
+		TalentEngine.take(state, id, 2)
 	state.lineup_slots[0].tags = [{"kind": "strength", "amount": 1, "source": "t146", "count": 3}]
 	page.refresh()
 	await _frames(4)
@@ -1520,7 +1520,7 @@ func _bonus_shots(manager: Node) -> void:
 	state.level = 5
 	state.gain("elf_priestess")
 	state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, state.first_empty_slot()])
-	TalentEngine.take(state, "t151", 2, "")
+	TalentEngine.take(state, "t151", 2)
 	page.refresh()
 	await _frames(4)
 	page.board.open_detail(page.board.card_at([RunState.LINEUP, 0]))

@@ -321,28 +321,28 @@ func _test_compensation() -> void:
 	var run := _run(4, rules)
 	run.config.talents = talents
 	_same(run.talent_shift(), 0.0, "还没有天赋")
-	var add := func(id: String, from: String, event := ""):
-		run.player.talents.append({"id": id, "turn": 1, "stage": 1, "from": from, "event": event, "counts": [], "fired": [], "kept": "", "stored": 0})
-	add.call("c", "")
+	var add := func(id: String, source := {}):
+		run.player.talents.append({"id": id, "turn": 1, "stage": 1, "source": source, "counts": [], "fired": [], "kept": "", "stored": 0})
+	add.call("c")
 	_check(is_equal_approx(run.talent_shift(), 1.0 / 3), "先拿彩色：+1/3 档")
-	add.call("c2", "")
+	add.call("c2")
 	_check(is_equal_approx(run.talent_shift(), 2.0 / 3), "彩彩：+2/3 档")
-	add.call("g", "c")
+	add.call("g", {"kind": "talent", "id": "c"})
 	_check(is_equal_approx(run.talent_shift(), 2.0 / 3), "别的天赋给的不算")
-	add.call("g", "", "supply")
+	add.call("g", {"kind": "event", "id": "supply"})
 	_check(is_equal_approx(run.talent_shift(), 2.0 / 3), "事件给的不算")
 	run.player.talents.pop_back()
-	add.call("s", "")
+	add.call("s")
 	_check(is_equal_approx(run.talent_shift(), 0.0), "三次拿完是 0")
 	run.player.talents = []
-	add.call("s", "")
+	add.call("s")
 	_check(is_equal_approx(run.talent_shift(), -2.0 / 3), "先拿银色：-2/3 档")
 	run.used = []
 	run.player.turn = 3  # 这个回合的档是 2，减 2/3 取整是 1
 	_same(run._draw_foes()[0].tier, 1, "补偿加在档上再取整")
 	run.player.talents = []
-	add.call("c", "")
-	add.call("c2", "")
+	add.call("c")
+	add.call("c2")
 	run.player.turn = 1  # 档 1 加 2/3 取整是 2
 	run.used = []
 	_same(run._draw_foes()[0].tier, 2, "补偿往上")
@@ -542,14 +542,15 @@ func _test_actions() -> void:
 	state = _tstate(pool)
 	gold = state.gold
 	_take(state, "rand")
-	_same([state.talents.map(func(e): return [e.id, e.from]), state.gold - gold, state.talent_pool.counts.g, state.talent_stars()],
-		[[["rand", ""], ["g", "rand"]], 9, 0, 2], "随机得到 g 的效果")
+	_same([state.talents.map(func(e): return [e.id, e.source]), state.gold - gold, state.talent_pool.counts.g, state.talent_stars()],
+		[[["rand", {}], ["g", {"kind": "talent", "id": "rand"}]], 9, 0, 2], "随机得到 g 的效果")
 	# 事件做的随机另一条天赋：记作那个事件给的，第几次天赋按自己选了几次算；补偿不算它
 	state = _tstate(pool)
 	_take(state, "s")
 	var got_talent := TalentEngine.run(state, {"do": "random_talent", "quality": 2}, "supply")
-	_same([state.talents.map(func(e): return [e.id, e.stage, e.from, e.event]), got_talent[0], state.talent_stars()],
-		[[["s", 1, "", ""], ["g", 1, "", "supply"]], {"type": "talent", "talent": "g", "from": "", "event": "supply"}, 1], "事件给的随机天赋")
+	var supply := {"kind": "event", "id": "supply"}
+	_same([state.talents.map(func(e): return [e.id, e.stage, e.source]), got_talent[0], state.talent_stars()],
+		[[["s", 1, {}], ["g", 1, supply]], {"type": "talent", "talent": "g", "source": supply}, 1], "事件给的随机天赋")
 	# 下一个天赋的品质，和出现的条件
 	var shift := {"up": _t([{"when": "now", "do": "next_quality", "amount": 1}], 1, [1, 2], {"next_quality": [1, 2]}),
 		"down": _t([{"when": "now", "do": "next_quality", "amount": -1}], 1, [1, 2], {"next_quality": [2, 3]})}

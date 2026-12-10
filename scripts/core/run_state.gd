@@ -1006,7 +1006,7 @@ func choose_talent(index: int) -> Outcome:
 			if other != id:
 				talent_pool.put(other)
 	var events: Array = [{"type": "choose", "kind": "talent", "index": index, "talent": id}]
-	events.append_array(TalentEngine.take(self, id, head.stage, ""))
+	events.append_array(TalentEngine.take(self, id, head.stage))
 	return _done("choose_talent", [index], _finish(events))
 
 
@@ -1257,12 +1257,12 @@ func debug_talent(event: String) -> Outcome:
 	if id == "":
 		return Outcome.new("no_cards")
 	talent_pool.take(id)
-	return _done("debug_talent", [event], _finish(TalentEngine.take(self, id, talent_picks(), "", event)))
+	return _done("debug_talent", [event], _finish(TalentEngine.take(self, id, talent_picks(), {"kind": "event", "id": event})))
 
 
-## 天赋里的一项是不是自己选的（占天赋的座）：别的天赋给的（from）、事件给的（event）不是，是"额外的天赋"
+## 天赋里的一项是不是自己选的（占天赋的座：来源是空的）；有来源的（别的天赋给的、事件给的、调试版拿的）是"额外的天赋"
 static func picked_talent(entry: Dictionary) -> bool:
-	return entry.from == "" and entry.event == ""
+	return entry.source.is_empty()
 
 
 ## 选了的天赋一共几颗星（银 1、金 2、彩 3；额外的天赋不算），对手的补偿用
@@ -1411,8 +1411,8 @@ static func unknown(data: Dictionary, talents: Dictionary, events: Dictionary) -
 	for entry in data.event_log:
 		event_ids.append(entry.event)
 	for entry in data.talents:
-		if entry.event != "":
-			event_ids.append(entry.event)
+		if entry.source.get("kind") == "event":
+			event_ids.append(entry.source.id)
 	if data.next_event != "":
 		event_ids.append(data.next_event)
 	found.append_array(event_ids.filter(func(id): return not events.has(id)))
@@ -1421,8 +1421,8 @@ static func unknown(data: Dictionary, talents: Dictionary, events: Dictionary) -
 			talent_ids.append_array(slot)
 	for entry in data.talents:
 		talent_ids.append(entry.id)
-		if entry.from != "":
-			talent_ids.append(entry.from)
+		if entry.source.get("kind") == "talent":
+			talent_ids.append(entry.source.id)
 		if entry.kept != "":
 			cards.append(entry.kept)
 	found.append_array(cards.filter(func(id): return not CardDB.has(id)))

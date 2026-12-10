@@ -350,7 +350,7 @@ func _test_battle_end() -> void:
 	var state := _event_state(1, 11)
 	_same([1, 2, 3].map(func(stage): return TalentEngine.offerable(state, "t179", stage, 1)), [true, false, false], "t179 在第 1 次天赋能出")
 	state.level = RunState.MAX_LEVEL
-	TalentEngine.take(state, "t179", 1, "")
+	TalentEngine.take(state, "t179", 1)
 	_same(TalentDB.desc("t179"), "每上场 1 名财宝，每场战斗结束后获得 1 金币（最多 3）", "草稿 201 的说明")
 	_deal(state, [_item("mimic")], {0: _item("mimic"), 1: _item("leopard"), 2: _item("tiger")})
 	var gold := func(result: String) -> Array: return _values(state.after_battle(result, 0, 0).events, "gold", "gold")
@@ -497,20 +497,24 @@ func _test_extra_talents() -> void:
 	_check(state.choose_talent(0).ok(), "选随机另一条天赋的 t132")
 	var given: Dictionary = state.talents[-1]
 	_same([run.talent_seats()[0], run.extra_talents(), given.stage, state.talent_picks()],
-		["t132", [{"id": given.id, "from": "t132", "event": ""}], stage, 1], "t132 在座上，它给的那条是额外的天赋、来自 t132")
+		["t132", [{"id": given.id, "source": {"kind": "talent", "id": "t132"}}], stage, 1], "t132 在座上，它给的那条是额外的天赋、来自 t132")
 	_same(state.debug_talent("nothing").reason, "unknown", "调试：认不得的事件")
 	var stars := state.talent_stars()
 	var out := state.debug_talent("devil")
 	var extra: Dictionary = state.talents[-1]
-	_check(out.ok() and out.events[0] == {"type": "talent", "talent": extra.id, "from": "", "event": "devil"}, "调试：算作魔鬼交易给的一条天赋")
-	_same([run.extra_talents().map(func(e): return [e.id, e.from, e.event]), extra.stage, state.talent_stars(), run.summary().extras],
-		[[[given.id, "t132", ""], [extra.id, "", "devil"]], 1, stars, [given.id, extra.id]], "两条额外的天赋按先后；事件给的第几次天赋按选了几次算，补偿不算")
+	var devil := {"kind": "event", "id": "devil"}
+	_check(out.ok() and out.events[0] == {"type": "talent", "talent": extra.id, "source": devil}, "调试：算作魔鬼交易给的一条天赋")
+	_same([run.extra_talents().map(func(e): return [e.id, e.source]), extra.stage, state.talent_stars(), run.summary().extras],
+		[[[given.id, {"kind": "talent", "id": "t132"}], [extra.id, devil]], 1, stars, [given.id, extra.id]],
+		"两条额外的天赋按先后；事件给的第几次天赋按选了几次算，补偿不算")
 	_same(state.talent_pool.counts.get(extra.id, 0), 0, "调试拿的天赋拿出了天赋池")
 	var loaded := RunState.from_dict(_json(state.to_dict()), state.config)
-	_same(loaded.talents.map(func(e): return [e.id, e.from, e.event]), state.talents.map(func(e): return [e.id, e.from, e.event]), "存读：来源还在")
+	_same(loaded.talents.map(func(e): return [e.id, e.source]), state.talents.map(func(e): return [e.id, e.source]), "存读：来源还在")
 	var data: Dictionary = _json(state.to_dict())
-	data.talents[-1].event = "nothing"
+	data.talents[-1].source.id = "nothing"
 	_same(RunState.unknown(data, TalentDB.all(), EventDB.all()), ["nothing"], "存档里额外的天赋来自认不得的事件：作废")
+	data.talents[-1].source = {"kind": "talent", "id": "t999"}
+	_same(RunState.unknown(data, TalentDB.all(), EventDB.all()), ["t999"], "来自认不得的天赋：作废")
 	# 对局记录：调试拿的额外的天赋记在那个回合里，重演对得上
 	run = AdventureRun.start(62)
 	_play(run, 4)

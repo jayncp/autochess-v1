@@ -126,17 +126,17 @@ static func listened() -> Array:
 	return _events
 
 
-## 拿到一条天赋（第 stage 次天赋时；from 是给它的那条天赋，event 是给它的事件，自己选的两个都空）：记进 talents，重算一直生效的，
-## 拿到时该做的做掉（拿到时的、等级已经到了的"升到几级时"）
-static func take(state: RunState, id: String, stage: int, from: String, event := "") -> Array:
+## 拿到一条天赋（第 stage 次天赋时；source 是来源 {kind, id}：talent 别的天赋给的、event 事件给的、debug 调试版拿的，自己选的是空的）：
+## 记进 talents，重算一直生效的，拿到时该做的做掉（拿到时的、等级已经到了的"升到几级时"）
+static func take(state: RunState, id: String, stage: int, source := {}) -> Array:
 	var effects: Array = state.config.talents[id].effects
-	var entry := {"id": id, "turn": state.turn, "stage": stage, "from": from, "event": event, "counts": [], "fired": [], "kept": "", "stored": 0}
+	var entry := {"id": id, "turn": state.turn, "stage": stage, "source": source, "counts": [], "fired": [], "kept": "", "stored": 0}
 	for e in effects:
 		entry.counts.append(0)
 		entry.fired.append(0)
 	state.talents.append(entry)
 	var k := state.talents.size() - 1
-	var events: Array = [{"type": "talent", "talent": id, "from": from, "event": event}]
+	var events: Array = [{"type": "talent", "talent": id, "source": source}]
 	rebuild(state)
 	events.append_array(state._xp_levels())  # 升级要的经验可能变少了
 	for j in effects.size():
@@ -209,8 +209,8 @@ static func run_problems(e: Dictionary) -> Array:
 ## 直接做一次 e（事件的效果；source 是事件的 id，记在"这条天赋"的位置上，run 标出是事件做的；第几次天赋按自己选了几次算）：
 ## 返回发生了什么。不检查、不触发天赋（调用的地方做）
 static func run(state: RunState, e: Dictionary, source: String) -> Array:
-	var entry := {"id": source, "run": true, "turn": state.turn, "stage": state.talent_picks(), "from": "", "event": "", "counts": [], "fired": [],
-		"kept": "", "stored": 0}
+	var entry := {"id": source, "run": true, "turn": state.turn, "stage": state.talent_picks(), "source": {}, "counts": [], "fired": [], "kept": "",
+		"stored": 0}
 	return DOS[e.do].run.call(state, entry, e, {})
 
 
@@ -484,9 +484,7 @@ static func _do_random_talent(state: RunState, entry: Dictionary, e: Dictionary,
 	if id == "":
 		return []
 	state.talent_pool.take(id)
-	if entry.get("run", false):
-		return take(state, id, entry.stage, "", entry.id)
-	return take(state, id, entry.stage, entry.id)
+	return take(state, id, entry.stage, {"kind": "event" if entry.get("run", false) else "talent", "id": entry.id})
 
 
 ## 下一次天赋的品质升降 amount 档（1 到 3）

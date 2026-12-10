@@ -161,7 +161,14 @@ func _event(e: Dictionary) -> String:
 		"discard":
 			return "删掉第 %d 个位置的天赋" % (e.index + 1)
 		"talent":
-			var giver: String = TalentDB.desc(e.from) if e.from else (EventDB.event_name(e.event) if e.event else "")
+			var giver := ""
+			match e.source.get("kind", ""):
+				"talent":
+					giver = TalentDB.desc(e.source.id)
+				"event":
+					giver = EventDB.event_name(e.source.id)
+				"debug":
+					giver = "调试"
 			return "拿到天赋：%s%s" % [TalentDB.desc(e.talent), "（%s给的）" % giver if giver else ""]
 		"trigger":
 			return "天赋触发：%s" % TalentDB.desc(e.talent)
