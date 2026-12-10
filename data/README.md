@@ -103,7 +103,8 @@
   "talent_orders": [[3, 3, 1], [3, 1, 3], [1, 3, 3], [3, 2, 2], [2, 3, 2], [2, 2, 3]],
   "difficulties": {
     "easy": {"life": 5, "strong_gap": 3, "talent_comp": 0.5, "rounds": [
-      {"tier": 1, "talent": false, "event": "", "packs": {"weak": ["star_2"], "strong": ["race_low", "equip_low"]}},
+      {"tier": 1, "talent": false, "event": {}, "packs": {"weak": ["star_2"], "strong": ["race_low", "equip_low"]}},
+      {"tier": 1, "talent": false, "event": {"count": 2, "elite_ahead": 4}, "packs": {...}},
       ...
     ]}
   }
@@ -118,7 +119,7 @@
 | `life` | 生命（也是上限） |
 | `strong_gap` | 强的对手比弱的高几档 |
 | `talent_comp` | 天赋的补偿：拿到的天赋星数比平均多一星，对手高几档（加在这个回合的档上再取整；这个回合选的天赋从下一个回合起算） |
-| `rounds` | 20 项，第几回合：`tier` 弱的对手的档（对手库的 `tier`）；`talent` 有没有天赋；`event` 特殊事件（留着，都是空的）；`packs` 弱的、强的对手赢了给的卡包，各写几种（效果牌的 id 或分组），进入回合时各抽一种 |
+| `rounds` | 20 项，第几回合：`tier` 弱的对手的档（对手库的 `tier`）；`talent` 有没有天赋；`event` 特殊事件（`docs/plans/events.md`）：没有是 `{}`，有是 `{count: 摆出几个事件, elite_ahead: 在这一回合办了精英，下一回合的精英往后取几个回合的强对手}`，现在是第 5、9、13、15 回合各两个、往后 4 个回合；`packs` 弱的、强的对手赢了给的卡包，各写几种（效果牌的 id 或分组），进入回合时各抽一种 |
 
 ## items.json
 
@@ -143,13 +144,38 @@
 {"id": "protein", "kind": "target", "target": {"type": "character"}, "do": "tags", "tags": [{"kind": "strength", "amount": 15}]}
 ```
 
+## events.json
+
+特殊事件（`EventDB`，规则见 `docs/plans/events.md`、`docs/plans/adventure-mode.md` 3.6）：一个事件一项，现在七个：补给 `supply`、复制 `copy`、特训 `training`、变化 `change`、熔炼 `smelt`、精英 `elite`、魔鬼交易 `devil`。名字和说明在翻译表 `event.<id>`、`event_desc.<id>`，选项的名字 `event_option.<事件>.<选项>`；图标 `assets/ui/events/<id>.png`（`just art` 画的，`tools/autochess_tools/art/adventure.py`）。事件回合进商店时从这里抽两个（办过的不出，`min_life` 不够的不出）；怎么走在 `RunState`（`offer_events`、`choose_event`、`event_step`、`skip_event`）。
+
+```json
+{"id": "copy", "steps": 1, "skip": true, "target": {"type": ["character", "equipment"]}, "price": [2, 3, 5, 6, 8], "act": {"do": "copy"}}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `id` | 事件的 id |
+| `steps` | 最多办几步：0 是选了就办完（魔鬼交易、精英）；1 是办一次就完（补给、复制、特训）；2 是最多两次、办过一次可以停（变化、熔炼） |
+| `skip` | 选了之后（一步都没办）能不能放弃；放弃了这一次就没了，这个事件以后还能出。`steps` 是 0 的写 `false` |
+| `min_life` | 生命至少几点才出（魔鬼交易是 2：只剩 1 点时不出） |
+| `effects` | 选定时马上做的（魔鬼交易的代价和奖励）：几条一次性的效果，写法同天赋的"做什么"（不写 `when`），见下 |
+| `options` | 几个选项（补给的五样、特训的三样），每项 `{id, effects}`（选了就给）或 `{id, act}`（还要选目标）；办一步就是选一个 |
+| `target`、`act` | 对着牌做的：`target` 能对哪些牌做（`type` 一种或几种、`star` 星级或 `[最低, 最高]`、`awakened: false` 觉醒的不行；手牌和场上的都行，装备也可以是角色身上的），`act` 做什么（`TalentEngine` 里"对着一张牌做"的一种，同效果牌的 `do`）。只有一种做法的写在事件上，几样的写在每个选项上 |
+| `pair` | 为 `true` 时一步要选两张同类型、同星级的（熔炼） |
+| `price` | 办一步花多少金币：一个数，或 1★–5★ 各一个（按目标的星级） |
+| `elite`、`reward` | 精英：`elite: true`，`reward` 是赢了给的（几条一次性的效果）；下一回合只有一个对手（`AdventureRun`） |
+
+**随回合变的数**：任何一个值都可以写成 `{"by_turn": [[从第几回合起, 值], ...]}`（第一项从第 1 回合起、往后递增），用的时候取起始回合不超过这一回合的最后一项（`EventDB.at_turn`）。补给的牌包和装备的星级、魔鬼交易的奖励按它写，初值照 3.6（牌包按附近回合的卡包：第 5 回合低级种族包或装备包，第 9 回合 3★ 包，第 13 回合起高级种族包或 4★ 包，各两个）。
+
+**事件用的效果**（也登记在 `TalentEngine` 里，天赋也能用）：`life`（`amount` 恢复或扣掉几点生命，`cap` 上限加减几点；只恢复时生命满了不能选）、`pack`（`packs` 几个卡包或分组里随机拿 `count` 个）；对着牌做的 `smelt`（熔炼：两张回牌库，摆出 `count` 张高 1 星、同类型的选一张）。别的用天赋已有的 `gold`、`xp`、`free_refreshes`、`card`，和效果牌的 `copy`、`tags`、`random_timing`、`swap`（变化：角色、装备都行）。
+
 ## derived.json
 
 衍生卡（`CardDB.is_derived`）：天赋、效果牌给的、商店里不卖的牌，格式同 `cards.json`，名字在翻译表 `card.<id>`（阵容码认得）。不进牌库（买不到、卖了不回牌库）、图鉴不列（`CardDB.all()` 里没有）；没有卡图时卡面显示图标。现在是两件成长装备：`growth_gear_1`（成长装备 I，3★，不带战斗力）、`growth_gear_2`（成长装备 II，3★，战斗力 12），特殊技能都是 `grow_each_round`（每回合开始时，携带的角色战斗力永久 +6；战斗外的效果，见 `docs/design/battle-rules.md` 6.3）。成长装备就是一件普通装备，复制、重铸、进化照常。同一种的几档在卡名后面加罗马数字（"成长装备 I""成长装备 II"），卡名同样要过阵容码的规则。
 
 ## talents.json
 
-天赋（`TalentDB`，规则见 `docs/plans/adventure-logic.md` 3.9）：一条一行，现在是天赋表 v3 里"第一批"的 138 条（`t001`–`t138`）、"第二批"里战斗力加成、种族和阵容条件的 16 条（`t139`–`t154`，`docs/plans/card-tags.md` 第 9 节）和给效果牌、成长装备、全场进化、手里的牌每回合变的 24 条（`t155`–`t178`，`docs/plans/target-items.md` 第 7 节）。说明在翻译表 `talent_desc.<id>`（里面的数写成占位符，见下面），名字 `talent.<id>`（还没起），类别的名字 `talent_category.<类别>`。改了要跑 `just talents` 重写实装表 `docs/design/talent-workbook.xlsx`（测试会核对）。
+天赋（`TalentDB`，规则见 `docs/plans/adventure-logic.md` 3.9）：一条一行，现在是天赋表 v3 里"第一批"的 138 条（`t001`–`t138`）、"第二批"里战斗力加成、种族和阵容条件的 16 条（`t139`–`t154`，`docs/plans/card-tags.md` 第 9 节）、给效果牌、成长装备、全场进化、手里的牌每回合变的 24 条（`t155`–`t178`，`docs/plans/target-items.md` 第 7 节）和战斗结束时的 1 条（`t179`，草稿 201，`docs/plans/events.md`）。说明在翻译表 `talent_desc.<id>`（里面的数写成占位符，见下面），名字 `talent.<id>`（还没起），类别的名字 `talent_category.<类别>`。改了要跑 `just talents` 重写实装表 `docs/design/talent-workbook.xlsx`（测试会核对）。
 
 ```json
 {"id": "t011", "draft": 11, "category": "resource", "quality": 1, "stages": [1, 2], "solo": true, "multi": true, "effects": [{"when": "now", "do": "gold", "amount": 3}, {"when": "round_start", "do": "gold", "amount": 2, "limit": 5}]}
@@ -166,7 +192,7 @@
 | `requires` | 出现的条件（可以不写）：`next_quality` 下一次天赋的品质要在这几个里（"下一个天赋品质升 / 降一档"用） |
 | `effects` | 效果，一条是 `{when, do, 参数}`，见下面 |
 
-**什么时候**（`when`）：`now` 拿到时；`always` 一直生效（只能配 `modifier`、`gold_floor`、`block`、`team`）；`round_start` 之后每回合开始时（不含选的那个回合）；`reach_level` 等级到了 `level`（已经到了就立刻，只一次）；`level_up` 升级时（买的、经验够了自动升的、快速升级都算）；`refresh` 刷新商店时（花钱的和免费的，不算进入回合的和天赋刷的）；`buy` 买牌时；`awaken` 合成觉醒时。
+**什么时候**（`when`）：`now` 拿到时；`always` 一直生效（只能配 `modifier`、`gold_floor`、`block`、`team`）；`round_start` 之后每回合开始时（不含选的那个回合）；`reach_level` 等级到了 `level`（已经到了就立刻，只一次）；`level_up` 升级时（买的、经验够了自动升的、快速升级都算）；`refresh` 刷新商店时（花钱的和免费的，不算进入回合的和天赋刷的）；`buy` 买牌时；`awaken` 合成觉醒时；`battle_end` 每场战斗结束时（结算时一次，赢、平、输都算；重来的那几次不算）。
 
 **计数和计时**（都可以不写）：`after` 选了之后第几个回合起（`round_start`，默认 1）；`turns` 只在这几个回合（`round_start`）；`every` 每发生几次触发一次；`limit` 一共触发几次；`chance` 触发的概率。一直生效的 `block` 用 `rounds`、`debt`（见下表）。
 
@@ -186,7 +212,7 @@
 | `shop_card` | 从商店随机拿走一张（不花钱，不算买） |
 | `sell_all` | 场上、手牌的角色和装备都按原价卖出 |
 | `deposit` | 存入：手里的金币都拿走，记在这条天赋上（取回用 `amount: {"of": "stored", …}`） |
-| `random_talent` | `quality`：随机得到另一条这一次能出、这个品质的天赋的效果（记作它给的，补偿不算） |
+| `random_talent` | `quality`：随机得到另一条这一次能出、这个品质的天赋的效果（记作它给的，是额外的天赋，补偿不算；写在事件里时记作那个事件给的，"这一次"按自己选了几次天赋算） |
 | `next_quality` | `amount`：下一次天赋的品质升（+1）或降（−1）一档 |
 | `team` | 全队的加成（一直生效，不存在牌上，只算场上的牌）：`tag` 给什么、`to` 给谁、`per` 按数量算、`need` 条件，见下 |
 | `tag` | 给场上的牌打一条标签，存在牌上（"每回合开始时，上场的角色战斗力永久 +1"）：`tag`、`to`；同一条天赋再给就是次数加一 |
@@ -204,7 +230,7 @@
 - `need` 条件，`kind` 是哪种：`race`（`race` 这个种族上场几名以上）、`races`（上场的角色有几个以上不同的种族）、`same_race`（上场的角色都有同一个种族）；`at_least` 写一个数或几档（从小到大，不写是 1），几档时 `tag` 里的数写成一样多的几个，满足了第几档取第几个（"改为"）。
 - "给谁"、条件各在 `TalentEngine` 的一张登记表里（`UNIT_FILTERS`、`NEEDS`），标签的种类在 `CardTags.KINDS`，加一种只动那一处。
 
-**数量**（`amount`、`card` 的 `star`）：整数；`[最小, 最大]` 均匀随机；`{"dice": 3, "sides": 6, "times": 3}` 掷骰子，点数之和乘 `times`；`{"of": …, "step", "times", "add", "max"}` 按 `of` 算（`gold` 手里的金币、`level` 升到的等级、`star` 这件事那张牌的星级、`stored` 存入的金币）：`floor(of / step) × times + add`，不超过 `max`。
+**数量**（`amount`、`card` 的 `star`）：整数；`[最小, 最大]` 均匀随机；`{"dice": 3, "sides": 6, "times": 3}` 掷骰子，点数之和乘 `times`；`{"of": …, "step", "times", "add", "max"}` 按 `of` 算（`gold` 手里的金币、`level` 升到的等级、`star` 这件事那张牌的星级、`stored` 存入的金币、`field` 场上的角色有几名，可以写 `to` 只数符合的，写法同全队的加成）：`floor(of / step) × times + add`，不超过 `max`。
 
 **说明里的数**：翻译表里写占位符，显示时按这条天赋的效果填（`TalentDB.desc`；实装表也用它，调一个数只改 `talents.json`）。
 

@@ -366,6 +366,12 @@ func get_size() -> Vector2:
 	return Vector2(WIDTH, _layout().height) * display_scale
 
 
+## 带装备的角色卡上装备的那一小块（从卡的左上角算，按现在的缩放）
+func equip_rect() -> Rect2:
+	var box: Rect2 = _layout().equip_box
+	return Rect2(box.position * display_scale, box.size * display_scale)
+
+
 ## 效果牌没有紧凑的样子
 func _layout() -> Dictionary:
 	return LAYOUTS[compact and _item.is_empty()]

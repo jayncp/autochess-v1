@@ -3,7 +3,9 @@ extends RefCounted
 ## 新的一局 → 点对手那一行选对手 → 开战 → 赢了拿到卡包 → 双击打开（动画落定没有跳变）、没选完时选对手只能看、再开一包盖在上面、
 ## 选一张 → 效果牌的拖动（挪位置、整屏的"用"、不能用时弹回）→ 输了调整阵容（回到开战前）→ 重来这回合（回到选定那一刻）
 ## → 输了继续（生命少 1）→ 选天赋的弹窗（自动打开、收起、选对手只能看、再打开、保存并退出再继续又自动打开、删一张、点空白处收起、
-## 买一张牌、再打开选一张）、天赋给的拿 2 张 → 拖出手牌那一排用一张快速升级 → 保存并退出 → 继续（和退出前一样）
+## 买一张牌、再打开选一张）、天赋给的拿 2 张 → 拖出手牌那一排用一张快速升级 → 事件的弹窗（自动打开、收起、主按钮和指南针、
+## 选对手只能看、复制选目标、魔鬼交易确认、放弃确认、精英的对手那一行和选对手那一层、指定下一个事件）→ 额外的天赋（牌子上的"+N"、
+## 飞过来、悬停、概况里的"额外"一行和来源）→ 保存并退出 → 继续（和退出前一样）
 ## → 出局到结算页 → 再来一局、打到通关到结算页。
 ## 每一步查页面上的数和状态一致、该灰的按钮是灰的。用正式的回合表（easy）；对手直接换成数得清的（士兵、三个二郎神），
 ## 结果因此是定的。存档用测试专用的文件。
@@ -50,6 +52,9 @@ func run_all(manager_: Node) -> Array[String]:
 	await _check_talent()
 	await _check_talent_shown()
 	await _check_level_item()
+	await _check_event()
+	await _check_event_pick()
+	await _check_extras()
 	await _check_save_quit()
 	await _check_out()
 	await _check_clear()
@@ -308,9 +313,14 @@ func _check_retry_and_continue() -> void:
 
 
 ## 一块"天赋"（名字 Talents）里的徽章：每个的天赋 id（座是空的）
+## "天赋"那一块里的徽章（座和额外的天赋；概况里"额外"那一行不算）
 func _badges(node: Node) -> Array:
 	var block := node.find_child("Talents", true, false)
-	return block.find_children("*", "TalentBadge", true, false).map(func(b): return b.talent) if block else []
+	if block == null:
+		return []
+	var extras := block.find_child("Extras", true, false)
+	return block.find_children("*", "TalentBadge", true, false).filter(func(b): return extras == null or not extras.is_ancestor_of(b)) \
+		.map(func(b): return b.talent)
 
 
 ## 选了的天赋：左下角牌子上那个座是它的徽章；PC 悬停在徽章上出小牌子（说明），移开收起；概况里是徽章和说明，没到的是座
@@ -338,6 +348,126 @@ func _check_talent_shown() -> void:
 	if _badges(status) != run.talent_seats() or not TalentDB.desc(id) in status.find_children("*", "Label", true, false).map(func(l): return l.text):
 		_fail("概况里的天赋应是徽章和说明，没到的是座：%s" % [_badges(status)])
 	status.close()
+	await runner._frames(1)
+
+
+## 事件的点选目标（熔炼）：提示那一行右边有叉、不挡能选的目标；选了第一张，它用青色的框包着（排在最前面的 chosen 区域，不写字），
+## 能选的第二张照旧；再点它是不要它、重新选第一张；点叉是整个取消：回到事件的弹窗，状态和点"选两张牌"之前逐项相同。
+## 查完放弃这个事件。效果牌的点选目标也有叉，点了取消
+func _check_event_pick() -> void:
+	page.refresh(state.offer_events(["smelt", "supply"]).events)
+	await runner._frames(2)
+	page.event_layer.chose.emit(0)
+	await runner._frames(1)
+	var before := run.to_dict()
+	page.event_layer.stepped.emit(0)
+	await runner._frames(1)
+	var board: BuildBoard = page.board
+	if board.picking == null:
+		_fail("熔炼点“选两张牌”应进入点选目标")
+		return
+	if board.layer.close_button == null or board.layer.zones.any(func(z): return z.rect.intersects(board.layer._hint_row)):
+		_fail("点选目标的提示右边应有叉，提示不挡能选的目标")
+	if board.layer.zones.any(func(z): return not z.label in ["ui.pick.choose", ""]):
+		_fail("事件的点选目标，卡上写“选这张”：%s" % [board.layer.zones.map(func(z): return z.label)])
+	var zone: Dictionary = board.layer.zones.filter(func(z): return board.layer.zone_at(z.rect.get_center()) == z)[0]
+	var first: Array = zone.target
+	board.pick_at(zone.rect.get_center())
+	await runner._frames(2)
+	var chosen: Array = board.layer.zones.filter(func(z): return z.style == "chosen") if board.layer else []
+	if chosen.map(func(z): return z.target) != [first] or board.layer.zones[0].style != "chosen" or chosen[0].label != "" \
+			or not board.layer.zones.any(func(z): return z.style == "slot"):
+		_fail("熔炼选了第一张：它是青色框的区域（排在最前、不写字），后面是能选的第二张")
+	board.pick_at(chosen[0].rect.get_center())
+	await runner._frames(2)
+	if board.picking == null or board.layer.zones.any(func(z): return z.style == "chosen") or board.layer._hint != "ui.pick.target":
+		_fail("再点已选的那张：不要它，重新选第一张")
+	board.pick_at(zone.rect.get_center())
+	await runner._frames(2)
+	board.layer.close_button.pressed.emit()
+	await runner._frames(1)
+	if board.picking != null or not page.event_open():
+		_fail("点提示上的叉应取消点选、回到事件的弹窗")
+	if run.to_dict() != before:
+		_fail("取消点选之后，状态应和点“选两张牌”之前逐项相同")
+	page.apply(state.skip_event())
+	await runner._frames(1)
+	# 效果牌的点选目标：同一层，也有叉
+	state.debug_item("copier_high")
+	page.refresh()
+	await runner._frames(1)
+	board.start_pick(board.card_at([RunState.HAND, state.hand.size() - 1]))
+	await runner._frames(1)
+	if board.picking == null or board.layer.close_button == null:
+		_fail("效果牌的点选目标也应有叉")
+		return
+	var close := board.layer.close_button
+	if not board.layer.on_close(close.position + close.size / 2) or board.layer.zones.any(func(z): return board.layer.on_close(z.rect.get_center())):
+		_fail("点在叉上算点叉，点在目标上不算")
+	close.pressed.emit()
+	await runner._frames(1)
+	if board.picking != null or state.hand[-1].card != "copier_high":
+		_fail("点效果牌点选目标的叉应取消，效果牌还在手里")
+	page.apply(state.sell([RunState.HAND, state.hand.size() - 1]))
+	await runner._frames(1)
+
+
+## 额外的天赋：没有时牌子上没有"+N"、概况里没有"额外"；菜单里"随机拿一条天赋"（来源是调试）、t132 给的一条：徽章飞到"+N"，
+## 落下之前不算，落下后是"+2"；PC 悬停在"+N"上，小牌子列出这两条；再加一条事件给的，概况里"额外"一行，三种来源各自的写法。
+## 查完拿掉这几条，后面照常
+func _check_extras() -> void:
+	var plaque: RunPlaque = page.plaque
+	var kept: Array = state.talents.duplicate(true)
+	var gold := state.gold
+	# 先拿掉已有的额外的天赋（选的天赋可能是 t132）
+	state.talents = kept.filter(RunState.picked_talent)
+	page.refresh()
+	plaque.queue_redraw()
+	await runner._frames(1)
+	var status: RunStatus = page.open_status()
+	await runner._frames(2)
+	if plaque.extra_count() != 0 or plaque._extra_shown or status.find_child("Extras", true, false):
+		_fail("没有额外的天赋时牌子上不应有“+N”，概况里不应有“额外”")
+	status.close()
+	page.open_menu().find_child("DebugTalent", true, false).pressed.emit()
+	await runner._frames(1)
+	page.refresh(TalentEngine.take(state, "t132", 2))
+	await runner._frames(1)
+	var extras := run.extra_talents()
+	if extras.size() != 2 or extras[0].source != {"kind": "debug", "id": ""} or extras[1].source != {"kind": "talent", "id": "t132"} \
+			or plaque.landing != 2 or plaque.extra_count() != 0:
+		_fail("调试拿的、t132 给的是两条额外的天赋，飞过来时“+N”还不算它们：%s，在飞 %d" % [extras, plaque.landing])
+		return
+	await runner.create_timer(1.6).timeout
+	await runner._frames(1)
+	if plaque.landing != 0 or plaque.extra_count() != 2 or not plaque._extra_shown:
+		_fail("落下之后牌子上应是“+2”，实际 %d" % plaque.extra_count())
+	var motion := InputEventMouseMotion.new()
+	motion.position = plaque._extra.get_center()
+	plaque._gui_input(motion)
+	var tip := plaque.find_child("TalentTip", true, false)
+	var tip_text: Array = tip.find_children("*", "Label", true, false).map(func(l): return l.text) if tip else []
+	if extras.any(func(e): return not TalentDB.desc(e.id) in tip_text) or tip.position.x < plaque._extra.end.x:
+		_fail("PC 悬停在“+N”上，右边的小牌子应列出两条额外的天赋的说明")
+	plaque._hover_talent("")
+	TalentEngine.take(state, "t001", 1, {"kind": "event", "id": "devil"})
+	status = page.open_status()
+	await runner._frames(2)
+	var sources: Array = ["Extra0", "Extra1", "Extra2"].map(func(n):
+		var item := status.find_child(n, true, false)
+		return " ".join(item.find_child("Source", true, false).find_children("*", "Label", true, false).map(func(l): return l.text)) if item else "")
+	var badges: Array = ["Extra0", "Extra1", "Extra2"].map(func(n): return status.find_child(n, true, false).find_child("Source", true, false) \
+		.find_children("*", "TalentBadge", true, false).map(func(b): return b.talent))
+	var from := tr("ui.adventure.extra_from")
+	if sources != ["%s %s" % [from, tr("ui.adventure.extra_from_debug")], "%s %s" % [from, tr("ui.adventure.extra_from_talent") % state.turn],
+			"%s %s" % [from, EventDB.event_name("devil")]] or badges != [[], ["t132"], []]:
+		_fail("概况里“额外”一行的来源：事件是图标和名字，天赋是小徽章和第几回合，调试写“调试”：%s %s" % [sources, badges])
+	status.close()
+	state.talents = kept
+	state.pending_cards.clear()
+	state.gold = gold
+	TalentEngine.rebuild(state)
+	page.refresh()
 	await runner._frames(1)
 
 
@@ -510,6 +640,8 @@ func _check_level_item() -> void:
 		_fail("快速升级应在手牌里")
 		return
 	var level := state.level
+	# 天赋（t051）也可能给一张，按张数算
+	var count := state.hand.filter(func(item): return item.card == "level_up").size()
 	var buttons := _detail(card[0])
 	if buttons.keys() != ["ui.item.use", tr("ui.shop.sell_action") % 0] or buttons["ui.item.use"].disabled != (state.can_use(board.place_of(card[0])[1]) != ""):
 		_fail("快速升级的细看面板应是“使用”“卖出 +0”，使用能不能按问 RunState.can_use")
@@ -522,8 +654,103 @@ func _check_level_item() -> void:
 	board.drag_to(board.slots[0].global_position)
 	board.finish_drag()
 	await runner._frames(1)
-	if state.level != level + 1 or state.hand.any(func(item): return item.card == "level_up"):
+	if state.level != level + 1 or state.hand.filter(func(item): return item.card == "level_up").size() != count - 1:
 		_fail("用了快速升级应升 1 级，实际 %d → %d" % [level, state.level])
+
+
+## 摆出两个事件（docs/plans/events.md 第 6 节）：事件的弹窗自动打开，两张事件卡；收起之后主按钮是"处理事件"、指南针亮，
+## 选对手的那一层只能看（"先处理事件"）；指南针再打开。复制：选了之后是"选择目标"，点了收起弹窗、进入点选目标，点场上第 1 格就复制、
+## 事件办完（主按钮回到"选对手"、指南针灰）。魔鬼交易：点了先确认（红色的确定），成交之后生命和上限各少 1。特训：选了之后"放弃"
+## 要确认，放弃了记成 skip。精英的回合：对手那一行是"精英"的牌子和精英的图标，选对手的那一层只有一排。调试版"指定下一个事件"
+func _check_event() -> void:
+	var offer := func(pair: Array) -> void:
+		page.refresh(state.offer_events(pair).events)
+		await runner._frames(2)
+	await offer.call(["copy", "devil"])
+	var layer: EventLayer = page.event_layer if page.event_open() else null
+	if layer == null or layer.cards.size() != 2 or layer.cards.map(func(c): return c.event) != ["copy", "devil"]:
+		_fail("摆出事件时应自动打开事件的弹窗，两张事件卡")
+		return
+	layer.fold_button.pressed.emit()
+	await runner._frames(1)
+	if page.event_open() or page.start_button.text != "ui.event.handle" or page.start_button.disabled or page.event_button.disabled:
+		_fail("收起之后主按钮应是“处理事件”（能按），指南针亮")
+	await _check_view_only("ui.adventure.event_first")
+	page.event_button.pressed.emit()
+	await runner._frames(1)
+	if not page.event_open():
+		_fail("点指南针应再打开事件的弹窗")
+		return
+	page.event_layer.chose.emit(0)
+	await runner._frames(1)
+	layer = page.event_layer
+	if layer.cards.size() != 1 or layer.options.size() != 1 or layer.options[0].text != "ui.event.pick_target" or layer.end_button.text != "ui.event.skip":
+		_fail("选了复制：一张卡、一个“选择目标”、右上角“放弃”")
+		return
+	state.debug_gold(20)
+	var copied: String = state.lineup_slots[0].card
+	var hand := state.hand.size()
+	layer.stepped.emit(0)
+	await runner._frames(1)
+	if page.event_open() or page.board.picking == null:
+		_fail("点“选择目标”应收起弹窗、进入点选目标")
+		return
+	page.board.pick_at(page.board.slots[0].global_position)
+	await runner._frames(2)
+	if state.hand.size() != hand + 1 or state.hand[-1].card != CardDB.base_id(copied) or state.event_offer() or page.start_button.text != "ui.adventure.pick" \
+			or not page.event_button.disabled:
+		_fail("点场上第 1 格应复制它、事件办完：主按钮回到“选对手”、指南针灰")
+	await offer.call(["supply", "devil"])
+	var life := state.life
+	page.event_layer.chose.emit(1)
+	await runner._frames(2)
+	var dialogs := page.find_children("*", "Dialog", true, false)
+	if dialogs.size() != 1:
+		_fail("选魔鬼交易应先确认一次")
+		return
+	dialogs[0].find_children("*", "UiButton", true, false)[-1].pressed.emit()
+	await runner._frames(2)
+	if state.life != life - 1 or state.max_life != run.life_cap() - 1 or page.event_open():
+		_fail("魔鬼交易成交：生命和上限各少 1，弹窗关掉；实际 %d/%d" % [state.life, state.max_life])
+	await offer.call(["training", "change"])
+	page.event_layer.chose.emit(0)
+	await runner._frames(1)
+	page.event_layer.finished.emit()
+	await runner._frames(2)
+	dialogs = page.find_children("*", "Dialog", true, false)
+	if dialogs.size() != 1:
+		_fail("放弃事件应确认一次")
+		return
+	dialogs[0].find_children("*", "UiButton", true, false)[-1].pressed.emit()
+	await runner._frames(2)
+	if state.event_offer() or state.event_log[-1].end != "skip":
+		_fail("放弃了：事件没了，记成 skip")
+	# 精英的回合（这里直接换对手）：对手那一行是"精英"的牌子、"赢了给"和精英的图标；选对手的那一层只有一排
+	var foes := run.foes.duplicate(true)
+	run.foes = [STRONG.duplicate()]
+	run.foes[0].merge({"pack": "", "elite": "elite"}, true)
+	page.foe_row.set_meta("key", [])
+	page.refresh()
+	var labels: Array = page.foe_row.find_children("*", "Label", true, false).map(func(l): return l.text)
+	if page.foe_row.get_child_count() != 3 or not "ui.adventure.tier_elite" in labels:
+		_fail("精英的回合：对手那一行应是“精英”的牌子、“赢了给”和精英的图标，实际 %s" % [labels])
+	page.foe_row.pressed.emit()
+	await runner._frames(1)
+	var layers := page.find_children("*", "PickLayer", true, false)
+	if layers.size() != 1 or layers[0].find_child("Pick1", true, false) != null or layers[0].find_child("Pick0", true, false) == null:
+		_fail("精英的回合：选对手的那一层只有一排")
+	for opened in layers:
+		opened.close()
+	run.foes = foes
+	page.foe_row.set_meta("key", [])
+	page.refresh()
+	var chooser: ItemChooser = page.open_event_chooser()
+	await runner._frames(1)
+	chooser.find_child("smelt", true, false).pressed.emit()
+	await runner._frames(1)
+	if state.next_event != "smelt" or page.find_children("*", "ItemChooser", true, false).any(func(c): return not c.is_queued_for_deletion()):
+		_fail("指定下一个事件：点了熔炼，下一个事件的回合会摆出它，面板关掉")
+	state.next_event = ""
 
 
 ## 选了对手（存档点）之后保存并退出：回主菜单、存档留着；再点"冒险"弹入口的对话框，继续：和退出前一样
@@ -574,8 +801,8 @@ func _check_out() -> void:
 	if winner != 1 or not summary is RunSummary or summary.info.end != "out" or RunSave.exists() or AdventureRun.current != null:
 		_fail("只剩 1 点生命时输了点结束这一局，应进出局的结算页、存档删掉")
 		return
-	if _badges(summary) != summary.info.seats or summary.info.seats[0] == "":
-		_fail("结算页的天赋应是选了的天赋的徽章：%s" % [_badges(summary)])
+	if _badges(summary) != summary.info.seats + summary.info.extras or summary.info.seats[0] == "":
+		_fail("结算页的天赋应是选了的天赋的徽章，后面是额外的天赋：%s" % [_badges(summary)])
 	# 结算页的"对局记录"：进这一局的记录（刚写成的那个文件），返回回到结算页
 	var record_button: Button = summary.find_child("Record", true, false)
 	if record_button == null or summary.record_path == "" or summary.record_path != RunRecord.last_path:

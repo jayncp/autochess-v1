@@ -201,10 +201,10 @@ func _test_state_tags() -> void:
 	state.drop([H, 0], [L, 0])
 	_same(state.lineup(), [["tiger", "lionheart", [own], [gear]]], "交给战斗的阵容")
 	var data: Dictionary = _json(state.to_dict())
-	_same(RunState.unknown(data, state.config.talents), [], "认得的标签")
+	_same(RunState.unknown(data, state.config.talents, state.config.events), [], "认得的标签")
 	data.hand[0].tags.append({"kind": "grow", "source": "t9"})
 	data.lineup[0].equip.tags.append({"kind": "strength"})
-	_same(RunState.unknown(data, state.config.talents), ["grow", "strength"], "认不得的标签（以后版本的）算认不得")
+	_same(RunState.unknown(data, state.config.talents, state.config.events), ["grow", "strength"], "认不得的标签（以后版本的）算认不得")
 
 
 ## 全队的加成：开一局，场上只放这几张（从卡位 0 起，空字符串是空着），拿到 effects 这条天赋（id 是 tt）
@@ -383,7 +383,7 @@ func _test_formal_team() -> void:
 		state.gain(id)
 		state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, state.first_empty_slot()])
 	for id in ["t150", "t151"]:
-		TalentEngine.take(state, id, 1, "")
+		TalentEngine.take(state, id, 1)
 	var units: Array = state.lineup().map(func(u): return CardDB.combine(u[0], u[1], u[2], u[3]))
 	_same(units.map(func(u): return [u.special_skills.get("shelter", 0), u.special_skills.has("awaken")]),
 		[[1, false], [2, false], [2, false], [1, false], [1, true], [0, false], [0, false]], "神族都有庇护 +1；精灵里的第 3 位（精灵祭司）多一个战前唤醒")

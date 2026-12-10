@@ -16,6 +16,8 @@ extends BoardDrag
 ## - 对着目标用的效果牌（docs/plans/target-items.md 第 6 节）：拖到场上能用的目标上（卡位亮、写动作名，装备的效果牌拖到带装备的角色上
 ##   是对它身上那件用），拖到右下角的卖出是丢掉，拖到别处是放回手牌；没有整屏的"用"。点"使用"、双击是点选目标（start_pick）：压暗、场上和手牌里能用的
 ##   目标亮，点一个就用；点空白处、右键、Esc 取消，这时别的操作都不响应。用了之后：变掉的牌原地翻一下，打上标签的飘一个加成的数。
+## - 事件的点选目标（docs/plans/events.md 第 6 节，start_event_pick）：同一个状态，能选的目标由页面给（RunState.event_targets），
+##   点一个交给页面的回调。角色和它身上的装备都能选时（复制、变化、熔炼），装备是卡上装备的那一小块（先找它），角色是整张卡。
 ## 拖动时能放的区域和动作名都问 RunState.can_drop。
 
 ## 卡位、手牌之间移动的时长（放回原处用 BoardDrag.MOVE_TIME）
@@ -57,8 +59,11 @@ var _spawn = null
 ## 待选的牌（最上面那项摆出来的几张）：节点、每张的中心（页面给）；打开卡包时由动画（PackFx）带着飞过去
 var pending_cards: Array = []
 var pending_centers: Array = []
-## 点选目标的状态：正在用的那张效果牌的节点；不在点选时为 null
+## 点选目标的状态：正在用的那张效果牌的节点（事件的是 true）；不在点选时为 null
 var picking = null
+## 事件的点选目标：点了一个目标调 _on_pick(位置)，取消调 _on_cancel
+var _on_pick := Callable()
+var _on_cancel := Callable()
 ## 用了效果牌之后的飘字（打上的标签）
 var badges := BadgeLayer.new()
 ## 对着目标用的效果牌的动作名（翻译 key），按效果；没列的是"使用"
@@ -570,21 +575,56 @@ func drop_card(target) -> void:
 
 # ---------- 对着目标用的效果牌 ----------
 
-## 手牌第 i 张效果牌能用的目标的区域：场上的（卡位，角色身上的装备也是那个卡位），with_hand 时再加手牌里的（卡牌的范围；
-## 叠压着的后面那张在上面，先找它）。区域的 target 是目标的位置
+## 手牌第 i 张效果牌能用的目标的区域（zones_for），with_hand 为假时只要场上的
 func target_zones(i: int, with_hand: bool) -> Array:
 	var def := ItemDB.item(state.hand[i].card)
-	var label: String = AIM_LABELS.get(def.do, "ui.drop.apply")
+	var targets := state.targets(i).filter(func(at): return with_hand or at[0] == RunState.LINEUP)
+	return zones_for(targets, AIM_LABELS.get(def.do, "ui.drop.apply"))
+
+
+## 这些目标的区域（label 是动作名）：场上的是卡位，手牌里的是卡牌的范围（叠压着的后面那张在上面，先找它）；角色身上的装备也是那张，
+## 只有角色和它身上的装备都在里面时，装备是卡上装备的那一小块（排在最前面，先找它）。区域的 target 是目标的位置
+func zones_for(targets: Array, label: String) -> Array:
+	var insets := []
 	var zones := []
 	var hand_zones := []
-	for at in state.targets(i):
-		if at[0] == RunState.LINEUP:
-			zones.append({"rect": slot_rect(slots[at[1]]), "label": label, "target": at, "style": "slot"})
-		elif with_hand:
-			var node = card_at([RunState.HAND, at[1]])
-			if node:
-				hand_zones.push_front({"rect": _rect(node), "label": label, "target": at, "style": "slot"})
-	return zones + hand_zones
+	for at in targets:
+		var inset: bool = at.size() > 2 and at.slice(0, 2) in targets
+		var rect := _target_rect(at, inset)
+		if not rect.has_area():
+			continue
+		var zone := {"rect": rect, "label": "" if inset else label, "target": at, "style": "slot"}
+		if inset:
+			insets.append(zone)
+		elif at[0] == RunState.LINEUP:
+			zones.append(zone)
+		else:
+			hand_zones.push_front(zone)
+	return insets + zones + hand_zones
+
+
+## 已经选了的牌的区域（熔炼选第二张时的第一张）：style chosen（青色的实线框、不写字），角色身上的装备是卡上装备的那一小块；
+## 排在能选的目标前面。区域的 target 是它的位置
+func chosen_zones(chosen: Array) -> Array:
+	var zones := []
+	for at in chosen:
+		var rect := _target_rect(at, at.size() > 2)
+		if rect.has_area():
+			zones.append({"rect": rect, "label": "", "target": at, "style": "chosen"})
+	return zones
+
+
+## 一个位置的牌的范围：场上的是卡位，手牌里的是卡牌；inset 为真时是角色卡上装备的那一小块。没有这张牌时是空的
+func _target_rect(at: Array, inset: bool) -> Rect2:
+	var node = card_at(at.slice(0, 2))
+	if inset:
+		if node == null:
+			return Rect2()
+		var box: Rect2 = node.face.equip_rect()
+		return Rect2(_rect(node).position + box.position, box.size)
+	if at[0] == RunState.LINEUP:
+		return slot_rect(slots[at[1]])
+	return _rect(node) if node else Rect2()
 
 
 ## 进入点选目标的状态（细看面板的"使用"、双击）；一个能用的目标都没有时牌抖一下
@@ -600,18 +640,40 @@ func start_pick(card) -> void:
 	if peek:
 		peek.cancel()
 	layer = DragLayer.open_pick(get_parent(), card.card_id, zones, safe_rect())
+	layer.cancelled.connect(end_pick)
 	layer.point(get_global_mouse_position())
 
 
-## 退出点选目标的状态
-func end_pick() -> void:
+## 事件的点选目标（同 start_pick）：zones 是能选的目标的区域（zones_for），event_id 是哪个事件（提示里的图标），hint 是提示的翻译 key；
+## 点一个目标调 on_pick(位置)，点提示上的叉、空白处、右键、Esc 调 on_cancel。一个能选的都没有时直接 on_cancel
+func start_event_pick(event_id: String, zones: Array, hint: String, on_pick: Callable, on_cancel: Callable) -> void:
+	if card_being_dragged or zones.is_empty():
+		on_cancel.call()
+		return
+	picking = true
+	_on_pick = on_pick
+	_on_cancel = on_cancel
+	if peek:
+		peek.cancel()
+	layer = DragLayer.open_pick(get_parent(), event_id, zones, safe_rect(), hint)
+	layer.cancelled.connect(end_pick)
+	layer.point(get_global_mouse_position())
+
+
+## 退出点选目标的状态（事件的取消了调它的 on_cancel）
+func end_pick(cancelled := true) -> void:
+	var cancel := _on_cancel if cancelled else Callable()
 	picking = null
+	_on_pick = Callable()
+	_on_cancel = Callable()
 	if layer:
 		layer.queue_free()
 		layer = null
+	if cancel.is_valid():
+		cancel.call()
 
 
-## 点选目标时：指针下的目标发光；点一个目标就用，点空白处、右键取消；别的输入都不往下传
+## 点选目标时：指针下的目标发光；点一个目标就用，点提示上的叉、空白处、右键取消；别的输入都不往下传（指针移动照传，叉有悬停的样子）
 func _input(event: InputEvent) -> void:
 	if picking == null:
 		super._input(event)
@@ -620,18 +682,23 @@ func _input(event: InputEvent) -> void:
 		layer.point(get_global_mouse_position())
 	elif event is InputEventMouseButton and event.pressed:
 		get_viewport().set_input_as_handled()
-		if event.button_index == MOUSE_BUTTON_LEFT:
+		if event.button_index == MOUSE_BUTTON_LEFT and not layer.on_close(get_global_mouse_position()):
 			pick_at(get_global_mouse_position())
 		else:
 			end_pick()
 
 
-## 点选目标时点了 p：在一个目标上就对它用，不在就取消
+## 点选目标时点了 p：在一个目标上就对它用（事件的交给 on_pick），不在就取消
 func pick_at(p: Vector2) -> void:
 	var zone: Dictionary = layer.zone_at(p) if layer else {}
 	var card = picking
-	end_pick()
-	if zone:
+	var done := _on_pick
+	end_pick(zone.is_empty())
+	if zone.is_empty():
+		return
+	if done.is_valid():
+		done.call(zone.target)
+	else:
 		page.use_target(card, zone.target)
 
 

@@ -1,15 +1,17 @@
 class_name AdventureRun
 extends RefCounted
 ## 冒险模式（单人）的一局（docs/plans/adventure-logic.md 3.4、3.7、3.9）：玩家的 RunState 加上一局的流程：
-## 进入回合时抽两个对手（一弱一强、体系不同，各带一个卡包），天赋的回合摆出天赋；选定一个对手，开战，结算，下一回合；
+## 进入回合时抽两个对手（一弱一强、体系不同，各带一个卡包；上一回合办了精英的只有一个精英），天赋的回合摆出天赋，事件的回合摆出两个事件；
+## 选定一个对手，开战，结算，下一回合；
 ## 生命、出局、通关；存档点和"重来"。纯逻辑，不依赖场景。多人以后是另一个流程，共用 RunState。
 ## 开局时抽这一局三次天赋的品质（设定里的 talent_order）；对手的档按拿到的天赋补偿（talent_shift）。
 ##
 ## 操作和 RunState 一样：先检查（can_*），不能做什么都不改、返回带原因的 Outcome；能做就改状态，Outcome 带"发生了什么"。
 ## 备战那一半（买卖、摆阵、开卡包……）直接调 player 的操作。
 ##
-## 存档点：进入回合、选定天赋（玩家的操作里做成之后存一次的 SAVE_OPS，save_point）、选定对手。每个存档点把全部状态记进 snapshot，
-## persist 为真时写进 RunSave。选定天赋的存档点在选定对手之前（有天赋没选时不能选对手），选定对手之后只有它自己。
+## 存档点：进入回合、选定天赋、选定事件和事件办完或放弃（玩家的操作里做成之后存一次的 SAVE_OPS，save_point）、选定对手。
+## 每个存档点把全部状态记进 snapshot，persist 为真时写进 RunSave。选定天赋、事件的存档点在选定对手之前（有天赋、事件没处理完时
+## 不能选对手），选定对手之后只有它自己。事件办到一半（办了一步、还没办完）时不存（is_save_point）。
 ## 平了、输了有两种重来：retry 读回 snapshot（选定对手那一刻，"重来这回合"）；rewind 读回开战那一刻（before_fight，"调整阵容"，
 ## 只想调一下站位时用），它只在内存里，不写存档文件、不算存档点。两种都连随机数一起退回，之后同样的操作得到同样的结果，可以交替用。
 ## 退出重进读的是存档文件，和 retry 一样。开战不存档：战斗中途退出等于 retry。
@@ -21,7 +23,8 @@ extends RefCounted
 ## - over：这一局已经结束
 ## - picked：已经选定对手，不能改
 ## - pending_talent：有天赋没选（不能选对手、不能开战）
-## - pending_cards：有待选的牌没选完（同上）。两样都有时给天赋（RunState.waiting）
+## - pending_event：有事件没处理完（同上）
+## - pending_cards：有待选的牌没选完（同上）。几样都有时按天赋、事件、牌的先后给（RunState.waiting）
 ## - invalid：没有这个对手
 ## - no_pick：还没选对手
 ## - no_units：场上一个角色都没有
@@ -43,16 +46,17 @@ const RESULTS := {2: "win", 1: "loss", 3: "draw"}
 const FINALE_ROUNDS := 5
 ## 流程的操作（方法名）：做成之后调 on_op
 const FLOW_OPS := ["pick_opponent", "battle", "retry", "rewind", "settle"]
-## 玩家的操作（RunState.PLAYER_OPS）里做成之后存一次档的（save_point）：选定天赋。以后的选定事件、事件办完也加在这里。
-## 对局记录按它写 current.json、算读档退回到哪（RunRecord.effective）
-const SAVE_OPS := ["choose_talent"]
+## 玩家的操作（RunState.PLAYER_OPS）里做成之后存一次档的（save_point，条件见 is_save_point）：选定天赋、选定事件、事件办一步
+## （办完了才存）、放弃或停下事件。对局记录按 is_save_point 写 current.json、记下哪一步是存档点（RunRecord.effective 算读档退回到哪）
+const SAVE_OPS := ["choose_talent", "choose_event", "event_step", "skip_event"]
 
 ## 正在进行的这一局，场景之间共用；没有为 null
 static var current: AdventureRun
 
 var config: RunConfig
 var player: RunState
-## 这个回合的两个对手：[弱的, 强的]，每个 {code: 阵容码（英文 id）, tier: 档, system: 体系, pack: 赢了给的卡包, strong: 是不是强的}
+## 这个回合的两个对手：[弱的, 强的]，每个 {code: 阵容码（英文 id）, tier: 档, system: 体系, pack: 赢了给的卡包, strong: 是不是强的}；
+## 精英的回合只有一个 [精英]，pack 是 ""，elite 是办了的那个事件的 id（赢了给它的 reward）
 var foes: Array = []
 ## 选定了第几个对手，没选是 -1
 var picked := -1
@@ -62,6 +66,8 @@ var results: Array = []
 var used: Array = []
 ## 对手和卡包的抽取用自己的随机数，不占牌库和玩家的
 var rng := RandomNumberGenerator.new()
+## 事件的抽取也用自己的随机数（docs/plans/events.md 第 5 节），不占对手的
+var event_rng := RandomNumberGenerator.new()
 ## 这一局结束了没有：""、out、clear、stop
 var end := ""
 ## 这是第几次打这个对手（开战时加一，选定对手时清零）。在存档文件里，不在状态里：重来不退回
@@ -90,6 +96,7 @@ func _init(run_config: RunConfig) -> void:
 	player.max_life = int(config.adventure.life)
 	player.life = player.max_life
 	rng.seed = hash([config.rng_seed, "foes"])
+	event_rng.seed = hash([config.rng_seed, "events"])
 
 
 ## 开一局并进入第 1 回合，放进 current；save 为真时每个存档点写存档文件，并开一份对局记录（没打完的上一局记成放弃）
@@ -126,7 +133,7 @@ func rounds() -> int:
 	return config.adventure.rounds.size()
 
 
-## 这个回合在回合表里的那一项：{tier, talent, event, packs}
+## 这个回合在回合表里的那一项：{tier, talent, event, packs}；event 是 {count: 摆出几个事件, elite_ahead: 精英往后取几个回合}，没有事件是 {}
 func round_info() -> Dictionary:
 	return config.adventure.rounds[player.turn - 1]
 
@@ -136,9 +143,19 @@ func final_round() -> bool:
 	return player.turn >= rounds()
 
 
-## 第 r 个回合有什么（界面的回合标记）：final（最后一个回合的对手）、talent（选天赋）、event（事件）、""（普通的回合）
+## 第 r 个回合有什么（界面的回合标记）：final（最后一个回合的对手）、elite（打精英：这一回合是，或者这一回合办了精英、下一回合打）、
+## talent（选天赋）、event（事件）、""（普通的回合）
 func round_mark(r: int) -> String:
+	if r < rounds() and r == elite_round():
+		return "elite"
 	return mark_in(config.adventure, r)
+
+
+## 打精英的回合：这一回合是精英就是这一回合；这一回合办了精英是下一回合；都不是是 0
+func elite_round() -> int:
+	if elite_event() != "":
+		return player.turn
+	return player.turn + 1 if _elite_in(player.turn) != "" else 0
 
 
 ## 同 round_mark，按一个难度的规则（RunConfig.load_adventure；对局记录的页面用）
@@ -148,7 +165,7 @@ static func mark_in(rules: Dictionary, r: int) -> String:
 	var info: Dictionary = rules.rounds[r - 1]
 	if info.talent:
 		return "talent"
-	return "event" if info.get("event", "") != "" else ""
+	return "event" if info.get("event", {}) else ""
 
 
 ## 第 r 个回合是不是收尾（最后 FINALE_ROUNDS 个回合）
@@ -170,16 +187,22 @@ func talent_rounds() -> Array:
 	return found
 
 
-## 天赋的座（第几次天赋一个座，同 talent_rounds 的顺序）：那一次自己选的天赋的 id，还没选的是空的；别的天赋给的不占座
+## 天赋的座（第几次天赋一个座，同 talent_rounds 的顺序）：那一次自己选的天赋的 id，还没选的是空的；额外的天赋不占座
 func talent_seats() -> Array:
 	var seats := []
 	seats.resize(talent_rounds().size())
 	seats.fill("")
 	for entry in player.talents:
 		var stage := int(entry.stage)
-		if entry.from == "" and stage >= 1 and stage <= seats.size():
+		if RunState.picked_talent(entry) and stage >= 1 and stage <= seats.size():
 			seats[stage - 1] = entry.id
 	return seats
+
+
+## 额外的天赋（不占座的：别的天赋给的、事件给的、调试版拿的），按拿到的先后：{id, source（来源 {kind, id}）}
+func extra_talents() -> Array:
+	return player.talents.filter(func(entry): return not RunState.picked_talent(entry)).map(func(entry):
+		return {"id": entry.id, "source": entry.source})
 
 
 ## 生命的上限一开始是几（这个难度的生命）；现在的上限比它少的是被扣掉的（界面的裂开的灰心）
@@ -257,7 +280,7 @@ func can_settle() -> String:
 
 
 ## 一局的小结（结算页、入口的对话框）：打到第几回合、每个回合的结果、赢了几场、生命（和一开始的上限）、
-## 拿到的天赋（id，含别的天赋给的）、有天赋的回合和天赋的座（talent_seats）、最后的阵容（BattleSim 的格式）、怎么结束的
+## 拿到的天赋（id，含额外的）、有天赋的回合和天赋的座（talent_seats）、额外的天赋（id，按先后）、最后的阵容（BattleSim 的格式）、怎么结束的
 func summary() -> Dictionary:
 	return {
 		"turn": player.turn,
@@ -270,6 +293,7 @@ func summary() -> Dictionary:
 		"talents": player.talents.map(func(entry): return entry.id),
 		"talent_rounds": talent_rounds(),
 		"seats": talent_seats(),
+		"extras": extra_talents().map(func(entry): return entry.id),
 		"lineup": player.lineup(),
 		"end": end,
 	}
@@ -324,7 +348,7 @@ func rewind() -> RunState.Outcome:
 	return _done("rewind", [], [{"type": "rewind"}])
 
 
-## 结算（赢了，或者平了、输了选"继续"）：财富的金币入账，输了扣 1 点生命，赢了这个对手的卡包进手牌；
+## 结算（赢了，或者平了、输了选"继续"）：财富的金币入账，输了扣 1 点生命，赢了这个对手的卡包进手牌（精英给事件的 reward）；
 ## 生命到 0 出局，打赢最后一个回合通关，最后一个回合平了、输了是止步（不扣生命）：这一局结束，删掉存档文件。
 ## 否则进入下一回合（存档）
 func settle() -> RunState.Outcome:
@@ -346,7 +370,10 @@ func settle() -> RunState.Outcome:
 		if persist:
 			RunSave.clear()
 		return _done("settle", [], events)
-	if result == "win":
+	if result == "win" and foes[picked].get("elite", "") != "":
+		var elite: String = foes[picked].elite
+		events.append_array(player.run_effects(player.event_def(elite).reward, elite).events)
+	elif result == "win":
 		events.append_array(player.gain(foes[picked].pack).events)
 	events.append_array(_start_round().events)
 	return _done("settle", [], events)
@@ -365,6 +392,7 @@ func to_dict() -> Dictionary:
 		"results": results.duplicate(),
 		"used": used.duplicate(),
 		"rng": {"seed": str(rng.seed), "state": str(rng.state)},
+		"event_rng": {"seed": str(event_rng.seed), "state": str(event_rng.state)},
 	}
 
 
@@ -372,12 +400,14 @@ func to_dict() -> Dictionary:
 static func unknown(data: Dictionary) -> Array:
 	if not RunConfig.has_difficulty(data.difficulty):
 		return [data.difficulty]
-	var found := RunState.unknown(data.player, TalentDB.solo())
+	var found := RunState.unknown(data.player, TalentDB.solo(), EventDB.all())
 	for foe in data.foes:
 		if not LineupCode.read(foe.code).problems.is_empty():
 			found.append(foe.code)
-		if not ItemDB.has(foe.pack):
+		if foe.pack != "" and not ItemDB.has(foe.pack):
 			found.append(foe.pack)
+		if foe.get("elite", "") != "" and not EventDB.has(foe.elite):
+			found.append(foe.elite)
 	return found
 
 
@@ -391,12 +421,16 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> AdventureRun:
 
 # ---- 内部 ----
 
-## 进入下一回合：玩家进入回合（发钱、利息、商店），天赋的回合摆出天赋，抽两个对手和各自的卡包。存档
+## 进入下一回合：玩家进入回合（发钱、利息、商店），天赋的回合摆出天赋，事件的回合摆出事件，抽两个对手和各自的卡包。存档
 func _start_round() -> RunState.Outcome:
 	var events := player.start_round().events
 	if round_info().talent:
 		events.append_array(player.offer_talents(talent_stage()).events)
-	foes = _draw_foes()
+	if round_info().get("event", {}):
+		var ids := _draw_events(int(round_info().event.count))
+		if ids:
+			events.append_array(player.offer_events(ids).events)
+	foes = _draw_elite() if elite_event() != "" else _draw_foes()
 	picked = -1
 	attempt = 0
 	events.append({"type": "foes", "foes": foes.duplicate(true)})
@@ -444,6 +478,53 @@ func _fits(foe: Dictionary, tier: int, avoid: String, strict: int) -> bool:
 	return strict < 1 or not foe.code in used
 
 
+## 这个回合是不是精英（docs/plans/events.md 第 4 节）：上一回合办了精英（事件的定义里 elite 为真）就是，给那个事件的 id；不是是 ""
+func elite_event() -> String:
+	return _elite_in(player.turn - 1)
+
+
+## 第 turn 回合办了的精英事件的 id，没有是 ""
+func _elite_in(turn: int) -> String:
+	for entry in player.event_log:
+		if entry.turn == turn and entry.end == "done" and config.events.get(entry.event, {}).get("elite", false):
+			return entry.event
+	return ""
+
+
+## 精英：只有一个对手，从对手库里取往后几个回合的强对手（办精英的那个回合在回合表里写的 elite_ahead；那个回合的档同 _draw_foes：
+## 回合表的档加天赋的补偿、经过改数的条目，再加 strong_gap，不超过最后一个回合），没出现过的里抽一套。赢了给事件的 reward，没有卡包
+func _draw_elite() -> Array:
+	var ahead := int(config.adventure.rounds[player.turn - 2].event.get("elite_ahead", 0))
+	var later: Dictionary = config.adventure.rounds[mini(player.turn - 1 + ahead, rounds() - 1)]
+	var tiers: Array = config.opponents.map(func(o): return o.tier)
+	var low: int = tiers.min()
+	var high: int = tiers.max()
+	var tier := clampi(player.stat("opponent_tier", later.tier + talent_shift()), low, high)
+	var foe := _draw_foe(mini(tier + int(config.adventure.strong_gap), high), "", low, high)
+	foe.pack = ""
+	foe.strong = true
+	foe.elite = elite_event()
+	used.append(foe.code)
+	return [foe]
+
+
+## 抽 count 个不同的事件（docs/plans/events.md）：办过的不出，要求的生命（min_life）不够的不出；按定义的顺序等概率抽，不够有几个出几个。
+## 调试版指定了下一个事件（RunState.next_event）时先放它（办过的也行，生命不够的不放），用掉
+func _draw_events(count: int) -> Array:
+	var done := player.events_done()
+	var fits := func(id: String) -> bool: return player.life >= int(config.events[id].get("min_life", 0))
+	var left: Array = config.events.keys().filter(func(id): return not id in done and fits.call(id))
+	var picked := []
+	var forced := player.next_event
+	player.next_event = ""
+	if config.events.has(forced) and fits.call(forced):
+		picked.append(forced)
+		left.erase(forced)
+	while picked.size() < count and left:
+		picked.append(left.pop_at(event_rng.randi_range(0, left.size() - 1)))
+	return picked
+
+
 ## 从回合表给的几种里抽一个卡包；写的是分组（种族包）时再在组里抽一个
 func _draw_pack(options: Array) -> String:
 	var pack: String = options[rng.randi_range(0, options.size() - 1)]
@@ -453,11 +534,15 @@ func _draw_pack(options: Array) -> String:
 	return pack
 
 
-## 在这一刻存一次（存档点，SAVE_OPS 做成之后）：同进入回合、选定对手，记下全部状态，要写文件就写。
-## 选定对手之后不存：那时的存档点是选定对手那一刻，"重来这回合"读它，不能盖掉（现在选定对手之后也不会有天赋要选）
+## 玩家的操作 op 刚做成，这一刻是不是存档点：在 SAVE_OPS 里，还没选定对手（那时的存档点是选定对手那一刻，"重来这回合"读它，
+## 不能盖掉；现在选定对手之后也不会有天赋、事件要处理），事件没有办到一半（办了一步、还没办完）。对局记录按同一条记
+func is_save_point(op: String) -> bool:
+	return op in SAVE_OPS and picked < 0 and not player.event_in_progress()
+
+
+## 在这一刻存一次（存档点，is_save_point）：同进入回合、选定对手，记下全部状态，要写文件就写
 func save_point() -> void:
-	if picked < 0:
-		_save()
+	_save()
 
 
 ## 存档点：记下全部状态，要写文件就写
@@ -477,9 +562,9 @@ func _done(op: String, args: Array, events: Array) -> RunState.Outcome:
 	return RunState.Outcome.new("", events)
 
 
-## 玩家的操作（RunState.on_op）和流程的都从这里交给 on_op；是存档点的（SAVE_OPS）先存一次
+## 玩家的操作（RunState.on_op）和流程的都从这里交给 on_op；是存档点的（is_save_point）先存一次
 func _forward(op: String, args: Array, events: Array) -> void:
-	if op in SAVE_OPS:
+	if is_save_point(op):
 		save_point()
 	if on_op.is_valid():
 		on_op.call(op, args, events)
@@ -496,3 +581,5 @@ func _restore(data: Dictionary) -> void:
 	used = data.used.duplicate()
 	rng.seed = str(data.rng.seed).to_int()
 	rng.state = str(data.rng.state).to_int()
+	event_rng.seed = str(data.event_rng.seed).to_int()
+	event_rng.state = str(data.event_rng.state).to_int()

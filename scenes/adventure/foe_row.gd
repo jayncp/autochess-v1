@@ -1,8 +1,8 @@
 class_name FoeRow
 extends HBoxContainer
 ## 备战页面战斗区上面一行：这一回合的对手（docs/plans/adventure-mvp-ui.md 4.1，样稿 mockups/adventure/build_states_*.png）。
-## - 还没选：两个对手各自赢了给的卡包，"赢了给 A 或 B"；
-## - 选了：一块圆角的牌子（强弱的小标签、阵容的头像叠着排）→ 赢了给的卡包。普通是钢蓝，强敌是暗红。
+## - 还没选：两个对手各自赢了给的卡包，"赢了给 A 或 B"；精英的回合（只有一个）是"精英"的小标签、"赢了给"和精英的图标；
+## - 选了：一块圆角的牌子（强弱的小标签、阵容的头像叠着排）→ 赢了给的卡包（精英是精英的图标）。普通是钢蓝，强敌、精英是暗红。
 ## 整行能点（pressed）：选了之后是查看对手，没选时打开选对手的那一层（有东西没选完时那一层只能看）；这一局结束了（disabled）没有反应。
 ## 点击范围是内容的范围，手机上扩到 110 高（往上、往下各伸多少由页面按旁边的按钮定：hit_up、hit_down）、至少 110 宽。
 ## 数都问 AdventureRun（show_run），这里只排。
@@ -87,6 +87,11 @@ func show_run(run: AdventureRun) -> void:
 		child.queue_free()
 	var touch: bool = global_var.touch
 	custom_minimum_size.y = PACK[touch]
+	if run.picked < 0 and run.foes.size() == 1:
+		add_child(TierBadge.make(true, 18, false, true))
+		add_child(_text("ui.adventure.win_gives"))
+		add_child(reward_image(run.foes[0], PACK[touch]))
+		return
 	if run.picked < 0:
 		add_child(_text("ui.adventure.win_gives"))
 		add_child(pack_image(run.foes[0].pack, PACK[touch]))
@@ -113,7 +118,7 @@ func show_run(run: AdventureRun) -> void:
 	var inside := HBoxContainer.new()
 	inside.mouse_filter = MOUSE_FILTER_IGNORE
 	inside.add_theme_constant_override("separation", 6)
-	inside.add_child(TierBadge.make(bool(foe.strong), 18, false))
+	inside.add_child(TierBadge.make(bool(foe.strong), 18, false, foe.get("elite", "") != ""))
 	var units := HBoxContainer.new()
 	units.mouse_filter = MOUSE_FILTER_IGNORE
 	var lineup := AdventureRun.lineup_of(foe.code)
@@ -133,7 +138,19 @@ func show_run(run: AdventureRun) -> void:
 	arrow.size_flags_vertical = SIZE_SHRINK_CENTER
 	arrow.draw.connect(func(): arrow.draw_colored_polygon(PackedVector2Array([Vector2(1, 1), Vector2(13, 10), Vector2(1, 19)]), Color("ffd98a")))
 	add_child(arrow)
-	add_child(pack_image(foe.pack, PACK[touch]))
+	add_child(reward_image(foe, PACK[touch]))
+
+
+## 一个对手赢了给的：卡包的图，精英是事件的图标
+static func reward_image(foe: Dictionary, size: float) -> TextureRect:
+	var image := pack_image(foe.pack, size)
+	image.texture = reward_texture(foe)
+	return image
+
+
+## 同上，只要贴图（对局记录的页面用）
+static func reward_texture(foe: Dictionary) -> Texture2D:
+	return EventCard.icon(foe.elite) if foe.get("elite", "") != "" else CardFace.item_art(foe.get("pack", ""))
 
 
 ## 卡包的图（效果牌的卡图），size 见方

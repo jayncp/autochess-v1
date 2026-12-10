@@ -6,7 +6,8 @@ extends Control
 ## 下面拿到的天赋（徽章和说明）；有不能重看的战斗时一句：战斗规则变了是"来自旧版本，不能重看战斗"，
 ## 有的回合里有现在没有的卡是"来自旧版本，灰着的战斗不能重看"。
 ## 下面每个回合一行：回合数；选的对手（强弱的牌子、阵容的头像）和赢了给的卡包（没赢的淡）；我方开战时的阵容；结果；
-## 调整阵容、重来这回合各几次（有才画）；这一回合拿到的天赋（有才画）；开战时的金币、等级、生命；"看战斗"。
+## 调整阵容、重来这回合各几次（有才画）；这一回合拿到的天赋（有才画）；这一回合选的事件（图标，放弃了的淡；有才画）；
+## 开战时的金币、等级、生命；"看战斗"。精英的回合：牌子写"精英"，卡包的位置是精英的图标。
 ## 不展示买卖、摆阵这些操作。
 ## "看战斗"播这个回合最后一次开战的那一场（按记录里的双方阵容重算），速度、跳过照常，播完只有"返回"，回到这一页。
 ## 战斗规则的版本不一样、双方有认不得的卡、这个回合没开战时灰着（RunRecord.watchable）；只是数值变了的照样能点，
@@ -274,13 +275,13 @@ func _row(round: Dictionary) -> TilePanel:
 	foe_box.add_theme_constant_override("separation", 10)
 	foe_box.custom_minimum_size.x = 120 + 7 * (PORTRAIT[touch] + 4)
 	if foe:
-		var badge := TierBadge.make(foe.strong, 18, true)
+		var badge := TierBadge.make(foe.strong, 18, true, foe.get("elite", "") != "")
 		badge.size_flags_vertical = SIZE_SHRINK_CENTER
 		foe_box.add_child(badge)
 		var enemy: Array = RunRecord.lineup_of(battles[-1].enemy) if battles else AdventureRun.lineup_of(foe.code)
 		foe_box.add_child(_units(enemy))
 	line.add_child(foe_box)
-	var pack := _icon(CardFace.item_art(foe.get("pack", "")), 56)
+	var pack := _icon(FoeRow.reward_texture(foe) if foe else null, 56)
 	pack.name = "Pack"
 	pack.modulate = Color.WHITE if round.result == "win" else Color(0.55, 0.55, 0.6, 0.55)
 	line.add_child(pack)
@@ -323,6 +324,12 @@ func _row(round: Dictionary) -> TilePanel:
 		badge.size_flags_vertical = SIZE_SHRINK_CENTER
 		talents.add_child(badge)
 	line.add_child(talents)
+	# 这一回合的事件（选了的那个；放弃了的淡）
+	var event: Dictionary = round.get("event", {})
+	var event_icon := _icon(EventCard.icon(event.get("event", "")) if event.get("event", "") != "" else null, 48)
+	event_icon.name = "Event"
+	event_icon.modulate.a = 0.45 if event.get("end", "") == "skip" else 1.0
+	line.add_child(event_icon)
 	# 金币、等级、生命（开战时的，没开战的是回合开始时的）
 	var stats: Dictionary = round.at_battle if round.at_battle else round.at_start
 	line.add_child(_stats(stats))

@@ -5,6 +5,7 @@ extends SceneTree
 ## 截图：主菜单、单人模式的选择框（solo_*）、对局记录（records、record_*）、主题控件、对话框；卡牌一览（cards_*，缩放 1，和样稿 cards.html 的几页对应）；用到卡牌的各界面（含科研模式的阵容码面板）；
 ## 冒险模式备战页面的商店那一半（shop_*，和样稿 mockups/shop/ 的同名图对应）；冒险模式的一局（adv_*，和样稿 mockups/adventure/ 的同名图对应）；设置
 ## 设置、存档和对局记录用截图专用的临时目录（user://capture_<进程号>/），不读写玩家的存档
+## 环境变量 SHOTS=events 时只截特殊事件和额外的天赋的几张（cards_events、adv_event_*、adv_elite_*、adv_extra_*，改这几处界面时看得快）
 
 const TestFiles := preload("res://tests/test_files.gd")
 
@@ -37,6 +38,12 @@ func _initialize() -> void:
 	var manager: Node = load("res://scenes/app/scene_manager.tscn").instantiate()
 	_view.add_child(manager)
 	await _frames(5)
+	if OS.get_environment("SHOTS") == "events":
+		await _event_shots(manager)
+		await _extra_shots(manager)
+		TestFiles.remove("capture")
+		quit()
+		return
 	await _shot("menu")
 	manager.free()
 
@@ -844,7 +851,7 @@ func _adventure_run(manager: Node, items: Array = [], lineup: Array = []) -> Adv
 	var state := run.player
 	run.results = ["win", "win", "win", "loss", "win"]
 	# 第 3 回合选了"获得 10 金币"（样稿的零花钱，银色），金币下面再改
-	TalentEngine.take(state, "t001", 1, "")
+	TalentEngine.take(state, "t001", 1)
 	state.turn = 6
 	state.life = 4
 	state.level = 3
@@ -1116,6 +1123,8 @@ func _adventure_shots(manager: Node) -> void:
 	await _adventure_battle(manager, "final", [["soldier", ""]], 1)
 	await _bonus_shots(manager)
 	await _target_item_shots(manager)
+	await _event_shots(manager)
+	await _extra_shots(manager)
 	# 结算页
 	for end in ["out", "stop", "clear"]:
 		run = await _adventure_run(manager)
@@ -1149,7 +1158,7 @@ func _adventure_shots(manager: Node) -> void:
 	run.begin()
 	run.player.life = 4
 	run.player.turn = 6
-	TalentEngine.take(run.player, "t001", 1, "")
+	TalentEngine.take(run.player, "t001", 1)
 	for unit in [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]]:
 		var k := run.player.first_empty_slot()
 		run.player.gain(unit[0])
@@ -1296,6 +1305,180 @@ func _target_item_shots(manager: Node) -> void:
 	await _card_page("cards_growth", [["成长装备（衍生卡，没有卡图时显示图标）", gears]])
 
 
+## 特殊事件（docs/plans/events.md 第 6 节）：七张事件卡一览；弹窗里摆出的两张（补给、魔鬼交易）、魔鬼交易的确认；
+## 选了之后的内容（补给的五样，生命满了那一样灰着；特训的三样）；复制的点选目标（虎人身上的战旗是那一小块）；熔炼选第二张；
+## 变化摆出的三张、选完之后弹窗再打开（还能做 1 次、完成）；收起之后的主按钮和指南针、选对手那一层"先处理事件"；
+## 这一局的概况里选过的事件；精英的回合（牌子、对手那一行、选对手那一层、选了之后）；调试版"指定下一个事件"
+func _event_shots(manager: Node) -> void:
+	var sheet := ColorRect.new()
+	sheet.color = Color(0.03, 0.04, 0.09)
+	sheet.size = Vector2(_view.size)
+	var probe := RunState.new(RunConfig.for_adventure(1))
+	probe.turn = 13
+	# 两排（4 + 3），第 13 回合的数
+	var ids := EventDB.all().keys()
+	var h := (sheet.size.y - 3 * 30) / 2
+	var w := h * TalentCard.ASPECT
+	for i in ids.size():
+		var row := i / 4
+		var count := 4 if row == 0 else ids.size() - 4
+		var left := (sheet.size.x - count * w - (count - 1) * 30) / 2
+		var card := EventCard.make(probe.event_def(ids[i]))
+		sheet.add_child(card)
+		card.position = Vector2(left + (i % 4) * (w + 30), 30 + row * (h + 30))
+		card.size = Vector2(w, h)
+	_view.add_child(sheet)
+	await _frames(4)
+	await _shot("cards_events")
+	sheet.free()
+	var run := await _adventure_run(manager, ["lionheart"], [["tiger_man", "war_banner"], ["soldier", "holy_water"], ["porcupine", ""], ["fairy", ""]])
+	var page: Control = manager.current_scene
+	var state := run.player
+	state.turn = 5
+	await _offer_events(page, ["supply", "devil"])
+	await _shot("adv_event_two")
+	if global_var.touch:
+		await _safe_shot(page, "adv_safe_event_two")
+	page.event_layer.chose.emit(1)
+	await _frames(5)
+	await _shot("adv_event_confirm")
+	for dialog in page.find_children("*", "Dialog", true, false):
+		dialog.free()
+	await _frames(2)
+	state.life = 5
+	state.max_life = 5
+	page.event_layer.chose.emit(0)
+	await _frames(5)
+	await _shot("adv_event_supply")
+	if global_var.touch:
+		await _safe_shot(page, "adv_safe_event_supply")
+	page.event_layer.close()
+	await _frames(3)
+	await _shot("adv_event_folded")
+	page.open_pick()
+	await _frames(4)
+	await _shot("adv_pick_event_wait")
+	for layer in page.find_children("*", "PickLayer", true, false):
+		layer.free()
+	await _offer_events(page, ["training", "copy"])
+	page.event_layer.chose.emit(0)
+	await _frames(5)
+	await _shot("adv_event_training")
+	await _offer_events(page, ["copy", "elite"])
+	page.event_layer.chose.emit(0)
+	await _frames(3)
+	page.event_layer.stepped.emit(0)
+	await _frames(3)
+	page.board.layer.point(page.board.slots[0].position + Vector2(-60, 20))
+	await _frames(4)
+	await _shot("adv_event_pick")
+	page.board.end_pick(false)
+	await _offer_events(page, ["smelt", "supply"])
+	page.event_layer.chose.emit(0)
+	await _frames(3)
+	page.event_layer.stepped.emit(0)
+	await _frames(3)
+	page.board.pick_at(page.board.slots[1].position)
+	await _frames(4)
+	await _shot("adv_event_pick_second")
+	page.board.end_pick(false)
+	await _offer_events(page, ["change", "supply"])
+	page.event_layer.chose.emit(0)
+	await _frames(3)
+	page.event_layer.close()
+	page._do_event_step(0, [[RunState.LINEUP, 3]])
+	await _frames(6)
+	await _shot("adv_event_change_cards")
+	page.choose_pending(0)
+	await create_timer(0.4).timeout
+	await _shot("adv_event_change_again")
+	page.event_layer.finished.emit()
+	await _frames(3)
+	page.open_status()
+	await _frames(5)
+	await _shot("adv_event_status")
+	for status in page.find_children("*", "RunStatus", true, false):
+		status.free()
+	page.open_event_chooser()
+	await _frames(4)
+	await _shot("adv_event_debug")
+	for chooser in page.find_children("*", "ItemChooser", true, false):
+		chooser.free()
+	# 精英：这一回合办了精英，牌子上下一回合是"精英"；下一回合只有一个对手
+	state.event_log.append({"event": "elite", "turn": 5, "steps": 0, "end": "done"})
+	page.refresh()
+	await _frames(3)
+	await _shot("adv_elite_next")
+	state.turn = 6
+	run.foes = [ADV_FOES[1].duplicate()]
+	run.foes[0].merge({"pack": "", "elite": "elite", "tier": 11}, true)
+	page.foe_row.set_meta("key", [])
+	page.refresh()
+	await _frames(4)
+	await _shot("adv_elite_build")
+	page.open_pick()
+	await _frames(4)
+	await _shot("adv_elite_pick")
+	if global_var.touch:
+		await _safe_shot(page, "adv_safe_elite_pick")
+	for layer in page.find_children("*", "PickLayer", true, false):
+		layer.free()
+	run.pick_opponent(0)
+	page.refresh()
+	await _frames(4)
+	await _shot("adv_elite_picked")
+	AdventureRun.current = null
+	manager.load_menu_scene()
+	await _frames(3)
+
+
+## 额外的天赋（不占座的），三种来源各一条：样稿的那一局里第 3 回合选的换成 t132（随机给了另一条），第 5 回合魔鬼交易给一条（现在的事件不给天赋，
+## 直接记一条），再用调试入口随机拿一条：牌子上的"+3"（压着右边框）、PC 悬停在"+N"上右边的小牌子、概况里"额外"一行（徽章、说明、来源）
+func _extra_shots(manager: Node) -> void:
+	var run := await _adventure_run(manager)
+	var page: Control = manager.current_scene
+	var state := run.player
+	var turn := state.turn
+	state.talents = []
+	state.turn = 3
+	TalentEngine.take(state, "t132", 1)
+	state.turn = 5
+	if state.talent_pool.counts.get("t010", 0) > 0:
+		state.talent_pool.take("t010")
+	TalentEngine.take(state, "t010", 1, {"kind": "event", "id": "devil"})
+	state.turn = turn
+	state.debug_talent()
+	state.gold = 21
+	page.refresh()
+	await _frames(4)
+	await _shot("adv_extra_plaque")
+	if not global_var.touch:
+		var motion := InputEventMouseMotion.new()
+		motion.position = page.plaque._extra.get_center()
+		page.plaque._gui_input(motion)
+		await _frames(3)
+		await _shot("adv_extra_tip_pc")
+		page.plaque._hover_talent("")
+	page.open_status()
+	await _frames(4)
+	await _shot("adv_extra_status")
+	Modal.top(self).free()
+	AdventureRun.current = null
+	manager.load_menu_scene()
+	await _frames(3)
+
+
+## 截图用：直接摆出这两个事件（换掉待处理的），打开事件的弹窗
+func _offer_events(page: Control, pair: Array) -> void:
+	if page.event_open():
+		page.event_layer.free()
+	page.state.pending_events = []
+	page.state.offer_events(pair)
+	page.refresh()
+	page.open_event()
+	await _frames(5)
+
+
 ## 加成的标签（docs/plans/card-tags.md 第 7 节）：全队的加成（上场的角色战斗力各 +5、3 名以上动物时狂暴 +2）和牌上的标签
 ## （每回合永久 +1，3 次）：备战页面上紫色的数；细看面板的"加成"：虎人带着空心（基础技能-1 清空，狂暴 +2 没生效），
 ## 牛头人带着千机之匣（倍数）；战斗开始时；5 名神族时圣骑士附加的庇护（点开"附加"的说明）
@@ -1304,7 +1487,7 @@ func _bonus_shots(manager: Node) -> void:
 	var page: Control = manager.current_scene
 	var state := run.player
 	for id in ["t139", "t148", "t151"]:
-		TalentEngine.take(state, id, 2, "")
+		TalentEngine.take(state, id, 2)
 	state.lineup_slots[0].tags = [{"kind": "strength", "amount": 1, "source": "t146", "count": 3}]
 	page.refresh()
 	await _frames(4)
@@ -1330,7 +1513,7 @@ func _bonus_shots(manager: Node) -> void:
 	state.level = 5
 	state.gain("elf_priestess")
 	state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, state.first_empty_slot()])
-	TalentEngine.take(state, "t151", 2, "")
+	TalentEngine.take(state, "t151", 2)
 	page.refresh()
 	await _frames(4)
 	page.board.open_detail(page.board.card_at([RunState.LINEUP, 0]))

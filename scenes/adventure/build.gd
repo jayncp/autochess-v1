@@ -2,7 +2,8 @@ extends Control
 ## 冒险模式的备战页面（计划 docs/plans/shop-build-dev.md、adventure-ui-dev.md，交互规则 docs/plans/shop-build-ui.md、adventure-mvp-ui.md，
 ## 样稿 design-workspace/mockups/shop/、mockups/adventure/）：
 ## 三条横带：上排商店（4 张角色、2 件装备）和右边的经济区，中间我方队列（7 格，按等级解锁），下排左下角的牌子（RunPlaque：回合、生命、
-## 天赋的座）、手牌和右边的战斗区（这一回合的对手 FoeRow；查看对手、冒险事件（占位，灰着）、整理手牌；选对手 / 开始战斗）。
+## 天赋的座）、手牌和右边的战斗区（这一回合的对手 FoeRow；查看对手、特殊事件（有事件没处理完时亮，打开事件的弹窗）、整理手牌；
+## 选对手 / 开始战斗）。
 ## 齿轮在右上角（统一交互的约定），经济区让开它。
 ## 状态是唯一的事实：备战那一半问 RunState，一局的流程问 AdventureRun；页面不另存金币、商店、手牌、队列、对手，每个操作调它们的方法，
 ## 按 Outcome 给反馈、按事件重新摆卡（apply）；数和"能不能"都问它们的查询。存不存档是 AdventureRun 的事。
@@ -44,6 +45,8 @@ const FOLD_GAP := {false: 12.0, true: 44.0}
 const ICON_BUTTON := {false: 66.0, true: 96.0}
 const START_HEIGHT := {false: 84.0, true: 104.0}
 const ADD_GOLD := 50
+## 拿到额外的天赋时飞的徽章多大（落到"+N"时缩到它的高）
+const EXTRA_FLY := 96.0
 const TOAST_TIME := 1.2
 const SAVE_ICON := preload("res://assets/ui/icons/save.png")
 const PLAY_ICON := preload("res://assets/ui/icons/play.png")
@@ -73,6 +76,10 @@ var plaque := RunPlaque.new()
 var pending_panel := PendingPanel.new()
 ## 选天赋的弹窗（开着时；收起了是 null 或已经关掉的）
 var talent_layer: TalentLayer
+## 特殊事件的弹窗（同上）
+var event_layer: EventLayer
+## 特殊事件的图标按钮（战斗区中间那一排，有事件没处理完时亮）
+var event_button: HitButton
 var front_mark := HBoxContainer.new()
 var peek := CardPeek.new()
 ## 商店收起成细栏（这一页里记着，不存档）
@@ -134,9 +141,11 @@ func _ready() -> void:
 	_auto_open_talent.call_deferred()
 
 
-## 齿轮菜单：继续、设置、（调试版）加 50 金币和拿一张效果牌、保存并退出（不再确认：存档已经是选定对手或回合开始那一刻的，不另存）
+## 齿轮菜单：继续、设置、（调试版）加 50 金币、拿一张效果牌、指定下一个事件、随机拿一条天赋，保存并退出
+## （不再确认：存档已经是最近的存档点那一刻的，不另存）
 func open_menu() -> GameMenu:
-	var extra := [["ui.shop.add_gold", null, add_gold], ["ui.adventure.debug_item", null, open_item_chooser]] if OS.is_debug_build() else []
+	var extra := [["ui.shop.add_gold", null, add_gold], ["ui.adventure.debug_item", null, open_item_chooser],
+		["ui.adventure.debug_event", null, open_event_chooser], ["ui.adventure.debug_talent", null, debug_talent]] if OS.is_debug_build() else []
 	var menu := GameMenu.open(self, false, false, extra, "ui.adventure.save_quit", SAVE_ICON)
 	menu.back_pressed.connect(func(): back_to_menu.emit())
 	return menu
@@ -163,6 +172,20 @@ func open_item_chooser() -> ItemChooser:
 	return ItemChooser.open(self, func(id: String) -> void: apply(state.debug_item(id)))
 
 
+## 调试版的入口：指定下一个事件（每个事件一个按钮；下一个事件的回合摆出的两个里有它；同 add_gold，记成调试的操作）
+func open_event_chooser() -> ItemChooser:
+	var entries := EventDB.all().keys().map(func(id): return [id, EventDB.event_name(id)])
+	var pick := func(id: String) -> void:
+		if apply(state.debug_event(id)):
+			_toast(tr("ui.event.next") % EventDB.event_name(id))
+	return ItemChooser.open(self, pick, "ui.adventure.debug_event", entries)
+
+
+## 调试版的入口：随机拿一条天赋（来源是调试，是额外的天赋，飞到牌子的"+N"；拿到时的效果照做；同 add_gold，记成调试的操作）
+func debug_talent() -> void:
+	apply(state.debug_talent())
+
+
 # ---------- 操作的结果 ----------
 
 ## 一个操作的结果：没做成按原因给反馈（抖一下，没有空位时再提示一句）；做成了按"发生了什么"重新摆。返回做成了没有
@@ -179,7 +202,7 @@ func apply(out: RunState.Outcome, source: CanvasItem = null) -> bool:
 
 
 ## 按状态重画整页。待选的牌（打开的卡包、天赋给的）来了而商店收着时自动展开，没选完时收起商店灰着；
-## 来了天赋时打开选天赋的弹窗，弹窗开着时跟着重画（删除的动画），选完了关掉
+## 来了天赋时打开选天赋的弹窗，弹窗开着时跟着重画（删除的动画），选完了关掉；事件的弹窗同样（来了事件、天赋的弹窗没开着时打开）
 func refresh(events: Array = []) -> void:
 	var cards := not state.card_offer().is_empty()
 	if collapsed and cards:
@@ -193,6 +216,13 @@ func refresh(events: Array = []) -> void:
 			talent_layer.show_state(state, events)
 	elif events.any(func(e): return e.type == "offer" and e.kind == "talent"):
 		open_talent()
+	if event_open():
+		if state.event_offer().is_empty():
+			event_layer.close()
+		else:
+			event_layer.show_state(state)
+	elif events.any(func(e): return e.type == "offer" and e.kind == "event" and e.has("events")) and not talent_open():
+		open_event()
 	var open := state.slots()
 	for i in slots.size():
 		slots[i].locked = i >= open
@@ -207,6 +237,7 @@ func refresh(events: Array = []) -> void:
 		if minis[i].visible:
 			minis[i].show_offer(state, i)
 	plaque.show_run(run)
+	_fly_extras(events)
 	var foe_key := [state.turn, run.picked, run.foes.map(func(f): return f.code)]
 	if foe_row.get_meta("key", []) != foe_key:
 		foe_row.set_meta("key", foe_key)
@@ -214,18 +245,51 @@ func refresh(events: Array = []) -> void:
 	_show_buttons()
 
 
+## 拿到额外的天赋（有来源的）：徽章从给它的天赋的座（不是天赋给的就是屏幕中间）冒出来，飞到牌子的"+N"，落下时"+N"才加上
+func _fly_extras(events: Array) -> void:
+	var extras: Array = events.filter(func(e): return e.type == "talent" and not e.source.is_empty())
+	for k in extras.size():
+		var e: Dictionary = extras[k]
+		var from_seat: int = run.talent_seats().find(e.source.id) + 1 if e.source.kind == "talent" else 0
+		var origin: Vector2 = plaque.seat_rect(from_seat).get_center() if from_seat > 0 else get_global_rect().get_center()
+		var target := plaque.extra_rect()
+		var badge := TalentBadge.make(e.talent, EXTRA_FLY)
+		badge.size = Vector2.ONE * EXTRA_FLY
+		badge.pivot_offset = badge.size / 2
+		badge.position = origin - global_position - badge.pivot_offset
+		badge.scale = Vector2.ONE * 0.3
+		badge.z_index = 100
+		add_child(badge)
+		plaque.landing += 1
+		var tween := badge.create_tween()
+		tween.tween_interval(k * 0.25)
+		tween.tween_property(badge, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.tween_interval(0.35)
+		tween.tween_property(badge, "position", target.get_center() - global_position - badge.pivot_offset, 0.5) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		tween.parallel().tween_property(badge, "scale", Vector2.ONE * target.size.y / EXTRA_FLY, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		tween.tween_callback(func():
+			badge.queue_free()
+			if is_instance_valid(plaque):
+				plaque.landing -= 1)
+
+
 ## 战斗区的按钮按状态重画
 func _show_buttons() -> void:
-	# 主按钮按先后：有天赋没选是"选择天赋"（一直能点），没选对手是"选对手"，选了是"开始战斗"；灰不灰问 AdventureRun。
-	# 对手那一行一直能点（没选对手时打开选对手的那一层，有东西没选完时那一层只能看）
+	# 主按钮按先后：有天赋没选是"选择天赋"、有事件没处理完是"处理事件"（都一直能点），没选对手是"选对手"，选了是"开始战斗"；
+	# 灰不灰问 AdventureRun。对手那一行一直能点（没选对手时打开选对手的那一层，有东西没选完时那一层只能看）
 	var picked := run.picked >= 0
 	if state.talent_offer():
 		start_button.text = "ui.adventure.choose_talent"
+		start_button.disabled = false
+	elif state.event_offer():
+		start_button.text = "ui.event.handle"
 		start_button.disabled = false
 	else:
 		start_button.text = "ui.battle.start" if picked else "ui.adventure.pick"
 		start_button.disabled = run.can_battle() != "" if picked else run.can_pick(0) != ""
 	view_button.disabled = not picked
+	event_button.disabled = state.event_offer().is_empty()
 	foe_row.disabled = run.end != ""
 
 
@@ -247,7 +311,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if global_var.touch or not (event is InputEventKey and event.pressed and not event.echo):
 		return
-	if Modal.top(get_tree()) or board.card_being_dragged or board.picking:
+	if Modal.top(get_tree()) or board.card_being_dragged or board.picking != null:
 		return
 	var card = board.hovered if board.hovered and is_instance_valid(board.hovered) else null
 	var at: Array = board.place_of(card) if card else []
@@ -377,13 +441,18 @@ func _pack_opened(leaving: Array, cards: Array) -> void:
 			c.get_meta("offer").create_tween().tween_property(c.get_meta("offer"), "modulate:a", 1.0, PackFx.END)
 
 
-## 选待选的牌里的第 i 张（卡包、天赋给的）：进手牌（从这张牌的位置飞过去），凑够三张接着播合成
+## 选待选的牌里的第 i 张（卡包、天赋给的、事件摆的）：进手牌（从这张牌的位置飞过去），凑够三张接着播合成；
+## 事件摆的（变化、熔炼）选完了、事件还能接着办时再打开事件的弹窗
 func choose_pending(i: int) -> void:
 	if i >= board.pending_cards.size():
 		return
+	var head := state.card_offer()
+	var from_event: bool = head.get("kind", "") == "event" or head.get("kind", "") == "swap" and EventDB.has(head.get("item", ""))
 	board.gain_origin = board.pending_cards[i].position
 	apply(state.choose_card(i))
 	board.gain_origin = size / 2
+	if from_event and state.event_in_progress() and not event_open() and Modal.top(get_tree()) == null:
+		open_event()
 
 
 ## 拖动时战斗区收起来（手牌区一直到卖出那一条）
@@ -393,10 +462,14 @@ func set_dragging(on: bool) -> void:
 
 # ---------- 开战 ----------
 
-## 主按钮：有天赋没选是"选择天赋"（打开选天赋的弹窗），还没选对手是"选对手"（打开选对手的一层），选了是"开始战斗"
+## 主按钮：有天赋没选是"选择天赋"（打开选天赋的弹窗），有事件没处理完是"处理事件"（打开事件的弹窗），
+## 还没选对手是"选对手"（打开选对手的一层），选了是"开始战斗"
 func _on_start_pressed() -> void:
 	if state.talent_offer():
 		open_talent()
+		return
+	if state.event_offer():
+		open_event()
 		return
 	if run.picked < 0:
 		open_pick()
@@ -419,7 +492,7 @@ func _on_start_pressed() -> void:
 
 
 ## 战斗结束时战斗页面放什么（battle.gd 的 options.ending，docs/plans/adventure-mvp-ui.md 4.5）：
-## - 赢："继续"，原因后面是赢到的卡包；
+## - 赢："继续"，原因后面是赢到的卡包（精英是事件的图标：精英的奖励）；
 ## - 输：金色的"调整阵容"（回到开战前）、"重来这回合"（回到选定对手时）和"继续 ♥−1"；平：同样，卡包灰掉、划掉，"继续"不扣生命；
 ##   两种重来下面各一句回到哪一刻；
 ## - 只剩 1 点生命时输了："继续"换成红色的"结束这一局"，确认一次；
@@ -427,15 +500,18 @@ func _on_start_pressed() -> void:
 ## 点了之后结算（settle）或重来（rewind、retry），回到这一页再按发生了什么重新摆
 func battle_ending(_winner: int) -> Dictionary:
 	var result: String = run.fight.result
-	var pack: String = run.foes[run.fight.foe].pack
+	var foe: Dictionary = run.foes[run.fight.foe]
+	var pack: String = foe.get("elite", "") if foe.get("elite", "") else foe.pack
+	var art: Texture2D = EventCard.icon(pack) if foe.get("elite", "") else null
 	if result == "win":
-		return {"reward": pack, "buttons": [{"text": "ui.adventure.continue", "icon": PLAY_ICON, "style": "primary", "on_press": _settle}]}
+		return {"reward": pack, "reward_art": art, "buttons": [{"text": "ui.adventure.continue", "icon": PLAY_ICON, "style": "primary", "on_press": _settle}]}
 	var buttons := [{"text": "ui.adventure.rewind", "icon": REWIND_ICON, "style": "primary", "note": tr("ui.adventure.rewind_note"),
 		"on_press": _rewind}, {"text": "ui.adventure.retry", "icon": RETRY_ICON, "style": "plain", "note": tr("ui.adventure.retry_note"),
 		"on_press": _retry}]
 	var ending := {"buttons": buttons}
 	if result == "draw":
 		ending.reward = pack
+		ending.reward_art = art
 		ending.reward_lost = true
 	if run.final_round():
 		ending.mark = "round_final"
@@ -489,10 +565,94 @@ func talent_open() -> bool:
 	return is_instance_valid(talent_layer) and not talent_layer.is_queued_for_deletion()
 
 
-## 进这一页（读档回来）、打完回来时天赋还没选：自动打开选天赋的弹窗
+## 进这一页（读档回来）、打完回来时天赋还没选：自动打开选天赋的弹窗；天赋选了、事件没处理完时打开事件的弹窗
 func _auto_open_talent() -> void:
-	if state.talent_offer() and Modal.top(get_tree()) == null:
+	if Modal.top(get_tree()) != null:
+		return
+	if state.talent_offer():
 		open_talent()
+	elif state.event_offer() and board.picking == null:
+		open_event()
+
+
+# ---------- 特殊事件（docs/plans/events.md 第 6 节）----------
+
+## 事件的弹窗（已经开着就是它）：还没选时点一张就是选它（魔鬼交易、精英先确认一次），选了之后点选项办一步（对着牌做的先选目标），
+## 右上角放弃（确认一次）或完成；收起就是关掉这一层。没有事件时是 null
+func open_event() -> EventLayer:
+	if event_open():
+		return event_layer
+	if state.event_offer().is_empty():
+		return null
+	event_layer = EventLayer.open(self, state, start_button, open_menu)
+	event_layer.chose.connect(_choose_event)
+	event_layer.stepped.connect(_event_step)
+	event_layer.finished.connect(_finish_event)
+	return event_layer
+
+
+func event_open() -> bool:
+	return is_instance_valid(event_layer) and not event_layer.is_queued_for_deletion()
+
+
+## 选摆出来的第 i 个事件：主动选的风险（选了就成交：魔鬼交易、精英）先确认一次，红色的确定
+func _choose_event(i: int) -> void:
+	var id: String = state.event_offer().offer[i]
+	var def := state.event_def(id)
+	if EventCard.is_risky(def):
+		var text := "\n".join(EventCard.lines(def).map(func(line): return line[0]))
+		var ok: bool = await Dialog.confirm(self, "%s：%s" % [EventDB.event_name(id), tr("ui.event.deal_title")], text, "ui.dialog.confirm", true,
+			EventCard.icon(id)).closed
+		if not ok:
+			return
+	apply(state.choose_event(i))
+
+
+## 办选了的事件的第 option 个选项：不对着牌做的直接办；对着牌做的收起弹窗、进入点选目标的状态（熔炼选两张）
+func _event_step(option: int) -> void:
+	var opt: Dictionary = state.event_options()[option]
+	if not opt.has("act"):
+		apply(state.event_step(option), event_layer.options[option] if event_open() else null)
+		return
+	event_layer.close()
+	_pick_event_target(option, [])
+
+
+## 点选事件的目标（能选的写"选这张"）：已经选了 chosen（青色的框包着）；够了（熔炼两张，别的一张）就办。再点已选的那张是不要它、重新选第一张；
+## 取消（提示上的叉、空白处、右键、Esc）是整个不办：回到事件的弹窗，选了的清掉，状态没动过（选够了才办这一步、付钱）
+func _pick_event_target(option: int, chosen: Array) -> void:
+	var id: String = state.event_offer().event
+	var zones := board.chosen_zones(chosen) + board.zones_for(state.event_targets(option, chosen), "ui.pick.choose")
+	var need := 2 if state.event_def().get("pair", false) else 1
+	var on_pick := func(at: Array) -> void:
+		if at in chosen:
+			_pick_event_target.call_deferred(option, [])
+			return
+		var picked := chosen + [at]
+		if picked.size() < need:
+			_pick_event_target.call_deferred(option, picked)
+		else:
+			_do_event_step(option, picked)
+	board.start_event_pick(id, zones, "ui.pick.second" if chosen else "ui.pick.target", on_pick, open_event)
+
+
+## 对着选好的目标办一步：复制出来的牌从目标那里飞进手牌（同 use_target）
+func _do_event_step(option: int, targets: Array) -> void:
+	var node = board.card_at(targets[0].slice(0, 2))
+	board.gain_origin = node.position if node else size / 2
+	var out := state.event_step(option, targets)
+	board.gain_origin = size / 2
+	if not apply(out):
+		open_event()
+
+
+## 放弃（一步都没办，确认一次：这一次就没了）或完成（办过一步之后）
+func _finish_event() -> void:
+	if state.event_offer().get("steps", 0) == 0:
+		var ok: bool = await Dialog.confirm(self, tr("ui.event.skip_title"), tr("ui.event.skip_text"), "ui.event.skip", true).closed
+		if not ok:
+			return
+	apply(state.skip_event())
 
 
 ## 选对手：盖在这一页上的整屏的一层；点"选这个"就是选定，回到这一页
@@ -767,7 +927,8 @@ func _build_front_mark() -> void:
 	add_child(front_mark)
 
 
-## 战斗区：这一回合的对手（整行能点：选了之后是查看对手，没选时打开选对手的那一层，有东西没选完时只能看）；查看对手、冒险事件（占位，灰着）、整理手牌；选对手 / 开始战斗。
+## 战斗区：这一回合的对手（整行能点：选了之后是查看对手，没选时打开选对手的那一层，有东西没选完时只能看）；查看对手、特殊事件
+## （有事件没处理完时亮，打开事件的弹窗）、整理手牌；选对手 / 开始战斗。
 ## 手机上图标按钮之间留够空，点击范围各 110 不重叠
 func _build_battle() -> void:
 	var touch: bool = global_var.touch
@@ -785,7 +946,6 @@ func _build_battle() -> void:
 	for icon in ["eye", "compass", "sort"]:
 		var button := HitButton.make(load("res://assets/ui/icons/%s.png" % icon), ICON_BUTTON[touch])
 		button.name = icon.capitalize()
-		button.disabled = icon == "compass"
 		row.add_child(button)
 		if icon == "sort":
 			sort_button = button
@@ -793,6 +953,9 @@ func _build_battle() -> void:
 		elif icon == "eye":
 			view_button = button
 			button.pressed.connect(open_view)
+		else:
+			event_button = button
+			button.pressed.connect(open_event)
 	battle.add_child(row)
 	start_button.text = "ui.adventure.pick"
 	start_button.theme_type_variation = &"PrimaryButton"

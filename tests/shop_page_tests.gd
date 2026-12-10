@@ -419,12 +419,13 @@ func _check_target_items() -> void:
 		_fail("选了第一张：老虎原地换成它（凑齐三张时合成觉醒），标签留着，实际 %s" % [state.lineup_slots[0]])
 
 
-## 菜单：继续、设置、加 50 金币、拿一张效果牌（调试版才有；测试是调试版）、保存并退出（不确认，最后检查）
+## 菜单：继续、设置、加 50 金币、拿一张效果牌、指定下一个事件、随机拿一条天赋（调试版才有；测试是调试版）、保存并退出（不确认，最后检查）
 func _check_menu(_manager: Node) -> void:
 	var menu: GameMenu = page.open_menu()
 	var items: Array = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
-	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.shop.add_gold", "ui.adventure.debug_item", "ui.adventure.save_quit"]:
-		_fail("菜单项应是继续、设置、加 50 金币、拿一张效果牌、保存并退出，实际 %s" % [items])
+	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.shop.add_gold", "ui.adventure.debug_item", "ui.adventure.debug_event",
+			"ui.adventure.debug_talent", "ui.adventure.save_quit"]:
+		_fail("菜单项应是继续、设置、加 50 金币、拿一张效果牌、指定下一个事件、随机拿一条天赋、保存并退出，实际 %s" % [items])
 	var gold := state.gold
 	menu.find_child("AddGold", true, false).pressed.emit()
 	await runner._frames(1)

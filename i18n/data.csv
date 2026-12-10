@@ -305,6 +305,31 @@ item_desc.force_field,对角色使用，永久附加 1 层庇护
 item_desc.seize_chance,对角色使用，永久附加一个随机的、自己没有的时机
 item_desc.all_seeing_eye,对角色使用，永久附加全部三个时机
 item_desc.call_friends,对角色使用，获得 4 张和它有共同种族的随机角色
+event.supply,补给
+event_desc.supply,五样里选一样，选了就给
+event_option.supply.packs,牌包
+event_option.supply.life,生命
+event_option.supply.refresh,刷新
+event_option.supply.xp,经验
+event_option.supply.equip,装备
+event.copy,复制
+event_desc.copy,选一张角色或装备，获得一张它的普通版
+event.training,特训
+event_desc.training,给一个角色永久加上一样
+event_option.training.strength,战斗力 +15
+event_option.training.skills,基础技能 +2
+event_option.training.timing,附加时机
+event_option_short.training.strength,战斗力
+event_option_short.training.skills,基础技能
+event_option_short.training.timing,时机
+event.change,变化
+event_desc.change,选一张牌，从 3 张同星级的随机牌里选一张换掉它；最多两次
+event.smelt,熔炼
+event_desc.smelt,选两张同星级的牌，换成高 1 星的三选一；最多两次
+event.elite,精英
+event_desc.elite,比这个阶段的对手都强；输了照样扣生命
+event.devil,魔鬼交易
+event_desc.devil,用生命换一份奖励，奖励随回合变好
 talent_category.resource,直接给资源
 talent_category.income,每回合的收入
 talent_category.interest,利息和存钱
@@ -496,3 +521,4 @@ talent_desc.t175,获得 {0.count} 张装备进化（对 1★–4★ 装备使用
 talent_desc.t176,获得 {0.count} 张置换（对角色使用，从 3 张同星级的随机角色里选一张换掉它，觉醒保留）
 talent_desc.t177,获得 {0.count} 张技能书（对角色使用，每个基础技能数值永久 +2）
 talent_desc.t178,获得 {0.amount} 金币；每回合开始时，手牌里的角色、单独的装备各变成同星级的另一张随机牌（觉醒保留）
+talent_desc.t179,每上场 1 名财宝，每场战斗结束后获得 {0.amount.times} 金币（最多 {0.amount.max}）

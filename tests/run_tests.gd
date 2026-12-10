@@ -11,6 +11,7 @@ const RunRecordTests := preload("res://tests/run_record_tests.gd")
 const TalentTests := preload("res://tests/talent_tests.gd")
 const CardTagsTests := preload("res://tests/card_tags_tests.gd")
 const TargetItemsTests := preload("res://tests/target_items_tests.gd")
+const EventTests := preload("res://tests/event_tests.gd")
 const ShopPageTests := preload("res://tests/shop_page_tests.gd")
 const AdventurePageTests := preload("res://tests/adventure_page_tests.gd")
 const RecordsPageTests := preload("res://tests/records_page_tests.gd")
@@ -55,6 +56,7 @@ func _initialize() -> void:
 	_failures.append_array(TalentTests.new().run())
 	_failures.append_array(CardTagsTests.new().run())
 	_failures.append_array(TargetItemsTests.new().run())
+	_failures.append_array(EventTests.new().run())
 	# 测试卡（tests/cases/cards.json）只在规则用例、单元测试、回放检查里用，之后移除，不影响数据检查和冒烟流程
 	Harness.add_test_cards()
 	_run_battle_cases()
@@ -115,6 +117,11 @@ func _check_data() -> void:
 		# 效果牌的卡图：卡包在 assets/items/（仓库外画的），别的在 assets/ui/items/（just art 生成）
 		if CardFace.item_art(item_id) == null:
 			_failures.append("[data] 效果牌 %s 没有卡图" % item_id)
+	# 特殊事件：名字、说明，每个选项的名字
+	for event_id in EventDB.all():
+		keys.append_array(["event." + event_id, "event_desc." + event_id])
+		for option in EventDB.event(event_id).get("options", []):
+			keys.append("event_option.%s.%s" % [event_id, option.id])
 	for talent_id in TalentDB.all():
 		keys.append("talent_desc." + talent_id)
 	for category in TalentDB.CATEGORIES:

@@ -5,7 +5,9 @@
 - assets/ui/card/item_back.png、item_front.png：效果牌的卡面（300×420，和角色卡同大，四周各留 MARGIN）：
   back 是青紫的底和放射的光纹（画在卡图下面），front 是法术材质的外框、名字的横幅、羊皮纸的说明框、左上角的星光记号（画在卡图上面）；
 - assets/ui/items/<id>.png：不是卡包的效果牌的卡图（快速升级、初级快速升级、清仓）：发光的圆里一个图形。卡包的卡图是仓库外画的，
-  在 assets/items/。
+  在 assets/items/；
+- assets/ui/events/<id>.png：特殊事件的图标（docs/plans/events.md 第 6 节），同样是发光的圆里一个图形：青色是普通的事件，
+  魔鬼交易、精英是红的（主动选的风险）。以后再换成画的。
 
 用法：just art
 """
@@ -349,6 +351,50 @@ GLYPHS = {
 }
 
 
+# 特殊事件的图标：同效果牌的画法，青色的圆；魔鬼交易、精英是红的
+EVENT_TEAL = ("#c8fff6", "#4fd1c5", "#5ee0d2")
+EVENT_RED = ("#ffd6cc", "#ff5a4a", "#ff7a62")
+EVENT_GLYPHS = {
+    # 补给：一个箱子，十字的捆带
+    "supply": (
+        '<path d="M8 10h32l3 7H5z"/><rect x="5" y="18" width="38" height="25" rx="3"/>'
+        '<path fill="#2a2468" d="M22 10h4v33h-4zM5 27h38v4H5z" opacity=".55"/>',
+        *EVENT_TEAL,
+    ),
+    # 复制：叠着的两张牌，前面那张上一个加号（同复制器）
+    "copy": (COPY + COPY_PLUS, *EVENT_TEAL),
+    # 特训：一把剑，旁边往上的箭头
+    "training": (
+        '<path d="M18 31V8l3.5-6L25 8v23z"/><path d="M11 30h21v4.5H11z"/><path d="M19 34h5v8h-5z"/><circle cx="21.5" cy="44" r="3"/>'
+        '<path d="M38 13l7 8h-4.5v9h-5v-9H31z"/>',
+        *EVENT_TEAL,
+    ),
+    # 变化：转圈的两个箭头（同置换）
+    "change": (ICONS["refresh"], *EVENT_TEAL),
+    # 熔炼：一团火
+    "smelt": (
+        '<path d="M24 2c1.6 8.4 13 12.6 13 25.4C37 37 31 45 24 45S11 37 11 27.4c0-6.4 3.2-10.6 6.6-13.4.2 5.2 2 8.6 4.4 9.8'
+        '-1-8.6.2-15.2 2-21.8z"/><path fill="#2a2468" opacity=".4" d="M24 23c1.2 5.4 7 7.6 7 13.4 0 4.4-3.2 7.6-7 7.6s-7-3.2-7-7.6'
+        'c0-4.4 3.4-7.4 7-13.4z"/>',
+        *EVENT_TEAL,
+    ),
+    # 魔鬼交易：长角的脸
+    "devil": (
+        '<path d="M7 3c0 8.6 3.4 13 8.6 15C12.6 21 11 24.6 11 29c0 9.4 6 16 13 16s13-6.6 13-16c0-4.4-1.6-8-4.6-11'
+        ' 5.2-2 8.6-6.4 8.6-15-4.2 5.2-9.2 7.4-13.6 7.4h-6.8C16.2 10.4 11.2 8.2 7 3z"/>'
+        '<path fill="#2a2468" d="M15.5 27.5l7.5 3-1.2 3.2-6.6-2.4zM32.5 27.5l-7.5 3 1.2 3.2 6.6-2.4zM18 37.5h12l-6 4.5z"/>',
+        *EVENT_RED,
+    ),
+    # 精英：长角的头盔
+    "elite": (
+        '<path d="M12 41V26.5C12 18 17 13 24 13s12 5 12 13.5V41l-5.6-2.8V32H17.6v6.2z"/>'
+        '<path d="M12.4 25.6C6 24.6 3 19.6 3 13c3.2 3.2 6.4 4.8 10.2 5.4zM35.6 25.6C42 24.6 45 19.6 45 13c-3.2 3.2-6.4 4.8-10.2 5.4z"/>'
+        '<path fill="#2a2468" d="M17 25.5h14v3.6H17zM22.4 14h3.2v11h-3.2z" opacity=".6"/>',
+        *EVENT_RED,
+    ),
+}
+
+
 def glyph_svg(body: str, fill: str, glow: str, ring: str) -> str:
     """176 见方的发光圆，图形放大到 112 见方；四周留空给外发光（256 见方）"""
     defs = (
@@ -380,7 +426,10 @@ def main() -> None:
     items = REPO / "assets" / "ui" / "items"
     for name, (body, fill, glow, ring) in GLYPHS.items():
         svg_to_png(glyph_svg(body, fill, glow, ring), items / f"{name}.png")
-    print(f"冒险模式：{len(ICONS64)} 个图标、效果牌的卡面、{len(GLYPHS)} 张卡图")
+    events = REPO / "assets" / "ui" / "events"
+    for name, (body, fill, glow, ring) in EVENT_GLYPHS.items():
+        svg_to_png(glyph_svg(body, fill, glow, ring), events / f"{name}.png")
+    print(f"冒险模式：{len(ICONS64)} 个图标、效果牌的卡面、{len(GLYPHS)} 张卡图、{len(EVENT_GLYPHS)} 个事件的图标")
 
 
 if __name__ == "__main__":
