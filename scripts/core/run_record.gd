@@ -56,12 +56,11 @@ func _init(adventure_run: AdventureRun, write := true) -> void:
 	adventure_run.on_op = func(op: String, args: Array, events: Array) -> void: _on_op(op, args, events)
 
 
-## 新的一局（已经进入第 1 回合，或者从记录的某一回合接出来的：从这一回合记起），写一次 current.json；
-## from 是接自哪（{file: 原记录的文件名, turn: 第几回合}），不是接出来的是 {}；debug 是一开始就算用过调试（原记录用过调试的）
-static func begin(adventure_run: AdventureRun, write := true, from := {}, debug := false) -> RunRecord:
+## 新的一局（已经进入第 1 回合，或者从记录的某一回合接出来的：从这一回合记起），写一次 current.json。
+## header 是文件头里调用的地方自己定的几项（写之前并进去）：从记录接出来的 from、debug，构造出来的 built、debug
+static func begin(adventure_run: AdventureRun, write := true, header := {}) -> RunRecord:
 	var record := RunRecord.new(adventure_run, write)
-	record.data.header.from = from.duplicate()
-	record.data.header.debug = debug
+	record.data.header.merge(header.duplicate(true), true)
 	record._open_round()
 	record._save()
 	return record

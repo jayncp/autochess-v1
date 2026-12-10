@@ -130,7 +130,7 @@ static func start_from(record: Dictionary, round: Dictionary, file: String, redo
 	var run := AdventureRun.from_dict(round.start.duplicate(true), config)
 	run.persist = true
 	run._save()
-	RunRecord.begin(run, true, {"file": file, "turn": int(round.turn)}, record.header.get("debug", false) == true)
+	RunRecord.begin(run, true, {"from": {"file": file, "turn": int(round.turn)}, "debug": record.header.get("debug", false) == true})
 	if redo:
 		for entry in RunRecord.redo_ops(round):
 			RunRecord.apply_op(run, entry.op, entry.args)
