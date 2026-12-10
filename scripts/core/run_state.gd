@@ -6,8 +6,9 @@ extends RefCounted
 ## 操作（refresh、buy、buy_level、sell、drop……）先检查能不能做：不能做什么都不改，返回的 Outcome 带原因；
 ## 能做就改状态，Outcome 带"发生了什么"的列表。查询（can_*、*_cost、interest……）不改状态；
 ## 界面显示的数、能不能的判断、实际扣的钱问的是同一个函数，改数的条目（3.7）只在 stat、weight 里算。
-## 摆阵的每种拖放都是 drop(从哪, 到哪)（docs/plans/run-state.md 3.3 的表）；以后卡包、天赋、事件给牌、收牌、
-## 换牌走 gain、lose、replace 这三个入口（3.8），买、卖也走它们里面的同一套。手里的牌变多之后都检查三张合成。
+## 摆阵的每种拖放都是 drop(从哪, 到哪)（docs/plans/run-state.md 3.3 的表）。给牌、收牌、换牌（3.8）是 _gain、_lose、_replace：
+## 不检查、不触发天赋，天赋、事件、效果牌在自己的效果里直接用，做完由那个操作一起触发；流程给牌（卡包、精英的奖励）走 gain。
+## 买、卖也走它们里面的同一套。手里的牌变多之后都检查三张合成。
 ##
 ## 一张牌（docs/plans/card-tags.md 第 4 节）：手牌和队列里的一项是字典。角色是 {card, tags, equip}，equip 是装着的那件装备，
 ## 自己也是一项 {card, tags}，没带装备是 {}；单独的装备、效果牌是 {card, tags}。tags 是跟着这张牌走的加成的标签（CardTags）。
@@ -178,8 +179,7 @@ var economy := {}
 ## 下面三项由天赋现算（TalentEngine.rebuild），不存档：
 ## 金币的下限：花完不能低于它（平时 0，透支的天赋让它小于 0）
 var gold_floor := 0
-## 改数的条目（3.7）：每条 {stat, op, value, talent}，stat 见上面，op 是 add（加减）、mul（乘除）、set（变为固定值），
-## talent 是哪条天赋给的
+## 改数的条目（3.7）：每条 {stat, op, value}，stat 见上面，op 是 add（加减）、mul（乘除）、set（变为固定值）
 var modifiers: Array = []
 ## 这个回合不能做的操作：refresh、buy、level_up、sell（平时是空的）
 var blocked: Array = []
@@ -330,13 +330,6 @@ func interest() -> int:
 
 func interest_cap() -> int:
 	return stat("interest_cap", int(economy.interest_cap))
-
-
-## 离下一档利息还差几金币；已经到上限是 0
-func interest_gap() -> int:
-	var step := int(economy.interest_step)
-	var tiers := floori(maxi(gold, 0) / float(step))
-	return 0 if tiers >= interest_cap() else (tiers + 1) * step - gold
 
 
 ## 利息到了第几档（不超过上限；界面的利息金币亮几枚）
@@ -785,31 +778,8 @@ func gain(id: String) -> Outcome:
 	return _finish(_gain(id))
 
 
-## 拿走一张牌（3.8）：从手牌或场上去掉，按去向（CardPool.RETURN 回牌库、CardPool.REMOVE 这一局移除）处理；
-## 带着的装备留在手牌
-func lose(at: Array, to := CardPool.RETURN) -> Outcome:
-	var item := item_at(at)
-	if item.is_empty() or at[0] == SHOP:
-		return Outcome.new("empty")
-	if _kind(item) == "":
-		return Outcome.new("unknown")
-	return _finish(_lose(at, to))
-
-
-## 原地换一张牌（3.8）：位置、装备、标签不变，旧的按去向处理，新的从牌库拿出；觉醒的换完仍是觉醒的
-## （旧的还 3 张、新的拿 3 张）；换完检查合成。id 给原卡或觉醒牌都行；at 可以是角色身上的装备 [区域, 下标, EQUIP]
-func replace(at: Array, id: String, to := CardPool.RETURN) -> Outcome:
-	var item := item_at(at)
-	if item.is_empty() or at[0] == SHOP:
-		return Outcome.new("empty")
-	if _kind(item) == "" or not CardDB.has(id):
-		return Outcome.new("unknown")
-	if CardDB.card(id).type != _kind(item):
-		return Outcome.new("wrong_type")
-	return _finish(_replace(at, id, to))
-
-
-## 原地换（replace 的里面，不检查、不触发天赋）
+## 原地换一张牌（3.8，不检查、不触发天赋）：位置、装备、标签不变，旧的按去向处理，新的从牌库拿出；觉醒的换完仍是觉醒的
+## （旧的还 3 张、新的拿 3 张）；换完检查合成。id 给原卡或觉醒牌都行（同类型）；at 可以是角色身上的装备 [区域, 下标, EQUIP]
 func _replace(at: Array, id: String, to := CardPool.RETURN) -> Array:
 	var item := item_at(at)
 	var old: String = item.card
@@ -866,7 +836,7 @@ func targets(i: int) -> Array:
 ## 对着一张牌做的 act（效果牌、事件的）能不能对 at 的牌做：先看 target 写的类型（一种或几种）、星级的范围、觉醒的行不行
 ## （awakened 为 false 时不行），再问这种效果自己的条件（TalentEngine.aim）
 func _aim(target: Dictionary, act: Dictionary, at: Array) -> String:
-	if at.size() < 2 or at[0] == SHOP or not at[0] in [HAND, LINEUP] or not at[1] is int \
+	if at.size() < 2 or not at[0] in [HAND, LINEUP] or not at[1] is int \
 			or at.size() > 3 or at.size() > 2 and at[2] != EQUIP:
 		return "invalid"
 	var item := item_at(at)
@@ -1641,7 +1611,8 @@ func _gain(id: String, owe := true) -> Array:
 	return events
 
 
-## 把一张牌从手牌或场上拿走（标签跟着没了），按去向放回牌库或这一局移除（觉醒的 3 张）；带着的装备（带着自己的标签）留在手牌：
+## 拿走一张牌（3.8，不检查、不触发天赋）：从手牌或场上去掉（标签跟着没了），按去向（CardPool.RETURN 回牌库、CardPool.REMOVE
+## 这一局移除）放回牌库或移除（觉醒的 3 张）；带着的装备（带着自己的标签）留在手牌：
 ## 原来在手牌的放在原处，在场上的放在手牌末尾。at 是角色身上的装备（[区域, 下标, EQUIP]）时只拿走那件装备，角色留着
 func _lose(at: Array, to: String) -> Array:
 	var item := item_at(at)

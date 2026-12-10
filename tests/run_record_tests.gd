@@ -193,7 +193,7 @@ func _test_refuse() -> void:
 		["format", old.rounds[3].lineup, old.rounds[3].lineup], "格式 1 的旧记录：阵容读得出，不能重演")
 	var mixed := good.duplicate(true)
 	mixed.rounds[3].fingerprint = "0000"
-	_same([RunRecord.mixed(good), RunRecord.mixed(mixed), RunRecord.fingerprints(mixed)], [false, true, [GameVersion.fingerprint(), "0000"]],
+	_same([RunRecord.fingerprints(good), RunRecord.fingerprints(mixed)], [[GameVersion.fingerprint()], [GameVersion.fingerprint(), "0000"]],
 		"中途换过数据的一局标出来")
 	var bad_start := good.duplicate(true)
 	bad_start.rounds[2].start.player.gold += 1

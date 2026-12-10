@@ -77,7 +77,7 @@ func _set_foes() -> void:
 func _field(ids: Array) -> void:
 	for i in RunState.LINEUP_SIZE:
 		if state.lineup_slots[i]:
-			state.lose([RunState.LINEUP, i])
+			state._lose([RunState.LINEUP, i], CardPool.RETURN)
 	for id in ids:
 		state.gain(id)
 		state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, state.first_empty_slot()])

@@ -9,7 +9,7 @@ extends RefCounted
 ## 操作和 RunState 一样：先检查（can_*），不能做什么都不改、返回带原因的 Outcome；能做就改状态，Outcome 带"发生了什么"。
 ## 备战那一半（买卖、摆阵、开卡包……）直接调 player 的操作。
 ##
-## 存档点：进入回合、选定天赋、选定事件和事件办完或放弃（玩家的操作里做成之后存一次的 SAVE_OPS，save_point）、选定对手。
+## 存档点：进入回合、选定天赋、选定事件和事件办完或放弃（玩家的操作里做成之后存一次的 SAVE_OPS，is_save_point）、选定对手。
 ## 每个存档点把全部状态记进 snapshot，persist 为真时写进 RunSave。选定天赋、事件的存档点在选定对手之前（有天赋、事件没处理完时
 ## 不能选对手），选定对手之后只有它自己。事件办到一半（办了一步、还没办完）时不存（is_save_point）。
 ## 平了、输了有两种重来：retry 读回 snapshot（选定对手那一刻，"重来这回合"）；rewind 读回开战那一刻（before_fight，"调整阵容"，
@@ -52,7 +52,7 @@ const RESULTS := {2: "win", 1: "loss", 3: "draw"}
 const FINALE_ROUNDS := 5
 ## 流程的操作（方法名）：做成之后调 on_op
 const FLOW_OPS := ["pick_opponent", "battle", "retry", "rewind", "settle", "debug_win", "debug_lose", "debug_bot"]
-## 玩家的操作（RunState.PLAYER_OPS）里做成之后存一次档的（save_point，条件见 is_save_point）：选定天赋、选定事件、事件办一步
+## 玩家的操作（RunState.PLAYER_OPS）里做成之后存一次档的（条件见 is_save_point）：选定天赋、选定事件、事件办一步
 ## （办完了才存）、放弃或停下事件。对局记录按 is_save_point 写 current.json、记下哪一步是存档点（RunRecord.effective 算读档退回到哪）
 const SAVE_OPS := ["choose_talent", "choose_event", "event_step", "skip_event"]
 
@@ -614,12 +614,7 @@ func is_save_point(op: String) -> bool:
 	return op in SAVE_OPS and picked < 0 and not player.event_in_progress()
 
 
-## 在这一刻存一次（存档点，is_save_point）：同进入回合、选定对手，记下全部状态，要写文件就写
-func save_point() -> void:
-	_save()
-
-
-## 存档点：记下全部状态，要写文件就写
+## 存档点（进入回合、选定对手，玩家的操作里 is_save_point 的那几步）：记下全部状态，要写文件就写
 func _save() -> void:
 	snapshot = to_dict()
 	_write()
@@ -639,7 +634,7 @@ func _done(op: String, args: Array, events: Array) -> RunState.Outcome:
 ## 玩家的操作（RunState.on_op）和流程的都从这里交给 on_op；是存档点的（is_save_point）先存一次
 func _forward(op: String, args: Array, events: Array) -> void:
 	if is_save_point(op):
-		save_point()
+		_save()
 	if on_op.is_valid():
 		on_op.call(op, args, events)
 

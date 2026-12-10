@@ -305,11 +305,6 @@ static func overview(record: Dictionary) -> Dictionary:
 	}
 
 
-## 中途换过数据：回合开始、读档接着打时的数据指纹不止一种
-static func mixed(record: Dictionary) -> bool:
-	return fingerprints(record).size() > 1
-
-
 ## 这一局里出现过的数据指纹（回合开始时的、读档时的），按先后，不重复
 static func fingerprints(record: Dictionary) -> Array:
 	var found := []
@@ -443,8 +438,6 @@ func _on_op(op: String, args: Array, events: Array) -> void:
 ## 选的牌和哪个卡包，选的、删的天赋，选的、办的事件）。返回记下的这一笔
 func _add(op: String, args: Array, events: Array) -> Dictionary:
 	var entry := {"op": op, "args": args.duplicate(true)}
-	if data.rounds.is_empty():
-		return entry
 	if events:
 		for key in ["card", "talent", "item", "event"]:
 			var id = events[0].get(key)

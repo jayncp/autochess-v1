@@ -685,7 +685,7 @@ func _test_talent_save() -> void:
 	var passive := func(s: RunState) -> Array:
 		return [s.modifiers, s.gold_floor, s.blocked, s.interest_cap()]
 	_same(passive.call(copy), passive.call(state), "一直生效的读回来现算")
-	_same(passive.call(copy), [[{"stat": "interest_cap", "op": "add", "value": 2, "talent": "cap"}], -5, ["sell"], 4], "现算出来的（利息上限 2 + 2）")
+	_same(passive.call(copy), [[{"stat": "interest_cap", "op": "add", "value": 2}], -5, ["sell"], 4], "现算出来的（利息上限 2 + 2）")
 	var steps := func(s: RunState) -> Array:
 		var log := []
 		s.choose_talent(2)

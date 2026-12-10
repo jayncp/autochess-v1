@@ -65,10 +65,10 @@ func _run(seed_value := 1, rules := _rules(), persist := false) -> AdventureRun:
 func _field(state: RunState, ids: Array) -> void:
 	for i in RunState.LINEUP_SIZE:
 		if state.lineup_slots[i]:
-			state.lose([RunState.LINEUP, i])
+			state._lose([RunState.LINEUP, i], CardPool.RETURN)
 	for i in range(state.hand.size() - 1, -1, -1):
 		if not ItemDB.has(state.hand[i].card):
-			state.lose([RunState.HAND, i])
+			state._lose([RunState.HAND, i], CardPool.RETURN)
 	for i in mini(ids.size(), state.slots()):
 		state.gain(ids[i])
 		state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, i])
@@ -153,7 +153,7 @@ func _test_items() -> void:
 	_same(out.events, [{"type": "gain", "card": "beast_low", "to": [H, 0]}], "卡包进手牌")
 	state.gain("tiger")
 	state.gain("tiger")
-	_same([state.can_drop([H, 0], [L, 0]), state.can_sell([H, 0]), state.lose([H, 0]).reason, state.owned("beast_low")], ["unknown", "", "unknown", 0], "卡包不能上场、能卖、不算张数")
+	_same([state.can_drop([H, 0], [L, 0]), state.can_sell([H, 0]), state.owned("beast_low")], ["unknown", "", 0], "卡包不能上场、能卖、不算张数")
 	state.drop([H, 1], [L, 0])
 	_same(state.can_drop([H, 0], [L, 0]), "unknown", "卡包不能当装备")
 	state.drop([H, 0], [H, 1])

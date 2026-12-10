@@ -307,8 +307,8 @@ static func _check_modifier(e: Dictionary) -> Array:
 	return []
 
 
-static func _apply_modifier(state: RunState, entry: Dictionary, e: Dictionary) -> void:
-	state.modifiers.append({"stat": e.stat, "op": e.op, "value": e.value, "talent": entry.id})
+static func _apply_modifier(state: RunState, _entry: Dictionary, e: Dictionary) -> void:
+	state.modifiers.append({"stat": e.stat, "op": e.op, "value": e.value})
 
 
 ## 金币的下限（透支）：几条取低的

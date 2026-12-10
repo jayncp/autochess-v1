@@ -302,18 +302,18 @@ func _test_rounds() -> void:
 	# 经验：每回合 2；升级要 2、4、6、8 → 第 2 回合 2 级，第 4 回合 3 级，第 7 回合 4 级
 	_same(seen, [[2, 9, 2, 0], [3, 13, 2, 2], [4, 18, 3, 0], [5, 23, 3, 2], [6, 29, 3, 4], [7, 35, 4, 0], [8, 41, 4, 2]], "几回合的金币、等级、经验")
 	state.gold = 25
-	_same([state.interest(), state.interest_gap(), state.interest_per_tier()], [2, 0, 1], "利息到上限时不再差；一档 1 个")
+	_same([state.interest(), state.interest_per_tier()], [2, 1], "利息到上限；一档 1 个")
 	state.gold = 14
-	_same([state.interest(), state.interest_gap()], [1, 6], "14 金币的利息和下一档差几个")
+	_same(state.interest(), 1, "14 金币的利息")
 	state.gold = -3
-	_same([state.interest(), state.interest_gap()], [0, 13], "金币是负数时没有利息")
+	_same(state.interest(), 0, "金币是负数时没有利息")
 	state.gold = 50
 	state.modifiers = [{"stat": "interest_cap", "op": "set", "value": 4}, {"stat": "interest", "op": "mul", "value": 2}]
-	_same([state.interest(), state.interest_gap(), state.interest_per_tier()], [8, 0, 2], "利息上限提高到 4、利息翻倍（一档 2 个）")
+	_same([state.interest(), state.interest_per_tier()], [8, 2], "利息上限提高到 4、利息翻倍（一档 2 个）")
 	state.economy.interest_step = 5
 	state.modifiers = []
 	state.gold = 7
-	_same([state.interest(), state.interest_gap()], [1, 3], "利息的档改成每 5 金币 1 个（改按玩家存的数）")
+	_same(state.interest(), 1, "利息的档改成每 5 金币 1 个（改按玩家存的数）")
 	state.level = 6
 	state.xp = 11
 	var events := state.start_round().events
@@ -648,9 +648,9 @@ func _test_merge() -> void:
 	_deal(state, [_item("soldier", "venom_sac"), _item("tiger_man", "lionheart")], {2: _item("soldier", "lionheart")})
 	out = state.drop([RunState.HAND, 0], [L, 0])
 	_same(out.events, [{"type": "move", "card": "soldier", "from": [H, 0], "to": [L, 0]}], "摆阵不让牌变多，不合成")
-	out = state.replace([H, 0], "soldier")  # 原地换出第三张：三张都带装备
+	var events := state._replace([H, 0], "soldier")  # 原地换出第三张：三张都带装备
 	_same([state.lineup_slots[0], state.lineup_slots[2], state.hand], [_item("soldier_awakened", "venom_sac"), {}, [_item("lionheart"), _item("lionheart")]], "三张都带装备：保留落点的装备，另外两张的回手牌")
-	_same(out.events.slice(1), [{"type": "awaken", "card": "soldier_awakened", "at": [L, 0], "from": [[L, 2], [H, 0]]},
+	_same(events.slice(1), [{"type": "awaken", "card": "soldier_awakened", "at": [L, 0], "from": [[L, 2], [H, 0]]},
 		{"type": "unequip", "card": "lionheart", "from": [L, 2], "to": [H, 0]}, {"type": "unequip", "card": "lionheart", "from": [H, 0], "to": [H, 1]}], "三张带装备合成记的事")
 	state.gain("soldier")
 	state.gain("soldier")
@@ -696,7 +696,7 @@ func _test_tags_follow() -> void:
 	state.hand[0].equip = state.hand.pop_at(1)
 	state.split(0)
 	_same(state.hand.slice(0, 2), [tagged.call("tiger", [tag.call(1, "a")]), tagged.call("lionheart", [tag.call(2, "b")])], "手牌里拆开")
-	state.replace([H, 0], "tiger_man")
+	state._replace([H, 0], "tiger_man")
 	_same(state.hand[0], tagged.call("tiger_man", [tag.call(1, "a")]), "原地换（变掉）留着标签")
 	var saved := RunState.from_dict(_json(state.to_dict()), state.config)
 	_same([saved.hand, saved.lineup_slots], [state.hand, state.lineup_slots], "存读之后一样（标签里的数还是整数）")
@@ -711,14 +711,14 @@ func _test_tags_follow() -> void:
 	state.level = 4
 	_deal(state, [tagged.call("soldier", [tag.call(1, "a")], "lionheart", [tag.call(2, "b")]), tagged.call("soldier", [tag.call(3, "c")], "venom_sac", [tag.call(4, "d")])],
 		{2: tagged.call("soldier", [tag.call(5, "e"), tag.call(6, "f")])})
-	state.replace([H, 0], "soldier")
+	state._replace([H, 0], "soldier")
 	_same(state.lineup_slots[2], tagged.call("soldier_awakened", [tag.call(5, "e"), tag.call(6, "f"), tag.call(1, "a"), tag.call(3, "c")]),
 		"觉醒：落点那张留着自己的标签，另外两张的接在后面")
 	_same(state.hand, [tagged.call("lionheart", [tag.call(2, "b")]), tagged.call("venom_sac", [tag.call(4, "d")])], "另外两张的装备带着标签回手牌")
 	_conserved(state, "带标签合成之后")
 
 
-## 三个入口：拿到（指定、牌库里没有、觉醒的）、拿走（回牌库、这一局移除）、原地换（普通、觉醒、带装备）
+## 给牌、收牌、换牌：拿到（gain：指定、牌库里没有、觉醒的）、拿走（_lose：回牌库、这一局移除）、原地换（_replace：普通、觉醒、带装备）
 func _test_entries() -> void:
 	_groups += 1
 	var H := RunState.HAND
@@ -741,37 +741,32 @@ func _test_entries() -> void:
 	state.drop([H, 1], [L, 1])
 	# 场上：minotaur*、tiger_man*+venom_sac；手牌：erlang
 	var before := state.pool.counts.duplicate()
-	out = state.replace([L, 1], "tiger")
-	_same(out.events, [{"type": "replace", "at": [L, 1], "old": "tiger_man_awakened", "card": "tiger_awakened"}], "原地换觉醒的")
+	var events := state._replace([L, 1], "tiger")
+	_same(events, [{"type": "replace", "at": [L, 1], "old": "tiger_man_awakened", "card": "tiger_awakened"}], "原地换觉醒的")
 	_same([state.lineup_slots[1], state.pool.counts.tiger_man - before.tiger_man, state.pool.counts.tiger - before.tiger], [_item("tiger_awakened", "venom_sac"), 3, -3], "觉醒的换完仍是觉醒的、装备不变，旧的还 3 张、新的拿 3 张")
-	out = state.replace([H, 0], "soldier", CardPool.REMOVE)
+	state._replace([H, 0], "soldier", CardPool.REMOVE)
 	_same([state.hand[0], state.pool.counts.erlang, state.pool.removed.get("erlang", 0)], [_item("soldier"), 0, 0], "原地换普通的；去向是移除时先填平欠着的")
-	_same([state.replace([H, 0], "lionheart").reason, state.replace([H, 5], "tiger").reason], ["wrong_type", "empty"], "角色不能换成装备、空位置不能换")
 	state.gain("soldier")
-	out = state.replace([L, 0], "soldier_awakened")
+	state._replace([L, 0], "soldier_awakened")
 	_same([state.lineup_slots[0], state.hand.size()], [_item("soldier_awakened"), 2], "给觉醒牌的 id 也按原来的形态换")
-	state.replace([H, 1], "tiger")
-	state.replace([H, 0], "tiger")
+	state._replace([H, 1], "tiger")
+	state._replace([H, 0], "tiger")
 	_same(state.hand, [_item("tiger"), _item("tiger")], "换成两张普通的")
-	out = state.replace([L, 0], "minotaur")
-	_same(_types(out.events), ["replace"], "觉醒的换完不和普通的合成")
-	out = state.replace([H, 0], "tiger_man")
-	_same(_types(out.events), ["replace"], "原地换让牌变少时不合成")
-	state.replace([H, 0], "tiger")
+	_same(_types(state._replace([L, 0], "minotaur")), ["replace"], "觉醒的换完不和普通的合成")
+	_same(_types(state._replace([H, 0], "tiger_man")), ["replace"], "原地换让牌变少时不合成")
+	state._replace([H, 0], "tiger")
 	state.gain("soldier")
-	out = state.replace([H, 2], "tiger")
-	_same([_types(out.events), state.hand], [["replace", "awaken"], [_item("tiger_awakened")]], "原地换凑够三张合成")
-	_conserved(state, "三个入口之后")
+	events = state._replace([H, 2], "tiger")
+	_same([_types(events), state.hand], [["replace", "awaken"], [_item("tiger_awakened")]], "原地换凑够三张合成")
+	_conserved(state, "原地换之后")
 	var owed: int = state.pool.counts.minotaur
-	out = state.lose([L, 0], CardPool.REMOVE)
-	_same([out.events, state.pool.counts.minotaur, state.pool.removed.get("minotaur", 0)], [[{"type": "lose", "card": "minotaur_awakened", "from": [L, 0], "to": CardPool.REMOVE}], 0, 3 + owed], "拿走一张觉醒的、这一局移除：先填平欠着的，其余移除")
-	out = state.lose([L, 1])
-	_same([_types(out.events), state.hand[-1]], [["lose", "unequip"], _item("venom_sac")], "拿走带装备的：装备留在手牌")
-	_same(state.lose([L, 1]).reason, "empty", "空卡位拿不走")
+	events = state._lose([L, 0], CardPool.REMOVE)
+	_same([events, state.pool.counts.minotaur, state.pool.removed.get("minotaur", 0)], [[{"type": "lose", "card": "minotaur_awakened", "from": [L, 0], "to": CardPool.REMOVE}], 0, 3 + owed], "拿走一张觉醒的、这一局移除：先填平欠着的，其余移除")
+	_same([_types(state._lose([L, 1], CardPool.RETURN)), state.hand[-1]], [["lose", "unequip"], _item("venom_sac")], "拿走带装备的：装备留在手牌")
 	_conserved(state, "拿走之后")
 
 
-## 手牌里有认不出的项：能挪顺序，不能上场、装备、卖、拿走、换；别的操作照常
+## 手牌里有认不出的项：能挪顺序，不能上场、装备、卖、拆开；别的操作照常
 func _test_unknown_items() -> void:
 	_groups += 1
 	var H := RunState.HAND
@@ -780,7 +775,7 @@ func _test_unknown_items() -> void:
 	var scroll := {"item": "xp_scroll", "uses": 1}
 	state.hand = [scroll.duplicate(), {"card": "nothing", "tags": []}]
 	state.gain("tiger")
-	_same([state.can_drop([H, 0], [L, 0]), state.can_drop([H, 1], [L, 0]), state.sell([H, 0]).reason, state.lose([H, 1]).reason, state.replace([H, 0], "tiger").reason, state.split(0).reason], ["unknown", "unknown", "unknown", "unknown", "unknown", "no_equip"], "认不出的牌")
+	_same([state.can_drop([H, 0], [L, 0]), state.can_drop([H, 1], [L, 0]), state.sell([H, 0]).reason, state.split(0).reason], ["unknown", "unknown", "unknown", "no_equip"], "认不出的牌")
 	state.drop([H, 0], [H, 2])
 	_same(state.hand, [{"card": "nothing", "tags": []}, _item("tiger"), scroll], "认不出的牌能挪顺序")
 	state.drop([H, 1], [L, 0])
@@ -816,9 +811,9 @@ func _test_event_kinds() -> void:
 	log.call(state.gain("venom_sac"))
 	log.call(state.drop([H, 0], [L, 0]))
 	log.call(state.drop([L, 0], [L, 1]))
-	log.call(state.replace([L, 1], "soldier"))
+	log.call(state._finish(state._replace([L, 1], "soldier")))
 	log.call(state.sell([L, 1]))
-	log.call(state.lose([H, 0]))
+	log.call(state._finish(state._lose([H, 0], CardPool.RETURN)))
 	state.gain("venom_sac")
 	state.gain("soldier")
 	log.call(state.sort_hand())
@@ -878,7 +873,12 @@ func _random_place(state: RunState, pick: RandomNumberGenerator) -> Array:
 	return [zone, pick.randi_range(-1, size)]
 
 
-## 随机做一个操作（三个入口、摆阵、买卖、刷新、升级、进入回合……），偶尔发点钱
+## 场上、手牌里 at 的牌是什么（character、equipment；空的、商店的、效果牌、认不出的是 ""）：随机的拿走、原地换只对它们做
+func _card_kind(state: RunState, at: Array) -> String:
+	return "" if at[0] == RunState.SHOP else state._kind(state.item_at(at))
+
+
+## 随机做一个操作（拿到、拿走、原地换，摆阵、买卖、刷新、升级、进入回合……），偶尔发点钱
 func _random_op(state: RunState, pick: RandomNumberGenerator) -> RunState.Outcome:
 	match pick.randi_range(0, 15):
 		0:
@@ -902,16 +902,22 @@ func _random_op(state: RunState, pick: RandomNumberGenerator) -> RunState.Outcom
 		10:
 			return state.gain(GIVE[pick.randi_range(0, GIVE.size() - 1)])
 		11:
-			return state.lose(_random_place(state, pick), [CardPool.RETURN, CardPool.REMOVE][pick.randi_range(0, 1)])
+			var at := _random_place(state, pick)
+			var to: String = [CardPool.RETURN, CardPool.REMOVE][pick.randi_range(0, 1)]
+			return state._finish(state._lose(at, to)) if _card_kind(state, at) != "" else null
 		12:
-			return state.replace(_random_place(state, pick), GIVE[pick.randi_range(0, GIVE.size() - 1)], [CardPool.RETURN, CardPool.REMOVE][pick.randi_range(0, 1)])
+			var at := _random_place(state, pick)
+			var id: String = GIVE[pick.randi_range(0, GIVE.size() - 1)]
+			var to: String = [CardPool.RETURN, CardPool.REMOVE][pick.randi_range(0, 1)]
+			var fits: bool = CardDB.has(id) and _card_kind(state, at) == CardDB.card(id).type
+			return state._finish(state._replace(at, id, to)) if fits else null
 		13:
 			return state.drop([RunState.HAND, pick.randi_range(0, state.hand.size())], [RunState.LINEUP, state.first_empty_slot()])
 	state.gold += 15
 	return null
 
 
-## 随机的操作序列（几千步，含三个入口）：每一步之后张数守恒，没有凑够三张没合成的；
+## 随机的操作序列（几千步，含拿到、拿走、原地换）：每一步之后张数守恒，没有凑够三张没合成的；
 ## 不能做的操作什么都不改，做了的都有记录；中途存一次读回来，接着做同样的操作，结果逐项相同
 func _test_random_ops() -> void:
 	_groups += 1
