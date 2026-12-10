@@ -49,6 +49,11 @@ static func for_adventure(seed_value: int, difficulty_name := "easy") -> RunConf
 	return config
 
 
+## 存着的一局（AdventureRun.to_dict 的结果）、对局记录的文件头：按里面的种子（写成文字）和难度现读这一局的设定
+static func for_saved(info: Dictionary) -> RunConfig:
+	return for_adventure(str(info.seed).to_int(), info.difficulty)
+
+
 static func load_economy() -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(ECONOMY_PATH))
 

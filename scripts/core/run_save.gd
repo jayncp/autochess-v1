@@ -35,7 +35,7 @@ static func load_run() -> AdventureRun:
 	if loaded[0] != "":
 		return null
 	var data: Dictionary = loaded[1]
-	var run := AdventureRun.from_dict(data.run, RunConfig.for_adventure(str(data.run.seed).to_int(), data.run.difficulty))
+	var run := AdventureRun.from_dict(data.run, RunConfig.for_saved(data.run))
 	run.attempt = int(data.attempt)
 	run.persist = true
 	return run

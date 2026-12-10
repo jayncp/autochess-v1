@@ -173,7 +173,7 @@ static func replay(record: Dictionary) -> Dictionary:
 		result.reason = "不能重演（%s）" % why
 		return result
 	var header: Dictionary = record.header
-	var config := RunConfig.for_adventure(str(header.seed).to_int(), header.difficulty)
+	var config := RunConfig.for_saved(header)
 	var run: AdventureRun
 	if int(record.rounds[0].turn) == 1:
 		run = AdventureRun.new(config)
@@ -250,7 +250,7 @@ static func redo_ops(round: Dictionary) -> Array:
 
 ## "接着打"重做得下去：在一个不存档、不记录的局里从这个回合的 start 把 redo_ops 试一遍，每一步都做成（数据变了做不下去时是 false）
 static func redoable(record: Dictionary, round: Dictionary) -> bool:
-	var run := AdventureRun.from_dict(round.start.duplicate(true), RunConfig.for_adventure(str(record.header.seed).to_int(), record.header.difficulty))
+	var run := AdventureRun.from_dict(round.start.duplicate(true), RunConfig.for_saved(record.header))
 	return redo_ops(round).all(func(entry): return apply_op(run, entry.op, entry.args).ok())
 
 

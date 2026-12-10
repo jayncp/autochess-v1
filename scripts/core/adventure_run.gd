@@ -126,7 +126,7 @@ static func start(seed_value := randi(), difficulty_name := "easy", save := true
 static func start_from(record: Dictionary, round: Dictionary, file: String, redo := false) -> AdventureRun:
 	RunRecord.abandon()
 	RunSave.clear()
-	var config := RunConfig.for_adventure(str(record.header.seed).to_int(), record.header.difficulty)
+	var config := RunConfig.for_saved(record.header)
 	var run := AdventureRun.from_dict(round.start.duplicate(true), config)
 	run.persist = true
 	run._save()
