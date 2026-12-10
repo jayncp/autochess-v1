@@ -256,7 +256,7 @@ static func _normalize(raw: Dictionary) -> Dictionary:
 	var c := raw.duplicate(true)
 	for field in ["no", "star", "strength"]:
 		if c.has(field):
-			c[field] = _int(c[field])
+			c[field] = JsonIO.ints(c[field])
 	for field in SKILL_SLOTS + ["special_skills"]:
 		if c.get(field) is Dictionary:
 			# {} 和省略等价：都表示沿用角色的
@@ -267,14 +267,10 @@ static func _normalize(raw: Dictionary) -> Dictionary:
 				var value = c[field][skill]
 				if value is Dictionary:
 					for key in value:
-						value[key] = _int(value[key])
+						value[key] = JsonIO.ints(value[key])
 				else:
-					c[field][skill] = _int(value)
+					c[field][skill] = JsonIO.ints(value)
 	return c
-
-
-static func _int(value: Variant) -> Variant:
-	return int(value) if value is float and value == floorf(value) else value
 
 
 static func _report(c: Dictionary) -> void:

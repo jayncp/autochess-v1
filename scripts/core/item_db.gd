@@ -42,27 +42,13 @@ static func item_name(id: String) -> String:
 
 static func _load() -> void:
 	for raw in JSON.parse_string(FileAccess.get_file_as_string(PATH)):
-		var item: Dictionary = _ints(raw)
+		var item: Dictionary = JsonIO.ints(raw)
 		var bad := problems(item)
 		if _items.has(item.get("id")) or CardDB.has(item.get("id", "")):
 			bad.append("id 重复或和卡牌相同")
 		if bad:
 			push_error("items.json：%s 有误：%s" % [item.get("id"), ", ".join(bad)])
 		_items[item.id] = item
-
-
-## JSON 读进来的整数是浮点：整的都换成 int（星级的倍数这种小数留着）
-static func _ints(value: Variant) -> Variant:
-	if value is float and value == floorf(value):
-		return int(value)
-	if value is Array:
-		return value.map(_ints)
-	if value is Dictionary:
-		var out := {}
-		for key in value:
-			out[key] = _ints(value[key])
-		return out
-	return value
 
 
 ## 一种效果牌的问题，没有则为空

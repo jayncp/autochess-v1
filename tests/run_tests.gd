@@ -224,7 +224,7 @@ func _run_lineup_codes() -> void:
 			slots.append([])
 		if result.slots != slots:
 			_failures.append("%s：应读成 %s，实际 %s" % [label, slots, result.slots])
-		var problems: Array = _json_ints(c.get("problems", []))
+		var problems: Array = JsonIO.ints(c.get("problems", []))
 		if result.problems != problems:
 			_failures.append("%s：问题应是 %s，实际 %s" % [label, problems, result.problems])
 		if c.has("lineup") and LineupCode.write(result.slots) != c.text:
@@ -269,20 +269,6 @@ func _lineup_setup(setup: Dictionary) -> Callable:
 		TranslationServer.remove_translation(names)
 		cards.clear()
 		cards.merge(saved)
-
-
-## JSON 读出的数都是 float，整数换回 int 再比较
-func _json_ints(value: Variant) -> Variant:
-	if value is float and value == floorf(value):
-		return int(value)
-	if value is Array:
-		return value.map(_json_ints)
-	if value is Dictionary:
-		var out := {}
-		for key in value:
-			out[key] = _json_ints(value[key])
-		return out
-	return value
 
 
 ## 规则用例（只用测试卡）：结果符合期望；冒烟用例（正式卡）：关卡的解要赢。都检查交换左右后对称、事件日志自洽

@@ -134,13 +134,7 @@ static func source_name(source: String) -> String:
 
 ## 认不认得这一条（存档、对局记录里来自以后版本的标签不认得）。经过 JSON 的整数（读回来是小数）也认
 static func known(tag: Variant) -> bool:
-	if not tag is Dictionary:
-		return false
-	var whole := {}
-	for key in tag:
-		var value = tag[key]
-		whole[key] = int(value) if value is float and value == floorf(value) else value
-	return problems(whole).is_empty()
+	return tag is Dictionary and problems(JsonIO.ints(tag)).is_empty()
 
 
 ## 一条标签的问题，没有则为空：认得的种类，正好是这些字段，来源是文字，次数是正整数，各自的参数

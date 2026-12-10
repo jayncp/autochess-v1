@@ -58,7 +58,7 @@ static func at_turn(value: Variant, turn: int) -> Variant:
 
 static func _load() -> void:
 	for raw in JSON.parse_string(FileAccess.get_file_as_string(PATH)):
-		var event: Dictionary = ItemDB._ints(raw)
+		var event: Dictionary = JsonIO.ints(raw)
 		var bad := problems(event)
 		if _events.has(event.get("id")):
 			bad.append("id 重复")

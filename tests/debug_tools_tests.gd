@@ -344,7 +344,7 @@ func _test_builds() -> void:
 			continue
 		var data: Dictionary = _json(built.record.data)
 		_same([data.header.built, data.header.debug, data.header.end != ""], [script.name, true, true], "%s：文件头" % name)
-		var replayed := RunRecord.replay(RunRecord._ints(data))
+		var replayed := RunRecord.replay(JsonIO.ints(data))
 		_check(replayed.ok, "%s：重演对得上：%s" % [name, replayed])
 	# 停在回合中间的：写成文件、接着打回到停下的那一刻
 	var mid := RunBuild.run(JSON.parse_string(FileAccess.get_file_as_string("res://tests/builds/supply_mid.json")))

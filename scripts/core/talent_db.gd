@@ -101,27 +101,13 @@ static func _show(value: Variant, key: String, format: String) -> Variant:
 
 static func _load() -> void:
 	for raw in JSON.parse_string(FileAccess.get_file_as_string(PATH)):
-		var talent: Dictionary = _ints(raw)
+		var talent: Dictionary = JsonIO.ints(raw)
 		var bad := problems(talent)
 		if _talents.has(talent.get("id")):
 			bad.append("id 重复")
 		if bad:
 			push_error("talents.json：%s 有误：%s" % [talent.get("id"), ", ".join(bad)])
 		_talents[talent.id] = talent
-
-
-## JSON 读进来的整数是浮点：整的都换成 int（0.5、0.45 这种留着）
-static func _ints(value: Variant) -> Variant:
-	if value is float and value == floorf(value):
-		return int(value)
-	if value is Array:
-		return value.map(func(v): return _ints(v))
-	if value is Dictionary:
-		var out := {}
-		for key in value:
-			out[key] = _ints(value[key])
-		return out
-	return value
 
 
 ## 一条天赋的问题，没有则为空

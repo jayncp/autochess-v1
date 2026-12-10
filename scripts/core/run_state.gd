@@ -1378,48 +1378,39 @@ func to_dict() -> Dictionary:
 ## 里面的卡、天赋、效果牌都要认得（unknown，同样由 RunSave 挡掉）；只是数值变了的照读
 static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 	var state := RunState.new(run_config)
-	state.turn = int(data.turn)
-	state.gold = int(data.gold)
-	state.xp = int(data.xp)
-	state.level = int(data.level)
-	state.economy = data.economy.duplicate(true)
-	state.debt = data.debt
+	var d: Dictionary = JsonIO.ints(data)
+	state.turn = d.turn
+	state.gold = d.gold
+	state.xp = d.xp
+	state.level = d.level
+	state.economy = data.economy.duplicate(true)  # 经济规则里的数照原样（概率的权重是小数）
+	state.debt = d.debt
 	state.pool = CardPool.from_dict(data.pool)
-	state.shop = data.shop.duplicate()
-	state.shop_stock = data.shop_stock.map(func(n): return int(n))
-	state.locked = data.locked
-	state.free_refreshes = int(data.free_refreshes)
-	state.hand = _ints(data.hand)
-	state.lineup_slots = _ints(data.lineup)
-	state.life = int(data.life)
-	state.max_life = int(data.max_life)
-	state.pending_talents = data.pending_talents.duplicate(true)
-	for entry in state.pending_talents:
-		for key in ["stage", "quality"]:
-			entry[key] = int(entry[key])
-	state.pending_cards = data.pending_cards.duplicate(true)
-	for entry in state.pending_cards:
-		if entry.has("gain"):
-			entry.gain = int(entry.gain)
-	state.pending_events = _ints(data.pending_events)
-	state.event_log = _ints(data.event_log)
-	state.next_event = data.next_event
-	state.next_talent = data.next_talent
-	for raw in data.talents:
-		var entry: Dictionary = raw.duplicate(true)
-		for key in ["turn", "stage", "stored"]:
-			entry[key] = int(entry[key])
+	state.shop = d.shop
+	state.shop_stock = d.shop_stock
+	state.locked = d.locked
+	state.free_refreshes = d.free_refreshes
+	state.hand = d.hand
+	state.lineup_slots = d.lineup
+	state.life = d.life
+	state.max_life = d.max_life
+	state.pending_talents = d.pending_talents
+	state.pending_cards = d.pending_cards
+	state.pending_events = d.pending_events
+	state.event_log = d.event_log
+	state.next_event = d.next_event
+	state.next_talent = d.next_talent
+	for entry in d.talents:
 		# 天赋的效果条数在新版本里变了：计数按现在的条数补 0 或截掉
 		var effects: int = run_config.talents[entry.id].effects.size()
 		for key in ["counts", "fired"]:
-			var counts: Array = entry[key].map(func(n): return int(n))
+			var counts: Array = entry[key]
 			counts.resize(mini(counts.size(), effects))
 			while counts.size() < effects:
 				counts.append(0)
-			entry[key] = counts
 		state.talents.append(entry)
 	state.talent_pool = CardPool.from_dict(data.talent_pool)
-	state.talent_order = data.talent_order.map(func(q): return int(q))
+	state.talent_order = d.talent_order
 	state.rng.seed = str(data.rng.seed).to_int()
 	state.rng.state = str(data.rng.state).to_int()
 	TalentEngine.rebuild(state)
@@ -1482,20 +1473,6 @@ static func unknown(data: Dictionary, talents: Dictionary, events: Dictionary) -
 
 
 # ---- 内部 ----
-
-## 经过 JSON 的整数（读回来是小数）变回整数：牌的标签里的数
-static func _ints(value: Variant) -> Variant:
-	if value is float and value == floorf(value):
-		return int(value)
-	if value is Array:
-		return value.map(_ints)
-	if value is Dictionary:
-		var out := {}
-		for key in value:
-			out[key] = _ints(value[key])
-		return out
-	return value
-
 
 func _zone(zone: String) -> Array:
 	match zone:

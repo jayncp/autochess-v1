@@ -642,9 +642,7 @@ func _forward(op: String, args: Array, events: Array) -> void:
 func _restore(data: Dictionary) -> void:
 	player = RunState.from_dict(data.player, config)
 	player.on_op = _forward
-	foes = data.foes.duplicate(true)
-	for foe in foes:
-		foe.tier = int(foe.tier)
+	foes = JsonIO.ints(data.foes)
 	picked = int(data.picked)
 	results = data.results.duplicate()
 	used = data.used.duplicate()

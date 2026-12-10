@@ -121,7 +121,7 @@ static func parse(text: String) -> Dictionary:
 	var parsed = json.data
 	if not (parsed is Dictionary and parsed.get("header") is Dictionary and parsed.get("rounds") is Array):
 		return {}
-	return _ints(parsed)
+	return JsonIO.ints(parsed)
 
 
 ## 能不能重看一个回合的战斗（这个回合最后一次开战的那一场，按记录里的双方阵容和标签重算）：""（能）、debug（结果是调试的赢、输，
@@ -230,7 +230,7 @@ static func apply_op(run: AdventureRun, op: String, args: Array) -> RunState.Out
 	var method: Array = target.get_method_list().filter(func(m): return m.name == op)
 	if method.is_empty() or args.size() > method[0].args.size() or args.size() < method[0].args.size() - method[0].default_args.size():
 		return RunState.Outcome.new("bad_args")
-	var out = target.callv(op, _ints(args))
+	var out = target.callv(op, JsonIO.ints(args))
 	return out if out is RunState.Outcome else RunState.Outcome.new("bad_args")
 
 
@@ -586,20 +586,6 @@ static func _write(path: String, bytes: PackedByteArray) -> void:
 ## 比较用：经过一次 JSON（整数、小数一样看待），键排好序
 static func _norm(value: Variant) -> String:
 	return JSON.stringify(JSON.parse_string(JSON.stringify(value)), "", true)
-
-
-## 读回来的数里的整数（JSON 里都是小数）变回整数，接着写的时候还是整数
-static func _ints(value: Variant) -> Variant:
-	if value is float and value == floorf(value) and absf(value) < 1e15:
-		return int(value)
-	if value is Array:
-		return value.map(_ints)
-	if value is Dictionary:
-		var out := {}
-		for key in value:
-			out[key] = _ints(value[key])
-		return out
-	return value
 
 
 ## 本地时间，如 2026-12-10T21:35:02

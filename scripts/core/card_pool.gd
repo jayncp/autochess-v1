@@ -112,10 +112,8 @@ func to_dict() -> Dictionary:
 ## 从 to_dict 的结果恢复（经过 JSON 的也行：数是浮点、随机数的状态是字符串）
 static func from_dict(data: Dictionary) -> CardPool:
 	var pool := CardPool.new()
-	for id in data.counts:
-		pool.counts[id] = int(data.counts[id])
-	for id in data.removed:
-		pool.removed[id] = int(data.removed[id])
+	pool.counts = JsonIO.ints(data.counts)
+	pool.removed = JsonIO.ints(data.removed)
 	pool.rng.seed = str(data.seed).to_int()
 	pool.rng.state = str(data.state).to_int()
 	return pool
