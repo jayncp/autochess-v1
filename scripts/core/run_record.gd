@@ -115,10 +115,7 @@ static func read(path: String) -> Dictionary:
 
 ## 从 JSON 的文字读一个记录；不是记录时是 {}
 static func parse(text: String) -> Dictionary:
-	var json := JSON.new()
-	if json.parse(text) != OK:
-		return {}
-	var parsed = json.data
+	var parsed = JsonIO.parse(text)
 	if not (parsed is Dictionary and parsed.get("header") is Dictionary and parsed.get("rounds") is Array):
 		return {}
 	return JsonIO.ints(parsed)
@@ -508,7 +505,7 @@ func _save() -> void:
 	if data.rounds:
 		_summarize(data.rounds[-1])
 	if persist:
-		_write(current_path(), JSON.stringify(data).to_utf8_buffer())
+		JsonIO.write(current_path(), JSON.stringify(data).to_utf8_buffer())
 
 
 func _header(run: AdventureRun) -> Dictionary:
@@ -564,23 +561,11 @@ static func _store(record: Dictionary, keep := false) -> String:
 			n = maxi(n, _order(name)[1])
 	var base := dir.path_join("%s-%s" % [stamp, record.header.end])
 	var path := (base if n == 0 else "%s-%d" % [base, n + 1]) + (KEEP if keep else "") + SUFFIX
-	_write(path, JSON.stringify(record).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	JsonIO.write(path, JSON.stringify(record).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
 	last_path = path
 	if not keep:
 		prune()
 	return path
-
-
-## 先写 .tmp 再改名
-static func _write(path: String, bytes: PackedByteArray) -> void:
-	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-	var temp := path + ".tmp"
-	var file := FileAccess.open(temp, FileAccess.WRITE)
-	if file == null or not file.store_buffer(bytes):
-		push_warning("对局记录写入失败：%s" % temp)
-		return
-	file.close()
-	DirAccess.rename_absolute(temp, path)
 
 
 ## 比较用：经过一次 JSON（整数、小数一样看待），键排好序

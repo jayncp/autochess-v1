@@ -1,7 +1,7 @@
 class_name RunSave
 ## 冒险模式一局的存档：user://run.json（docs/plans/adventure-logic.md 3.8，字段见 docs/design/save-data.md）。
 ## 和进度存档 save.json 分开，只有一份：每个存档点（进入回合、选定天赋、选定事件、事件办完或放弃、选定对手：AdventureRun._save）覆盖它，"重来"和退出重进都读它，一局结束时删掉。
-## 写法沿用 SaveData：先写 .tmp，原文件改名为 .bak，再改名为正式文件；正式文件读不了时读 .bak。
+## 写法同 SaveData（JsonIO.write）：先写 .tmp，原文件改名为 .bak，再改名为正式文件；正式文件读不了时读 .bak。
 ## 读的时候核对版本：格式版本比游戏新，对局状态的版本（RunState.VERSION）和游戏的不一样（旧的不升级，直接作废），
 ## 或者战斗规则的版本（BattleSim.VERSION）不一样，这一局不能继续，由界面提示后 clear()。
 ## 数据用宽松的规则：这一局里的卡、天赋、效果牌有认不得的（AdventureRun.unknown）才作废，按来自旧版本（old）提示；只是数值变了的接着打。
@@ -15,15 +15,7 @@ static var path := "user://run.json"
 ## 写一个存档点：AdventureRun 的全部状态（to_dict）和"第几次打这个对手"
 static func write(run: Dictionary, attempt: int) -> void:
 	var data := {"version": VERSION, "battle_version": BattleSim.VERSION, "attempt": attempt, "run": run}
-	var temp := path + ".tmp"
-	var file := FileAccess.open(temp, FileAccess.WRITE)
-	if file == null or not file.store_string(JSON.stringify(data, "\t")):
-		push_warning("存档写入失败：%s" % temp)
-		return
-	file.close()
-	if FileAccess.file_exists(path):
-		DirAccess.rename_absolute(path, path + ".bak")
-	DirAccess.rename_absolute(temp, path)
+	JsonIO.write(path, JSON.stringify(data, "\t").to_utf8_buffer(), true)
 
 
 ## 有没有存着的一局（不核对能不能继续）
@@ -89,14 +81,8 @@ static func _load() -> Array:
 
 ## 读一个存档文件：不存在、不是合法的 JSON、缺字段时返回 null（现在只有版本 1，没有升级代码）
 static func _read(file_path: String) -> Variant:
-	if not FileAccess.file_exists(file_path):
+	var data = JsonIO.read_versioned(file_path)
+	if data == null or not (data.get("battle_version") is float and data.get("attempt") is float and data.get("run") is Dictionary
+			and data.run.get("player") is Dictionary):
 		return null
-	var json := JSON.new()
-	if json.parse(FileAccess.get_file_as_string(file_path)) != OK:
-		return null
-	var data = json.data
-	if not (data is Dictionary and data.get("version") is float and data.version >= 1 and data.get("battle_version") is float
-			and data.get("attempt") is float and data.get("run") is Dictionary and data.run.get("player") is Dictionary):
-		return null
-	data.version = int(data.version)
 	return data

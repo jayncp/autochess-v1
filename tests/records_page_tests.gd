@@ -113,7 +113,7 @@ func _check_record_page() -> void:
 	var old_path := RunRecord.dir.path_join("20000101-0000-out.json.gz")
 	var old := RunRecord.read(RunRecord.dir.path_join(RunRecord.files()[-1]))
 	old.header.battle_version = BattleSim.VERSION - 1
-	RunRecord._write(old_path, JSON.stringify(old).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	JsonIO.write(old_path, JSON.stringify(old).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
 	runner.click_tile(runner.solo_box(manager).find_child("Records", true, false))
 	await runner._frames(2)
 	var list = manager.current_scene
@@ -243,7 +243,7 @@ func _check_watch_rules() -> void:
 	var tampered: Dictionary = changed.rounds.filter(func(r): return not r.battles.is_empty())[0]
 	tampered.battles[-1].fortune += 1
 	var path := RunRecord.dir.path_join("20000102-0000-out.json.gz")
-	RunRecord._write(path, JSON.stringify(changed).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	JsonIO.write(path, JSON.stringify(changed).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
 	manager._show_record(path, manager.load_menu_scene)
 	await runner._frames(2)
 	var page: RecordPage = manager.current_scene
@@ -271,7 +271,7 @@ func _check_watch_rules() -> void:
 	var unknown := source.duplicate(true)
 	var ghost: Dictionary = unknown.rounds.filter(func(r): return not r.battles.is_empty())[0]
 	ghost.battles[-1].mine[0].card = "ghost"
-	RunRecord._write(path, JSON.stringify(unknown).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	JsonIO.write(path, JSON.stringify(unknown).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
 	manager._show_record(path, manager.load_menu_scene)
 	await runner._frames(2)
 	page = manager.current_scene

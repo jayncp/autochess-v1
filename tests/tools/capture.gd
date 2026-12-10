@@ -1246,7 +1246,7 @@ func _record_shots(manager: Node) -> void:
 	var old := RunRecord.read(RunRecord.dir.path_join(RunRecord.files()[1]))
 	old.header.battle_version = BattleSim.VERSION - 1
 	var old_path := RunRecord.dir.path_join("20000101-0000-out.json.gz")
-	RunRecord._write(old_path, JSON.stringify(old).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	JsonIO.write(old_path, JSON.stringify(old).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
 	manager._show_record(old_path, manager._show_records)
 	await _frames(6)
 	await _shot("record_old")
@@ -1731,7 +1731,7 @@ func _polish_record_shots(manager: Node) -> void:
 			if CardDB.awakened_id(unit.card) != "" and round.turn % 2 == 0:
 				unit.card = CardDB.awakened_id(unit.card)
 			unit.tags.append(tag)
-	RunRecord._write(path, JSON.stringify(record).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	JsonIO.write(path, JSON.stringify(record).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
 	manager._show_records()
 	while manager.current_scene.loading():
 		await _frames(1)
