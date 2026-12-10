@@ -172,7 +172,7 @@ ui.shop.no_slot,没有空位
 ui.shop.add_gold,加 50 金币
 ui.adventure.debug_item,拿一张效果牌
 ui.adventure.debug_event,指定下一个事件
-ui.adventure.debug_talent,拿一条事件给的天赋
+ui.adventure.debug_talent,随机拿一条天赋
 ui.adventure.swap_out,换掉 %s
 ui.shop.odds_title,商店概率
 ui.shop.odds_hint,每个格子出各星级的概率

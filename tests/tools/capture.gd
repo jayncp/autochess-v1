@@ -1442,8 +1442,8 @@ func _plaque_shots(manager: Node) -> AdventureRun:
 	return run
 
 
-## 额外的天赋（不占座的）：样稿的那一局里第 3 回合选的换成 t132（随机给了另一条），再算作魔鬼交易给一条（调试入口）：
-## 牌子上的"+2"（压着右边框）、PC 悬停在"+N"上右边的小牌子、概况里"额外"一行（徽章、说明、来源）
+## 额外的天赋（不占座的），三种来源各一条：样稿的那一局里第 3 回合选的换成 t132（随机给了另一条），第 5 回合魔鬼交易给一条（现在的事件不给天赋，
+## 直接记一条），再用调试入口随机拿一条：牌子上的"+3"（压着右边框）、PC 悬停在"+N"上右边的小牌子、概况里"额外"一行（徽章、说明、来源）
 func _extra_shots(manager: Node) -> void:
 	var run := await _adventure_run(manager)
 	var page: Control = manager.current_scene
@@ -1453,8 +1453,11 @@ func _extra_shots(manager: Node) -> void:
 	state.turn = 3
 	TalentEngine.take(state, "t132", 1)
 	state.turn = 5
-	state.debug_talent("devil")
+	if state.talent_pool.counts.get("t010", 0) > 0:
+		state.talent_pool.take("t010")
+	TalentEngine.take(state, "t010", 1, {"kind": "event", "id": "devil"})
 	state.turn = turn
+	state.debug_talent()
 	state.gold = 21
 	page.refresh()
 	await _frames(4)

@@ -1248,16 +1248,14 @@ func debug_item(id: String) -> Outcome:
 	return _done("debug_item", [id], Outcome.new("", _gain(id)))
 
 
-## 调试版的入口：算作事件 event 给的，从天赋池里随机拿一条天赋（不管品质和这一次能不能出，不拿再给天赋的；拿到时的效果照做；
-## 对局记录里看得出用过）
-func debug_talent(event: String) -> Outcome:
-	if not config.events.has(event):
-		return Outcome.new("unknown")
+## 调试版的入口：从天赋池里随机拿一条天赋，来源记成调试（debug）；不管品质和这一次能不能出，不拿再给天赋的；拿到时的效果照做；
+## 对局记录里看得出用过
+func debug_talent() -> Outcome:
 	var id := talent_pool.draw(func(t): return not config.talents[t].effects.any(func(e): return e.do == "random_talent"))
 	if id == "":
 		return Outcome.new("no_cards")
 	talent_pool.take(id)
-	return _done("debug_talent", [event], _finish(TalentEngine.take(self, id, talent_picks(), {"kind": "event", "id": event})))
+	return _done("debug_talent", [], _finish(TalentEngine.take(self, id, talent_picks(), {"kind": "debug", "id": ""})))
 
 
 ## 天赋里的一项是不是自己选的（占天赋的座：来源是空的）；有来源的（别的天赋给的、事件给的、调试版拿的）是"额外的天赋"

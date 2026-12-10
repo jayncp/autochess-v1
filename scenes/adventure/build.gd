@@ -141,11 +141,11 @@ func _ready() -> void:
 	_auto_open_talent.call_deferred()
 
 
-## 齿轮菜单：继续、设置、（调试版）加 50 金币、拿一张效果牌、指定下一个事件、拿一条事件给的天赋，保存并退出
+## 齿轮菜单：继续、设置、（调试版）加 50 金币、拿一张效果牌、指定下一个事件、随机拿一条天赋，保存并退出
 ## （不再确认：存档已经是最近的存档点那一刻的，不另存）
 func open_menu() -> GameMenu:
 	var extra := [["ui.shop.add_gold", null, add_gold], ["ui.adventure.debug_item", null, open_item_chooser],
-		["ui.adventure.debug_event", null, open_event_chooser], ["ui.adventure.debug_talent", null, open_talent_chooser]] if OS.is_debug_build() else []
+		["ui.adventure.debug_event", null, open_event_chooser], ["ui.adventure.debug_talent", null, debug_talent]] if OS.is_debug_build() else []
 	var menu := GameMenu.open(self, false, false, extra, "ui.adventure.save_quit", SAVE_ICON)
 	menu.back_pressed.connect(func(): back_to_menu.emit())
 	return menu
@@ -181,11 +181,9 @@ func open_event_chooser() -> ItemChooser:
 	return ItemChooser.open(self, pick, "ui.adventure.debug_event", entries)
 
 
-## 调试版的入口：拿一条事件给的天赋（每个事件一个按钮，点的是算作哪个事件给的；从天赋池里随机拿一条，是额外的天赋，飞到牌子的"+N"；
-## 同 add_gold，记成调试的操作）
-func open_talent_chooser() -> ItemChooser:
-	var entries := EventDB.all().keys().map(func(id): return [id, EventDB.event_name(id)])
-	return ItemChooser.open(self, func(id: String) -> void: apply(state.debug_talent(id)), "ui.adventure.debug_talent", entries)
+## 调试版的入口：随机拿一条天赋（来源是调试，是额外的天赋，飞到牌子的"+N"；拿到时的效果照做；同 add_gold，记成调试的操作）
+func debug_talent() -> void:
+	apply(state.debug_talent())
 
 
 # ---------- 操作的结果 ----------
