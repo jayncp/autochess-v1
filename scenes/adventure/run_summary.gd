@@ -3,7 +3,7 @@ extends Control
 ## 一局结束的整页（docs/plans/adventure-mvp-ui.md 4.5，样稿 mockups/adventure/result_out_*.png、result_stop_*.png、result_clear_*.png），
 ## 一个页面三种样子：出局（裂开的心）、止步（最后一个回合没打赢、结束了这一局：灰的王冠、银灰的字）、通关（王冠、金色的大字、
 ## 后面一圈光芒、各块金框）。内容：四块数（回合、胜场、生命、天赋：三个座，有额外的天赋时竖线后面小一点的徽章）、每个回合的结果一条（RoundTrack，没打到的淡）、
-## 最后的阵容（头像）和"阵容码"（只能导出）、"主菜单""对局记录"（有这一局的记录文件时）"再来一局"。局外货币那一行这一版不画。
+## 最后的阵容（头像，点一下是细看）和"阵容码"（只能导出）、"主菜单""对局记录"（有这一局的记录文件时）"再来一局"。局外货币那一行这一版不画。
 ## 右上角齿轮（设置、返回主菜单）。
 ## 数都来自结束时的 AdventureRun（它的 summary 和回合表）。
 
@@ -119,7 +119,7 @@ func _ready() -> void:
 
 ## 齿轮菜单：继续、设置、返回主菜单
 func open_menu() -> GameMenu:
-	var menu := GameMenu.open(self, false, false, [], "ui.adventure.main_menu", HOME)
+	var menu := GameMenu.open(self, false, false, "ui.adventure.main_menu", HOME)
 	menu.back_pressed.connect(func(): to_menu.emit())
 	return menu
 
@@ -186,7 +186,9 @@ func _lineup_row(line: Color) -> PanelContainer:
 	row.add_theme_constant_override("separation", 14)
 	row.add_child(UiLabel.ally_tag(tr("ui.adventure.lineup")))
 	for unit in info.lineup:
-		row.add_child(UnitPortrait.small(unit[0], unit[1], 76))
+		var portrait := UnitPortrait.unit(unit, 76, self)
+		portrait.size_flags_vertical = SIZE_SHRINK_CENTER
+		row.add_child(portrait)
 	var code := _button("ui.adventure.lineup_code", CODE, false)
 	code.name = "LineupCode"
 	code.custom_minimum_size = Vector2(220, HitButton.PHONE_BUTTON if global_var.touch else 66.0)

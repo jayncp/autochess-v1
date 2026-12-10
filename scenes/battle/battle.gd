@@ -64,7 +64,7 @@ func _ready() -> void:
 ## 冒险模式是"保存并退出"）
 func open_menu() -> GameMenu:
 	var back: Array = options.get("menu_back", [])
-	var menu := GameMenu.open(self, true, false, [], back[0] if back else "ui.common.back", back[1] if back else GameMenu.BACK)
+	var menu := GameMenu.open(self, true, false, back[0] if back else "ui.common.back", back[1] if back else GameMenu.BACK)
 	menu.back_pressed.connect(back[2] if back else func(): _manager.back_to_last_scene.emit())
 	menu.compact_changed.connect(_layout)
 	return menu

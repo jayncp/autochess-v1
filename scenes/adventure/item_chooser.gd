@@ -1,16 +1,19 @@
 class_name ItemChooser
 extends Modal
-## 调试控制台（DebugConsole）里选的面板（docs/plans/debug-tools.md 第 4 节）：对话框的框，上面几排筛选（每排单选，第一项是"全部"）
-## 和一个可以没有的开关（拿一张牌的"觉醒版"），下面每一项一个按钮（滚动），点了就选它、面板关掉；右上角叉、点框外关闭。
-## 每一项是 {id, text, icon（可以没有）, tags: {筛选的键: 值}, alt: 开关开着时换成的 {id, text}（没有就不变）, disabled（灰着）}。
-## 按钮的名字是 id（开关开着时也是原来的 id）。
-## 现在用它的：拿一张牌（cards：类型、星级，觉醒版）、拿一张效果牌（items）、给一条天赋、指定下一次天赋（talents：品质）、
-## 指定下一个事件（events）。
+## 调试控制台（DebugConsole）里选的面板（docs/plans/debug-tools.md 第 4 节）：对话框的框，上面几排筛选（每排单选，第一项是"全部"）、
+## 一个可以没有的开关（拿一张牌的"觉醒版"，在最后一排的右边）和一个可以没有的搜索框（第一排的右边），下面每一项一个按钮（滚动），
+## 点了就选它、面板关掉；右上角叉、点框外关闭。
+## 搜索框里有字时按它找（不分大小写），不管筛选（筛选那几排淡下去），开关照常；清空了回到筛选。
+## 每一项是 {id, text, icon（可以没有）, tags: {筛选的键: 值}, alt: 开关开着时换成的 {id, text}（没有就不变）, disabled（灰着），
+## search: 搜索框按什么找（没有就按 text）}。按钮的名字是 id（开关开着时也是原来的 id）。
+## 现在用它的：拿一张牌（cards：类型、星级，觉醒版，按卡名搜）、拿一张效果牌（items）、给一条天赋、指定下一次天赋（talents：品质，
+## 按编号和说明搜）、指定下一个事件（events）。效果牌、事件的条目少，没有搜索框。
 
 const WIDTH := {false: 1240.0, true: 1640.0}
 const LIST_HEIGHT := {false: 560.0, true: 520.0}
 const BUTTON_H := {false: 60.0, true: 96.0}
 const FILTER_H := {false: 48.0, true: 64.0}
+const SEARCH_W := {false: 300.0, true: 380.0}
 
 var _on_pick: Callable
 var _title := ""
@@ -19,15 +22,21 @@ var _entries: Array = []
 var _filters: Array = []
 ## 开关的名字（翻译 key），"" 是没有开关
 var _toggle := ""
+## 搜索框里没写字时的提示（翻译 key），"" 是没有搜索框
+var _search_hint := ""
 var _columns := 4
 ## 现在每排选了哪个值（key -> 值）、开关开着没有
 var _chosen := {}
 var _toggled := false
+## 搜索框里的字（去掉两头的空白）
+var _search := ""
 var _buttons: Array[UiButton] = []
+## 筛选的那几排（搜索时淡下去）
+var _filter_rows: Array[Control] = []
 
 
 ## 打开；on_pick(id) 是点了某一个时做什么（面板已经关了）；title 是标题的翻译 key；entries 是每一项（见文件开头）；
-## options：filters（几排筛选）、toggle（开关的名字）、columns（一行几个，默认 4）
+## options：filters（几排筛选）、toggle（开关的名字）、search（搜索框的提示，给了才有搜索框）、columns（一行几个，默认 4）
 static func open(parent: Node, on_pick: Callable, title: String, entries: Array, options := {}) -> ItemChooser:
 	var chooser := ItemChooser.new()
 	chooser._on_pick = on_pick
@@ -35,6 +44,7 @@ static func open(parent: Node, on_pick: Callable, title: String, entries: Array,
 	chooser._entries = entries
 	chooser._filters = options.get("filters", [])
 	chooser._toggle = options.get("toggle", "")
+	chooser._search_hint = options.get("search", "")
 	chooser._columns = options.get("columns", 4)
 	chooser._build()
 	parent.add_child(chooser)
@@ -60,7 +70,7 @@ static func cards() -> Array:
 			if card.star != star:
 				continue
 			var kind: String = "derived" if CardDB.is_derived(id) else card.type
-			var entry := {"id": id, "text": _card_text(id), "tags": {"kind": kind, "star": star}}
+			var entry := {"id": id, "text": _card_text(id), "tags": {"kind": kind, "star": star}, "search": CardDB.card_name(id)}
 			if kind == "character" and CardDB.awakened_id(id) != "":
 				entry.alt = {"id": CardDB.awakened_id(id), "text": _card_text(CardDB.awakened_id(id))}
 			found.append(entry)
@@ -122,6 +132,15 @@ func set_toggled(on: bool) -> void:
 	_show()
 
 
+## 搜索框里写了 text（测试也用）
+func set_search(text: String) -> void:
+	_search = text.strip_edges()
+	var box := find_child("Search", true, false) as LineEdit
+	if box and box.text != text:
+		box.text = text
+	_show()
+
+
 ## 现在看得到的按钮（筛选过的）
 func shown() -> Array:
 	return _buttons.filter(func(b): return b.visible)
@@ -135,6 +154,10 @@ func _build() -> void:
 		_chosen[row.key] = row.values[0][0]
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 24 if touch else 12)
+		var chips := HBoxContainer.new()
+		chips.add_theme_constant_override("separation", 24 if touch else 12)
+		line.add_child(chips)
+		_filter_rows.append(chips)
 		var group := ButtonGroup.new()
 		for value in row.values:
 			var chip := FilterOption.new(value[1], FILTER_H[touch], false)
@@ -146,16 +169,21 @@ func _build() -> void:
 			chip.touch_hit = true
 			chip.button_pressed = _same(value[0], _chosen[row.key])
 			chip.pressed.connect(set_filter.bind(row.key, value[0]))
-			line.add_child(chip)
+			chips.add_child(chip)
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = SIZE_EXPAND_FILL
+		line.add_child(spacer)
 		if row == _filters[-1] and _toggle != "":
-			var spacer := Control.new()
-			spacer.size_flags_horizontal = SIZE_EXPAND_FILL
-			line.add_child(spacer)
 			var toggle := FilterOption.new({"text": tr(_toggle)}, FILTER_H[touch])
 			toggle.name = "Toggle"
 			toggle.touch_hit = true
 			toggle.toggled.connect(set_toggled)
 			line.add_child(toggle)
+		if row == _filters[0] and _search_hint != "":
+			var search := CardPicker.SearchBox.make(_search_hint, SEARCH_W[touch])
+			search.name = "Search"
+			search.text_changed.connect(set_search)
+			line.add_child(search)
 		column.add_child(line)
 		# 手机上上下两排的点击范围（110）不重叠
 		column.add_child(Dialog.gap(int(HitButton.HIT - FILTER_H[touch]) if touch else 10))
@@ -193,13 +221,18 @@ func _build() -> void:
 	_show()
 
 
-## 按筛选和开关显示按钮、换上开关后的名字
+## 按搜索（有字时）或筛选显示按钮、换上开关后的名字；搜索时筛选那几排淡下去
 func _show() -> void:
 	for button in _buttons:
 		var entry: Dictionary = button.get_meta("entry")
 		var tags: Dictionary = entry.get("tags", {})
-		button.visible = _chosen.keys().all(func(key): return _same(_chosen[key], "") or _same(tags.get(key), _chosen[key]))
+		if _search != "":
+			button.visible = String(entry.get("search", entry.text)).findn(_search) >= 0
+		else:
+			button.visible = _chosen.keys().all(func(key): return _same(_chosen[key], "") or _same(tags.get(key), _chosen[key]))
 		button.text = entry.alt.text if _toggled and entry.has("alt") else entry.text
+	for row in _filter_rows:
+		row.modulate.a = 0.4 if _search != "" else 1.0
 
 
 ## 筛选的值一样（类型也一样："全部"是 ""，星级、品质是数）

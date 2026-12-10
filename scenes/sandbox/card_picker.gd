@@ -106,21 +106,8 @@ func _ready() -> void:
 		option.pressed.connect(_toggle_race.bind(race))
 		_race_row.add_child(_cell(option))
 		_races[race] = option
-	var search_box := SearchBox.new()
-	search_box.theme_type_variation = &"SearchEdit"
-	search_box.placeholder_text = "ui.sandbox.search_hint"
-	search_box.custom_minimum_size = Vector2(PHONE_SEARCH_MIN if touch else 260.0, 48)
-	search_box.size_flags_vertical = SIZE_SHRINK_CENTER
-	search_box.clear_button_enabled = true
+	var search_box := SearchBox.make("ui.sandbox.search_hint", PHONE_SEARCH_MIN if touch else 260.0)
 	search_box.text_changed.connect(_on_search_changed)
-	var icon := TextureRect.new()
-	icon.texture = preload("res://assets/ui/icons/search.png")
-	icon.modulate = Color(1, 0.851, 0.541, 0.7)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.position = Vector2(18, 11)
-	icon.size = Vector2(26, 26)
-	icon.mouse_filter = MOUSE_FILTER_IGNORE
-	search_box.add_child(icon)
 	if touch:
 		# 手机：勾选块排在顶栏里，搜索框占剩下的宽；放不下时收进"筛选"按钮（fit_head）
 		_filter_home.visible = false
@@ -321,8 +308,26 @@ class FilterPanel extends Modal:
 		queue_free()
 
 
-## 搜索框：手机上点击范围扩到 110
+## 搜索框（科研模式的选卡区、调试控制台的选的面板）：主题的 SearchEdit，左边一个放大镜，右边清空的叉；手机上点击范围扩到 110
 class SearchBox extends LineEdit:
+	## hint 是没写字时的提示（翻译 key），width 是最窄多宽
+	static func make(hint: String, width: float) -> SearchBox:
+		var box := SearchBox.new()
+		box.theme_type_variation = &"SearchEdit"
+		box.placeholder_text = hint
+		box.custom_minimum_size = Vector2(width, 48)
+		box.size_flags_vertical = SIZE_SHRINK_CENTER
+		box.clear_button_enabled = true
+		var icon := TextureRect.new()
+		icon.texture = preload("res://assets/ui/icons/search.png")
+		icon.modulate = Color(1, 0.851, 0.541, 0.7)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.position = Vector2(18, 11)
+		icon.size = Vector2(26, 26)
+		icon.mouse_filter = MOUSE_FILTER_IGNORE
+		box.add_child(icon)
+		return box
+
 	func _has_point(point: Vector2) -> bool:
 		return HitButton.hit_rect(self, true).has_point(point)
 

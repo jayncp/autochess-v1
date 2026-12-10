@@ -2,7 +2,7 @@ extends RefCounted
 ## 冒险模式备战页面的商店那一半的冒烟检查（docs/plans/shop-build-dev.md 第 4、6 节），由 run_tests.gd 的冒烟流程调用：
 ## 从主菜单进入；页面上的数和 RunState 一致；点商店的牌买、买不起不买；每一种拖放（商店到手牌、空卡位、有人的卡位、角色身上；
 ## 手牌到卡位、手牌里换位置、卖出；场上互换、回手牌）亮哪些区域、写什么；细看面板的按钮（上场、卖出、拆开、回手牌）和双击上场；
-## 三张合成；刷新、锁定、升级、整理手牌；菜单（开发模式的调试控制台：金币 +50、拿一张效果牌；保存并退出）；开战再回来进入下一回合。
+## 三张合成；待选的牌拖到场上、手牌里；刷新、锁定、升级、整理手牌；菜单（继续、设置、保存并退出）和开发模式下收起下面的"调试"（调试控制台：金币 +50、拿一张效果牌）；开战再回来进入下一回合。
 ## 一局的流程（选对手、卡包、重来、结算页、入口）在 adventure_page_tests.gd。
 ## 用正式数据，开局的牌库和商店由固定种子定；需要的牌直接摆进状态（从牌库拿，张数守恒）。存档用测试专用的文件。
 
@@ -42,6 +42,7 @@ func run(manager: Node) -> Array[String]:
 	await _check_keys()
 	await _check_sell_streak()
 	await _check_target_items()
+	await _check_pending_drag()
 	await _check_menu(manager)
 	await _check_battle(manager)
 	var menu: GameMenu = page.open_menu()
@@ -419,20 +420,116 @@ func _check_target_items() -> void:
 		_fail("选了第一张：老虎原地换成它（凑齐三张时合成觉醒），标签留着，实际 %s" % [state.lineup_slots[0]])
 
 
-## 菜单：继续、设置、保存并退出（不确认，最后检查）；开发模式开着时多一项"调试"（调试控制台：金币 +50 不关、拿一张效果牌）
+## 摆一项待选的牌（从牌库拿出），按状态重画
+func _offer(cards: Array, kind := "pack", gain := 1) -> void:
+	for c in cards:
+		state.pool.take(c)
+	var entry := {"kind": kind, "cards": cards, "item": "star_1"}
+	if kind == "pick":
+		entry = {"kind": kind, "cards": cards, "talent": "t001", "gain": gain}
+	state.pending_cards.append(entry)
+	page.refresh()
+	await runner._frames(1)
+
+
+## 待选的牌拖到场上、手牌里（issue #83 第 3 条）：拖角色亮的区域同从商店拖（空卡位"上场"、有人的"替换"、手牌区"拿进手牌"，没有卖出），
+## 松在别处不选、放回原处；装备拖到角色上装上（空卡位不亮）；角色拖到空卡位上场、拖到有人的卡位替换（换下来的进手牌）；
+## 天赋给的"获得 2 张"拖到手牌最左边：放下的那张在最前，另一张在末尾；正好凑够三张的拖到空卡位只算选中（进手牌合成，卡位还空着）；
+## 置换的拿不起来；点一下照常选（进手牌末尾）
+func _check_pending_drag() -> void:
+	var L := RunState.LINEUP
+	var H := RunState.HAND
+	while state.pending_cards:
+		page.choose_pending(0)
+	for i in RunState.LINEUP_SIZE:
+		if state.lineup_slots[i]:
+			state.lose([L, i])
+	while state.hand:
+		if state.lose([H, 0]).reason == "unknown":
+			state.hand.remove_at(0)
+	state.level = maxi(state.level, 3)
+	_give(["tiger"])
+	state.drop([H, 0], [L, 0])
+	page.refresh()
+	await runner._frames(1)
+	var fresh := func(type: String, star: int) -> String:
+		return CardDB.ids(type).filter(func(id): return CardDB.card(id).star == star and state.owned(id) == 0 and state.pool.left(id) > 2)[0]
+	var c1: String = fresh.call("character", 1)
+	var e1: String = fresh.call("equipment", 1)
+	await _offer([c1, e1])
+	var got := _zones(board.pending_cards[0])
+	var expect := {0: "ui.drop.replace", "hand": "ui.drop.into_hand"}
+	for k in range(1, state.slots()):
+		expect[k] = "ui.drop.deploy"
+	if got != expect:
+		_fail("拖待选的角色：期望 %s，实际 %s" % [expect, got])
+	_drag(board.pending_cards[0], Vector2(page.size.x / 2, 20))
+	await runner._frames(1)
+	if state.card_offer().is_empty() or state.hand or board.pending_cards[0].starting_position != board.pending_centers[0]:
+		_fail("待选的牌松在别处：不选、放回原处")
+	got = _zones(board.pending_cards[1])
+	if got != {0: "ui.drop.equip", "hand": "ui.drop.into_hand"}:
+		_fail("拖待选的装备应只亮有人的卡位，实际 %s" % [got])
+	_drag(board.pending_cards[1], board.slots[0].position)
+	await runner._frames(1)
+	if RunState.equip_id(state.lineup_slots[0]) != e1 or state.card_offer() or state.hand:
+		_fail("待选的装备拖到角色上应装上，实际 %s" % [state.lineup_slots[0]])
+	var c2: String = fresh.call("character", 2)
+	await _offer([c2, c1])
+	_drag(board.pending_cards[0], board.slots[1].position)
+	await runner._frames(1)
+	if state.lineup_slots[1].get("card") != c2 or board.card_at([L, 1]) == null or state.card_offer():
+		_fail("待选的角色拖到空卡位应上场，实际 %s" % [state.lineup_slots[1]])
+	await _offer([c1])
+	_drag(board.pending_cards[0], board.slots[1].position)
+	await runner._frames(1)
+	if state.lineup_slots[1].get("card") != c1 or _hand_ids() != [c2]:
+		_fail("待选的角色拖到有人的卡位应替换、换下来的进手牌，实际场上 %s、手牌 %s" % [state.lineup_slots[1], _hand_ids()])
+	var c3: String = fresh.call("character", 3)
+	await _offer([c1, c3], "pick", 2)
+	_drag(board.pending_cards[1], Vector2(board.hand_zone.position.x + 2, board.hand_zone.get_center().y))
+	await runner._frames(1)
+	if _hand_ids() != [c3, c2, c3] or state.card_offer():
+		_fail("获得 2 张拖到手牌最左边：一张在最前、一张在末尾，实际 %s" % [_hand_ids()])
+	await _offer([c1, c2])
+	state.pending_cards[-1].kind = "swap"
+	if board.can_pick(board.pending_cards[0]):
+		_fail("置换的待选的牌拿不起来，只能点")
+	state.pending_cards[-1].kind = "pack"
+	# 场上有一张 c1，手牌里再给一张：选 c1 正好凑够三张
+	_give([c1])
+	_drag(board.pending_cards[0], board.slots[2].position)
+	await runner._frames(1)
+	if state.lineup_slots[2] or state.lineup_slots[1].get("card") != CardDB.awakened_id(c1) or state.card_offer():
+		_fail("正好凑够三张的拖到空卡位：只算选中、合成落在场上那张的位置，卡位还空着，实际 %s" % [state.lineup_slots])
+	await _offer([c2, c3])
+	board.tap_card(board.pending_cards[0])
+	await runner._frames(1)
+	if state.card_offer() or state.hand[-1].card != c2:
+		_fail("点一下待选的牌照常选、进手牌末尾")
+
+
+## 菜单：继续、设置、保存并退出（不确认，最后检查），开发模式开着也一样；开发模式开着时收起商店下面有"调试"（调试控制台：金币 +50 不关、
+## 拿一张效果牌），关着时没有；在菜单里的设置开关了开发模式，关掉设置时"调试"跟着变
 func _check_menu(_manager: Node) -> void:
-	GameSettings.dev_mode = false
-	var menu: GameMenu = page.open_menu()
-	var items: Array = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
-	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.adventure.save_quit"]:
-		_fail("开发模式关着：菜单项应是继续、设置、保存并退出，实际 %s" % [items])
-	menu.close()
-	GameSettings.dev_mode = true
-	menu = page.open_menu()
-	items = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
-	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.adventure.debug", "ui.adventure.save_quit"]:
-		_fail("开发模式开着：菜单项应是继续、设置、调试、保存并退出，实际 %s" % [items])
-	menu.find_child("Debug", true, false).pressed.emit()
+	for dev in [false, true]:
+		GameSettings.dev_mode = dev
+		var menu: GameMenu = page.open_menu()
+		var items: Array = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
+		if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.adventure.save_quit"]:
+			_fail("菜单项应是继续、设置、保存并退出，实际 %s" % [items])
+		var settings: Modal = menu.open_settings()
+		settings.close()
+		await runner._frames(1)
+		if page.debug_button.visible != dev:
+			_fail("开发模式%s：关掉设置后“调试”应%s" % ["开着" if dev else "关着", "出现" if dev else "藏起来"])
+		menu.close()
+		await runner._frames(1)
+	var fold: Rect2 = page.fold_button.get_global_rect()
+	var debug: Rect2 = page.debug_button.get_global_rect()
+	if not is_equal_approx(debug.position.x, fold.position.x) or debug.position.y <= fold.end.y or debug.intersects(page.econ.get_global_rect()):
+		_fail("“调试”应在收起的正下方、不碰经济区：收起 %s，调试 %s" % [fold, debug])
+	page.debug_button.pressed.emit()
 	await runner._frames(1)
 	var consoles := page.find_children("*", "DebugConsole", true, false)
 	if consoles.size() != 1:

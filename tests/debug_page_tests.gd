@@ -69,8 +69,9 @@ func _press(button: String) -> bool:
 	return true
 
 
-## 拿一张牌：默认是角色、全部星级；筛 3★、打开觉醒版，点第一张拿到的是它的觉醒版；给一条天赋：筛金色，点第一条拿到（额外的天赋），
-## 再打开时它灰着；指定下一次天赋：点了记下、提示一句
+## 拿一张牌：默认是角色、全部星级；搜索框按卡名找，不管筛选（筛着 3★ 的角色也找得到别的星级的装备），清空回到筛选；
+## 筛 3★、打开觉醒版，点第一张拿到的是它的觉醒版；给一条天赋：筛金色，按编号搜找得到银色的，清空回到筛选；点第一条拿到（额外的天赋），
+## 再打开时它灰着；指定下一次天赋：有搜索框，点了记下、提示一句
 func _check_choosers() -> void:
 	await _open_run(72)
 	var state := run.player
@@ -80,6 +81,17 @@ func _check_choosers() -> void:
 	if kinds.size() != CardDB.ids("character").size() or kinds.any(func(k): return k != "character"):
 		_fail("拿一张牌：默认是全部的角色，实际 %d 张" % kinds.size())
 	cards.set_filter("star", 3)
+	var equip: String = CardDB.ids("equipment").filter(func(e): return CardDB.card(e).star != 3)[0]
+	var search: LineEdit = cards.find_child("Search", true, false)
+	search.text = CardDB.card_name(equip)
+	search.text_changed.emit(search.text)
+	var found := cards.shown().map(func(b): return String(b.name))
+	if not equip in found or found.any(func(e): return not CardDB.card_name(e).contains(CardDB.card_name(equip))):
+		_fail("搜索“%s”：不管筛选、按卡名找到它，实际 %s" % [CardDB.card_name(equip), found])
+	search.text = ""
+	search.text_changed.emit("")
+	if cards.shown().any(func(b): return b.get_meta("entry").tags.kind != "character" or b.get_meta("entry").tags.star != 3):
+		_fail("清空搜索：回到筛选（3★ 的角色）")
 	cards.set_toggled(true)
 	var first: UiButton = cards.shown()[0]
 	var entry: Dictionary = first.get_meta("entry")
@@ -96,6 +108,13 @@ func _check_choosers() -> void:
 	if gold.is_empty() or talents.shown().any(func(b): return b.get_meta("entry").tags.quality != 2):
 		_fail("给一条天赋：筛金色只有金色的")
 		return
+	var silver: String = TalentDB.solo().keys().filter(func(t): return int(TalentDB.talent(t).quality) == 1)[0]
+	talents.set_search(silver.to_upper())
+	if not talents.shown().any(func(b): return b.name == silver) or talents.shown().any(func(b): return not b.text.containsn(silver)):
+		_fail("给一条天赋：按编号搜 %s（不分大小写）找得到它，不管筛选" % silver)
+	talents.set_search("")
+	if talents.shown().any(func(b): return b.get_meta("entry").tags.quality != 2):
+		_fail("给一条天赋：清空搜索回到筛选（金色）")
 	var id: String = gold[0].name
 	gold[0].pressed.emit()
 	await runner._frames(2)
@@ -108,6 +127,8 @@ func _check_choosers() -> void:
 	talents.close()
 	var next: ItemChooser = page.open_console().open_next_talent()
 	await runner._frames(1)
+	if next.find_child("Search", true, false) == null:
+		_fail("指定下一次天赋：有搜索框")
 	var forced: UiButton = next.shown().filter(func(b): return not b.disabled)[0]
 	var forced_id := String(forced.name)
 	forced.pressed.emit()

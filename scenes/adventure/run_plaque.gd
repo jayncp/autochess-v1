@@ -312,11 +312,21 @@ func _hover_talent(talent: String) -> void:
 	if talent == "" or open:
 		return
 	var seat: Rect2 = _extra if talent == EXTRAS else _seats.filter(func(x): return x[1] == talent)[0][0]
+	_tip = talent_tip(run.extra_talents().map(func(e): return e.id) if talent == EXTRAS else [talent])
+	add_child(_tip)
+	_tip.reset_size()
+	var center_y := seat.get_center().y
+	var left := maxf(size.x, _extra.end.x) if _extra_shown else size.x
+	_tip.position = Vector2(left + TIP_GAP, minf(center_y - _tip.size.y / 2, size.y - _tip.size.y))
+	point_left(_tip, center_y - _tip.position.y)
+
+
+## 天赋的小牌子（牌子上悬停的、对局记录里一局的页面上的）：深色的底、淡金的边，一条一行（徽章和说明）；不接收输入，盖在上面（z_index）
+static func talent_tip(ids: Array) -> PanelContainer:
 	var tip := PanelContainer.new()
-	_tip = tip
-	_tip.name = "TalentTip"
-	_tip.mouse_filter = MOUSE_FILTER_IGNORE
-	_tip.z_index = 100
+	tip.name = "TalentTip"
+	tip.mouse_filter = MOUSE_FILTER_IGNORE
+	tip.z_index = 100
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.07, 0.09, 0.21, 0.97)
 	box.set_corner_radius_all(8)
@@ -328,11 +338,13 @@ func _hover_talent(talent: String) -> void:
 	box.content_margin_right = 20
 	box.content_margin_top = 16
 	box.content_margin_bottom = 18
-	_tip.add_theme_stylebox_override("panel", box)
+	tip.add_theme_stylebox_override("panel", box)
 	var rows := VBoxContainer.new()
+	rows.mouse_filter = MOUSE_FILTER_IGNORE
 	rows.add_theme_constant_override("separation", 12)
-	for id in run.extra_talents().map(func(e): return e.id) if talent == EXTRAS else [talent]:
+	for id in ids:
 		var row := HBoxContainer.new()
+		row.mouse_filter = MOUSE_FILTER_IGNORE
 		row.add_theme_constant_override("separation", 14)
 		row.add_child(TalentBadge.make(id, TIP_BADGE))
 		var desc := UiLabel.make(TalentDB.desc(id), SANS_MEDIUM, 19, Color(1, 1, 1, 0.9))
@@ -342,15 +354,15 @@ func _hover_talent(talent: String) -> void:
 		desc.size_flags_vertical = SIZE_SHRINK_CENTER
 		row.add_child(desc)
 		rows.add_child(row)
-	_tip.add_child(rows)
-	add_child(_tip)
-	_tip.reset_size()
-	var center_y := seat.get_center().y
-	var left := maxf(size.x, _extra.end.x) if _extra_shown else size.x
-	_tip.position = Vector2(left + TIP_GAP, minf(center_y - _tip.size.y / 2, size.y - _tip.size.y))
-	var arrow := center_y - _tip.position.y
+	tip.add_child(rows)
+	return tip
+
+
+## 小牌子左边的尖角，指着 y（小牌子自己的坐标）
+static func point_left(tip: PanelContainer, y: float) -> void:
+	var box: StyleBoxFlat = tip.get_theme_stylebox("panel")
 	tip.draw.connect(func():
-		var c := Vector2(0, arrow)
+		var c := Vector2(0, y)
 		tip.draw_colored_polygon(PackedVector2Array([c + Vector2(-9, 0), c + Vector2(1, -9), c + Vector2(1, 9)]), box.bg_color)
 		tip.draw_polyline(PackedVector2Array([c + Vector2(1, -9), c + Vector2(-9, 0), c + Vector2(1, 9)]), box.border_color, 2, true))
 

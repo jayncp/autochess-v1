@@ -2050,12 +2050,16 @@ func _check_safe_area() -> void:
 
 	# 冒险模式的备战页面：齿轮、经济区的按钮、战斗区的按钮点击范围不小于 110、不重叠，都在安全区里面；
 	# 商店的牌、卡位、手牌那一排、卖出的判定范围、左下角的牌子也在里面（卖出的底色铺到屏幕边）
+	# （开发模式开着：齿轮、收起下面的"调试"也算进去）
 	AdventureRun.start(3, "easy", false)
+	var dev_mode := GameSettings.dev_mode
+	GameSettings.dev_mode = true
 	var build: Control = load("res://scenes/adventure/build.tscn").instantiate()
 	view.add_child(build)
 	await _frames(2)
 	var econ: EconPanel = build.econ
-	var econ_buttons: Array = [build.get_node("Gear"), econ.level_block, econ.upgrade, econ.refresh_button, econ.lock_button]
+	var econ_buttons: Array = [build.get_node("Gear"), build.fold_button, build.debug_button, econ.level_block, econ.upgrade, econ.refresh_button,
+		econ.lock_button]
 	check_hits.call("备战页面的齿轮和经济区", econ_buttons)
 	var battle_buttons: Array = build.battle.find_children("*", "HitButton", true, false) + [build.start_button]
 	check_hits.call("备战页面的战斗区", battle_buttons)
@@ -2095,7 +2099,8 @@ func _check_safe_area() -> void:
 	# 收起成细栏：细栏里的简写和经济区的按钮、齿轮、收起按钮，点击范围不小于 110、不重叠，都在安全区里面；队列让开齿轮那一竖条
 	build.set_collapsed(true)
 	await _frames(2)
-	var bar_buttons: Array = build.minis + [econ.refresh_button, econ.lock_button, econ.level_block, econ.upgrade, build.get_node("Gear"), build.fold_button]
+	var bar_buttons: Array = build.minis + [econ.refresh_button, econ.lock_button, econ.level_block, econ.upgrade, build.get_node("Gear"), build.fold_button,
+		build.debug_button]
 	check_hits.call("备战页面收起后的细栏", bar_buttons)
 	for control in bar_buttons:
 		inside.call("细栏的 " + control.name, hit.call(control), safe)
@@ -2110,18 +2115,20 @@ func _check_safe_area() -> void:
 		fail.call("拖动层的区域让开大图后不应是负的宽")
 	build.board.cancel_drag()
 	var last_slot: CardSlot = build.slots[6]
-	if hit.call(build.fold_button).intersects(Rect2(last_slot.global_position - last_slot.size / 2, last_slot.size).grow(-1)):
-		fail.call("收起后队列应让开收起按钮")
+	for button in [build.fold_button, build.debug_button]:
+		if hit.call(button).intersects(Rect2(last_slot.global_position - last_slot.size / 2, last_slot.size).grow(-1)):
+			fail.call("收起后队列应让开 %s" % button.name)
 	build.set_collapsed(false)
 	await _check_adventure_safe(build, view, safe, fail, hit, inside, check_hits)
 	await _check_debug_safe(build, safe, inside, check_hits)
+	GameSettings.dev_mode = dev_mode
 	AdventureRun.current = null
 	view.free()
 	global_var.touch = touch
 	SafeArea.simulated = {}
 
 
-## 调试工具（手机）：调试控制台、选的面板（拿一张牌：筛选、开关、第一排牌）：点击范围不小于 110、不重叠，都在安全区里面
+## 调试工具（手机）：调试控制台、选的面板（拿一张牌：筛选、开关、搜索框、第一排牌）：点击范围不小于 110、不重叠，都在安全区里面
 func _check_debug_safe(build: Control, safe: Rect2, inside: Callable, check_hits: Callable) -> void:
 	var console: DebugConsole = build.open_console()
 	await _frames(2)
@@ -2133,7 +2140,7 @@ func _check_debug_safe(build: Control, safe: Rect2, inside: Callable, check_hits
 	await _frames(2)
 	var shown: Array = chooser.shown()
 	var controls: Array = chooser.find_children("*", "FilterOption", true, false) + chooser.find_children("*", "HitButton", true, false) \
-		+ shown.filter(func(b): return b.position.y == shown[0].position.y)
+		+ chooser.find_children("*", "LineEdit", true, false) + shown.filter(func(b): return b.position.y == shown[0].position.y)
 	check_hits.call("拿一张牌的面板", controls)
 	for control in controls:
 		inside.call("拿一张牌的面板的 " + control.name, hit_rect_of(control), safe)
@@ -2394,6 +2401,29 @@ func _finish_battle(manager: Node, button: String) -> int:
 
 
 ## 主菜单点"单人模式"，返回弹出来的选择框（SoloSelect）
+## 能点开细看的头像（UnitPortrait.unit，带着 unit 的标记）
+func units_in(node: Node) -> Array:
+	return node.find_children("*", "Control", true, false).filter(func(c): return c.has_meta("unit"))
+
+
+## 点一下头像（按下、松开）：打开的细看面板（在 page 里找；没打开是 null）
+func tap_unit(portrait: Control, page: Node) -> CardDetail:
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.global_position = portrait.get_global_rect().get_center()
+		portrait.gui_input.emit(click)
+	var details := page.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
+	return details[0] if details.size() == 1 else null
+
+
+## 头像点开的细看面板对不对：角色带着装备、标签是记着的（认得的）
+func unit_detail_ok(detail: CardDetail, unit: Array) -> bool:
+	var tags := {"card": unit[2] if unit.size() > 2 else [], "equip": unit[3] if unit.size() > 3 else []}
+	return detail != null and [detail.card_id, detail.equip_id, detail.tags] == [unit[0], unit[1], tags]
+
+
 func solo_box(manager: Node) -> SoloSelect:
 	manager.get_node("MenuScene")._on_single_mode_pressed()
 	var boxes := manager.find_children("*", "SoloSelect", true, false)
@@ -2411,10 +2441,20 @@ func press_adventure(manager: Node, button: String, confirm := false) -> void:
 	await _frames(3)
 
 
-## 单人模式的选择框里点闯关，进关卡选择
+## 单人模式的选择框里点闯关，进关卡选择（真的按下、松开，走 TilePanel 的点击）
 func open_levels(manager: Node) -> void:
-	solo_box(manager).find_child("Levels", true, false).pressed.emit()
+	click_tile(solo_box(manager).find_child("Levels", true, false))
 	await _frames(2)
+
+
+## 点一下一块能点的底板（TilePanel）：在中间按下、松开
+func click_tile(tile: TilePanel) -> void:
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.global_position = tile.get_global_rect().get_center()
+		tile._gui_input(click)
 
 
 func _frames(n: int) -> void:

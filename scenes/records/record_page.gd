@@ -6,7 +6,10 @@ extends Control
 ## 下面拿到的天赋（徽章和说明）；有不能重看的战斗时一句：战斗规则变了是"来自旧版本，不能重看战斗"，
 ## 有的回合里有现在没有的卡是"来自旧版本，灰着的战斗不能重看"。
 ## 下面每个回合一行：回合数；选的对手（强弱的牌子、阵容的头像）和赢了给的卡包（没赢的淡）；我方开战时的阵容；结果；
+## （头像点一下是这张牌带着装备、带着当时的加成的细看）
 ## 调整阵容、重来这回合各几次（有才画）；这一回合拿到的天赋（有才画）；这一回合选的事件（图标，放弃了的淡；有才画）；
+## （天赋、事件：PC 悬停、手机点一下弹出天赋的小牌子（同左下角牌子上悬停的）、事件卡（这个回合的数，不标当时选的选项），
+## 移开、点别处、滚动时关掉）
 ## 开战时的金币、等级、生命；"看战斗"。精英的回合：牌子写"精英"，卡包的位置是精英的图标。
 ## 结果是调试的赢、输（不开战，docs/plans/debug-tools.md 第 4 节）的回合：结果的右下角一个小的调试标记，没有"看战斗"。
 ## 开发模式开着时（第 5 节）每个回合最右边多一个"从这里开始"（从这个回合开始的那一刻接着打）；没打完的记录最后一个回合另有"接着打"
@@ -29,6 +32,8 @@ const MAX_WIDTH := {false: 1800.0, true: 2400.0}
 const ROW := {false: 96.0, true: 118.0}
 const PORTRAIT := {false: 40.0, true: 46.0}
 const GAP := 16
+## 弹出的事件卡的高
+const EVENT_CARD := 360.0
 const BACK_ICON := preload("res://assets/ui/icons/back.png")
 const SHARE := preload("res://assets/ui/icons/share.png")
 const REWIND := preload("res://assets/ui/icons/back.png")
@@ -52,6 +57,9 @@ var _head := HBoxContainer.new()
 var _summary: TilePanel
 var _scroll: ScrollContainer
 var _rows: VBoxContainer
+## 弹出的天赋的小牌子、事件卡（开着时）和它指着的那个图标
+var _popup: Control
+var _popup_source: Control
 
 
 static func create(path_: String) -> RecordPage:
@@ -75,6 +83,7 @@ func _ready() -> void:
 		_summary.minimum_size_changed.connect(_layout.call_deferred)
 		_scroll = ScrollContainer.new()
 		_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		_scroll.get_v_scroll_bar().value_changed.connect(func(_v): close_popup())
 		add_child(_scroll)
 		_rows = VBoxContainer.new()
 		_rows.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -350,6 +359,8 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 	for id in round.talents:
 		var badge := TalentBadge.make(id, 44)
 		badge.size_flags_vertical = SIZE_SHRINK_CENTER
+		if TalentDB.has(id):
+			_watch_popup(badge, RunPlaque.talent_tip.bind([id]))
 		talents.add_child(badge)
 	line.add_child(talents)
 	# 这一回合的事件（选了的那个；放弃了的淡）
@@ -357,6 +368,8 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 	var event_icon := _icon(EventCard.icon(event.get("event", "")) if event.get("event", "") != "" else null, 48)
 	event_icon.name = "Event"
 	event_icon.modulate.a = 0.45 if event.get("end", "") == "skip" else 1.0
+	if EventDB.has(event.get("event", "")):
+		_watch_popup(event_icon, _event_card.bind(event.event, int(round.turn)))
 	line.add_child(event_icon)
 	# 金币、等级、生命（开战时的，没开战的是回合开始时的）
 	var stats: Dictionary = round.at_battle if round.at_battle else round.at_start
@@ -409,16 +422,84 @@ func _add_dev_buttons(actions: VBoxContainer, round: Dictionary, index: int) -> 
 		actions.add_child(button)
 
 
-## 一排头像（不接收输入）
+## 一排头像（点一下是细看）
 func _units(lineup: Array) -> HBoxContainer:
 	var box := HBoxContainer.new()
 	box.mouse_filter = MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 4)
 	for unit in lineup:
-		var portrait := UnitPortrait.small(unit[0], unit[1], PORTRAIT[global_var.touch])
+		var portrait := UnitPortrait.unit(unit, PORTRAIT[global_var.touch], self)
 		portrait.size_flags_vertical = SIZE_SHRINK_CENTER
 		box.add_child(portrait)
 	return box
+
+
+## 天赋的徽章、事件的图标弹出 make() 做的那一块：PC 悬停时开、移开关；手机点一下开（再点一下关）。mouse_filter 是 PASS，滚动照常
+func _watch_popup(control: Control, make: Callable) -> void:
+	control.mouse_filter = MOUSE_FILTER_PASS
+	var press := {}
+	control.mouse_entered.connect(func():
+		if not global_var.touch:
+			open_popup(control, make.call()))
+	control.mouse_exited.connect(func():
+		if not global_var.touch and _popup_source == control:
+			close_popup())
+	control.gui_input.connect(func(event: InputEvent):
+		if not global_var.touch or not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+			return
+		if event.pressed:
+			press["at"] = event.global_position
+		elif press.has("at"):
+			var moved: bool = event.global_position.distance_to(press.at) > CardPeek.TAP_DISTANCE
+			press.clear()
+			if moved:
+				return
+			if _popup_source == control:
+				close_popup()
+			else:
+				open_popup(control, make.call()))
+
+
+## 弹出 popup（天赋的小牌子、事件卡）指着 source：摆在它右边（放不下时左边），上下对着它的中间，不出安全区；天赋的小牌子带尖角。
+## 已经开着的先关掉
+func open_popup(source: Control, popup: Control) -> void:
+	close_popup()
+	_popup = popup
+	_popup_source = source
+	popup.z_index = 100
+	add_child(popup)
+	popup.reset_size()
+	var safe := SafeArea.rect(get_viewport())
+	var rect := source.get_global_rect()
+	var x := rect.end.x + RunPlaque.TIP_GAP
+	if x + popup.size.x > safe.end.x - 8:
+		x = maxf(safe.position.x + 8, rect.position.x - RunPlaque.TIP_GAP - popup.size.x)
+	var y := clampf(rect.get_center().y - popup.size.y / 2, safe.position.y + 8, safe.end.y - 8 - popup.size.y)
+	popup.global_position = Vector2(x, y)
+	if popup is PanelContainer and x > rect.position.x:
+		RunPlaque.point_left(popup, rect.get_center().y - y)
+
+
+func close_popup() -> void:
+	if _popup and is_instance_valid(_popup):
+		_popup.queue_free()
+	_popup = null
+	_popup_source = null
+
+
+## 事件卡（第 turn 回合的数）：不接收输入
+func _event_card(id: String, turn: int) -> EventCard:
+	var card := EventCard.make(EventDB.at_turn(EventDB.event(id), turn))
+	card.name = "EventPopup"
+	card.mouse_filter = MOUSE_FILTER_IGNORE
+	card.custom_minimum_size = Vector2(TalentCard.ASPECT, 1) * EVENT_CARD
+	return card
+
+
+## 弹出来的点别处关掉（点在别的天赋、事件上时，松开再开那一个）
+func _input(event: InputEvent) -> void:
+	if _popup and event is InputEventMouseButton and event.pressed and not _popup_source.get_global_rect().has_point(event.global_position):
+		close_popup()
 
 
 ## 金币（金币图标加数）、等级（"N 级"）、生命（一颗心加数）

@@ -4,7 +4,9 @@ extends Control
 ## 右上角标位置号，下面写角色名。底色、圈的颜色和卡面一致（种族色背景，圈随星级）。
 ## 头像（head）、装备圈（ring）可以各自接上快看和点击；它们的 mouse_filter 是 PASS，放在滚动区域里拖动照样能滚。
 ## 未知的角色、装备（id 是 CardFace.UNKNOWN）：灰蓝底、灰圈，里面一个问号，名字写"未知"。
+## 觉醒牌的头像盖着和卡面一样的流金蒙版（CardFace 的 card_gild 着色器，按 GILD_CARD 那么大的一块圆画）。
 ## 只要圆头像（冒险模式对手那一行、选对手的我方、结算页、入口）用 small：没有位置号和名字，装备的小圆压在左下角。
+## 能点开细看的圆头像（选对手的我方、结算页、对局记录的列表和一局的页面）用 unit：一个单位一个点击区域，点一下是角色带着装备的细看，没有快看。
 
 const SIZE := 120.0  ## 头像直径
 const EQUIP_SIZE := 62.0
@@ -12,6 +14,8 @@ const WIDTH := 128.0
 const BADGE := 32.0  ## 位置号的圆
 const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
 const GOLD := Color("ffd98a")
+## 流金蒙版按多大的卡画（着色器的 card，单位同卡面）：头像比卡小得多，按小一些的卡画，金光和光点才看得出
+const GILD_CARD := 150.0
 
 var card_id := ""
 var equip_id := ""
@@ -50,10 +54,8 @@ func _init(card_id_: String, equip_id_: String, number: int) -> void:
 
 ## 只有圆头像：直径 size，装备的小圆（一半大）压在左下角；不接收输入。认不得的卡（旧版本的对局记录）画成未知的牌
 static func small(card_id_: String, equip_id_: String, size: float) -> Control:
-	if card_id_ != CardFace.UNKNOWN and not CardDB.has(card_id_):
-		card_id_ = CardFace.UNKNOWN
-	if equip_id_ != "" and equip_id_ != CardFace.UNKNOWN and not CardDB.has(equip_id_):
-		equip_id_ = CardFace.UNKNOWN
+	card_id_ = _known(card_id_)
+	equip_id_ = _known(equip_id_)
 	var box := Control.new()
 	box.mouse_filter = MOUSE_FILTER_IGNORE
 	box.custom_minimum_size = Vector2.ONE * size
@@ -65,6 +67,39 @@ static func small(card_id_: String, equip_id_: String, size: float) -> Control:
 	for child in box.get_children():
 		child.mouse_filter = MOUSE_FILTER_IGNORE
 	return box
+
+
+## 能点开细看的圆头像（同 small）：unit 是 BattleSim 的格式 [角色, 装备, 角色的标签, 装备的标签]（标签可以不给）。
+## 整个头像是一个点击区域，只有点一下（没怎么动）：打开"角色带着装备"的细看面板（开在 parent 上），带着加成的标签（认得的）；
+## 未知的牌点了抖一下。没有快看（小圆悬停放大挡着看，用户定的）。mouse_filter 是 PASS：放在滚动区域里拖动照样能滚
+static func unit(unit_: Array, size: float, parent: Node) -> Control:
+	var box := small(unit_[0], unit_[1], size)
+	var card := _known(unit_[0])
+	var equip := _known(unit_[1])
+	var tags := {"card": [], "equip": []}
+	for i in [2, 3]:
+		if unit_.size() > i:
+			tags[["card", "equip"][i - 2]] = unit_[i].filter(func(tag): return CardTags.known(tag))
+	box.mouse_filter = MOUSE_FILTER_PASS
+	box.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	box.set_meta("unit", unit_)
+	var press := {}
+	box.gui_input.connect(func(event: InputEvent):
+		if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+			return
+		if event.pressed:
+			press["at"] = event.global_position
+		elif press.has("at"):
+			var moved: bool = event.global_position.distance_to(press.at) > CardPeek.TAP_DISTANCE
+			press.clear()
+			if not moved and CardDetail.open(parent, card, equip, {"tags": tags}) == null:
+				CardDetail.shake(box))
+	return box
+
+
+## 认不得的卡（旧版本的对局记录）换成未知的牌；空的、已经是未知的照旧
+static func _known(id: String) -> String:
+	return id if id == "" or id == CardFace.UNKNOWN or CardDB.has(id) else CardFace.UNKNOWN
 
 
 ## 一个圆：外圈（星级色加黑边），里面是卡面同款背景和卡图（裁成圆形）；还没有卡图时淡显种族图标或虚线六边形；未知的牌是问号
@@ -113,6 +148,16 @@ static func circle(id: String, is_character: bool, at: Vector2, size: float, rin
 		placeholder.size = holder.size
 		placeholder.draw.connect(func(): CardFace.draw_placeholder(placeholder, main, placeholder.size / 2, size * 0.6))
 		background.add_child(placeholder)
+	if character and CardDB.is_awakened(main.id):
+		var gild := ColorRect.new()
+		gild.mouse_filter = MOUSE_FILTER_IGNORE
+		gild.size = holder.size
+		gild.material = ShaderMaterial.new()
+		gild.material.shader = CardFace.GILD_SHADER
+		gild.material.set_shader_parameter("size", holder.size)
+		gild.material.set_shader_parameter("card", Vector2.ONE * GILD_CARD)
+		gild.material.set_shader_parameter("radius", GILD_CARD / 2)
+		background.add_child(gild)
 	return holder
 
 

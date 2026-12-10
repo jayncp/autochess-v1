@@ -1,8 +1,8 @@
 extends RefCounted
 ## 主菜单和对局记录的页面的冒烟检查（docs/plans/run-record.md 第 7 节），由 run_tests.gd 的冒烟流程调用：
 ## 主菜单五项；单人模式的选择框（三种情况：没有、能继续、不能继续；闯关、对局记录的数）；
-## 对局记录的列表（新的在上面、几局、留着是改文件名、删除先确认、点框外不删、删完空着写一句、返回回到选择框）；
-## 一局的页面（点列表的一行进去：标题是怎么结束的、回合进度、每个回合一行；看战斗：重算的结果和记录的一样、播完只有返回、回到这一页；
+## 对局记录的列表（新的在上面、几局、点头像是细看而不进这一局、留着是改文件名、删除先确认、点框外不删、删完空着写一句、返回回到选择框）；
+## 一局的页面（点列表的一行进去：标题是怎么结束的、回合进度、每个回合一行、点头像是细看、天赋和事件弹出小牌子和事件卡；看战斗：重算的结果和记录的一样、播完只有返回、回到这一页；
 ## 战斗规则变了的写一句不能重看战斗、看战斗都灰着；只是数值变了的照样能看，重算的结果和记录的不一样时提示一句、不播；
 ## 有认不得的卡的那个回合灰着、写一句"灰着的战斗不能重看"；返回回到列表）。
 ## 记录用机器人打出来（这个进程的临时目录里单独一个子目录），存档也用自己的文件。
@@ -114,7 +114,7 @@ func _check_record_page() -> void:
 	var old := RunRecord.read(RunRecord.dir.path_join(RunRecord.files()[-1]))
 	old.header.battle_version = BattleSim.VERSION - 1
 	RunRecord._write(old_path, JSON.stringify(old).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
-	runner.solo_box(manager).find_child("Records", true, false).pressed.emit()
+	runner.click_tile(runner.solo_box(manager).find_child("Records", true, false))
 	await runner._frames(2)
 	var list = manager.current_scene
 	while list.loading():
@@ -139,6 +139,25 @@ func _check_record_page() -> void:
 		_fail("每个回合一行：%s" % [round_rows.map(func(r): return r.name)])
 	if page.find_child("OldNote", true, false) != null:
 		_fail("版本一样的记录不写“来自旧版本”")
+	# 头像：点一下是这个单位（角色带着装备、带着当时的加成）的细看；没有快看（悬停不接）
+	var units: Array = runner.units_in(round_rows[0])
+	if units.is_empty() or not units.all(func(u): return u.mouse_filter == Control.MOUSE_FILTER_PASS and u.mouse_entered.get_connections().is_empty()):
+		_fail("一局的页面：每个回合一行里的头像能点（PASS，滚动照常），悬停没有快看")
+	else:
+		var detail: CardDetail = runner.tap_unit(units[-1], page)
+		if not runner.unit_detail_ok(detail, units[-1].get_meta("unit")):
+			_fail("一局的页面：点头像应打开这个单位的细看 %s" % [units[-1].get_meta("unit")])
+		if detail:
+			detail.free()
+	await _check_popups(page, record)
+	# 觉醒牌的头像盖着流金蒙版（和卡面同一个着色器），原版的没有
+	var gilded := func(id: String) -> bool:
+		var portrait := UnitPortrait.small(id, "", 40)
+		var found := portrait.find_children("*", "ColorRect", true, false).any(func(c): return c.material is ShaderMaterial and c.material.shader == CardFace.GILD_SHADER)
+		portrait.free()
+		return found
+	if not gilded.call("tiger_awakened") or gilded.call("tiger"):
+		_fail("觉醒牌的小头像应盖着流金蒙版，原版的没有")
 	await _check_watch(page, record)
 	page.find_child("Back", true, false).pressed.emit()
 	await runner._frames(2)
@@ -159,6 +178,58 @@ func _check_record_page() -> void:
 	DirAccess.remove_absolute(old_path)
 	manager.load_menu_scene()
 	await runner._frames(2)
+
+
+## 一局的页面每一行里的天赋、事件：PC 悬停弹出天赋的小牌子（徽章和说明）、事件卡（这个事件），移开关掉；
+## 手机点一下弹出、再点一下关掉，点别处关掉、滚动关掉
+func _check_popups(page: RecordPage, record: Dictionary) -> void:
+	var talent_row: Variant = record.rounds.filter(func(r): return r.talents).front()
+	var event_row: Variant = record.rounds.filter(func(r): return r.get("event", {}).get("event", "") != "").front()
+	if talent_row == null or event_row == null:
+		_fail("一局的页面：这一局应有拿到天赋、选了事件的回合")
+		return
+	var badge: Control = page.find_child("Round%d" % talent_row.turn, true, false).find_child("Talents", true, false).get_child(0)
+	var icon: Control = page.find_child("Round%d" % event_row.turn, true, false).find_child("Event", true, false)
+	var tap := func(control: Control) -> void:
+		for pressed in [true, false]:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = pressed
+			click.global_position = control.get_global_rect().get_center()
+			control.gui_input.emit(click)
+	badge.mouse_entered.emit()
+	var tip: Control = page.find_child("TalentTip", true, false)
+	if tip == null or not tip.find_children("*", "Label", true, false).any(func(l): return l.text == TalentDB.desc(talent_row.talents[0])):
+		_fail("一局的页面：PC 悬停天赋应弹出它的小牌子（徽章和说明）")
+	badge.mouse_exited.emit()
+	if page._popup != null:
+		_fail("一局的页面：移开天赋应关掉小牌子")
+	icon.mouse_entered.emit()
+	var card: EventCard = page.find_child("EventPopup", true, false)
+	if card == null or card.event != event_row.event.event or card.size.y < 300:
+		_fail("一局的页面：PC 悬停事件应弹出它的事件卡")
+	icon.mouse_exited.emit()
+	global_var.touch = true
+	tap.call(badge)
+	var opened: bool = page._popup is PanelContainer and page._popup_source == badge
+	tap.call(badge)
+	if not opened or page._popup != null:
+		_fail("一局的页面：手机上点一下天赋弹出小牌子、再点一下关掉")
+	tap.call(icon)
+	opened = page._popup is EventCard
+	var elsewhere := InputEventMouseButton.new()
+	elsewhere.button_index = MOUSE_BUTTON_LEFT
+	elsewhere.pressed = true
+	elsewhere.global_position = Vector2(5, page.size.y - 5)
+	page._input(elsewhere)
+	if not opened or page._popup != null:
+		_fail("一局的页面：手机上点一下事件弹出事件卡、点别处关掉")
+	tap.call(icon)
+	page._scroll.get_v_scroll_bar().value_changed.emit(10.0)
+	if page._popup != null:
+		_fail("一局的页面：滚动时关掉弹出的")
+	global_var.touch = false
+	await runner._frames(1)
 
 
 ## 看战斗放宽的规则（RunRecord.watchable）：数据的指纹变了照样能看；重算的结果和记录的不一样时提示、不播；
@@ -249,7 +320,7 @@ func _check_watch(page: RecordPage, record: Dictionary) -> void:
 ## 列表：从选择框进；几局、每一行；留着、删除；返回回到选择框
 func _check_list() -> void:
 	var files := RunRecord.files()
-	runner.solo_box(manager).find_child("Records", true, false).pressed.emit()
+	runner.click_tile(runner.solo_box(manager).find_child("Records", true, false))
 	await runner._frames(2)
 	var page = manager.current_scene
 	if not page is RecordList:
@@ -266,6 +337,21 @@ func _check_list() -> void:
 	var results: Array = rows.map(func(r): return r.find_child("Result", true, false).text)
 	if results[0] != tr("ui.records.abandon") or results.slice(1).any(func(t): return t != tr("ui.adventure.out")):
 		_fail("怎么结束的：放弃的写未完成、出局的写出局，实际 %s" % [results])
+	# 头像：点一下是这张牌的细看，这一行不跟着进这一局（盖着细看面板时松开不算点这一行）
+	var portrait: Control = runner.units_in(rows[1])[0]
+	var opened := []
+	rows[1].pressed.connect(func(): opened.append(true))
+	var detail: CardDetail = runner.tap_unit(portrait, page)
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.global_position = portrait.get_global_rect().get_center()
+		rows[1]._gui_input(click)
+	if not runner.unit_detail_ok(detail, portrait.get_meta("unit")) or opened or manager.current_scene != page:
+		_fail("列表里点头像应打开这张牌的细看，不进这一局")
+	if detail:
+		detail.free()
 	# 留着：点书签改文件名（-keep），再点改回来
 	var row: TilePanel = rows[1]
 	var path: String = row.get_meta("path")

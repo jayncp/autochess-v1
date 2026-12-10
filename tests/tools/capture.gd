@@ -6,6 +6,7 @@ extends SceneTree
 ## 冒险模式备战页面的商店那一半（shop_*，和样稿 mockups/shop/ 的同名图对应）；冒险模式的一局（adv_*，和样稿 mockups/adventure/ 的同名图对应）；设置
 ## 设置、存档和对局记录用截图专用的临时目录（user://capture_<进程号>/），不读写玩家的存档
 ## 环境变量 SHOTS=events 时只截特殊事件和额外的天赋的几张（cards_events、adv_event_*、adv_elite_*、adv_extra_*，改这几处界面时看得快）
+## SHOTS=debug 只截调试工具的几张，SHOTS=polish 只截界面的小优化（issue #83）的几张（polish_*）
 
 const TestFiles := preload("res://tests/test_files.gd")
 
@@ -46,6 +47,11 @@ func _initialize() -> void:
 		return
 	if OS.get_environment("SHOTS") == "debug":
 		await _debug_shots(manager)
+		TestFiles.remove("capture")
+		quit()
+		return
+	if OS.get_environment("SHOTS") == "polish":
+		await _polish_shots(manager)
 		TestFiles.remove("capture")
 		quit()
 		return
@@ -1635,3 +1641,129 @@ func _debug_shots(manager: Node) -> void:
 	GameSettings.dev_mode = false
 	manager.load_menu_scene()
 	await _frames(3)
+
+
+## 界面的小优化（issue #83）：收起商店下面的"调试"（展开、收起）；选的面板的搜索框（拿一张牌搜卡名、给一条天赋搜编号）；
+## 待选的牌拖到空卡位、装备拖到角色上；选对手那一层、对局记录里的头像（_polish_record_shots）
+func _polish_shots(manager: Node) -> void:
+	GameSettings.dev_mode = true
+	var run := await _adventure_run(manager)
+	var page: Control = manager.current_scene
+	await _shot("polish_debug_button")
+	page.set_collapsed(true)
+	await _frames(4)
+	await _shot("polish_debug_button_collapsed")
+	page.set_collapsed(false)
+	var cards: ItemChooser = page.open_console().open_cards()
+	cards.set_filter("star", 3)
+	cards.set_toggled(true)
+	cards.set_search("狮")
+	await _frames(4)
+	await _shot("polish_search_cards")
+	cards.free()
+	var talents: ItemChooser = page.open_console().open_talents()
+	talents.set_filter("quality", 2)
+	talents.set_search("金币")
+	await _frames(4)
+	await _shot("polish_search_talents")
+	talents.free()
+	# 待选的牌（打开了的 1★ 包）：角色拖到空卡位、装备拖到角色上
+	var state := run.player
+	for c in ["soldier", "lionheart", "pixie"]:
+		state.pool.take(c)
+	state.pending_cards.append({"kind": "pack", "item": "star_1", "cards": ["soldier", "lionheart", "pixie"]})
+	page.refresh()
+	await _frames(3)
+	var board: BuildBoard = page.board
+	board.start_drag(board.pending_cards[2])
+	board.drag_to(board.slots[4].position)
+	await _frames(5)
+	await _shot("polish_pending_drag")
+	board.cancel_drag()
+	board.start_drag(board.pending_cards[1])
+	board.drag_to(board.slots[1].position)
+	await _frames(5)
+	await _shot("polish_pending_drag_equip")
+	board.cancel_drag()
+	# 选对手那一层：我方的头像点开细看
+	run.player.lineup_slots[0].tags = [{"kind": "strength", "amount": 5, "source": "t001"}]
+	var layer: PickLayer = page.open_pick()
+	await _frames(3)
+	var own: Array = layer.find_children("*", "Control", true, false).filter(func(c): return c.has_meta("unit"))
+	_tap(own[0])
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("polish_pick_detail")
+	AdventureRun.current = null
+	run = null
+	RunSave.clear()
+	GameSettings.dev_mode = false
+	await _polish_record_shots(manager)
+	manager.load_menu_scene()
+	await _frames(3)
+
+
+## 点一下（按下、松开）一个能点的控件（头像）
+func _tap(control: Control) -> void:
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.global_position = control.get_global_rect().get_center()
+		control.gui_input.emit(click)
+
+
+## 对局记录里的头像（issue #83 第 4、5 条）：列表（最新的一局里有觉醒的头像，盖着流金）、列表里点头像的细看、
+## 一局的页面里点开的细看（觉醒的、带着加成的）；一局的页面里天赋的小牌子、事件卡（第 6 条）。
+## 记录由机器人打出来（三局），最新的一局改几个单位：觉醒的、带标签的
+func _polish_record_shots(manager: Node) -> void:
+	for seed_value in [21, 22, 23]:
+		var played := AdventureRun.start(seed_value, "easy", true)
+		var bot := RunBot.new(played.player)
+		while played.end == "":
+			bot.play_round(played)
+	AdventureRun.current = null
+	RunSave.clear()
+	var path := RunRecord.dir.path_join(RunRecord.files()[0])
+	var record := RunRecord.read(path)
+	var tag := {"kind": "strength", "amount": 5, "source": "t139"}
+	for round in record.rounds:
+		for unit in round.lineup + (round.battles[-1].mine if round.battles else []):
+			if CardDB.awakened_id(unit.card) != "" and round.turn % 2 == 0:
+				unit.card = CardDB.awakened_id(unit.card)
+			unit.tags.append(tag)
+	RunRecord._write(path, JSON.stringify(record).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	manager._show_records()
+	while manager.current_scene.loading():
+		await _frames(1)
+	await _frames(4)
+	var list: Control = manager.current_scene
+	await _shot("polish_records")
+	var portraits: Array = list.find_children("*", "Control", true, false).filter(func(c): return c.has_meta("unit"))
+	_tap(portraits[0])
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("polish_records_detail")
+	manager._show_record(path, manager._show_records)
+	await _frames(6)
+	var page: Control = manager.current_scene
+	portraits = page.find_children("*", "Control", true, false).filter(func(c): return c.has_meta("unit"))
+	var awakened: Array = portraits.filter(func(c): return CardDB.is_awakened(c.get_meta("unit")[0]))
+	var target: Control = awakened[0] if awakened else portraits[0]
+	_tap(target)
+	await create_timer(CardDetail.open_time() + 0.05).timeout
+	await _shot("polish_record_detail")
+	for detail in page.find_children("*", "CardDetail", true, false):
+		detail.free()
+	# 每一行里的天赋、事件：弹出天赋的小牌子、事件卡
+	var talent_row: Variant = record.rounds.filter(func(r): return r.talents).front()
+	var event_row: Variant = record.rounds.filter(func(r): return r.get("event", {}).get("event", "") != "").front()
+	if talent_row:
+		var badge: Control = page.find_child("Round%d" % talent_row.turn, true, false).find_child("Talents", true, false).get_child(0)
+		page.open_popup(badge, RunPlaque.talent_tip([talent_row.talents[0]]))
+		await _frames(3)
+		await _shot("polish_record_talent")
+	if event_row:
+		var icon: Control = page.find_child("Round%d" % event_row.turn, true, false).find_child("Event", true, false)
+		page.open_popup(icon, page._event_card(event_row.event.event, int(event_row.turn)))
+		await _frames(3)
+		await _shot("polish_record_event")
+	page.close_popup()

@@ -4,7 +4,7 @@ extends Modal
 ## - 两个对手上下两排（精英的回合只有一排：牌子写"精英"，奖励是精英的图标和赢了给什么），位置对齐（交战位都在最左）：
 ##   左边强弱的牌子（普通钢蓝、强敌暗红，整排的边框和底色跟着变）、赢了给的卡包
 ##   （图、"赢了给"、名字、说明）、"选这个"；右边 7 个位置的完整卡，空的位置是虚线框。每张牌点开细看、PC 悬停快看（allow_peek）。
-## - 最下面一行是我方现在的阵容（头像）。标题旁边只写"第 N 回合"。
+## - 最下面一行是我方现在的阵容（头像，点一下是细看，带着加成的标签）。标题旁边只写"第 N 回合"。
 ## - 点"选这个"就是选定（chose 交给页面去调 AdventureRun.pick_opponent），不再确认。有东西没选完时（AdventureRun.can_pick 的原因）
 ##   "选这个"灰着，下面写一句"先选天赋""先处理事件"或"先选完牌"：这时这一层只能看。
 ## - 查看对手（view）：同一层只有选定的那一排，按钮的位置写"已选定"，标题是"对手"。
@@ -88,7 +88,7 @@ func _build() -> void:
 	units.mouse_filter = MOUSE_FILTER_IGNORE
 	units.add_theme_constant_override("separation", 14)
 	for unit in run.player.lineup():
-		units.add_child(UnitPortrait.small(unit[0], unit[1], OWN_PORTRAIT[global_var.touch]))
+		units.add_child(UnitPortrait.unit(unit, OWN_PORTRAIT[global_var.touch], self))
 	_own.add_child(units)
 	add_child(_own)
 	resized.connect(_layout)

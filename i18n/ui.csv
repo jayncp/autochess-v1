@@ -172,7 +172,6 @@ ui.shop.sell,卖出
 ui.shop.sell_action,卖出 +%d
 ui.shop.equip_back,装备回手牌
 ui.shop.no_slot,没有空位
-ui.adventure.debug,调试
 ui.debug.title,调试
 ui.debug.resources,资源
 ui.debug.gold_10,金币 +10
@@ -203,6 +202,8 @@ ui.debug.awakened,觉醒版
 ui.debug.quality_1,银
 ui.debug.quality_2,金
 ui.debug.quality_3,彩
+ui.debug.search_card,卡名
+ui.debug.search_talent,编号、说明
 ui.adventure.swap_out,换掉 %s
 ui.shop.odds_title,商店概率
 ui.shop.odds_hint,每个格子出各星级的概率
