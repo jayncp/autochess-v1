@@ -112,6 +112,7 @@ func _test_talent_data() -> void:
 		{"when": "round_start", "do": "gold", "amount": 1, "after": 0},
 		{"when": "reach_level", "do": "gold", "amount": 1},
 		{"when": "always", "do": "block", "ops": ["fly"]},
+		{"when": "now", "do": "next_quality", "amount": [1, 2]},
 	]
 	for e in wrong:
 		_check(not TalentEngine.problems(e).is_empty(), "写错的认得出来：%s" % e)

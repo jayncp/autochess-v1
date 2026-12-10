@@ -49,7 +49,7 @@ static var DOS := {
 	"sell_all": {"run": _do_sell_all},
 	"deposit": {"run": _do_deposit},
 	"random_talent": {"check": _check_random_talent, "run": _do_random_talent},
-	"next_quality": {"check": _check_amount, "run": _do_next_quality},
+	"next_quality": {"check": _check_next_quality, "run": _do_next_quality},
 	"team": {"passive": true, "check": _check_team, "apply": _apply_team},
 	"tag": {"check": _check_tag, "run": _do_tag},
 	"each": {"check": _check_each, "run": _do_each},
@@ -486,7 +486,11 @@ static func _do_random_talent(state: RunState, entry: Dictionary, e: Dictionary,
 	return take(state, id, entry.stage, {"kind": "event" if entry.get("run", false) else "talent", "id": entry.id})
 
 
-## 下一次天赋的品质升降 amount 档（1 到 3）
+## 下一次天赋的品质升降 amount 档（整数：正的升、负的降，品质在 1 到 3 之间）
+static func _check_next_quality(e: Dictionary) -> Array:
+	return [] if e.get("amount") is int else ["next_quality 的 amount 要是整数"]
+
+
 static func _do_next_quality(state: RunState, entry: Dictionary, e: Dictionary, _ev: Dictionary) -> Array:
 	var next: int = entry.stage  # 下一次天赋在 talent_order 里的下标
 	if next >= state.talent_order.size():
