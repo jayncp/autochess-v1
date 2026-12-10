@@ -396,7 +396,7 @@ func _test_draw_events() -> void:
 	_check(not draws.call(30).has("devil"), "只剩 1 点生命时不出魔鬼交易")
 	run.player.life = 2
 	_check(draws.call(30).has("devil"), "2 点生命时出魔鬼交易")
-	# 调试版指定下一个事件：下一次摆的第一个就是它（办过的也行），用掉；认不得的不行
+	# 调试控制台指定下一个事件：下一次摆的第一个就是它（办过的也行），用掉；认不得的不行
 	run.player.event_log = [{"event": "copy", "turn": 1, "steps": 1, "end": "done"}]
 	_same([run.player.debug_event("nothing").reason, run.player.debug_event("copy").reason, run.player.next_event], ["unknown", "", "copy"],
 		"指定下一个事件")

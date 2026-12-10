@@ -55,7 +55,7 @@ extends RefCounted
 ## - no_cards：卡包的条件在牌库里一张都抽不出（牌不消耗）；天赋池里没有这一次能出的
 ## - no_units：场上没有角色（清仓）
 ## - last：天赋只剩 1 张，不能删
-## - unavailable：调试版拿不到这条天赋（已经有了、正摆着、这一局删掉了；指定下一次天赋：已经有了、删掉了）
+## - unavailable：调试控制台拿不到这条天赋（已经有了、正摆着、这一局删掉了；指定下一次天赋：已经有了、删掉了）
 ## - same：已经是这样了（放回原处）
 ## - locked_slot：卡位没解锁
 ## - no_slot：没有空卡位（双击上场时 first_empty_slot() 是 -1）
@@ -101,7 +101,7 @@ extends RefCounted
 ## - discard {index, talent, next}：删掉第 index 个位置最上面的天赋（这一局移除），next 是露出来的那张（没有是 ""）
 ## - talent {talent, from}：拿到一条天赋（from 是给它的那条天赋，自己选的是 ""）
 ## - trigger {talent, effect}：一条天赋的第 effect 条效果触发了（拿到时立刻做的不记），之后是它做的事
-## - gold {gold}：天赋给的（或拿走的）金币；调试版加的金币（debug_gold）
+## - gold {gold}：天赋给的（或拿走的）金币；调试控制台加的金币（debug_gold）
 ## - take {slot, card}：天赋从商店拿走第 slot 格（不花钱），之后是 gain
 ## - talent_quality {stage, quality}：第 stage 次天赋的品质改了
 ## - result {result}：打完一场，win、draw、loss
@@ -207,9 +207,9 @@ var pending_cards: Array = []
 var pending_events: Array = []
 ## 处理过的事件（按先后）：每项 {event, turn, steps: 办了几步, end: done 办过、skip 放弃}。办过的这一局不再出（AdventureRun 抽的时候看）
 var event_log: Array = []
-## 调试版指定的下一个事件（debug_event）：下一个事件的回合摆出的两个里先放它（AdventureRun 抽的时候用掉）；没有是 ""
+## 调试控制台指定的下一个事件（debug_event）：下一个事件的回合摆出的两个里先放它（AdventureRun 抽的时候用掉）；没有是 ""
 var next_event := ""
-## 调试版指定的下一次天赋（debug_next_talent）：下一次摆天赋时第一张是它（不管品质和这一次能不能出；那时已经不在天赋池里就不放），
+## 调试控制台指定的下一次天赋（debug_next_talent）：下一次摆天赋时第一张是它（不管品质和这一次能不能出；那时已经不在天赋池里就不放），
 ## 摆的时候用掉；没有是 ""
 var next_talent := ""
 ## 选了的天赋（按选的先后），每项 {id, turn: 第几回合选的, stage: 第几次天赋, from: 别的天赋给的是那条的 id、自己选的是 "",
@@ -954,7 +954,7 @@ func swapping_at() -> Array:
 
 ## 天赋的回合（第 stage 次）摆出 6 张：从天赋池里这一次能出、这个品质（talent_order）的天赋里抽 6 种不同的，
 ## 前 3 张是 3 个位置上明的，后 3 张各盖在下面；不够 6 张时先保证明的。排进待选的天赋。
-## 调试版指定了下一次天赋（next_talent）、它还在天赋池里时，第一张（第 1 个位置明的那张）是它，其余照常抽；用掉
+## 调试控制台指定了下一次天赋（next_talent）、它还在天赋池里时，第一张（第 1 个位置明的那张）是它，其余照常抽；用掉
 func offer_talents(stage: int) -> Outcome:
 	if stage < 1 or stage > talent_order.size():
 		return Outcome.new("invalid")
@@ -1235,13 +1235,13 @@ func run_effects(effects: Array, source: String) -> Outcome:
 	return _finish(events)
 
 
-## 调试版的入口：直接加金币（不触发天赋；对局记录里看得出用过）
+## 调试控制台的入口：直接加金币（不触发天赋；对局记录里看得出用过）
 func debug_gold(amount: int) -> Outcome:
 	gold += amount
 	return _done("debug_gold", [amount], Outcome.new("", [{"type": "gold", "gold": amount}]))
 
 
-## 调试版的入口：生命加 amount，不超过上限（满了是 full；不触发天赋；对局记录里看得出用过）
+## 调试控制台的入口：生命加 amount，不超过上限（满了是 full；不触发天赋；对局记录里看得出用过）
 func debug_life(amount: int) -> Outcome:
 	if life >= max_life:
 		return Outcome.new("full")
@@ -1250,7 +1250,7 @@ func debug_life(amount: int) -> Outcome:
 	return _done("debug_life", [amount], Outcome.new("", [{"type": "life", "change": change, "life": life}]))
 
 
-## 调试版的入口：指定下一个事件的回合摆出的两个里有 id（办过的也行；对局记录里看得出用过）
+## 调试控制台的入口：指定下一个事件的回合摆出的两个里有 id（办过的也行；对局记录里看得出用过）
 func debug_event(id: String) -> Outcome:
 	if not config.events.has(id):
 		return Outcome.new("unknown")
@@ -1258,7 +1258,7 @@ func debug_event(id: String) -> Outcome:
 	return _done("debug_event", [id], Outcome.new())
 
 
-## 调试版的入口：拿一张牌（角色、装备、衍生卡，觉醒的也行）：走平常拿到一张牌的那一套（放进手牌末尾、凑够三张合成、天赋看一遍），
+## 调试控制台的入口：拿一张牌（角色、装备、衍生卡，觉醒的也行）：走平常拿到一张牌的那一套（放进手牌末尾、凑够三张合成、天赋看一遍），
 ## 只是牌库里有就从牌库拿、没有就凭空给（牌库的数不变成负的）；对局记录里看得出用过
 func debug_card(id: String) -> Outcome:
 	if not CardDB.has(id):
@@ -1266,14 +1266,14 @@ func debug_card(id: String) -> Outcome:
 	return _done("debug_card", [id], _finish(_gain(id, false)))
 
 
-## 调试版的入口：直接拿一张效果牌（不触发天赋；对局记录里看得出用过）
+## 调试控制台的入口：直接拿一张效果牌（不触发天赋；对局记录里看得出用过）
 func debug_item(id: String) -> Outcome:
 	if not ItemDB.has(id):
 		return Outcome.new("unknown")
 	return _done("debug_item", [id], Outcome.new("", _gain(id)))
 
 
-## 调试版的入口：拿一条指定的天赋，来源记成调试（debug，是额外的天赋）；不管品质和这一次能不能出，要还在天赋池里（已经有了、正摆着、
+## 调试控制台的入口：拿一条指定的天赋，来源记成调试（debug，是额外的天赋）；不管品质和这一次能不能出，要还在天赋池里（已经有了、正摆着、
 ## 删掉了的拿不到：unavailable）；拿到时的效果照做；对局记录里看得出用过
 func debug_talent(id: String) -> Outcome:
 	if not config.talents.has(id):
@@ -1284,7 +1284,7 @@ func debug_talent(id: String) -> Outcome:
 	return _done("debug_talent", [id], _finish(TalentEngine.take(self, id, talent_picks(), {"kind": "debug", "id": ""})))
 
 
-## 调试版的入口：指定下一次天赋（next_talent，下一次摆天赋时第一张是它）；已经有了、删掉了的不行（unavailable）；对局记录里看得出用过
+## 调试控制台的入口：指定下一次天赋（next_talent，下一次摆天赋时第一张是它）；已经有了、删掉了的不行（unavailable）；对局记录里看得出用过
 func debug_next_talent(id: String) -> Outcome:
 	if not config.talents.has(id):
 		return Outcome.new("unknown")
@@ -1299,7 +1299,7 @@ func can_get_talent(id: String) -> bool:
 	return not talents.any(func(entry): return entry.id == id) and talent_pool.removed.get(id, 0) == 0
 
 
-## 天赋里的一项是不是自己选的（占天赋的座：来源是空的）；有来源的（别的天赋给的、事件给的、调试版拿的）是"额外的天赋"
+## 天赋里的一项是不是自己选的（占天赋的座：来源是空的）；有来源的（别的天赋给的、事件给的、调试控制台拿的）是"额外的天赋"
 static func picked_talent(entry: Dictionary) -> bool:
 	return entry.source.is_empty()
 
@@ -1588,7 +1588,7 @@ func position_of(item: Dictionary) -> Array:
 
 
 ## 拿到一张牌（gain 的里面，不触发天赋）：效果牌直接放进手牌末尾；卡牌从牌库拿出（觉醒 3 张），放进手牌末尾，检查合成。
-## owe 为假时（调试版凭空给）牌库里有几张拿几张、不欠着
+## owe 为假时（调试控制台凭空给）牌库里有几张拿几张、不欠着
 func _gain(id: String, owe := true) -> Array:
 	if ItemDB.has(id):
 		hand.append(new_item(id))

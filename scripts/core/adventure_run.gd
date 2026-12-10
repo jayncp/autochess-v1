@@ -224,7 +224,7 @@ func talent_seats() -> Array:
 	return seats
 
 
-## 额外的天赋（不占座的：别的天赋给的、事件给的、调试版拿的），按拿到的先后：{id, source（来源 {kind, id}）}
+## 额外的天赋（不占座的：别的天赋给的、事件给的、调试控制台拿的），按拿到的先后：{id, source（来源 {kind, id}）}
 func extra_talents() -> Array:
 	return player.talents.filter(func(entry): return not RunState.picked_talent(entry)).map(func(entry):
 		return {"id": entry.id, "source": entry.source})
@@ -582,7 +582,7 @@ func _draw_elite() -> Array:
 
 
 ## 抽 count 个不同的事件（docs/plans/events.md）：办过的不出，要求的生命（min_life）不够的不出；按定义的顺序等概率抽，不够有几个出几个。
-## 调试版指定了下一个事件（RunState.next_event）时先放它（办过的也行，生命不够的不放），用掉
+## 调试控制台指定了下一个事件（RunState.next_event）时先放它（办过的也行，生命不够的不放），用掉
 func _draw_events(count: int) -> Array:
 	var done := player.events_done()
 	var fits := func(id: String) -> bool: return player.life >= int(config.events[id].get("min_life", 0))
