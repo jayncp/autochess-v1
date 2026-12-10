@@ -187,16 +187,22 @@ func talent_rounds() -> Array:
 	return found
 
 
-## 天赋的座（第几次天赋一个座，同 talent_rounds 的顺序）：那一次自己选的天赋的 id，还没选的是空的；别的天赋给的不占座
+## 天赋的座（第几次天赋一个座，同 talent_rounds 的顺序）：那一次自己选的天赋的 id，还没选的是空的；额外的天赋不占座
 func talent_seats() -> Array:
 	var seats := []
 	seats.resize(talent_rounds().size())
 	seats.fill("")
 	for entry in player.talents:
 		var stage := int(entry.stage)
-		if entry.from == "" and stage >= 1 and stage <= seats.size():
+		if RunState.picked_talent(entry) and stage >= 1 and stage <= seats.size():
 			seats[stage - 1] = entry.id
 	return seats
+
+
+## 额外的天赋（不占座的：别的天赋给的、事件给的），按拿到的先后：{id, from（给它的天赋）, event（给它的事件）}
+func extra_talents() -> Array:
+	return player.talents.filter(func(entry): return not RunState.picked_talent(entry)).map(func(entry):
+		return {"id": entry.id, "from": entry.from, "event": entry.event})
 
 
 ## 生命的上限一开始是几（这个难度的生命）；现在的上限比它少的是被扣掉的（界面的裂开的灰心）
@@ -274,7 +280,7 @@ func can_settle() -> String:
 
 
 ## 一局的小结（结算页、入口的对话框）：打到第几回合、每个回合的结果、赢了几场、生命（和一开始的上限）、
-## 拿到的天赋（id，含别的天赋给的）、有天赋的回合和天赋的座（talent_seats）、最后的阵容（BattleSim 的格式）、怎么结束的
+## 拿到的天赋（id，含额外的）、有天赋的回合和天赋的座（talent_seats）、额外的天赋（id，按先后）、最后的阵容（BattleSim 的格式）、怎么结束的
 func summary() -> Dictionary:
 	return {
 		"turn": player.turn,
@@ -287,6 +293,7 @@ func summary() -> Dictionary:
 		"talents": player.talents.map(func(entry): return entry.id),
 		"talent_rounds": talent_rounds(),
 		"seats": talent_seats(),
+		"extras": extra_talents().map(func(entry): return entry.id),
 		"lineup": player.lineup(),
 		"end": end,
 	}

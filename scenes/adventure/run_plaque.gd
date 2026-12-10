@@ -5,6 +5,8 @@ extends Button
 ## - 中间生命：两排（3 + 2），满的心、空的心座，上限被扣掉的是裂开的灰心（排在最后）；只剩 1 点时那颗心一跳一跳、发红光；
 ## - 下面天赋的三个座（有天赋的回合）：拿到的是天赋的徽章（TalentBadge），没到的是虚线八角写回合，这一回合要选的发亮；
 ##   PC 悬停在一个徽章上：牌子右边一块小牌子，只写这一条（徽章和说明），尖角指着它（手机点牌子看概况）。
+## - 额外的天赋（不占座的：别的天赋给的、事件给的，AdventureRun.extra_talents）：三个座后面挂一个小标签"+N"，压着牌子的右边框；
+##   没有时不画。PC 悬停在它上面，右边的小牌子列出这几条（徽章和说明）。拿到时飞过来的那几条落下之前不算（landing）。
 ## 收尾（最后几个回合）整块牌子变暗红。数都问 AdventureRun（show_run），这里只画。
 
 ## 尺寸（PC、手机）：心、天赋的座、回合的标记
@@ -26,6 +28,11 @@ const BEAT := 1.1
 const TIP_WIDTH := 430.0
 const TIP_GAP := 16.0
 const TIP_BADGE := 64.0
+## "+N" 的小标签（PC、手机）：大小，压进牌子右边框多少
+const EXTRA := {false: Vector2(34, 24), true: Vector2(40, 28)}
+const EXTRA_INSET := 6.0
+## 悬停在"+N"上时小牌子记的"天赋"
+const EXTRAS := "+"
 const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 
 var run: AdventureRun
@@ -40,7 +47,15 @@ var open := false:
 var _time := 0.0
 ## 天赋的座：[范围, 天赋的 id（没拿到是空的）]，画的时候记下来
 var _seats: Array = []
-## PC 悬停的小牌子（第一次悬停时建），和它现在写的那条天赋
+## 额外的天赋还在飞过来的条数（落下之前"+N"不算它们）
+var landing := 0:
+	set(value):
+		landing = value
+		queue_redraw()
+## "+N" 的范围（画的时候记下来；没有额外的天赋时也记，飞过来的落在这里）、现在画不画
+var _extra := Rect2()
+var _extra_shown := false
+## PC 悬停的小牌子（第一次悬停时建），和它现在写的那条天赋（额外的天赋是 EXTRAS）
 var _tip: PanelContainer
 var _tip_talent := ""
 static var _glow: GradientTexture2D
@@ -227,6 +242,40 @@ func _draw_seats(turn: int, top: float) -> void:
 			TalentBadge.draw_seat(self, center, s, rounds[i], rounds[i] == turn)
 		_seats.append([Rect2(center - Vector2.ONE * s / 2, Vector2.ONE * s), seats[i]])
 		x += s + gap
+	var tab: Vector2 = EXTRA[global_var.touch]
+	_extra = Rect2(Vector2(size.x - EXTRA_INSET, top + (s - tab.y) / 2), tab)
+	var count := extra_count()
+	_extra_shown = count > 0
+	if _extra_shown:
+		_draw_extra(count)
+
+
+## 现在"+N"写几（还在飞过来的不算）
+func extra_count() -> int:
+	return maxi(run.extra_talents().size() - landing, 0) if run else 0
+
+
+## "+N"：深底金边的小圆角标签，压着牌子的右边框
+func _draw_extra(count: int) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.09, 0.11, 0.25, 0.97).lightened(0.06) if _tip_talent == EXTRAS else Color(0.09, 0.11, 0.25, 0.97)
+	box.set_corner_radius_all(int(_extra.size.y / 2))
+	box.border_color = GOLD
+	box.set_border_width_all(2)
+	box.shadow_color = Color(0, 0, 0, 0.5)
+	box.shadow_size = 6
+	draw_style_box(box, _extra)
+	EconPanel.centered(self, SANS_BOLD, "+%d" % count, _extra.get_center(), 17 if not global_var.touch else 19, GOLD)
+
+
+## 点击和悬停的范围：牌子加上"+N"（它伸出牌子的右边）
+func _has_point(point: Vector2) -> bool:
+	return Rect2(Vector2.ZERO, size).has_point(point) or _extra_shown and _extra.has_point(point)
+
+
+## "+N" 在画布上的范围（额外的天赋飞到这里）；还没画过时是牌子的范围
+func extra_rect() -> Rect2:
+	return Rect2(global_position + _extra.position, _extra.size) if _extra.has_area() else get_global_rect()
 
 
 ## 第 stage 次天赋的座在画布上的范围（选天赋时选中的那张飞到这里）；还没画过时是牌子的范围
@@ -237,27 +286,32 @@ func seat_rect(stage: int) -> Rect2:
 	return Rect2(global_position + seat.position, seat.size)
 
 
-## PC 悬停：指针在哪个拿到了的天赋上，就出它的小牌子
+## PC 悬停：指针在哪个拿到了的天赋上，就出它的小牌子；在"+N"上出额外的天赋的
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and not global_var.touch:
 		var found := ""
 		for seat in _seats:
 			if seat[1] and seat[0].grow(3).has_point(event.position):
 				found = seat[1]
+		if _extra_shown and _extra.grow(3).has_point(event.position):
+			found = EXTRAS
 		_hover_talent(found)
 
 
-## 牌子右边的小牌子：徽章和说明，尖角指着悬停的那个徽章；不超过牌子的底边。talent 为空时收起来
+## 牌子右边的小牌子：徽章和说明（"+N" 是额外的天赋，一条一行），尖角指着悬停的那个；不超过牌子的底边，
+## 有"+N"时摆在它的右边。talent 为空时收起来
 func _hover_talent(talent: String) -> void:
 	if talent == _tip_talent:
 		return
 	_tip_talent = talent
+	if _extra_shown:
+		queue_redraw()
 	if _tip:
 		_tip.queue_free()
 		_tip = null
 	if talent == "" or open:
 		return
-	var seat: Rect2 = _seats.filter(func(x): return x[1] == talent)[0][0]
+	var seat: Rect2 = _extra if talent == EXTRAS else _seats.filter(func(x): return x[1] == talent)[0][0]
 	var tip := PanelContainer.new()
 	_tip = tip
 	_tip.name = "TalentTip"
@@ -275,20 +329,25 @@ func _hover_talent(talent: String) -> void:
 	box.content_margin_top = 16
 	box.content_margin_bottom = 18
 	_tip.add_theme_stylebox_override("panel", box)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-	row.add_child(TalentBadge.make(talent, TIP_BADGE))
-	var desc := UiLabel.make(TalentDB.desc(talent), SANS_MEDIUM, 19, Color(1, 1, 1, 0.9))
-	desc.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.custom_minimum_size.x = TIP_WIDTH - TIP_BADGE - 50
-	desc.size_flags_vertical = SIZE_SHRINK_CENTER
-	row.add_child(desc)
-	_tip.add_child(row)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 12)
+	for id in run.extra_talents().map(func(e): return e.id) if talent == EXTRAS else [talent]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		row.add_child(TalentBadge.make(id, TIP_BADGE))
+		var desc := UiLabel.make(TalentDB.desc(id), SANS_MEDIUM, 19, Color(1, 1, 1, 0.9))
+		desc.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.custom_minimum_size.x = TIP_WIDTH - TIP_BADGE - 50
+		desc.size_flags_vertical = SIZE_SHRINK_CENTER
+		row.add_child(desc)
+		rows.add_child(row)
+	_tip.add_child(rows)
 	add_child(_tip)
 	_tip.reset_size()
 	var center_y := seat.get_center().y
-	_tip.position = Vector2(size.x + TIP_GAP, minf(center_y - _tip.size.y / 2, size.y - _tip.size.y))
+	var left := maxf(size.x, _extra.end.x) if _extra_shown else size.x
+	_tip.position = Vector2(left + TIP_GAP, minf(center_y - _tip.size.y / 2, size.y - _tip.size.y))
 	var arrow := center_y - _tip.position.y
 	tip.draw.connect(func():
 		var c := Vector2(0, arrow)

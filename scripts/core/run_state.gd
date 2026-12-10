@@ -144,7 +144,8 @@ const TALENT_SLOTS := 3
 const TALENT_OFFER := 6
 ## 玩家的操作（方法名）：做成之后调 on_op。流程调的（start_round、offer_talents、after_battle、gain、lose、replace）不算
 const PLAYER_OPS := ["refresh", "set_locked", "buy", "buy_level", "sell", "drop", "split", "unequip", "sort_hand", "use",
-	"choose_card", "discard_talent", "choose_talent", "choose_event", "event_step", "skip_event", "debug_gold", "debug_item", "debug_event"]
+	"choose_card", "discard_talent", "choose_talent", "choose_event", "event_step", "skip_event", "debug_gold", "debug_item", "debug_event",
+	"debug_talent"]
 
 
 ## 一个操作的结果：reason 不为空就是没做（原因见文件开头），events 是发生了什么
@@ -1247,18 +1248,35 @@ func debug_item(id: String) -> Outcome:
 	return _done("debug_item", [id], Outcome.new("", _gain(id)))
 
 
-## 选了的天赋一共几颗星（银 1、金 2、彩 3；别的天赋给的不算），对手的补偿用
+## 调试版的入口：算作事件 event 给的，从天赋池里随机拿一条天赋（不管品质和这一次能不能出，不拿再给天赋的；拿到时的效果照做；
+## 对局记录里看得出用过）
+func debug_talent(event: String) -> Outcome:
+	if not config.events.has(event):
+		return Outcome.new("unknown")
+	var id := talent_pool.draw(func(t): return not config.talents[t].effects.any(func(e): return e.do == "random_talent"))
+	if id == "":
+		return Outcome.new("no_cards")
+	talent_pool.take(id)
+	return _done("debug_talent", [event], _finish(TalentEngine.take(self, id, talent_picks(), "", event)))
+
+
+## 天赋里的一项是不是自己选的（占天赋的座）：别的天赋给的（from）、事件给的（event）不是，是"额外的天赋"
+static func picked_talent(entry: Dictionary) -> bool:
+	return entry.from == "" and entry.event == ""
+
+
+## 选了的天赋一共几颗星（银 1、金 2、彩 3；额外的天赋不算），对手的补偿用
 func talent_stars() -> int:
 	var stars := 0
 	for entry in talents:
-		if entry.from == "":
+		if picked_talent(entry):
 			stars += int(config.talents[entry.id].quality)
 	return stars
 
 
-## 自己选了几次天赋（别的天赋给的不算）
+## 自己选了几次天赋（额外的天赋不算）
 func talent_picks() -> int:
-	return talents.filter(func(entry): return entry.from == "").size()
+	return talents.filter(picked_talent).size()
 
 
 ## 打完一场之后玩家身上发生的事（3.7）：result 是 win、draw、loss；财富的金币入账，扣 life_loss 点生命（不低于 0）。
@@ -1392,6 +1410,9 @@ static func unknown(data: Dictionary, talents: Dictionary, events: Dictionary) -
 		event_ids.append_array(offer.offer + ([offer.event] if offer.event != "" else []))
 	for entry in data.event_log:
 		event_ids.append(entry.event)
+	for entry in data.talents:
+		if entry.event != "":
+			event_ids.append(entry.event)
 	if data.next_event != "":
 		event_ids.append(data.next_event)
 	found.append_array(event_ids.filter(func(id): return not events.has(id)))

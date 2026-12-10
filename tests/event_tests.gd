@@ -1,7 +1,8 @@
 extends "res://tests/run_record_tests.gd"
 ## 特殊事件的测试（docs/plans/events.md 第 7 节）：数据的写法和随回合的梯度；摆出、选定、办一步、放弃或停下；没处理完时只挡选对手，
 ## 和待选的天赋、待选的牌各管各的；每个事件的每个选项；办过的不再出、放弃的可以再出、只剩 1 点生命时不出魔鬼交易；
-## 事件用自己的随机数；存档点（选定、办完各存一次，办到一半不存）、魔鬼交易之后退出重进生命没回来、对局记录重演对得上。
+## 事件用自己的随机数；存档点（选定、办完各存一次，办到一半不存）、魔鬼交易之后退出重进生命没回来、对局记录重演对得上；
+## 额外的天赋（不占座的：别的天赋给的、事件给的）的列表和来源。
 ## 由 run_tests.gd 调用。用正式数据；存档、记录用测试专用的文件和目录，结束时清掉。
 
 
@@ -23,6 +24,7 @@ func run() -> Array[String]:
 	_test_battle_end()
 	_test_draw_events()
 	_test_event_saves()
+	_test_extra_talents()
 	_clean()
 	RunRecord.dir = _dir_before
 	print("特殊事件：%d 组" % _groups)
@@ -474,3 +476,49 @@ func _test_event_saves() -> void:
 		_same([_json(run.snapshot), run.player.event_log[0].end], [_json(run.to_dict()), "done"], "停下了存" if stop else "办够两步存")
 	_same(RunRecord.effective([{"op": "choose_event", "save": true}, {"op": "event_step"}, {"op": "buy"}, {"op": "resume"}]).map(func(e): return e.op),
 		["choose_event"], "办到一半退出：退回选定那一刻")
+
+
+## 额外的天赋：别的天赋给的（random_talent，from 是那条天赋）、事件给的（调试入口 debug_talent，event 是那个事件）都不占座，
+## 按拿到的先后列在 extra_talents 里，补偿不算；来源存档读回来还在，认不得的事件作废；对局记录里调试过、重演对得上
+func _test_extra_talents() -> void:
+	_groups += 1
+	_clean()
+	var run := AdventureRun.start(62, "easy", false)
+	_play(run, 3)
+	var state := run.player
+	var stage: int = state.talent_offer().stage
+	for slot in state.pending_talents[0].slots:
+		slot.erase("t132")
+	if state.talent_pool.counts.get("t132", 0) > 0:
+		state.talent_pool.take("t132")
+	state.pending_talents[0].slots[0].push_front("t132")
+	_check(state.choose_talent(0).ok(), "选随机另一条天赋的 t132")
+	var given: Dictionary = state.talents[-1]
+	_same([run.talent_seats()[0], run.extra_talents(), given.stage, state.talent_picks()],
+		["t132", [{"id": given.id, "from": "t132", "event": ""}], stage, 1], "t132 在座上，它给的那条是额外的天赋、来自 t132")
+	_same(state.debug_talent("nothing").reason, "unknown", "调试：认不得的事件")
+	var stars := state.talent_stars()
+	var out := state.debug_talent("devil")
+	var extra: Dictionary = state.talents[-1]
+	_check(out.ok() and out.events[0] == {"type": "talent", "talent": extra.id, "from": "", "event": "devil"}, "调试：算作魔鬼交易给的一条天赋")
+	_same([run.extra_talents().map(func(e): return [e.id, e.from, e.event]), extra.stage, state.talent_stars(), run.summary().extras],
+		[[[given.id, "t132", ""], [extra.id, "", "devil"]], 1, stars, [given.id, extra.id]], "两条额外的天赋按先后；事件给的第几次天赋按选了几次算，补偿不算")
+	_same(state.talent_pool.counts.get(extra.id, 0), 0, "调试拿的天赋拿出了天赋池")
+	var loaded := RunState.from_dict(_json(state.to_dict()), state.config)
+	_same(loaded.talents.map(func(e): return [e.id, e.from, e.event]), state.talents.map(func(e): return [e.id, e.from, e.event]), "存读：来源还在")
+	var data: Dictionary = _json(state.to_dict())
+	data.talents[-1].event = "nothing"
+	_same(RunState.unknown(data, TalentDB.all(), EventDB.all()), ["nothing"], "存档里额外的天赋来自认不得的事件：作废")
+	# 对局记录：调试拿的额外的天赋记在那个回合里，重演对得上
+	run = AdventureRun.start(62)
+	_play(run, 4)
+	run.player.debug_talent("supply")
+	var fourth_talent: String = run.player.talents[-1].id
+	_play(run)
+	var record := RunRecord.read(records_dir.path_join(_finished()[-1]))
+	var fourth: Dictionary = record.rounds.filter(func(r): return int(r.turn) == 4)[0]
+	_same([record.header.debug, fourth.talents], [true, [fourth_talent]], "对局记录：调试过，第 4 回合拿到的天赋是额外的那条")
+	var replayed := RunRecord.replay(record)
+	_check(replayed.ok and replayed.rounds == record.rounds.size(), "拿过额外的天赋的一局，重演都对上：%s" % replayed)
+	AdventureRun.current = null
+	_clean()

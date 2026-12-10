@@ -4,7 +4,8 @@ extends RefCounted
 ## 选一张 → 效果牌的拖动（挪位置、整屏的"用"、不能用时弹回）→ 输了调整阵容（回到开战前）→ 重来这回合（回到选定那一刻）
 ## → 输了继续（生命少 1）→ 选天赋的弹窗（自动打开、收起、选对手只能看、再打开、保存并退出再继续又自动打开、删一张、点空白处收起、
 ## 买一张牌、再打开选一张）、天赋给的拿 2 张 → 拖出手牌那一排用一张快速升级 → 事件的弹窗（自动打开、收起、主按钮和指南针、
-## 选对手只能看、复制选目标、魔鬼交易确认、放弃确认、精英的对手那一行和选对手那一层、指定下一个事件）→ 保存并退出 → 继续（和退出前一样）
+## 选对手只能看、复制选目标、魔鬼交易确认、放弃确认、精英的对手那一行和选对手那一层、指定下一个事件）→ 额外的天赋（牌子上的"+N"、
+## 飞过来、悬停、概况里的"额外"一行和来源）→ 保存并退出 → 继续（和退出前一样）
 ## → 出局到结算页 → 再来一局、打到通关到结算页。
 ## 每一步查页面上的数和状态一致、该灰的按钮是灰的。用正式的回合表（easy）；对手直接换成数得清的（士兵、三个二郎神），
 ## 结果因此是定的。存档用测试专用的文件。
@@ -52,6 +53,7 @@ func run_all(manager_: Node) -> Array[String]:
 	await _check_talent_shown()
 	await _check_level_item()
 	await _check_event()
+	await _check_extras()
 	await _check_save_quit()
 	await _check_out()
 	await _check_clear()
@@ -310,9 +312,14 @@ func _check_retry_and_continue() -> void:
 
 
 ## 一块"天赋"（名字 Talents）里的徽章：每个的天赋 id（座是空的）
+## "天赋"那一块里的徽章（座和额外的天赋；概况里"额外"那一行不算）
 func _badges(node: Node) -> Array:
 	var block := node.find_child("Talents", true, false)
-	return block.find_children("*", "TalentBadge", true, false).map(func(b): return b.talent) if block else []
+	if block == null:
+		return []
+	var extras := block.find_child("Extras", true, false)
+	return block.find_children("*", "TalentBadge", true, false).filter(func(b): return extras == null or not extras.is_ancestor_of(b)) \
+		.map(func(b): return b.talent)
 
 
 ## 选了的天赋：左下角牌子上那个座是它的徽章；PC 悬停在徽章上出小牌子（说明），移开收起；概况里是徽章和说明，没到的是座
@@ -340,6 +347,58 @@ func _check_talent_shown() -> void:
 	if _badges(status) != run.talent_seats() or not TalentDB.desc(id) in status.find_children("*", "Label", true, false).map(func(l): return l.text):
 		_fail("概况里的天赋应是徽章和说明，没到的是座：%s" % [_badges(status)])
 	status.close()
+	await runner._frames(1)
+
+
+## 额外的天赋：没有时牌子上没有"+N"、概况里没有"额外"；调试入口拿一条（算作魔鬼交易给的）、t132 给的一条：徽章飞到"+N"，落下之前不算，
+## 落下后是"+2"；PC 悬停在"+N"上，小牌子列出这两条；概况里"额外"一行两项，小字写着来源。查完拿掉这几条，后面照常
+func _check_extras() -> void:
+	var plaque: RunPlaque = page.plaque
+	var kept: Array = state.talents.duplicate(true)
+	var gold := state.gold
+	# 先拿掉已有的额外的天赋（选的天赋可能是 t132）
+	state.talents = kept.filter(RunState.picked_talent)
+	page.refresh()
+	plaque.queue_redraw()
+	await runner._frames(1)
+	var status: RunStatus = page.open_status()
+	await runner._frames(2)
+	if plaque.extra_count() != 0 or plaque._extra_shown or status.find_child("Extras", true, false):
+		_fail("没有额外的天赋时牌子上不应有“+N”，概况里不应有“额外”")
+	status.close()
+	page.open_talent_chooser().find_child("devil", true, false).pressed.emit()
+	await runner._frames(1)
+	page.refresh(TalentEngine.take(state, "t132", 2, ""))
+	await runner._frames(1)
+	var extras := run.extra_talents()
+	if extras.size() != 2 or extras[0].event != "devil" or extras[1].from != "t132" or plaque.landing != 2 or plaque.extra_count() != 0:
+		_fail("调试拿的、t132 给的是两条额外的天赋，飞过来时“+N”还不算它们：%s，在飞 %d" % [extras, plaque.landing])
+		return
+	await runner.create_timer(1.6).timeout
+	await runner._frames(1)
+	if plaque.landing != 0 or plaque.extra_count() != 2 or not plaque._extra_shown:
+		_fail("落下之后牌子上应是“+2”，实际 %d" % plaque.extra_count())
+	var motion := InputEventMouseMotion.new()
+	motion.position = plaque._extra.get_center()
+	plaque._gui_input(motion)
+	var tip := plaque.find_child("TalentTip", true, false)
+	var tip_text: Array = tip.find_children("*", "Label", true, false).map(func(l): return l.text) if tip else []
+	if extras.any(func(e): return not TalentDB.desc(e.id) in tip_text) or tip.position.x < plaque._extra.end.x:
+		_fail("PC 悬停在“+N”上，右边的小牌子应列出两条额外的天赋的说明")
+	plaque._hover_talent("")
+	status = page.open_status()
+	await runner._frames(2)
+	var sources: Array = ["Extra0", "Extra1"].map(func(n):
+		var item := status.find_child(n, true, false)
+		return " ".join(item.find_child("Source", true, false).find_children("*", "Label", true, false).map(func(l): return l.text)) if item else "")
+	if not EventDB.event_name("devil") in sources[0] or not tr("ui.adventure.extra_from_talent") % state.turn in sources[1]:
+		_fail("概况里“额外”一行应写来源：%s" % [sources])
+	status.close()
+	state.talents = kept
+	state.pending_cards.clear()
+	state.gold = gold
+	TalentEngine.rebuild(state)
+	page.refresh()
 	await runner._frames(1)
 
 
@@ -673,8 +732,8 @@ func _check_out() -> void:
 	if winner != 1 or not summary is RunSummary or summary.info.end != "out" or RunSave.exists() or AdventureRun.current != null:
 		_fail("只剩 1 点生命时输了点结束这一局，应进出局的结算页、存档删掉")
 		return
-	if _badges(summary) != summary.info.seats or summary.info.seats[0] == "":
-		_fail("结算页的天赋应是选了的天赋的徽章：%s" % [_badges(summary)])
+	if _badges(summary) != summary.info.seats + summary.info.extras or summary.info.seats[0] == "":
+		_fail("结算页的天赋应是选了的天赋的徽章，后面是额外的天赋：%s" % [_badges(summary)])
 	# 结算页的"对局记录"：进这一局的记录（刚写成的那个文件），返回回到结算页
 	var record_button: Button = summary.find_child("Record", true, false)
 	if record_button == null or summary.record_path == "" or summary.record_path != RunRecord.last_path:

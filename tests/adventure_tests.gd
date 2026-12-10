@@ -125,10 +125,13 @@ func _test_round_marks() -> void:
 	_same(range(1, 9).filter(func(r): return run.is_finale(r)), [4, 5, 6, 7, 8], "收尾的回合")
 	_same([run.talent_rounds(), run.life_cap()], [[2], 2], "有天赋的回合、生命的上限")
 	_same(run.talent_seats(), [""], "天赋的座：还没选是空的")
-	run.player.talents.append({"id": "t001", "stage": 1, "from": ""})
-	run.player.talents.append({"id": "t002", "stage": 1, "from": "t001"})
+	run.player.talents.append({"id": "t002", "stage": 1, "from": "t001", "event": ""})
+	run.player.talents.append({"id": "t001", "stage": 1, "from": "", "event": ""})
+	run.player.talents.append({"id": "t003", "stage": 1, "from": "", "event": "supply"})
 	_same([run.talent_seats(), run.summary().seats, run.summary().talent_rounds], [["t001"], ["t001"], [2]],
-		"天赋的座：选了的在那一次的座上，别的天赋给的不占座")
+		"天赋的座：选了的在那一次的座上，额外的天赋（别的天赋给的、事件给的）不占座")
+	_same([run.extra_talents(), run.summary().extras], [[{"id": "t002", "from": "t001", "event": ""}, {"id": "t003", "from": "", "event": "supply"}],
+		["t002", "t003"]], "额外的天赋：按拿到的先后，记着来源")
 	var formal := AdventureRun.new(RunConfig.for_adventure(1))
 	_same(range(1, 21).filter(func(r): return formal.round_mark(r) != ""), [3, 5, 7, 9, 11, 13, 15, 20], "正式回合表里有标记的回合")
 	_same(range(1, 21).filter(func(r): return formal.is_finale(r)), [16, 17, 18, 19, 20], "正式回合表的收尾")

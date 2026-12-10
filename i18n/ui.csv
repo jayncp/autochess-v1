@@ -171,6 +171,7 @@ ui.shop.no_slot,没有空位
 ui.shop.add_gold,加 50 金币
 ui.adventure.debug_item,拿一张效果牌
 ui.adventure.debug_event,指定下一个事件
+ui.adventure.debug_talent,拿一条事件给的天赋
 ui.adventure.swap_out,换掉 %s
 ui.shop.odds_title,商店概率
 ui.shop.odds_hint,每个格子出各星级的概率
@@ -182,6 +183,9 @@ ui.adventure.round,回合
 ui.adventure.mark_talent,天赋
 ui.adventure.mark_event,事件
 ui.adventure.mark_elite,精英
+ui.adventure.extra,额外
+ui.adventure.extra_from,来自
+ui.adventure.extra_from_talent,第 %d 回合的天赋
 ui.adventure.mark_final,最终对手
 ui.adventure.mark_finale,收尾
 ui.adventure.tier_normal,普通

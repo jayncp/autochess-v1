@@ -2,7 +2,7 @@ class_name RunSummary
 extends Control
 ## 一局结束的整页（docs/plans/adventure-mvp-ui.md 4.5，样稿 mockups/adventure/result_out_*.png、result_stop_*.png、result_clear_*.png），
 ## 一个页面三种样子：出局（裂开的心）、止步（最后一个回合没打赢、结束了这一局：灰的王冠、银灰的字）、通关（王冠、金色的大字、
-## 后面一圈光芒、各块金框）。内容：四块数（回合、胜场、生命、天赋）、每个回合的结果一条（RoundTrack，没打到的淡）、
+## 后面一圈光芒、各块金框）。内容：四块数（回合、胜场、生命、天赋：三个座，有额外的天赋时竖线后面小一点的徽章）、每个回合的结果一条（RoundTrack，没打到的淡）、
 ## 最后的阵容（头像）和"阵容码"（只能导出）、"主菜单""对局记录"（有这一局的记录文件时）"再来一局"。局外货币那一行这一版不画。
 ## 右上角齿轮（设置、返回主菜单）。
 ## 数都来自结束时的 AdventureRun（它的 summary 和回合表）。
@@ -148,6 +148,17 @@ func _stats(line: Color) -> HBoxContainer:
 	talents.add_theme_constant_override("separation", 8)
 	for i in info.talent_rounds.size():
 		talents.add_child(TalentBadge.make(info.seats[i], 46, info.talent_rounds[i]))
+	# 额外的天赋（不占座的）：一道竖线后面，小一点
+	if info.extras:
+		var bar := ColorRect.new()
+		bar.color = Color(GOLD, 0.35)
+		bar.custom_minimum_size = Vector2(1, 34)
+		bar.size_flags_vertical = SIZE_SHRINK_CENTER
+		talents.add_child(bar)
+		for id in info.extras:
+			var badge := TalentBadge.make(id, 36)
+			badge.size_flags_vertical = SIZE_SHRINK_CENTER
+			talents.add_child(badge)
 	row.add_child(_stat("ui.adventure.mark_talent", talents, line))
 	return row
 

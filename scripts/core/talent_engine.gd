@@ -126,17 +126,17 @@ static func listened() -> Array:
 	return _events
 
 
-## 拿到一条天赋（第 stage 次天赋时；from 是给它的那条天赋）：记进 talents，重算一直生效的，拿到时该做的做掉
-## （拿到时的、等级已经到了的"升到几级时"）
-static func take(state: RunState, id: String, stage: int, from: String) -> Array:
+## 拿到一条天赋（第 stage 次天赋时；from 是给它的那条天赋，event 是给它的事件，自己选的两个都空）：记进 talents，重算一直生效的，
+## 拿到时该做的做掉（拿到时的、等级已经到了的"升到几级时"）
+static func take(state: RunState, id: String, stage: int, from: String, event := "") -> Array:
 	var effects: Array = state.config.talents[id].effects
-	var entry := {"id": id, "turn": state.turn, "stage": stage, "from": from, "counts": [], "fired": [], "kept": "", "stored": 0}
+	var entry := {"id": id, "turn": state.turn, "stage": stage, "from": from, "event": event, "counts": [], "fired": [], "kept": "", "stored": 0}
 	for e in effects:
 		entry.counts.append(0)
 		entry.fired.append(0)
 	state.talents.append(entry)
 	var k := state.talents.size() - 1
-	var events: Array = [{"type": "talent", "talent": id, "from": from}]
+	var events: Array = [{"type": "talent", "talent": id, "from": from, "event": event}]
 	rebuild(state)
 	events.append_array(state._xp_levels())  # 升级要的经验可能变少了
 	for j in effects.size():
@@ -206,9 +206,11 @@ static func run_problems(e: Dictionary) -> Array:
 	return DOS[action].check.call(e) if DOS[action].has("check") else []
 
 
-## 直接做一次 e（事件的效果；source 是事件的 id，记在"这条天赋"的位置上）：返回发生了什么。不检查、不触发天赋（调用的地方做）
+## 直接做一次 e（事件的效果；source 是事件的 id，记在"这条天赋"的位置上，run 标出是事件做的；第几次天赋按自己选了几次算）：
+## 返回发生了什么。不检查、不触发天赋（调用的地方做）
 static func run(state: RunState, e: Dictionary, source: String) -> Array:
-	var entry := {"id": source, "turn": state.turn, "stage": 0, "from": "", "counts": [], "fired": [], "kept": "", "stored": 0}
+	var entry := {"id": source, "run": true, "turn": state.turn, "stage": state.talent_picks(), "from": "", "event": "", "counts": [], "fired": [],
+		"kept": "", "stored": 0}
 	return DOS[e.do].run.call(state, entry, e, {})
 
 
@@ -476,12 +478,14 @@ static func _check_random_talent(e: Dictionary) -> Array:
 	return [] if e.get("quality") in [1, 2, 3] else ["random_talent 要写 quality（1、2、3）"]
 
 
-## 从自己的天赋池里抽这一次能出、这个品质的另一条（不含这一类自己），拿出天赋池，记作这条天赋给的
+## 从自己的天赋池里抽这一次能出、这个品质的另一条（不含这一类自己），拿出天赋池，记作这条天赋给的（事件做的记作那个事件给的）
 static func _do_random_talent(state: RunState, entry: Dictionary, e: Dictionary, _ev: Dictionary) -> Array:
 	var id := state.talent_pool.draw(func(t): return _random_fits(state, t, e.quality, entry.stage))
 	if id == "":
 		return []
 	state.talent_pool.take(id)
+	if entry.get("run", false):
+		return take(state, id, entry.stage, "", entry.id)
 	return take(state, id, entry.stage, entry.id)
 
 

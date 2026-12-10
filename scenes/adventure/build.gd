@@ -45,6 +45,8 @@ const FOLD_GAP := {false: 12.0, true: 44.0}
 const ICON_BUTTON := {false: 66.0, true: 96.0}
 const START_HEIGHT := {false: 84.0, true: 104.0}
 const ADD_GOLD := 50
+## 拿到额外的天赋时飞的徽章多大（落到"+N"时缩到它的高）
+const EXTRA_FLY := 96.0
 const TOAST_TIME := 1.2
 const SAVE_ICON := preload("res://assets/ui/icons/save.png")
 const PLAY_ICON := preload("res://assets/ui/icons/play.png")
@@ -139,10 +141,11 @@ func _ready() -> void:
 	_auto_open_talent.call_deferred()
 
 
-## 齿轮菜单：继续、设置、（调试版）加 50 金币、拿一张效果牌、指定下一个事件，保存并退出（不再确认：存档已经是最近的存档点那一刻的，不另存）
+## 齿轮菜单：继续、设置、（调试版）加 50 金币、拿一张效果牌、指定下一个事件、拿一条事件给的天赋，保存并退出
+## （不再确认：存档已经是最近的存档点那一刻的，不另存）
 func open_menu() -> GameMenu:
 	var extra := [["ui.shop.add_gold", null, add_gold], ["ui.adventure.debug_item", null, open_item_chooser],
-		["ui.adventure.debug_event", null, open_event_chooser]] if OS.is_debug_build() else []
+		["ui.adventure.debug_event", null, open_event_chooser], ["ui.adventure.debug_talent", null, open_talent_chooser]] if OS.is_debug_build() else []
 	var menu := GameMenu.open(self, false, false, extra, "ui.adventure.save_quit", SAVE_ICON)
 	menu.back_pressed.connect(func(): back_to_menu.emit())
 	return menu
@@ -176,6 +179,13 @@ func open_event_chooser() -> ItemChooser:
 		if apply(state.debug_event(id)):
 			_toast(tr("ui.event.next") % EventDB.event_name(id))
 	return ItemChooser.open(self, pick, "ui.adventure.debug_event", entries)
+
+
+## 调试版的入口：拿一条事件给的天赋（每个事件一个按钮，点的是算作哪个事件给的；从天赋池里随机拿一条，是额外的天赋，飞到牌子的"+N"；
+## 同 add_gold，记成调试的操作）
+func open_talent_chooser() -> ItemChooser:
+	var entries := EventDB.all().keys().map(func(id): return [id, EventDB.event_name(id)])
+	return ItemChooser.open(self, func(id: String) -> void: apply(state.debug_talent(id)), "ui.adventure.debug_talent", entries)
 
 
 # ---------- 操作的结果 ----------
@@ -229,11 +239,41 @@ func refresh(events: Array = []) -> void:
 		if minis[i].visible:
 			minis[i].show_offer(state, i)
 	plaque.show_run(run)
+	_fly_extras(events)
 	var foe_key := [state.turn, run.picked, run.foes.map(func(f): return f.code)]
 	if foe_row.get_meta("key", []) != foe_key:
 		foe_row.set_meta("key", foe_key)
 		foe_row.show_run(run)
 	_show_buttons()
+
+
+## 拿到额外的天赋（别的天赋给的、事件给的）：徽章从给它的天赋的座（没有就是屏幕中间）冒出来，飞到牌子的"+N"，落下时"+N"才加上
+func _fly_extras(events: Array) -> void:
+	var extras: Array = events.filter(func(e): return e.type == "talent" and (e.from != "" or e.event != ""))
+	for k in extras.size():
+		var e: Dictionary = extras[k]
+		var from_seat: int = run.talent_seats().find(e.from) + 1
+		var origin: Vector2 = plaque.seat_rect(from_seat).get_center() if from_seat > 0 else get_global_rect().get_center()
+		var target := plaque.extra_rect()
+		var badge := TalentBadge.make(e.talent, EXTRA_FLY)
+		badge.size = Vector2.ONE * EXTRA_FLY
+		badge.pivot_offset = badge.size / 2
+		badge.position = origin - global_position - badge.pivot_offset
+		badge.scale = Vector2.ONE * 0.3
+		badge.z_index = 100
+		add_child(badge)
+		plaque.landing += 1
+		var tween := badge.create_tween()
+		tween.tween_interval(k * 0.25)
+		tween.tween_property(badge, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.tween_interval(0.35)
+		tween.tween_property(badge, "position", target.get_center() - global_position - badge.pivot_offset, 0.5) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		tween.parallel().tween_property(badge, "scale", Vector2.ONE * target.size.y / EXTRA_FLY, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		tween.tween_callback(func():
+			badge.queue_free()
+			if is_instance_valid(plaque):
+				plaque.landing -= 1)
 
 
 ## 战斗区的按钮按状态重画
