@@ -1516,11 +1516,14 @@ func _gain(id: String) -> Array:
 
 
 ## 把一张牌从手牌或场上拿走（标签跟着没了），按去向放回牌库或这一局移除（觉醒的 3 张）；带着的装备（带着自己的标签）留在手牌：
-## 原来在手牌的放在原处，在场上的放在手牌末尾
+## 原来在手牌的放在原处，在场上的放在手牌末尾。at 是角色身上的装备（[区域, 下标, EQUIP]）时只拿走那件装备，角色留着
 func _lose(at: Array, to: String) -> Array:
 	var item := item_at(at)
 	var events: Array = [{"type": "lose", "card": item.card, "from": at, "to": to}]
 	pool.put(CardDB.base_id(item.card), _pooled(item.card), to)
+	if at.size() > 2:
+		item_at(at.slice(0, 2)).equip = {}
+		return events
 	var spare: Dictionary = item.get("equip", {})
 	if at[0] == LINEUP:
 		lineup_slots[at[1]] = {}

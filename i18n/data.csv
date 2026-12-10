@@ -312,6 +312,17 @@ event_option.supply.life,生命
 event_option.supply.refresh,刷新
 event_option.supply.xp,经验
 event_option.supply.equip,装备
+event.copy,复制
+event_desc.copy,选一张角色或装备，按星级付钱，获得一张它的普通版
+event.training,特训
+event_desc.training,三样里选一样，再选一个角色，付 5 金币
+event_option.training.strength,战斗力 +15
+event_option.training.skills,基础技能 +2
+event_option.training.timing,附加时机
+event.change,变化
+event_desc.change,选一张牌，从 3 张同星级的随机牌里选一张换掉它；最多两次
+event.smelt,熔炼
+event_desc.smelt,选两张同星级的牌，换成高 1 星的三选一；最多两次
 event.devil,魔鬼交易
 event_desc.devil,生命和生命上限各 −1，换一份奖励
 talent_category.resource,直接给资源

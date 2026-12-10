@@ -15,6 +15,10 @@ func run() -> Array[String]:
 	_test_offer_choose()
 	_test_supply()
 	_test_devil()
+	_test_copy()
+	_test_training()
+	_test_change()
+	_test_smelt()
 	_test_draw_events()
 	_test_event_saves()
 	_clean()
@@ -173,6 +177,120 @@ func _test_devil() -> void:
 		_conserved(state, label)
 
 
+## 一个选了 id 的玩家（第 turn 回合，50 金币），手牌、场上先摆好（_deal）
+func _chosen(id: String, hand: Array, lineup := {}, turn := 5) -> RunState:
+	var state := _event_state(turn, turn)
+	_deal(state, hand, lineup)
+	state.offer_events([id, "supply"])
+	state.choose_event(0)
+	return state
+
+
+## 复制：角色、装备（单独的、角色身上的）都能选，按星级付钱（2、3、5、6、8），得到一张普通版（觉醒的给原卡，按星级付），选一次就办完；
+## 钱不够灰着（no_gold），没有牌时 no_target；能放弃
+func _test_copy() -> void:
+	_groups += 1
+	var state := _chosen("copy", [_item("minotaur_awakened"), _item("venom_sac")], {0: _item("tiger", "lionheart"), 1: _item("erlang")})
+	var L := RunState.LINEUP
+	var H := RunState.HAND
+	_same(state.event_targets(0), [[L, 0], [L, 0, RunState.EQUIP], [L, 1], [H, 0], [H, 1]], "复制能选的：场上的角色和身上的装备、手牌的角色和装备")
+	_same([[L, 0], [L, 1], [H, 0], [H, 1], [L, 0, RunState.EQUIP]].map(func(at): return state.event_price(0, [at])), [2, 8, 5, 3, 2], "价格按星级")
+	var out := state.event_step(0, [[H, 0]])
+	_same([_gained(out.events), state.gold, state.event_log[0].end], [["minotaur"], 45, "done"], "复制觉醒的：给原卡，按星级付")
+	_conserved(state, "复制之后")
+	state = _chosen("copy", [], {0: _item("tiger", "lionheart")})
+	out = state.event_step(0, [[L, 0, RunState.EQUIP]])
+	_same(_gained(out.events), ["lionheart"], "复制角色身上的装备")
+	state = _chosen("copy", [], {0: _item("erlang")})
+	state.gold = 7
+	_same([state.can_event_option(0), state.event_targets(0), state.event_step(0, [[L, 0]]).reason], ["no_gold", [], "no_gold"], "钱不够灰着")
+	state = _chosen("copy", [])
+	_same(state.can_event_option(0), "no_target", "没有牌时没有目标")
+	_same(_types(state.skip_event().events), ["event_end"], "复制能放弃")
+
+
+## 特训：三样（战斗力 +15、基础技能 +2、附加一个随机的时机）各选一次，付 5 金币；没有基础技能的角色不能选"基础技能"，
+## 时机都有的不能选"附加时机"；钱不够灰着；装备、手牌里的角色也能选（手牌的角色是），装备不能
+func _test_training() -> void:
+	_groups += 1
+	var L := RunState.LINEUP
+	for option in 3:
+		var state := _chosen("training", [_item("lionheart")], {0: _item("tiger"), 1: _item("pixie")})
+		var targets := state.event_targets(option)
+		_same(targets, [[L, 0]] if option == 1 else [[L, 0], [L, 1]], "特训第 %d 样能选的角色" % (option + 1))
+		var out := state.event_step(option, [[L, 0]])
+		var tags: Array = state.lineup_slots[0].tags
+		_same([state.gold, tags.size(), state.event_log[0].end], [45, 1, "done"], "特训第 %d 样：付 5 金币、打上一条标签" % (option + 1))
+		_same(tags[0].kind, ["strength", "skills", "timing"][option], "特训第 %d 样的标签" % (option + 1))
+		_same(tags[0].source, "training", "标签的来源是特训")
+		_check(_types(out.events).has("tag"), "特训打标签")
+	var poor := _chosen("training", [], {0: _item("pixie")})
+	poor.gold = 4
+	_same(range(3).map(func(o): return poor.can_event_option(o)), ["no_gold", "no_target", "no_gold"], "钱不够、没有基础技能的")
+
+
+## 变化：角色（觉醒的换完还是觉醒的）、装备（角色身上的也行）换成同类型、同星级的三选一（摆在待选的牌里，选中的原地换掉，
+## 标签和身上的装备留着）；三张没选之前不能办下一步；最多两次，做一次可以停（算办过）；一步都没办可以放弃；不收钱
+func _test_change() -> void:
+	_groups += 1
+	var L := RunState.LINEUP
+	var state := _chosen("change", [], {0: _item("minotaur_awakened", "lionheart")})
+	state.lineup_slots[0].tags.append({"kind": "strength", "amount": 5, "source": "x"})
+	var out := state.event_step(0, [[L, 0]])
+	var offer := state.card_offer()
+	_same([offer.kind, offer.item, offer.cards.size(), state.gold], ["swap", "change", 3, 50], "变化摆出三张、不收钱")
+	_check(offer.cards.all(func(id): return CardDB.is_awakened(id) and CardDB.card(id).star == 3 and id != "minotaur_awakened"),
+		"觉醒的换成同星级的觉醒版：%s" % [offer.cards])
+	_same([state.can_event_option(0), state.event_step(0, [[L, 0]]).reason], ["pending_cards", "pending_cards"], "三张没选之前不能办下一步")
+	_check(state.choose_card(1).ok(), "选一张")
+	_same([state.lineup_slots[0].card, RunState.equip_id(state.lineup_slots[0]), state.lineup_slots[0].tags.size()], [offer.cards[1], "lionheart", 1],
+		"原地换掉，装备、标签留着")
+	_same([state.pending_events.size(), state.event_offer().steps], [1, 1], "做了一次还没办完")
+	_conserved(state, "变化一次之后")
+	state.event_step(0, [[L, 0, RunState.EQUIP]])
+	offer = state.card_offer()
+	_check(state.event_log.size() == 1 and state.event_log[0].end == "done" and state.event_log[0].steps == 2, "做两次就办完")
+	_check(offer.cards.all(func(id): return CardDB.card(id).type == "equipment" and CardDB.card(id).star == 1 and id != "lionheart"), "装备换成同星级的装备")
+	state.choose_card(0)
+	_same([RunState.equip_id(state.lineup_slots[0]), state.swapping_at()], [offer.cards[0], []], "角色身上的装备原地换掉")
+	_conserved(state, "变化两次之后")
+	state = _chosen("change", [_item("tiger")])
+	state.event_step(0, [[RunState.HAND, 0]])
+	state.choose_card(0)
+	_same([state.skip_event().ok(), state.event_log[0].end, state.event_log[0].steps], [true, "done", 1], "做一次停下：算办过")
+	state = _chosen("change", [_item("tiger")])
+	_same([state.skip_event().ok(), state.event_log[0].end], [true, "skip"], "一步都没办放弃")
+
+
+## 熔炼：两张同类型、同星级的（1★–4★，觉醒的不行）回牌库，换成高 1 星的三选一（摆在待选的牌里，选中的进手牌）；第一张只能选有伴的，
+## 第二张只能选和它配的；装备（角色身上的也行）同样；最多两次；不收钱
+func _test_smelt() -> void:
+	_groups += 1
+	var L := RunState.LINEUP
+	var H := RunState.HAND
+	var state := _chosen("smelt", [_item("soldier"), _item("tiger_awakened"), _item("erlang"), _item("thorns")],
+		{0: _item("tiger", "lionheart"), 1: _item("tiger_man"), 2: _item("erlang")})
+	_same(state.event_targets(0), [[L, 0], [L, 0, RunState.EQUIP], [H, 0], [H, 3]], "第一张：有伴的（觉醒的、5★、没伴的 2★ 不行）")
+	_same(state.event_targets(0, [[L, 0]]), [[H, 0]], "第二张：和第一张同类型、同星级")
+	_same(state.can_event_step(0, [[L, 0], [H, 3]]), "invalid", "角色和装备不能一起熔炼")
+	var out := state.event_step(0, [[L, 0], [H, 0]])
+	var offer := state.card_offer()
+	_same([_values(out.events, "lose", "card"), offer.kind, offer.event, state.gold], [["soldier", "tiger"], "event", "smelt", 50], "两张回牌库，摆出高 1 星的")
+	_check(offer.cards.size() == 3 and offer.cards.all(func(id): return CardDB.card(id).type == "character" and CardDB.card(id).star == 2), "三张 2★ 角色：%s" % [offer.cards])
+	_same([state.hand.size(), RunState.equip_id(state.hand[-1])], [4, ""], "场上的角色带的装备回手牌")
+	_same(state.can_event_step(0, [[H, 2], [H, 3]]), "pending_cards", "三张没选之前不能办下一步")
+	_check(state.choose_card(0).ok() and state.hand[-1].card == offer.cards[0], "选中的进手牌")
+	_conserved(state, "熔炼一次之后")
+	state.lineup_slots[1] = _item("tiger_man", "thorns")
+	state.pool.take("thorns")
+	var thorns: Array = state.event_targets(0).filter(func(at): return state.item_at(at).card == "thorns")
+	out = state.event_step(0, [thorns[0], thorns[1]])
+	_check(state.card_offer().cards.all(func(id): return CardDB.card(id).type == "equipment" and CardDB.card(id).star == 2), "两件装备换 2★ 装备")
+	_same([state.event_log[0].end, state.event_log[0].steps], ["done", 2], "做两次就办完")
+	state.choose_card(0)
+	_conserved(state, "熔炼两次之后")
+
+
 ## 抽事件（AdventureRun）：事件的回合进商店时摆两个不同的；用自己的随机数（没有事件时对手、商店都一样）；
 ## 办过的不再出，放弃的可以再出，只剩 1 点生命时不出魔鬼交易
 func _test_draw_events() -> void:
@@ -206,12 +324,21 @@ func _test_draw_events() -> void:
 	_check(draws.call(30).has("devil"), "2 点生命时出魔鬼交易")
 
 
+## 从 start 起第一个第 5 回合会摆出 id 的种子（事件用自己的随机数，第 5 回合摆的两个只看种子；生命不到 2 时没有魔鬼交易，
+## 机器人打前 4 个回合不会掉到 1 点）
+func _seed_offering(id: String, start: int) -> int:
+	for seed_value in range(start, start + 200):
+		if id in AdventureRun.new(RunConfig.for_adventure(seed_value))._draw_events(2):
+			return seed_value
+	return start
+
+
 ## 存档点：选定事件存一次（连同之前的操作），办完（或放弃、停下）再存一次，办到一半不存；选定之前退出回到回合开始；
 ## 魔鬼交易之后退出重进生命没回来；对局记录里存档点的那一笔带 save，读档退回到它，重演对得上
 func _test_event_saves() -> void:
 	_groups += 1
 	_clean()
-	var run := AdventureRun.start(62)
+	var run := AdventureRun.start(_seed_offering("supply", 62))
 	_play(run, 5)
 	var round_start: Variant = _json(run.snapshot)
 	run.player.debug_gold(30)
@@ -245,13 +372,10 @@ func _test_event_saves() -> void:
 	AdventureRun.current = null
 	_clean()
 	# 魔鬼交易：退出重进生命没回来
-	for seed_value in range(63, 90):
-		run = AdventureRun.new(RunConfig.for_adventure(seed_value))
-		run.persist = true
-		run.begin()
-		_play(run, 5)
-		if "devil" in run.player.event_offer().get("offer", []):
-			break
+	run = AdventureRun.new(RunConfig.for_adventure(_seed_offering("devil", 63)))
+	run.persist = true
+	run.begin()
+	_play(run, 5)
 	var devil: int = run.player.event_offer().offer.find("devil")
 	var life := run.player.life
 	run.player.choose_event(devil)

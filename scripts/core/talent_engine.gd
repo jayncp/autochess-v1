@@ -9,7 +9,8 @@ class_name TalentEngine
 ## 引擎直接用 RunState 里面的函数（_gain、_gain_xp、_refill……）改状态，它们不会触发天赋，触发只在 react 里。
 ## 对着一张牌做（docs/plans/target-items.md 第 3 节）：对着目标用的效果牌（以后的特殊事件也用）的效果也登记在 DOS 里，
 ## 带 target 的那几种：aim(state, e, at) 是能不能对 at 的牌做（"" 是能），act(state, e, at, source) 做一次、返回发生了什么
-## （source 是效果牌的 id，打标签时是标签的来源）。天赋不能直接用这几种。
+## （source 是效果牌的 id，打标签时是标签的来源）。天赋不能直接用这几种。带 pair 的（熔炼）一次对两张做：aim 一张一张查，
+## act 的 at 是两张的位置（两张同类型、同星级由调用的地方查）。
 ## 特殊事件（docs/plans/events.md，EventDB）也用这两张表：一次性的"做什么"不带"什么时候"，由 run 直接做一次（run_problems 查写法）；
 ## 只给事件用的几种（生命 life、卡包 pack）也登记在 DOS 里。ready(state, e) 是这一项现在做了有没有用（"" 是有，没写就是有）。
 ## 全队的加成（team，docs/plans/card-tags.md 第 5 节）不存在牌上：rebuild 只记下有哪几条，问牌的标签时按场上的阵容现算（team_tags）；
@@ -62,6 +63,7 @@ static var DOS := {
 	"tags": {"target": true, "check": _check_tags, "aim": _aim_tags, "act": _act_tags},
 	"random_timing": {"target": true, "aim": _aim_random_timing, "act": _act_random_timing},
 	"kin": {"target": true, "check": _check_count, "aim": _aim_any, "act": _act_kin},
+	"smelt": {"target": true, "pair": true, "check": _check_count, "aim": _aim_smelt, "act": _act_smelt},
 }
 
 ## 全队的加成、给场上的牌打标签"给谁"（to、per 的写法，几个一起写是都要满足）：每种 {check(值) → 认不认得, keep(场上的一项, 值) → 算不算}。
@@ -802,10 +804,12 @@ static func _others(card: Dictionary) -> Callable:
 	return func(id): return keep.call(id) and id != base
 
 
-## 置换：从牌库抽 count 种同星级的别的角色（觉醒的摆觉醒版），拿出牌库，放在待选的牌的最上面；它带上置换的标记，选中的原地换掉它。
-## 已经有一个置换没选完时不能再用
-static func _aim_swap(state: RunState, _e: Dictionary, _at: Array) -> String:
-	return "pending_cards" if state.pending_cards.any(func(offer): return offer.kind == "swap") else ""
+## 置换：从牌库抽 count 种同类型、同星级的别的牌（觉醒的摆觉醒版），拿出牌库，放在待选的牌的最上面；它带上置换的标记，选中的原地换掉它
+## （效果牌对角色用；事件"变化"角色、装备都行）。已经有一个置换没选完时、牌库里没有别的同星级的时不能用
+static func _aim_swap(state: RunState, _e: Dictionary, at: Array) -> String:
+	if state.pending_cards.any(func(offer): return offer.kind == "swap"):
+		return "pending_cards"
+	return "" if state.pool.has_any(_others(CardDB.card(state.item_at(at).card))) else "invalid"
 
 
 static func _act_swap(state: RunState, e: Dictionary, at: Array, source: String) -> Array:
@@ -822,6 +826,32 @@ static func _act_swap(state: RunState, e: Dictionary, at: Array, source: String)
 	item[RunState.SWAPPING] = true
 	state.pending_cards.append({"kind": "swap", "item": source, "cards": shown})
 	return [{"type": "offer", "kind": "swap", "item": source, "at": at, "cards": shown.duplicate()}]
+
+
+## 熔炼（事件，pair）：两张同类型、同星级的牌换成高 1 星的 count 选 1：两张回牌库（角色身上的装备卸掉，角色留着），
+## 从牌库抽 count 种同类型、高 1 星的（拿出牌库），放在待选的牌的最上面（{kind: event, event: source}），选中的进手牌。
+## 5★、高 1 星的牌库里一张都没有的不能用
+static func _aim_smelt(state: RunState, _e: Dictionary, at: Array) -> String:
+	var card := CardDB.card(state.item_at(at).card)
+	if card.star >= 5:
+		return "invalid"
+	return "" if state.pool.has_any(CardPool.card_filter({"type": card.type, "star": card.star + 1})) else "invalid"
+
+
+static func _act_smelt(state: RunState, e: Dictionary, at: Array, source: String) -> Array:
+	var card := CardDB.card(state.item_at(at[0]).card)
+	# 手牌里的先拿后面的（拿掉一张，后面的下标会变）
+	var order := at.duplicate()
+	order.sort_custom(func(a, b): return a[0] == RunState.HAND and (b[0] != RunState.HAND or a[1] > b[1]))
+	var events := []
+	for place in order:
+		events.append_array(state._lose(place, CardPool.RETURN))
+	var cards := state.pool.draw_distinct(e.count, CardPool.card_filter({"type": card.type, "star": card.star + 1}))
+	for c in cards:
+		state.pool.take(c)
+	state.pending_cards.append({"kind": "event", "event": source, "cards": cards})
+	events.append({"type": "offer", "kind": "event", "event": source, "cards": cards.duplicate()})
+	return events
 
 
 ## 打标签：tags 是几条标签（CardTags，不写 source：来源是这张效果牌），加在它自己身上（装备的加在装备上）
