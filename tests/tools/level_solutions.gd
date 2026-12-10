@@ -13,7 +13,7 @@ func _initialize() -> void:
 		var report := Levels.solve(level)
 		print(Levels.describe_report(level_id, report))
 		for i in report.solutions.size():
-			print("  ", Levels.describe_team(report.solutions[i]))
+			print("  ", LineupCode.write(report.solutions[i]))
 			cases.append({"id": "level-%s-%d" % [level_id, i + 1], "p1": level.enemy, "p2": report.solutions[i], "expect": {"winner": 2}})
 	cases.append_array(Harness.load_cases(Harness.SMOKE_PATH).filter(func(c): return not c.id.begins_with("level-")))
 	Harness.save_cases(Harness.SMOKE_PATH, cases)

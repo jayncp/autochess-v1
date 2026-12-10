@@ -11,7 +11,7 @@ func _initialize() -> void:
 		var report := solve(level)
 		print(describe_report(level.id, report))
 		for team in report.solutions:
-			print("  ", describe_team(team))
+			print("  ", LineupCode.write(team))
 	quit()
 
 
@@ -28,10 +28,6 @@ static func describe_report(level_id: String, report: Dictionary) -> String:
 	var name := TranslationServer.translate("level." + level_id)
 	var total: int = report.arrangements.size()
 	return "%s：%d 种摆法，%d 个解，通过率 %.2f%%" % [name, total, report.solutions.size(), 100.0 * report.solutions.size() / maxi(total, 1)]
-
-
-static func describe_team(team: Array) -> String:
-	return " / ".join(team.map(func(u): return CardDB.card_name(u[0]) + ("+" + CardDB.card_name(u[1]) if u[1] != "" else "")))
 
 
 ## 全部不同的摆法：角色有序选取 k 个（k ≥ 1），每件装备不用或装给一个没装备的角色

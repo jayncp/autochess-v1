@@ -8,6 +8,7 @@ extends SceneTree
 ## 中途（第 rounds/2 回合开始时）存一次档（经过 JSON）读回来，接着用同样的打法打，最后核对和不存读的那一局逐项相同。
 ## 用法：just run-demo [种子] [回合数（默认打完）] [strong（打得过就选强的；默认一直选弱的）]
 
+const Common := preload("res://cli/common.gd")
 const QUALITY := {1: "银", 2: "金", 3: "彩"}
 
 var run: AdventureRun
@@ -47,7 +48,7 @@ func _initialize() -> void:
 	var ending: String = {"": "停在第 %d 回合（没打完）" % info.turn, "out": "出局（第 %d 回合）" % info.turn,
 		"clear": "通关", "stop": "止步第 %d 回合" % info.turn}[info.end]
 	print("%s；赢了 %d 场，生命 %d/%d" % [ending, info.wins, info.life, info.max_life])
-	print("每个回合：%s" % " ".join(info.results.map(func(r): return {"win": "胜", "draw": "平", "loss": "负"}[r])))
+	print("每个回合：%s" % " ".join(info.results.map(func(r): return Common.RESULTS[r])))
 	print("拿到的天赋：%s" % ("；".join(info.talents.map(func(id): return TalentDB.desc(id))) if info.talents else "（没有）"))
 	print("最后的阵容：%s" % LineupCode.write(info.lineup))
 	if copy:
@@ -105,35 +106,35 @@ func _event(e: Dictionary) -> String:
 		"lock":
 			return "锁定商店" if e.locked else "解锁商店"
 		"buy":
-			return "买了商店第 %d 格的 %s，花 %d 金币" % [e.slot + 1, _name(e.card), e.cost]
+			return "买了商店第 %d 格的 %s，花 %d 金币" % [e.slot + 1, Common.name_of(e.card), e.cost]
 		"sell":
-			return "卖了%s的 %s，得 %d 金币" % [_place(e.from), _name(e.card), e.price]
+			return "卖了%s的 %s，得 %d 金币" % [_place(e.from), Common.name_of(e.card), e.price]
 		"gain":
-			return "得到 %s，放在%s" % [_name(e.card), _place(e.to)]
+			return "得到 %s，放在%s" % [Common.name_of(e.card), _place(e.to)]
 		"lose":
-			return "失去%s的 %s" % [_place(e.from), _name(e.card)]
+			return "失去%s的 %s" % [_place(e.from), Common.name_of(e.card)]
 		"unequip":
-			return "装备 %s 从%s回到%s" % [_name(e.card), _place(e.from), _place(e.to)]
+			return "装备 %s 从%s回到%s" % [Common.name_of(e.card), _place(e.from), _place(e.to)]
 		"move":
-			return "%s：%s → %s" % [_name(e.card), _place(e.from), _place(e.to)]
+			return "%s：%s → %s" % [Common.name_of(e.card), _place(e.from), _place(e.to)]
 		"equip":
-			return "装备 %s 装到%s的角色身上" % [_name(e.card), _place(e.at)]
+			return "装备 %s 装到%s的角色身上" % [Common.name_of(e.card), _place(e.at)]
 		"awaken":
-			return "三张合成 %s，落在%s" % [_name(e.card), _place(e.at)]
+			return "三张合成 %s，落在%s" % [Common.name_of(e.card), _place(e.at)]
 		"use":
 			if e.has("cards"):
-				return "打开%s的 %s，摆出：%s" % [_place(e.from), _name(e.card), "、".join(e.cards.map(_star_name))]
+				return "打开%s的 %s，摆出：%s" % [_place(e.from), Common.name_of(e.card), "、".join(e.cards.map(_star_name))]
 			if e.has("at"):
-				return "用了%s的 %s，对着%s的 %s" % [_place(e.from), _name(e.card), _place(e.at), _name(run.player.item_at(e.at).get("card", ""))]
-			return "用了%s的 %s" % [_place(e.from), _name(e.card)]
+				return "用了%s的 %s，对着%s的 %s" % [_place(e.from), Common.name_of(e.card), _place(e.at), Common.name_of(run.player.item_at(e.at).get("card", ""))]
+			return "用了%s的 %s" % [_place(e.from), Common.name_of(e.card)]
 		"replace":
-			return "%s的 %s 换成 %s" % [_place(e.at), _name(e.old), _name(e.card)]
+			return "%s的 %s 换成 %s" % [_place(e.at), Common.name_of(e.old), Common.name_of(e.card)]
 		"choose":
 			if e.kind == "talent":
 				return "选了第 %d 个位置的天赋，其余放回天赋池" % (e.index + 1)
 			if e.kind == "event" and not e.has("card"):
 				return "选了事件：%s" % EventDB.event_name(e.event)
-			return "选了第 %d 张 %s，其余放回牌库" % [e.index + 1, _name(e.card)]
+			return "选了第 %d 张 %s，其余放回牌库" % [e.index + 1, Common.name_of(e.card)]
 		"offer":
 			if e.kind == "pick":
 				return "天赋摆出：%s，选 1 张" % "、".join(e.cards.map(_star_name))
@@ -166,11 +167,11 @@ func _event(e: Dictionary) -> String:
 		"gold":
 			return "金币 %+d" % e.gold
 		"take":
-			return "从商店第 %d 格拿走 %s（不花钱）" % [e.slot + 1, _name(e.card)]
+			return "从商店第 %d 格拿走 %s（不花钱）" % [e.slot + 1, Common.name_of(e.card)]
 		"talent_quality":
 			return "第 %d 次天赋的品质变成%s色" % [e.stage, QUALITY[e.quality]]
 		"tag":
-			return "%s的 %s：%s" % [_place(e.at), _name(e.card), CardTags.text(e.tag)]
+			return "%s的 %s：%s" % [_place(e.at), Common.name_of(e.card), CardTags.text(e.tag)]
 		"foes":
 			return "抽了两个对手和各自的卡包"
 		"pick":
@@ -199,8 +200,8 @@ func _print_foes() -> void:
 	print("  这个回合的对手（回合表的档 %d，天赋的补偿 %+.2f 档）：" % [tier, run.talent_shift()])
 	for i in run.foes.size():
 		var foe: Dictionary = run.foes[i]
-		var reward := "精英的奖励" if foe.get("elite", "") else _name(foe.pack)
-		print("    %s · 第 %d 档 · %s · 赢了给 %s：%s" % ["精英" if foe.get("elite", "") else "强" if foe.strong else "弱", foe.tier, foe.system,
+		var reward := "精英的奖励" if foe.get("elite", "") else Common.name_of(foe.pack)
+		print("    %s · 第 %d 档 · %s · 赢了给 %s：%s" % [Common.foe_kind(foe), foe.tier, foe.system,
 			reward, LineupCode.write(AdventureRun.lineup_of(foe.code))])
 
 
@@ -230,19 +231,13 @@ func _place(at: Array) -> String:
 	return "商店第 %d 格" % (at[1] + 1)
 
 
-func _name(id: String) -> String:
-	if ItemDB.has(id):
-		return ItemDB.item_name(id)
-	return CardDB.card_name(id) if CardDB.has(id) else id
-
-
 func _star_name(id: String) -> String:
-	return "%s %d★" % [_name(id), CardDB.card(id).star]
+	return "%s %d★" % [Common.name_of(id), CardDB.card(id).star]
 
 
 func _item(item: Dictionary) -> String:
-	var text := _name(item.card)
-	return text + "+" + _name(RunState.equip_id(item)) if RunState.equip_id(item) else text
+	var text := Common.name_of(item.card)
+	return text + "+" + Common.name_of(RunState.equip_id(item)) if RunState.equip_id(item) else text
 
 
 func _json(data: Variant) -> Variant:
