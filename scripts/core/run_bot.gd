@@ -12,7 +12,9 @@ extends RefCounted
 ## 别的（复制器、进化、重铸、置换、呼朋引伴）给场上星级最高的，场上没有能用的就给手牌里的第一个；
 ## 成长装备（特殊技能是每回合开始时携带的角色战斗力永久 +N，CardDB.GROW）拿到就给场上还没带它的角色带上：先给没有特殊技能的
 ## （带上它会盖掉角色自己的特殊技能），一样的先给没带装备的；都带着装备时换下来的回到手牌；
-## 摆出来的牌选自己已有张数最多的那张（一样多选前面的）；再运营；选对手按 pick_mode：weak 一直选弱的，
+## 摆出来的牌选自己已有张数最多的那张（一样多选前面的）；事件（docs/plans/events.md）用最简单的选法：选摆出来的第一个，
+## 选项从前往后第一个能办的就办（目标取第一个能用的，熔炼这种两张的再取和它配的第一张），一个都办不了就放弃或停下；
+## 再运营；选对手按 pick_mode：weak 一直选弱的，
 ## strong 打得过（开战前先算一遍）就选强的。不重来。
 
 ## 刷新时手里至少要有这么多金币
@@ -87,12 +89,15 @@ func _score(at: Array, tagging: bool) -> int:
 	return CardDB.combine(unit.card, RunState.equip_id(unit), tags.card, tags.equip).strength
 
 
-## 待选的都选完：天赋先选（第一个位置的），再选待选的牌（最上面的先选，选自己已有张数最多的那张）
+## 待选的都选完：天赋先选（第一个位置的），再选待选的牌（最上面的先选，选自己已有张数最多的那张），再处理事件（handle_event）
 func resolve() -> void:
 	while state.waiting():
 		var talent := state.talent_offer()
 		if talent:
 			_do("选天赋 %s" % TalentDB.desc(talent.slots[0][0]), state.choose_talent(0))
+			continue
+		if state.card_offer().is_empty():
+			handle_event()
 			continue
 		var cards: Array = state.card_offer().cards
 		var best := 0
@@ -100,6 +105,28 @@ func resolve() -> void:
 			if state.owned(cards[k]) > state.owned(cards[best]):
 				best = k
 		_do("选 %s" % CardDB.card_name(cards[best]), state.choose_card(best))
+
+
+## 处理事件的一步：还没选就选第一个；选了就办第一个能办的选项，一个都办不了就放弃或停下
+func handle_event() -> void:
+	var head := state.event_offer()
+	if head.event == "":
+		_do("选事件 %s" % EventDB.event_name(head.offer[0]), state.choose_event(0))
+		return
+	var options := state.event_options()
+	for option in options.size():
+		if state.can_event_option(option) != "":
+			continue
+		var targets := []
+		if options[option].has("act"):
+			targets.append(state.event_targets(option)[0])
+			if state.event_def().get("pair", false):
+				targets.append(state.event_targets(option, targets)[0])
+		var on := " 对 %s" % ", ".join(targets.map(func(at): return CardDB.card_name(state.item_at(at).card))) if targets else ""
+		var name: String = TranslationServer.translate("event_option.%s.%s" % [head.event, options[option].id]) if state.event_def().has("options") else ""
+		_do("办事件 %s%s%s" % [EventDB.event_name(head.event), "：" + name if name else "", on], state.event_step(option, targets))
+		return
+	_do("%s事件 %s" % ["停下" if head.steps > 0 else "放弃", EventDB.event_name(head.event)], state.skip_event())
 
 
 ## 选哪个对手：WEAK 是 0；STRONG 是打得过强的就 1，否则 0

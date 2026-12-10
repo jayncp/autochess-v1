@@ -1,7 +1,7 @@
 class_name RunConfig
 extends RefCounted
 ## 对局设定（docs/plans/run-state.md 3.2）：一局开始时定下来、中途不变的东西。纯逻辑。
-## 有经济规则、卡池、种子；冒险模式（AdventureRun）另有难度、回合表、对手库、天赋的定义和这一局三次天赋的品质
+## 有经济规则、卡池、种子；冒险模式（AdventureRun）另有难度、回合表、对手库、天赋和特殊事件的定义、这一局三次天赋的品质
 ## （docs/plans/adventure-logic.md 3.1）。以后的挑战条件、规则版本都加在这里。多人时所有玩家相同的东西放这里，每个玩家不同的放 RunState。
 ## 规则不直接读这里的经济规则：开局时 RunState 复制一份（按玩家存的数），以后天赋改的是那一份。
 
@@ -23,6 +23,8 @@ var adventure := {}
 var opponents: Array = []
 ## 天赋的定义：id -> 数据（TalentDB 的格式），每个玩家的天赋池就是这些；不是冒险模式时是空的。测试可以换成几条测试用的
 var talents := {}
+## 特殊事件的定义：id -> 数据（EventDB 的格式），事件的回合从这些里抽；不是冒险模式时是空的。测试可以换成几个测试用的
+var events := {}
 ## 这一局三次天赋的品质（1 银、2 金、3 彩），开局时由流程从 talent_orders 里抽一种（AdventureRun）；玩家看不到
 var talent_order: Array = []
 
@@ -33,13 +35,14 @@ func _init(seed_value := 0, economy_rules := {}, card_ids := []) -> void:
 	cards = card_ids if card_ids else CardDB.all().keys()
 
 
-## 冒险模式一局的设定：正式的经济规则、全部原卡，读这个难度的回合表、对手库，单人的天赋
+## 冒险模式一局的设定：正式的经济规则、全部原卡，读这个难度的回合表、对手库，单人的天赋，特殊事件
 static func for_adventure(seed_value: int, difficulty_name := "easy") -> RunConfig:
 	var config := RunConfig.new(seed_value)
 	config.difficulty = difficulty_name
 	config.adventure = load_adventure(difficulty_name)
 	config.opponents = load_opponents()
 	config.talents = TalentDB.solo()
+	config.events = EventDB.all()
 	return config
 
 
@@ -62,7 +65,14 @@ static func load_adventure(difficulty_name: String) -> Dictionary:
 	rules.strong_gap = int(rules.strong_gap)
 	for r in rules.rounds:
 		r.tier = int(r.tier)
+		for key in r.event:
+			r.event[key] = int(r.event[key])
 	return rules
+
+
+## 卡包的分组（回合表文件里的 pack_groups，事件的写法检查用）
+static func load_pack_groups() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(ADVENTURE_PATH)).pack_groups
 
 
 static func load_opponents() -> Array:

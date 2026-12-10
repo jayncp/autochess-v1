@@ -305,6 +305,15 @@ item_desc.force_field,对角色使用，永久附加 1 层庇护
 item_desc.seize_chance,对角色使用，永久附加一个随机的、自己没有的时机
 item_desc.all_seeing_eye,对角色使用，永久附加全部三个时机
 item_desc.call_friends,对角色使用，获得 4 张和它有共同种族的随机角色
+event.supply,补给
+event_desc.supply,五样里选一样
+event_option.supply.packs,牌包
+event_option.supply.life,生命
+event_option.supply.refresh,刷新
+event_option.supply.xp,经验
+event_option.supply.equip,装备
+event.devil,魔鬼交易
+event_desc.devil,生命和生命上限各 −1，换一份奖励
 talent_category.resource,直接给资源
 talent_category.income,每回合的收入
 talent_category.interest,利息和存钱

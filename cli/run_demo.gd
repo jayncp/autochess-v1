@@ -1,7 +1,8 @@
 extends SceneTree
 ## 冒险模式一局的演示（just run-demo）：固定的种子、正式的数据，机器人（RunBot）从第 1 回合打到通关或出局。
-## 每一步打印操作、发生了什么和之后的金币、等级、生命：进入回合（发钱、利息、商店、两个对手和卡包、天赋的回合摆出的 6 张）、
-## 选天赋、天赋触发了什么、开卡包和选哪张、买卖摆阵、选哪个对手、战斗结果、结算（财富、生命、卡包进手牌）；
+## 每一步打印操作、发生了什么和之后的金币、等级、生命：进入回合（发钱、利息、商店、两个对手和卡包、天赋的回合摆出的 6 张、
+## 事件的回合摆出的两个事件）、选天赋、天赋触发了什么、选事件和办了什么、开卡包和选哪张、买卖摆阵、选哪个对手、战斗结果、
+## 结算（财富、生命、卡包进手牌）；
 ## 回合开始和开战前打印商店、手牌、队列。
 ## 规则见 docs/plans/adventure-logic.md 第 3 节。
 ## 中途（第 rounds/2 回合开始时）存一次档（经过 JSON）读回来，接着用同样的打法打，最后核对和不存读的那一局逐项相同。
@@ -139,12 +140,18 @@ func _event(e: Dictionary) -> String:
 		"choose":
 			if e.kind == "talent":
 				return "选了第 %d 个位置的天赋，其余放回天赋池" % (e.index + 1)
+			if e.kind == "event" and not e.has("card"):
+				return "选了事件：%s" % EventDB.event_name(e.event)
 			return "选了第 %d 张 %s，其余放回牌库" % [e.index + 1, _name(e.card)]
 		"offer":
 			if e.kind == "pick":
 				return "天赋摆出：%s，选 1 张" % "、".join(e.cards.map(_star_name))
 			if e.kind == "swap":
 				return "置换摆出：%s，选 1 张换掉它" % "、".join(e.cards.map(_star_name))
+			if e.kind == "event" and e.has("events"):
+				return "摆出两个事件：%s" % "、".join(e.events.map(EventDB.event_name))
+			if e.kind == "event":
+				return "事件摆出：%s，选 1 张" % "、".join(e.cards.map(_star_name))
 			var lines := ["第 %d 次天赋（%s色），摆出 6 张：" % [e.stage, QUALITY[e.quality]]]
 			for i in e.slots.size():
 				var slot: Array = e.slots[i]
@@ -177,7 +184,12 @@ func _event(e: Dictionary) -> String:
 		"fortune":
 			return "财富的金币 +%d" % e.gold
 		"life":
-			return "生命 %d → %d" % [e.life - e.change, e.life]
+			return "生命 %d → %d%s" % [e.life - e.change, e.life, "，上限 %d" % e.max_life if e.has("max_life") else ""]
+		"event_step":
+			var on := "，对着%s" % "、".join(e.at.map(_place)) if e.at else ""
+			return "办事件 %s%s%s%s" % [EventDB.event_name(e.event), _option_name(e.event, e.option), on, "，花 %d 金币" % e.cost if e.cost else ""]
+		"event_end":
+			return "事件 %s %s" % [EventDB.event_name(e.event), {"done": "办完了", "skip": "放弃了"}[e.end]]
 		"end":
 			return {"out": "生命到 0，出局", "clear": "打赢最后一个回合，通关", "stop": "最后一个回合没打赢，结束这一局"}[e.end]
 	return str(e)
@@ -200,6 +212,12 @@ func _print_board() -> void:
 	print("  商店：%s" % " | ".join(shop))
 	print("  手牌：%s" % ("、".join(s.hand.map(_item)) if s.hand else "（空）"))
 	print("  阵容：%s" % (LineupCode.write(s.lineup()) if s.lineup() else "（空）"))
+
+
+## 事件的第 option 个选项的名字（前面带冒号）；只有一种做法的是 ""
+func _option_name(event: String, option: int) -> String:
+	var options: Array = EventDB.event(event).get("options", [])
+	return "：" + TranslationServer.translate("event_option.%s.%s" % [event, options[option].id]) if option < options.size() else ""
 
 
 func _place(at: Array) -> String:

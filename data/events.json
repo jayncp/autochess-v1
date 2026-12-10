@@ -1,0 +1,15 @@
+[
+{"id": "supply", "steps": 1, "skip": true, "options": [
+  {"id": "packs", "effects": [{"do": "pack", "count": 2, "packs": {"by_turn": [[1, ["race_low", "equip_low"]], [9, ["star_3"]], [13, ["race_high", "star_4"]]]}}]},
+  {"id": "life", "effects": [{"do": "life", "amount": 1}]},
+  {"id": "refresh", "effects": [{"do": "free_refreshes", "amount": 15}]},
+  {"id": "xp", "effects": [{"do": "xp", "amount": 15}]},
+  {"id": "equip", "effects": [{"do": "card", "filter": {"type": "equipment"}, "star": {"by_turn": [[1, [3, 4]], [9, 4], [13, 5]]}}]}
+]},
+{"id": "devil", "steps": 0, "skip": false, "min_life": 2, "effects": [
+  {"do": "life", "amount": -1, "cap": -1},
+  {"do": "card", "filter": {"type": "character"}, "star": {"by_turn": [[1, 4], [9, 5]]}},
+  {"do": "card", "filter": {"type": "equipment"}, "star": {"by_turn": [[1, 4], [13, 5]]}},
+  {"do": "gold", "amount": {"by_turn": [[1, 0], [13, 10]]}}
+]}
+]

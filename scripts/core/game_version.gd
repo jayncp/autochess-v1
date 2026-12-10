@@ -1,11 +1,11 @@
 class_name GameVersion
 ## 游戏的版本号和数据的指纹（规则见 docs/decisions.md、docs/design/save-data.md 第 5 节）。
 ## - 版本号在项目设置里（application/config/version），手动改：每个阶段性成果加中间一位，中间的试玩包加最后一位；
-## - 数据的指纹：八个数据文件内容的校验值（SHA-256 的前 16 位十六进制），第一次用到时算一次，之后不变（游戏运行中数据不会变）。
+## - 数据的指纹：九个数据文件内容的校验值（SHA-256 的前 16 位十六进制），第一次用到时算一次，之后不变（游戏运行中数据不会变）。
 ##   文字、卡图、界面不算。对局记录按它判断能不能重演、重看战斗。
 
 ## 算指纹的数据文件（res://data/<名字>.json，按这个顺序）：冒险模式一局用到的数据都在里面（闯关的 levels 不算）
-const DATA_FILES := ["cards", "awakened", "derived", "talents", "items", "economy", "adventure", "opponents"]
+const DATA_FILES := ["cards", "awakened", "derived", "talents", "items", "events", "economy", "adventure", "opponents"]
 
 static var _fingerprint := ""
 

@@ -76,11 +76,15 @@ func _test_talent_data() -> void:
 			dos[e.do] = true
 	_same(bad, [], "写法不认得、没有说明或草稿编号重复的天赋")
 	_same(TalentEngine.WHENS.keys().filter(func(w): return not whens.has(w)), [], "没有天赋用到的时机")
-	# 对着一张牌做的那几种由效果牌用（data/items.json 里 kind 是 target 的）
+	# 对着一张牌做的那几种由效果牌用（data/items.json 里 kind 是 target 的），事件用的几种由事件用（data/events.json）
 	for item in ItemDB.all().values():
 		if item.kind == "target":
 			dos[item.do] = true
-	_same(TalentEngine.DOS.keys().filter(func(d): return not dos.has(d)), [], "没有天赋、效果牌用到的效果")
+	for event in EventDB.all().values():
+		for turn in [1, 20]:
+			for e in EventDB._effects_of(EventDB.at_turn(event, turn)) + EventDB._acts_of(EventDB.at_turn(event, turn)):
+				dos[e.do] = true
+	_same(TalentEngine.DOS.keys().filter(func(d): return not dos.has(d)), [], "没有天赋、效果牌、事件用到的效果")
 	var rules := RunConfig.load_adventure("easy")
 	var orders: Array = rules.talent_orders.duplicate()
 	orders.sort()

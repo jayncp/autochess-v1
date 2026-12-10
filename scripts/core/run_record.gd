@@ -11,13 +11,15 @@ extends RefCounted
 ## 重演（replay）：按记录从第一个回合打一遍，每一步照原样调同一个操作，每回合核对开始时的状态、每次开战的结果，对不上就停下来报是第几回合。
 ## 能不能重演、重看战斗（replayable）：记录格式、战斗规则、对局状态的版本和每个回合的数据指纹都要和现在的游戏一样。
 ##
-## 正在打的一局在 <dir>/current.json，和 run.json 同一个时机写（进入回合、选定天赋、选定对手、开战）。退出再进来接着记，先记一笔 resume
-## （读回最近的存档点：回合开始、选定天赋或选定对手那一刻）。一局结束（out、clear、stop）或放弃（abandon：开了新的一局）时写成
+## 正在打的一局在 <dir>/current.json，和 run.json 同一个时机写（进入回合、选定天赋、选定事件、事件办完或放弃、选定对手、开战）。
+## 存档点的那一笔带 save（AdventureRun.is_save_point）。退出再进来接着记，先记一笔 resume（读回最近的存档点：回合开始、
+## 带 save 的那一笔或选定对手那一刻）。一局结束（out、clear、stop）或放弃（abandon：开了新的一局）时写成
 ## <dir>/<结束的时间>-<结果>.json.gz，留最近 LIMIT 局，更早的删掉。标记了"留着"的文件名结尾加 -keep（set_kept 改名），
 ## 不删，也不算在 LIMIT 局里；清理只看文件名，不读文件。
 
-## 记录格式的版本：文件的结构变了加一（2：阵容的单位是一项 {card, equip}；3：单位带标签，对局状态里的牌是 {card, tags, equip}）
-const FORMAT := 3
+## 记录格式的版本：文件的结构变了加一（2：阵容的单位是一项 {card, equip}；3：单位带标签，对局状态里的牌是 {card, tags, equip}；
+## 4：特殊事件：回合的 event，存档点的那一笔带 save）
+const FORMAT := 4
 ## 留最近几局（标记了"留着"的不算）
 const LIMIT := 100
 const CURRENT := "current.json"
@@ -270,7 +272,7 @@ static func fingerprints(record: Dictionary) -> Array:
 
 
 ## 一个回合里最后算数的操作：去掉被退回去的（重来退回选定对手那一刻，调整阵容退回开战前，
-## 读档退回最近的存档点：回合开始、选定天赋这类（AdventureRun.SAVE_OPS）或选定对手）
+## 读档退回最近的存档点：回合开始、带 save 的那一笔（选定天赋、选定事件、事件办完这类，AdventureRun.is_save_point）或选定对手）
 static func effective(ops: Array) -> Array:
 	var kept := []
 	var at_pick := 0
@@ -291,8 +293,7 @@ static func effective(ops: Array) -> Array:
 				kept.append(entry)
 				if entry.op == "pick_opponent":
 					at_pick = kept.size()
-				# 同 AdventureRun.save_point：选定对手之后的不算存档点
-				if entry.op == "pick_opponent" or entry.op in AdventureRun.SAVE_OPS and at_pick == 0:
+				if entry.op == "pick_opponent" or entry.get("save", false):
 					at_save = kept.size()
 	return kept
 
@@ -356,7 +357,7 @@ func _on_op(op: String, args: Array, events: Array) -> void:
 		if op == "settle":
 			_after_settle()
 		return
-	_add(op, args, events)
+	var entry := _add(op, args, events)
 	var run := _adventure()
 	var round: Dictionary = data.rounds[-1]
 	match op:
@@ -376,18 +377,19 @@ func _on_op(op: String, args: Array, events: Array) -> void:
 		"settle":
 			round.result = run.results[-1]
 			_after_settle()
-	if op in AdventureRun.SAVE_OPS and run.picked < 0:
+	if run.is_save_point(op):
+		entry.save = true
 		_save()
 
 
-## 记一笔：操作名、参数，操作针对的牌或天赋（第一件事里的 card、talent、item：买的、卖的、摆的牌，用的效果牌，选的牌和哪个卡包，
-## 选的、删的天赋）。返回记下的这一笔
+## 记一笔：操作名、参数，操作针对的牌、天赋或事件（第一件事里的 card、talent、item、event：买的、卖的、摆的牌，用的效果牌，
+## 选的牌和哪个卡包，选的、删的天赋，选的、办的事件）。返回记下的这一笔
 func _add(op: String, args: Array, events: Array) -> Dictionary:
 	var entry := {"op": op, "args": args.duplicate(true)}
 	if data.rounds.is_empty():
 		return entry
 	if events:
-		for key in ["card", "talent", "item"]:
+		for key in ["card", "talent", "item", "event"]:
 			var id = events[0].get(key)
 			if id is String and id != "":
 				entry[key] = id
@@ -425,19 +427,27 @@ func _open_round() -> void:
 		"lineup": [],
 		"talents": [],
 		"packs": [],
+		"event": {"offer": run.player.event_offer().get("offer", []).duplicate(), "event": "", "end": "", "steps": 0},
 		"start": run.to_dict(),
 		"ops": [],
 		"battles": [],
 	})
 
 
-## 回合的概要里从操作和状态算的：这个回合拿到的天赋（含别的天赋给的），开的卡包和选的牌（被退回去的不算）
+## 回合的概要里从操作和状态算的：这个回合拿到的天赋（含别的天赋给的），开的卡包和选的牌（被退回去的不算），
+## 事件选了哪个、怎么结束的、办了几步（RunState.event_log 里这个回合的那一项；还没处理完时是选了的那个）
 func _summarize(round: Dictionary) -> void:
 	var run := _adventure()
 	if run == null:
 		return
 	var turn := int(round.turn)
 	round.talents = run.player.talents.filter(func(entry): return entry.turn == turn).map(func(entry): return entry.id)
+	var logged: Array = run.player.event_log.filter(func(entry): return entry.turn == turn)
+	var head: Dictionary = run.player.event_offer() if run.player.turn == turn else {}
+	var info: Dictionary = logged[-1] if logged else {"event": head.get("event", ""), "end": "", "steps": head.get("steps", 0)}
+	round.event.event = info.event
+	round.event.end = info.end
+	round.event.steps = int(info.steps)
 	round.packs = effective(round.ops).filter(func(entry): return entry.op == "choose_card" and entry.has("item")) \
 		.map(func(entry): return {"item": entry.item, "card": entry.card})
 

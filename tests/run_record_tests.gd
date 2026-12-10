@@ -246,7 +246,7 @@ func _test_resume_fresh() -> void:
 	_clean()
 
 
-## 选定天赋之后存一次档（AdventureRun.SAVE_OPS、save_point）：run.json、current.json 都写，连同选定之前的买卖；选定之前退出回到回合开始，
+## 选定天赋之后存一次档（AdventureRun.SAVE_OPS、is_save_point）：run.json、current.json 都写，连同选定之前的买卖；选定之前退出回到回合开始，
 ## 之后退出回到选定那一刻；对局记录里读档退回到最近的存档点（RunRecord.effective），整局重演对得上。
 ## 不接记录的另一局：一个回合里选两次各存一次；全场进化这种选定时随机的，读档之后和选定时一样、接着打也一样；
 ## 选定对手之后不存（重来这回合读的选定对手那一刻不会被盖掉）
@@ -281,7 +281,7 @@ func _test_talent_save_point() -> void:
 	_same(RunRecord.effective([{"op": "buy"}, {"op": "choose_talent"}, {"op": "pick_opponent"}, {"op": "battle"}, {"op": "retry"}, {"op": "buy"},
 		{"op": "resume"}]).map(func(e): return e.op), ["buy", "choose_talent", "pick_opponent"], "重来、读档之后还是退回选定对手那一刻")
 	_same(RunRecord.effective([{"op": "pick_opponent"}, {"op": "choose_talent"}, {"op": "resume"}]).map(func(e): return e.op), ["pick_opponent"],
-		"选定对手之后的选定天赋不算存档点（同 AdventureRun.save_point）")
+		"选定对手之后的选定天赋不算存档点（同 AdventureRun.is_save_point，记录里那一笔不带 save）")
 	var replayed := RunRecord.replay(record)
 	_check(replayed.ok and replayed.rounds == record.rounds.size(), "选定天赋之后读档过的一局，重演都对上：%s" % replayed)
 	AdventureRun.current = null

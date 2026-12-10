@@ -10,6 +10,8 @@ class_name TalentEngine
 ## 对着一张牌做（docs/plans/target-items.md 第 3 节）：对着目标用的效果牌（以后的特殊事件也用）的效果也登记在 DOS 里，
 ## 带 target 的那几种：aim(state, e, at) 是能不能对 at 的牌做（"" 是能），act(state, e, at, source) 做一次、返回发生了什么
 ## （source 是效果牌的 id，打标签时是标签的来源）。天赋不能直接用这几种。
+## 特殊事件（docs/plans/events.md，EventDB）也用这两张表：一次性的"做什么"不带"什么时候"，由 run 直接做一次（run_problems 查写法）；
+## 只给事件用的几种（生命 life、卡包 pack）也登记在 DOS 里。ready(state, e) 是这一项现在做了有没有用（"" 是有，没写就是有）。
 ## 全队的加成（team，docs/plans/card-tags.md 第 5 节）不存在牌上：rebuild 只记下有哪几条，问牌的标签时按场上的阵容现算（team_tags）；
 ## "给谁"、条件各是一张登记表（UNIT_FILTERS、NEEDS），加一种只动那一处。
 
@@ -49,6 +51,9 @@ static var DOS := {
 	"team": {"passive": true, "check": _check_team, "apply": _apply_team},
 	"tag": {"check": _check_tag, "run": _do_tag},
 	"each": {"check": _check_each, "run": _do_each},
+	# 事件用的（docs/plans/events.md）
+	"life": {"check": _check_life, "run": _do_life, "ready": _ready_life},
+	"pack": {"check": _check_pack, "run": _do_pack},
 	# 对着一张牌做（效果牌、以后的事件）
 	"copy": {"target": true, "aim": _aim_any, "act": _act_copy},
 	"evolve": {"target": true, "aim": _aim_evolve, "act": _act_evolve},
@@ -188,6 +193,26 @@ static func act_problems(e: Dictionary) -> Array:
 	if not DOS.has(action) or not DOS[action].get("target", false):
 		return ["do %s 不是对着一张牌做的效果" % action]
 	return DOS[action].check.call(e) if DOS[action].has("check") else []
+
+
+## 不带"什么时候"、直接做一次的效果（事件的）的问题，没有则为空：do 认得、是一次性的（不是一直生效的、不是对着一张牌做的），参数对
+static func run_problems(e: Dictionary) -> Array:
+	var action = e.get("do")
+	if not DOS.has(action) or DOS[action].get("passive", false) or DOS[action].get("target", false):
+		return ["do %s 不是一次性的效果" % action]
+	return DOS[action].check.call(e) if DOS[action].has("check") else []
+
+
+## 直接做一次 e（事件的效果；source 是事件的 id，记在"这条天赋"的位置上）：返回发生了什么。不检查、不触发天赋（调用的地方做）
+static func run(state: RunState, e: Dictionary, source: String) -> Array:
+	var entry := {"id": source, "turn": state.turn, "stage": 0, "from": "", "counts": [], "fired": [], "kept": "", "stored": 0}
+	return DOS[e.do].run.call(state, entry, e, {})
+
+
+## e 现在做了有没有用："" 是有，否则是原因（生命满了时恢复生命是 full）
+static func ready(state: RunState, e: Dictionary) -> String:
+	var check = DOS[e.do].get("ready")
+	return check.call(state, e) if check else ""
 
 
 ## 能不能对 at 的牌做 e（类型、星级由调用的地方先查）："" 是能，否则是原因
@@ -680,6 +705,53 @@ static func _do_each(state: RunState, entry: Dictionary, e: Dictionary, _ev: Dic
 		var at := state.position_of(item)
 		if at and aim(state, e.act, at) == "":
 			events.append_array(act(state, e.act, at, entry.id))
+	return events
+
+
+# ---- 做什么：事件用的（docs/plans/events.md）----
+
+## 生命：amount 恢复（正）或扣掉（负）几点，cap 生命的上限加减几点（可以不写）；先改上限，生命在 0 和上限之间
+static func _check_life(e: Dictionary) -> Array:
+	if not e.get("amount") is int or not e.get("cap", 0) is int:
+		return ["life 要写 amount（整数），可以写 cap（整数）"]
+	return []
+
+
+static func _do_life(state: RunState, _entry: Dictionary, e: Dictionary, _ev: Dictionary) -> Array:
+	var cap: int = e.get("cap", 0)
+	var before := state.life
+	state.max_life = maxi(state.max_life + cap, 1)
+	state.life = clampi(state.life + e.amount, 0, state.max_life)
+	if state.life == before and cap == 0:
+		return []
+	var changed := {"type": "life", "change": state.life - before, "life": state.life}
+	if cap:
+		changed["max_life"] = state.max_life
+	return [changed]
+
+
+## 只恢复、不动上限时，生命满了就没有用
+static func _ready_life(state: RunState, e: Dictionary) -> String:
+	return "full" if e.amount > 0 and e.get("cap", 0) == 0 and state.life >= state.max_life else ""
+
+
+## 卡包：从 packs（卡包的 id 或回合表的分组）里随机拿 count 个（每个分别抽；抽到分组再在组里抽一种），放进手牌
+static func _check_pack(e: Dictionary) -> Array:
+	var packs = e.get("packs")
+	var groups := RunConfig.load_pack_groups()
+	if not packs is Array or packs.is_empty() or packs.any(func(p): return not (groups.has(p) or p is String and ItemDB.has(p) and ItemDB.item(p).kind == "pack")):
+		return ["pack 的 packs 要写几个卡包或分组"]
+	return [] if e.get("count", DEFAULTS.count) is int and e.get("count", DEFAULTS.count) > 0 else ["count 要是正整数"]
+
+
+static func _do_pack(state: RunState, _entry: Dictionary, e: Dictionary, _ev: Dictionary) -> Array:
+	var groups: Dictionary = state.config.adventure.get("pack_groups", {})
+	var events := []
+	for n in e.get("count", DEFAULTS.count):
+		var pack: String = e.packs[state.rng.randi_range(0, e.packs.size() - 1)]
+		if groups.has(pack):
+			pack = groups[pack][state.rng.randi_range(0, groups[pack].size() - 1)]
+		events.append_array(state._gain(pack))
 	return events
 
 

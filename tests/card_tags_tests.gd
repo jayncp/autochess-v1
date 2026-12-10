@@ -201,10 +201,10 @@ func _test_state_tags() -> void:
 	state.drop([H, 0], [L, 0])
 	_same(state.lineup(), [["tiger", "lionheart", [own], [gear]]], "交给战斗的阵容")
 	var data: Dictionary = _json(state.to_dict())
-	_same(RunState.unknown(data, state.config.talents), [], "认得的标签")
+	_same(RunState.unknown(data, state.config.talents, state.config.events), [], "认得的标签")
 	data.hand[0].tags.append({"kind": "grow", "source": "t9"})
 	data.lineup[0].equip.tags.append({"kind": "strength"})
-	_same(RunState.unknown(data, state.config.talents), ["grow", "strength"], "认不得的标签（以后版本的）算认不得")
+	_same(RunState.unknown(data, state.config.talents, state.config.events), ["grow", "strength"], "认不得的标签（以后版本的）算认不得")
 
 
 ## 全队的加成：开一局，场上只放这几张（从卡位 0 起，空字符串是空着），拿到 effects 这条天赋（id 是 tt）
