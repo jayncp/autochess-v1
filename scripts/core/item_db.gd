@@ -13,8 +13,6 @@ const PATH := "res://data/items.json"
 const KINDS := ["pack", "level", "clearance", "target"]
 ## 对着一张牌用的 target 能写的键
 const TARGET_KEYS := ["type", "star"]
-## 卡包的条件能写的键（CardPool.card_filter 的写法）
-const FILTER_KEYS := ["type", "star", "races"]
 
 static var _items := {}
 
@@ -63,8 +61,7 @@ static func problems(item: Dictionary) -> Array:
 		var target = item.get("target")
 		if not target is Dictionary or not target.get("type") in CardDB.TYPES or target.keys().any(func(k): return not k in TARGET_KEYS):
 			bad.append("target 要写 type（%s），可以写 star" % ", ".join(CardDB.TYPES))
-		elif target.has("star") and not (target.star in [1, 2, 3, 4, 5] or target.star is Array and target.star.size() == 2
-				and target.star.all(func(n): return n in [1, 2, 3, 4, 5]) and target.star[0] <= target.star[1]):
+		elif target.has("star") and not CardPool.star_ok(target.star):
 			bad.append("target 的 star 要是 1–5 或 [最低, 最高]")
 		bad.append_array(TalentEngine.act_problems(item))
 		return bad
@@ -77,10 +74,9 @@ static func problems(item: Dictionary) -> Array:
 	if not item.get("count") is int or item.count < 1:
 		bad.append("count 要是正整数")
 	var filter = item.get("filter")
-	if not filter is Dictionary or filter.is_empty() or filter.keys().any(func(k): return not k in FILTER_KEYS):
-		bad.append("filter 只能写 %s" % ", ".join(FILTER_KEYS))
-	elif filter.has("type") and not filter.type in CardDB.TYPES or filter.get("races", []).any(func(r): return not r in CardDB.RACES):
-		bad.append("filter 的类型或种族不认得")
+	if filter is Dictionary and filter.is_empty():
+		bad.append("filter 要写条件")
+	bad.append_array(CardPool.filter_problems(filter))
 	var weights = item.get("star_weights")
 	if not weights is Array or weights.size() != 5 or weights.any(func(w): return not (w is float or w is int) or w < 0):
 		bad.append("star_weights 要是 5 个不小于 0 的数")

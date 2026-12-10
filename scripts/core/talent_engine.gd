@@ -94,7 +94,6 @@ const OPS := ["add", "mul", "set"]
 const BLOCKS := ["buy", "refresh", "level_up", "sell"]
 ## card 写的不是牌的 id 时：kept 是这条天赋记住的那张，event 是这件事那张牌（买的那张）
 const CARD_REFS := ["kept", "event"]
-const FILTER_KEYS := ["type", "star", "races"]
 
 static var _events := []
 
@@ -949,12 +948,12 @@ static func _amount(state: RunState, spec: Variant, entry: Dictionary, ev: Dicti
 	return mini(n, spec.max) if spec.has("max") else n
 
 
+## 给牌的条件（filter，CardPool.filter_problems）、按数量算的星级（star）、按商店概率（odds）的问题
 static func _filter_problems(e: Dictionary) -> Array:
 	var where = e.get("filter", {})
-	if not where is Dictionary or where.keys().any(func(k): return not k in FILTER_KEYS):
-		return ["filter 只能写 %s" % ", ".join(FILTER_KEYS)]
-	if where.has("type") and not where.type in CardDB.TYPES or where.get("races", []).any(func(r): return not r in CardDB.RACES):
-		return ["filter 的类型或种族不认得"]
+	var bad := CardPool.filter_problems(where)
+	if bad:
+		return bad
 	if e.has("star") and not amount_ok(e.star):
 		return ["star 的写法不认得"]
 	if e.has("odds") and (not e.odds is int or e.odds < 0 or not where.has("type")):

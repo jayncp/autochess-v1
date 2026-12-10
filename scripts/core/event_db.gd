@@ -121,8 +121,7 @@ static func _target_problems(target: Variant) -> Array:
 	types = types if types is Array else [types]
 	if types.is_empty() or types.any(func(t): return not t in CardDB.TYPES):
 		return ["target 的 type 要是 %s 里的一种或几种" % ", ".join(CardDB.TYPES)]
-	var star = target.get("star", 1)
-	if not (star in [1, 2, 3, 4, 5] or star is Array and star.size() == 2 and star.all(func(n): return n in [1, 2, 3, 4, 5]) and star[0] <= star[1]):
+	if not CardPool.star_ok(target.get("star", 1)):
 		return ["target 的 star 要是 1–5 或 [最低, 最高]"]
 	return [] if target.get("awakened", true) is bool else ["target 的 awakened 要写真假"]
 

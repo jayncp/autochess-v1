@@ -11,6 +11,8 @@ extends RefCounted
 ## 放回时的去向：回牌库，或这一局移除（以后天赋的删除、销毁）
 const RETURN := "return"
 const REMOVE := "remove"
+## 数据里（卡包、天赋给牌）写卡牌的条件能写的键（card_filter 的写法，exclude 只在代码里用）
+const FILTER_KEYS := ["type", "star", "races"]
 
 ## id -> 还剩几张（可以是负数）
 var counts := {}
@@ -103,6 +105,21 @@ static func card_filter(where: Dictionary) -> Callable:
 			if c.star < stars[0] or c.star > stars[1]:
 				return false
 		return not where.has("races") or c.get("races", []).any(func(r): return r in where.races)
+
+
+## 星级的写法：1 到 5 的一个数，或 [最低, 最高]
+static func star_ok(star: Variant) -> bool:
+	return star in [1, 2, 3, 4, 5] or star is Array and star.size() == 2 and star.all(func(n): return n in [1, 2, 3, 4, 5]) \
+		and star[0] <= star[1]
+
+
+## 数据里写的卡牌的条件（card_filter 的写法）的问题，没有则为空：只能写 FILTER_KEYS，类型、种族认得，星级见 star_ok
+static func filter_problems(filter: Variant) -> Array:
+	if not filter is Dictionary or filter.keys().any(func(k): return not k in FILTER_KEYS):
+		return ["filter 只能写 %s" % ", ".join(FILTER_KEYS)]
+	if filter.has("type") and not filter.type in CardDB.TYPES or filter.get("races", []).any(func(r): return not r in CardDB.RACES):
+		return ["filter 的类型或种族不认得"]
+	return [] if not filter.has("star") or star_ok(filter.star) else ["filter 的 star 要是 1–5 或 [最低, 最高]"]
 
 
 func to_dict() -> Dictionary:
