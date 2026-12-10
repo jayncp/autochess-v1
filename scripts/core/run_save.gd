@@ -1,6 +1,6 @@
 class_name RunSave
 ## 冒险模式一局的存档：user://run.json（docs/plans/adventure-logic.md 3.8，字段见 docs/design/save-data.md）。
-## 和进度存档 save.json 分开，只有一份：每个存档点（AdventureRun._save）覆盖它，"重来"和退出重进都读它，一局结束时删掉。
+## 和进度存档 save.json 分开，只有一份：每个存档点（进入回合、选定天赋、选定对手：AdventureRun._save、save_point）覆盖它，"重来"和退出重进都读它，一局结束时删掉。
 ## 写法沿用 SaveData：先写 .tmp，原文件改名为 .bak，再改名为正式文件；正式文件读不了时读 .bak。
 ## 读的时候核对版本：格式版本比游戏新，对局状态的版本（RunState.VERSION）和游戏的不一样（旧的不升级，直接作废），
 ## 或者战斗规则的版本（BattleSim.VERSION）不一样，这一局不能继续，由界面提示后 clear()。
