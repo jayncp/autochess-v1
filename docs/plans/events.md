@@ -1,6 +1,6 @@
 # 特殊事件
 
-> 状态：做完了，等用户审（issue #78，分支 `events`，执行记录在末尾）。路线图"接下来的安排"阶段二的第三件，排在对着目标用的效果牌（[target-items.md](target-items.md)）之后。
+> 状态：做完了（issue #78，PR #80，执行记录在末尾）。路线图"接下来的安排"阶段二的第三件，排在对着目标用的效果牌（[target-items.md](target-items.md)）之后。
 > 相关：规则 [adventure-mode.md](adventure-mode.md) 3.6（七个事件和初值）；选天赋的弹窗 [talent-popup.md](talent-popup.md)。
 
 ## 1. 要做成什么
