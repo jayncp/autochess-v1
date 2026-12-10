@@ -138,6 +138,8 @@ func _build() -> void:
 		var group := ButtonGroup.new()
 		for value in row.values:
 			var chip := FilterOption.new(value[1], FILTER_H[touch], false)
+			# 手机上一样宽（不小于点击范围），相邻的点击范围不重叠
+			chip.custom_minimum_size.x = maxf(chip.natural_width, HitButton.HIT if touch else 0.0)
 			chip.name = "Filter_%s_%s" % [row.key, value[0]]
 			chip.set_meta("value", value[0])
 			chip.button_group = group
@@ -155,7 +157,8 @@ func _build() -> void:
 			toggle.toggled.connect(set_toggled)
 			line.add_child(toggle)
 		column.add_child(line)
-		column.add_child(Dialog.gap(14 if touch else 10))
+		# 手机上上下两排的点击范围（110）不重叠
+		column.add_child(Dialog.gap(int(HitButton.HIT - FILTER_H[touch]) if touch else 10))
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size.y = LIST_HEIGHT[touch]

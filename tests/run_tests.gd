@@ -2114,10 +2114,36 @@ func _check_safe_area() -> void:
 		fail.call("收起后队列应让开收起按钮")
 	build.set_collapsed(false)
 	await _check_adventure_safe(build, view, safe, fail, hit, inside, check_hits)
+	await _check_debug_safe(build, safe, inside, check_hits)
 	AdventureRun.current = null
 	view.free()
 	global_var.touch = touch
 	SafeArea.simulated = {}
+
+
+## 调试工具（手机）：调试控制台、选的面板（拿一张牌：筛选、开关、第一排牌）：点击范围不小于 110、不重叠，都在安全区里面
+func _check_debug_safe(build: Control, safe: Rect2, inside: Callable, check_hits: Callable) -> void:
+	var console: DebugConsole = build.open_console()
+	await _frames(2)
+	var buttons: Array = console.find_children("*", "UiButton", true, false) + console.find_children("*", "HitButton", true, false)
+	check_hits.call("调试控制台", buttons)
+	for control in buttons:
+		inside.call("调试控制台的 " + control.name, hit_rect_of(control), safe)
+	var chooser: ItemChooser = console.open_cards()
+	await _frames(2)
+	var shown: Array = chooser.shown()
+	var controls: Array = chooser.find_children("*", "FilterOption", true, false) + chooser.find_children("*", "HitButton", true, false) \
+		+ shown.filter(func(b): return b.position.y == shown[0].position.y)
+	check_hits.call("拿一张牌的面板", controls)
+	for control in controls:
+		inside.call("拿一张牌的面板的 " + control.name, hit_rect_of(control), safe)
+	chooser.free()
+
+
+## 手机上一个控件的点击范围（全局坐标；同 _check_safe_area 里的 hit）
+func hit_rect_of(control: Control) -> Rect2:
+	var r := Rect2(-control.hit_pad, control.size + control.hit_pad * 2) if control is HitButton else HitButton.hit_rect(control, true)
+	return Rect2(control.global_position + r.position, r.size)
 
 
 ## 冒险模式新加的（手机）：选对手的一层、选天赋的弹窗（叉、收起、齿轮）、战斗结束的按钮、结算页、入口的对话框：
@@ -2232,6 +2258,20 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 	for control in page_buttons:
 		inside.call("一局的页面的 " + control.name, hit.call(control), safe)
 	record_page.free()
+	# 开发模式：看战斗下面叠着"从这里开始"
+	GameSettings.dev_mode = true
+	record_page = RecordPage.create(RunRecord.dir.path_join(RunRecord.files()[0]))
+	view.add_child(record_page)
+	await _frames(3)
+	page_buttons = []
+	for n in ["Round1", "Round2"]:
+		var round_row: Node = record_page.find_child(n, true, false)
+		page_buttons.append_array([round_row.find_child("Watch", true, false), round_row.find_child("PlayFrom", true, false)])
+	check_hits.call("一局的页面（开发模式）", page_buttons)
+	for control in page_buttons:
+		inside.call("一局的页面（开发模式）的 " + control.name, hit.call(control), safe)
+	record_page.free()
+	GameSettings.dev_mode = false
 	RunRecord.dir = records
 
 
