@@ -1,14 +1,14 @@
 class_name CardPool
 extends RefCounted
 ## 牌库（docs/plans/run-state.md 3.6）：每种牌还剩几张，带自己的随机数序列。纯逻辑。
-## 只认 id 和张数，不关心是不是卡牌（以后每个玩家的天赋池也用它）；按卡牌的条件过滤用 card_filter。
+## 只认 id 和张数，不关心是不是卡牌（每个玩家的天赋池也用它）；按卡牌的条件过滤用 card_filter。
 ## 所有进出都经过这里的函数，别处不直接加减 counts。
 ## - 张数可以是负数：拿出就减、放回就加，小于等于 0 抽不到；指定要一张、一次拿 3 张（觉醒）时照样给，不够就欠着，
 ##   放回时先填平。这样"牌库 + 移除的 + 拿出去的 = 总数"始终成立。显示用 left()，负数是 0。
 ## - 抽和拿分开：draw 只决定是哪一种（先过滤，再按剩余张数加权），拿几张由调用的地方 take。
-## - 摆出来等人选的牌（商店、以后的卡包）算已经拿出，没选的再 put 回来。
+## - 摆出来等人选的（商店、卡包、天赋）算已经拿出，没选的再 put 回来。
 
-## 放回时的去向：回牌库，或这一局移除（以后天赋的删除、销毁）
+## 放回时的去向：回牌库，或这一局移除（删掉的天赋）
 const RETURN := "return"
 const REMOVE := "remove"
 ## 数据里（卡包、天赋给牌）写卡牌的条件能写的键（card_filter 的写法，exclude 只在代码里用）
@@ -80,7 +80,7 @@ func draw_distinct(count: int, keep := Callable(), weight := Callable()) -> Arra
 	return picked
 
 
-## 按一张权重表抽一项（商店的星级概率，以后的类型比例、天赋品质）：available(下标) 为假的项去掉，其余按原比例放大。
+## 按一张权重表抽一项（商店的星级概率）：available(下标) 为假的项去掉，其余按原比例放大。
 ## 返回下标，一项都抽不出返回 -1
 func draw_table(weights: Array, available := Callable()) -> int:
 	var kept := []

@@ -24,11 +24,13 @@ extends RefCounted
 ## 待选的东西（docs/plans/talent-popup.md 第 2、3 节、docs/plans/events.md）：等玩家决定的事，分三样存，互不影响：
 ## - 待选的天赋 pending_talents：排队，先来的先选（单人里同一时间最多一个）。3 个位置，每个位置上面一张明的、下面盖着的；
 ##   discard_talent 删掉最上面那张，choose_talent 选最上面那张。没选时别的操作照常（商店也能用），只是不能选对手、开战；
-## - 待选的牌 pending_cards：后来的在上面，先选最上面的（choose_card）。两种：pack 打开了的卡包摆出来的几张，
-##   pick 天赋给的"从几张里选 1 张"（拿 gain 张）。没选完时商店用不了（刷新、买、锁定），摆阵、卖、升级、用效果牌照常。
-##   第三种：swap 置换（效果牌对着一个角色用了之后摆出的几张同星级的，选中的原地换掉它；事件"变化"也是它，item 是事件的 id）。
-##   被置换的那一项（角色身上的装备也行）带着 SWAPPING 的标记，搬动照常（标记跟着走），不能卖、不参与合成，选完去掉标记。
-##   第四种：event 事件给的"几张里选 1 张"（熔炼）；
+## - 待选的牌 pending_cards：后来的在上面，先选最上面的（choose_card）。四种：
+##   - pack：打开了的卡包摆出来的几张；
+##   - pick：天赋给的"从几张里选 1 张"（拿 gain 张）；
+##   - swap：置换（效果牌对着一个角色用了之后摆出的几张同星级的，选中的原地换掉它；事件"变化"也是它，item 是事件的 id）。
+##     被置换的那一项（角色身上的装备也行）带着 SWAPPING 的标记，搬动照常（标记跟着走），不能卖、不参与合成，选完去掉标记；
+##   - event：事件给的"几张里选 1 张"（熔炼）。
+##   没选完时商店用不了（刷新、买、锁定），摆阵、卖、升级、用效果牌照常。
 ##   选的时候可以直接放到场上、手牌里的某处（choose_card 的 to，同从商店拖）：置换的不行；正好凑够三张合成的只算选中，照常进手牌末尾；
 ##   天赋给的"获得 N 张"放下的是一张，其余进手牌末尾；
 ## - 待处理的事件 pending_events：排队，第一项是现在的：{offer: 摆出的两个事件,
@@ -103,7 +105,7 @@ extends RefCounted
 ##   界面只能给玩家看明的）；天赋给的 {kind: pick, talent, cards}、置换 {kind: swap, item, at, cards}、事件给的 {kind: event, event, cards}
 ##   （放在待选的牌的最上面）；事件 {kind: event, events}（排进待处理的事件）
 ## - discard {index, talent, next}：删掉第 index 个位置最上面的天赋（这一局移除），next 是露出来的那张（没有是 ""）
-## - talent {talent, from}：拿到一条天赋（from 是给它的那条天赋，自己选的是 ""）
+## - talent {talent, source}：拿到一条天赋（source 是来源 {kind, id}，见 talents；自己选的是 {}）
 ## - trigger {talent, effect}：一条天赋的第 effect 条效果触发了（拿到时立刻做的不记），之后是它做的事
 ## - gold {gold}：天赋给的（或拿走的）金币；调试控制台加的金币（debug_gold）
 ## - take {slot, card}：天赋从商店拿走第 slot 格（不花钱），之后是 gain
@@ -174,7 +176,8 @@ var turn := 0
 var gold := 0
 var xp := 0
 var level := 1
-## 按玩家存的数：开局时从设定里复制的经济规则（data/economy.json 的字段），规则只读这一份，以后天赋改它
+## 按玩家存的数：开局时从设定里复制的经济规则（data/economy.json 的字段），规则只读这一份。现在没有东西改它
+## （天赋改数走改数的条目 modifiers），只是跟着存档存着（PROCESS.md"留着的问题"：下次升 VERSION 时去掉）
 var economy := {}
 ## 下面三项由天赋现算（TalentEngine.rebuild），不存档：
 ## 金币的下限：花完不能低于它（平时 0，透支的天赋让它小于 0）
@@ -217,7 +220,8 @@ var next_event := ""
 ## 调试控制台指定的下一次天赋（debug_next_talent）：下一次摆天赋时第一张是它（不管品质和这一次能不能出；那时已经不在天赋池里就不放），
 ## 摆的时候用掉；没有是 ""
 var next_talent := ""
-## 选了的天赋（按选的先后），每项 {id, turn: 第几回合选的, stage: 第几次天赋, from: 别的天赋给的是那条的 id、自己选的是 "",
+## 选了的天赋（按选的先后），每项 {id, turn: 第几回合选的, stage: 第几次天赋, source: 来源 {kind, id}（talent 别的天赋给的、event 事件给的、
+## debug 调试控制台给的，id 是那条天赋、那个事件；自己选的是 {}）,
 ## counts: 每条效果遇到了几次（every 用）, fired: 每条效果触发了几次（limit 用）, kept: 记住的牌, stored: 存入的金币}
 var talents: Array = []
 ## 天赋池：还能出现的天赋（每种 1 张，自己的随机数）。摆出来的算拿出，删掉的这一局移除，选了的不再放回
@@ -1311,7 +1315,7 @@ func talent_picks() -> int:
 
 
 ## 打完一场之后玩家身上发生的事（3.7）：result 是 win、draw、loss；财富的金币入账，扣 life_loss 点生命（不低于 0）。
-## 给多少、扣多少由流程定（冒险模式输了扣 1，以后多人按公式）；以后"赢了 / 输了"的天赋也从这里触发
+## 给多少、扣多少由流程定（冒险模式输了扣 1，以后多人按公式）；战斗结束时的天赋（battle_end）听这里的 result
 func after_battle(result: String, fortune: int, life_loss: int) -> Outcome:
 	var events: Array = [{"type": "result", "result": result}]
 	if fortune > 0:

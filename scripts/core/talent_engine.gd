@@ -7,7 +7,7 @@ class_name TalentEngine
 ## - 加一种"什么时候"：在 WHENS 加一项，写明它听哪种事、怎么判断；
 ## - 加一种"做什么"：在 DOS 加一项，写明参数的校验和执行。两种的函数都写在这个文件里对应的一节。
 ## 引擎直接用 RunState 里面的函数（_gain、_gain_xp、_refill……）改状态，它们不会触发天赋，触发只在 react 里。
-## 对着一张牌做（docs/plans/target-items.md 第 3 节）：对着目标用的效果牌（以后的特殊事件也用）的效果也登记在 DOS 里，
+## 对着一张牌做（docs/plans/target-items.md 第 3 节）：对着目标用的效果牌、特殊事件的效果也登记在 DOS 里，
 ## 带 target 的那几种：aim(state, e, at) 是能不能对 at 的牌做（"" 是能），act(state, e, at, source) 做一次、返回发生了什么
 ## （source 是效果牌的 id，打标签时是标签的来源）。天赋不能直接用这几种。带 pair 的（熔炼）一次对两张做：aim 一张一张查，
 ## act 的 at 是两张的位置（两张同类型、同星级由调用的地方查）。
@@ -56,7 +56,7 @@ static var DOS := {
 	# 事件用的（docs/plans/events.md）
 	"life": {"check": _check_life, "run": _do_life, "ready": _ready_life},
 	"pack": {"check": _check_pack, "run": _do_pack},
-	# 对着一张牌做（效果牌、以后的事件）
+	# 对着一张牌做（效果牌、事件）
 	"copy": {"target": true, "aim": _aim_any, "act": _act_copy},
 	"evolve": {"target": true, "aim": _aim_evolve, "act": _act_evolve},
 	"reroll": {"target": true, "aim": _aim_reroll, "act": _act_reroll},
@@ -189,7 +189,7 @@ static func problems(e: Dictionary) -> Array:
 	return bad
 
 
-## 对着一张牌做的效果（效果牌的 do 和参数，以后的事件也是）的问题，没有则为空：do 认得、是对着一张牌做的那种，参数对
+## 对着一张牌做的效果（效果牌、事件的 do 和参数）的问题，没有则为空：do 认得、是对着一张牌做的那种，参数对
 static func act_problems(e: Dictionary) -> Array:
 	var action = e.get("do")
 	if not DOS.has(action) or not DOS[action].get("target", false):
