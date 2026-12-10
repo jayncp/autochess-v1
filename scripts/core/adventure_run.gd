@@ -465,8 +465,8 @@ func to_dict() -> Dictionary:
 		"picked": picked,
 		"results": results.duplicate(),
 		"used": used.duplicate(),
-		"rng": {"seed": str(rng.seed), "state": str(rng.state)},
-		"event_rng": {"seed": str(event_rng.seed), "state": str(event_rng.state)},
+		"rng": JsonIO.save_rng(rng),
+		"event_rng": JsonIO.save_rng(event_rng),
 	}
 
 
@@ -646,7 +646,5 @@ func _restore(data: Dictionary) -> void:
 	picked = int(data.picked)
 	results = data.results.duplicate()
 	used = data.used.duplicate()
-	rng.seed = str(data.rng.seed).to_int()
-	rng.state = str(data.rng.state).to_int()
-	event_rng.seed = str(data.event_rng.seed).to_int()
-	event_rng.state = str(data.event_rng.state).to_int()
+	JsonIO.load_rng(rng, data.rng)
+	JsonIO.load_rng(event_rng, data.event_rng)

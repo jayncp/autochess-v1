@@ -1,5 +1,6 @@
 class_name JsonIO
-## JSON 的读写里几处共用的小工具（数据文件、存档、对局记录）：整数变回整数、解析、先写 .tmp 再改名、读带版本号的文件。
+## JSON 的读写里几处共用的小工具（数据文件、存档、对局记录）：整数变回整数、解析、先写 .tmp 再改名、读带版本号的文件、
+## 随机数的存和读。
 
 
 ## 经过 JSON 的整数（读回来都是小数）变回整数，字典、数组里的逐层换；不是整数的小数（0.45、星级的倍数）留着，
@@ -47,3 +48,14 @@ static func read_versioned(path: String) -> Variant:
 		return null
 	data.version = int(data.version)
 	return data
+
+
+## 随机数写成 {seed, state}：64 位的整数 JSON 存不下，写成文字
+static func save_rng(rng: RandomNumberGenerator) -> Dictionary:
+	return {"seed": str(rng.seed), "state": str(rng.state)}
+
+
+## 按 save_rng 的结果恢复随机数（经过 JSON 的也行）：先给种子，再给状态
+static func load_rng(rng: RandomNumberGenerator, data: Dictionary) -> void:
+	rng.seed = str(data.seed).to_int()
+	rng.state = str(data.state).to_int()

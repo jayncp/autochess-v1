@@ -106,7 +106,7 @@ static func card_filter(where: Dictionary) -> Callable:
 
 
 func to_dict() -> Dictionary:
-	return {"counts": counts.duplicate(), "removed": removed.duplicate(), "seed": str(rng.seed), "state": str(rng.state)}
+	return {"counts": counts.duplicate(), "removed": removed.duplicate()}.merged(JsonIO.save_rng(rng))
 
 
 ## 从 to_dict 的结果恢复（经过 JSON 的也行：数是浮点、随机数的状态是字符串）
@@ -114,8 +114,7 @@ static func from_dict(data: Dictionary) -> CardPool:
 	var pool := CardPool.new()
 	pool.counts = JsonIO.ints(data.counts)
 	pool.removed = JsonIO.ints(data.removed)
-	pool.rng.seed = str(data.seed).to_int()
-	pool.rng.state = str(data.state).to_int()
+	JsonIO.load_rng(pool.rng, data)
 	return pool
 
 

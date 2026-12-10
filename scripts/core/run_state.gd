@@ -1370,7 +1370,7 @@ func to_dict() -> Dictionary:
 		"talents": talents.duplicate(true),
 		"talent_pool": talent_pool.to_dict(),
 		"talent_order": talent_order.duplicate(),
-		"rng": {"seed": str(rng.seed), "state": str(rng.state)},
+		"rng": JsonIO.save_rng(rng),
 	}
 
 
@@ -1411,8 +1411,7 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 		state.talents.append(entry)
 	state.talent_pool = CardPool.from_dict(data.talent_pool)
 	state.talent_order = d.talent_order
-	state.rng.seed = str(data.rng.seed).to_int()
-	state.rng.state = str(data.rng.state).to_int()
+	JsonIO.load_rng(state.rng, data.rng)
 	TalentEngine.rebuild(state)
 	return state
 
