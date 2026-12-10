@@ -331,15 +331,15 @@ func _test_draw_foes() -> void:
 	var run := _run(3)
 	run.used = []
 	for i in 20:
-		var foe := run._draw_foe(3, "a", 1, 4)
+		var foe := run._draw_foe(3, "a")
 		_same([foe.tier, foe.system], [4, "b"], "第 3 档只有 a 时放宽到第 4 档")
-		foe = run._draw_foe(3, "b", 1, 4)
+		foe = run._draw_foe(3, "b")
 		_check(foe.tier == 3, "第 3 档有别的体系时就在第 3 档")
 	run.used = ["soldier", "tiger"]
 	for i in 20:
-		_same(run._draw_foe(1, "", 1, 4).code, "soldier / soldier", "出现过的不再抽到")
+		_same(run._draw_foe(1, "").code, "soldier / soldier", "出现过的不再抽到")
 	run.used = LIBRARY.map(func(o): return o.code)
-	_check(run._draw_foe(1, "", 1, 4).tier == 1, "都出现过时照样抽得到")
+	_check(run._draw_foe(1, "").tier == 1, "都出现过时照样抽得到")
 	# 改数的条目、不超出对手库
 	run = _run(4)
 	run.used = []

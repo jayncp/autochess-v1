@@ -512,17 +512,13 @@ func _start_round() -> RunState.Outcome:
 	return RunState.Outcome.new("", events)
 
 
-## 抽两个对手（3.4）：弱的在这个回合的档（回合表的 tier 加上天赋的补偿，再经过改数的条目，取整一次），
-## 强的再加 strong_gap 档、体系和弱的不同；那个档没有合适的就放宽到相邻的档。出现过的阵容不再抽到。
-## 这个回合的天赋在抽完对手之后才选，所以它的补偿从下一个回合起算
+## 抽两个对手（3.4）：弱的在这个回合的档（_foe_tier），强的再加 strong_gap 档、体系和弱的不同；那个档没有合适的就放宽到相邻的档。
+## 出现过的阵容不再抽到。这个回合的天赋在抽完对手之后才选，所以它的补偿从下一个回合起算
 func _draw_foes() -> Array:
 	var info := round_info()
-	var tiers: Array = config.opponents.map(func(o): return o.tier)
-	var low: int = tiers.min()
-	var high: int = tiers.max()
-	var tier := clampi(player.stat("opponent_tier", info.tier + talent_shift()), low, high)
-	var weak := _draw_foe(tier, "", low, high)
-	var strong := _draw_foe(mini(tier + int(config.adventure.strong_gap), high), weak.system, low, high)
+	var tier := _foe_tier(info.tier)
+	var weak := _draw_foe(tier, "")
+	var strong := _draw_foe(tier + int(config.adventure.strong_gap), weak.system)
 	weak.pack = _draw_pack(info.packs.weak)
 	strong.pack = _draw_pack(info.packs.strong)
 	weak.strong = false
@@ -531,9 +527,25 @@ func _draw_foes() -> Array:
 	return [weak, strong]
 
 
-## 在第 tier 档抽一套没出现过、体系不是 avoid 的阵容，没有就往两边放宽（先高一档、再低一档，依次往外）。
-## 整个库都没有合适的时，先不管体系，再不管出现过没有
-func _draw_foe(tier: int, avoid: String, low: int, high: int) -> Dictionary:
+## 对手的档：回合表的档 base 加上天赋的补偿，再经过改数的条目（取整一次），落在对手库有的档里
+func _foe_tier(base: int) -> int:
+	var bounds := _tier_bounds()
+	return clampi(player.stat("opponent_tier", base + talent_shift()), bounds[0], bounds[1])
+
+
+## 对手库里最低、最高的档
+func _tier_bounds() -> Array:
+	var tiers: Array = config.opponents.map(func(o): return o.tier)
+	return [tiers.min(), tiers.max()]
+
+
+## 在第 tier 档（高过对手库最高的档按最高的算）抽一套没出现过、体系不是 avoid 的阵容，没有就往两边放宽
+## （先高一档、再低一档，依次往外）。整个库都没有合适的时，先不管体系，再不管出现过没有
+func _draw_foe(tier: int, avoid: String) -> Dictionary:
+	var bounds := _tier_bounds()
+	var low: int = bounds[0]
+	var high: int = bounds[1]
+	tier = mini(tier, high)
 	for strict in [2, 1, 0]:
 		for d in high - low + 1:
 			for t in ([tier] if d == 0 else [tier + d, tier - d]):
@@ -565,16 +577,12 @@ func _elite_in(turn: int) -> String:
 	return ""
 
 
-## 精英：只有一个对手，从对手库里取往后几个回合的强对手（办精英的那个回合在回合表里写的 elite_ahead；那个回合的档同 _draw_foes：
-## 回合表的档加天赋的补偿、经过改数的条目，再加 strong_gap，不超过最后一个回合），没出现过的里抽一套。赢了给事件的 reward，没有卡包
+## 精英：只有一个对手，从对手库里取往后几个回合的强对手（办精英的那个回合在回合表里写的 elite_ahead，不超过最后一个回合；
+## 那个回合的档同 _draw_foes 的强对手：_foe_tier 再加 strong_gap），没出现过的里抽一套。赢了给事件的 reward，没有卡包
 func _draw_elite() -> Array:
 	var ahead := int(config.adventure.rounds[player.turn - 2].event.get("elite_ahead", 0))
 	var later: Dictionary = config.adventure.rounds[mini(player.turn - 1 + ahead, rounds() - 1)]
-	var tiers: Array = config.opponents.map(func(o): return o.tier)
-	var low: int = tiers.min()
-	var high: int = tiers.max()
-	var tier := clampi(player.stat("opponent_tier", later.tier + talent_shift()), low, high)
-	var foe := _draw_foe(mini(tier + int(config.adventure.strong_gap), high), "", low, high)
+	var foe := _draw_foe(_foe_tier(later.tier) + int(config.adventure.strong_gap), "")
 	foe.pack = ""
 	foe.strong = true
 	foe.elite = elite_event()
