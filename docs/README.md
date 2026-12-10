@@ -41,6 +41,7 @@
 | [card-tags.md](plans/card-tags.md) | 加成的标签：牌能带标签、全队的加成、第二批天赋里用到它的 16 条（#74，执行记录在末尾） |
 | [target-items.md](plans/target-items.md) | 对着目标用的效果牌（复制、变牌、打标签）和成长装备，24 条天赋（#76，执行记录在末尾） |
 | [events.md](plans/events.md) | 特殊事件：七个事件怎么走、哪些能放弃、存档、精英（做完了，#78，执行记录在末尾） |
+| [debug-tools.md](plans/debug-tools.md) | 调试工具：开发模式的开关、调试控制台、从对局记录的某一回合接着打、构造对局的命令（待确认） |
 | [run-record.md](plans/run-record.md) | 冒险模式的对局记录（格式、版本、保存）、主菜单的单人模式、对局记录的页面（已确认，#71） |
 | [shop-build-ui.md](plans/shop-build-ui.md) | 带商店的备战页面的交互规则（现行，页面的样子以 `art-direction.md` 5.11 为准） |
 | [interaction-unify.md](plans/interaction-unify.md) | 各模式统一的查看、点击和摆阵的规则（现行）和执行记录 |
