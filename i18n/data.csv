@@ -319,6 +319,9 @@ event_desc.training,给一个角色永久加上一样
 event_option.training.strength,战斗力 +15
 event_option.training.skills,基础技能 +2
 event_option.training.timing,附加时机
+event_option_short.training.strength,战斗力
+event_option_short.training.skills,基础技能
+event_option_short.training.timing,时机
 event.change,变化
 event_desc.change,选一张牌，从 3 张同星级的随机牌里选一张换掉它；最多两次
 event.smelt,熔炼

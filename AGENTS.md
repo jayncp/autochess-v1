@@ -32,7 +32,7 @@
 ## 目录
 
 - `data/`：`cards.json`（一卡一行）、衍生卡 `derived.json`（成长装备，不进牌库、图鉴不列）、特殊事件 `events.json`、觉醒牌 `awakened.json`（`just awaken` 按各卡的方案 `awaken-templates.json` 生成，不要手改）、经济规则 `economy.json`（`just economy export` 从经济表导出，不要手改）、`levels.json`、冒险模式的回合表 `adventure.json`、对手库 `opponents.json`（`just balance lobby opponents` 生成，不要手改）、效果牌 `items.json`、天赋 `talents.json`（改了要跑 `just talents`），字段见 `data/README.md`
-- `i18n/`：翻译表 `data.csv`（`card.<id>`、`race.<id>`、`timing.<id>`、`timing_desc.<id>`（时机说明）、`keyword.<id>`、`keyword_desc.<id>`（词条说明）、`effect.<id>`（描述型特殊技能的整句）、`level.<id>`、事件 `event.<id>`、`event_desc.<id>`、`event_option.<事件>.<选项>`）、`ui.csv`（`ui.<场景>.<名称>`）
+- `i18n/`：翻译表 `data.csv`（`card.<id>`、`race.<id>`、`timing.<id>`、`timing_desc.<id>`（时机说明）、`keyword.<id>`、`keyword_desc.<id>`（词条说明）、`effect.<id>`（描述型特殊技能的整句）、`level.<id>`、事件 `event.<id>`、`event_desc.<id>`、`event_option.<事件>.<选项>`，事件卡上列的短名字 `event_option_short.<事件>.<选项>`（可以没有））、`ui.csv`（`ui.<场景>.<名称>`）
 - `scenes/`：场景和脚本放在一起
   - `app/`：启动场景
   - `menu/`（主菜单，单人模式的选择框 `SoloSelect`：冒险的三种情况、闯关、对局记录）、`records/`（对局记录的列表 `RecordList`、一局的页面 `RecordPage`）、`sandbox/`（科研模式）、`level/`（关卡选择和布阵）、`adventure/`（冒险模式：备战页面 `build`、卡牌和拖放 `BuildBoard`、经济区 `EconPanel`、商店牌和待选的牌的标注 `ShopOffer`、收起后的简写 `ShopMini`、合成的动画 `MergeFx`、概率表 `OddsTable`、按住 Tab 的快捷键 `KeyHints`；左下角的牌子 `RunPlaque`、战斗区的对手那一行 `FoeRow`（整行能点）、强弱的牌子 `TierBadge`、选对手的一层 `PickLayer`、占商店位置的待选 `PendingPanel`（只放待选的牌）、选天赋的弹窗 `TalentLayer`、特殊事件的弹窗 `EventLayer` 和事件卡 `EventCard`、调试版拿一张效果牌、指定下一个事件的面板 `ItemChooser`、打开卡包的动画 `PackFx`、回合进度 `RoundTrack`、这一局的概况 `RunStatus`、结算页 `RunSummary`）、`battle/`（战斗界面，结束时的按钮由开战的一方给（`options`）；`battle/fx/` 是战斗特效：飘字 `FloatBadge` 和飘字层 `BadgeLayer`，特效 `FxEffect` 和特效层 `FxLayer`，烧散的着色器和 `Dissolve`（阵亡的卡、删掉的天赋卡））、`book/`（图鉴）、`settings/`（设置）

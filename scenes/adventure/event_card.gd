@@ -62,12 +62,12 @@ static func is_risky(def: Dictionary) -> bool:
 	return not def.get("skip", true) and def.get("steps", 0) == 0
 
 
-## 卡下面的几行 [文字, 颜色]：几样选项（补给、特训）；价格（一个数；按星级的写范围）、不收钱（变化、熔炼），代价（红）和奖励
-## （魔鬼交易：选定时做的效果；精英：下一回合打精英，赢了给的）
+## 卡下面的几行 [文字, 颜色]：几样选项的名字（补给、特训；有短名字 event_option_short 的用短的，数写在弹窗右边的选项上）；
+## 价格（一个数；按星级的写范围）、不收钱（变化、熔炼），代价（红）和奖励（魔鬼交易：选定时做的效果；精英：下一回合打精英，赢了给的）
 static func lines(def: Dictionary) -> Array:
 	var out := []
 	if def.has("options"):
-		var names: Array = def.options.map(func(o): return String(TranslationServer.translate("event_option.%s.%s" % [def.id, o.id])))
+		var names: Array = def.options.map(func(o): return option_short(def.id, o.id))
 		out.append([" · ".join(names), Color(1, 0.94, 0.84, 0.8)])
 	var price = def.get("price")
 	if price is Array:
@@ -96,6 +96,13 @@ static func lines(def: Dictionary) -> Array:
 ## 精英赢了给的，几样用顿号连起来
 static func reward_text(def: Dictionary) -> String:
 	return "、".join(def.get("reward", []).map(effect_text).filter(func(t): return t != ""))
+
+
+## 一个选项在卡上列的名字：有短名字（event_option_short.<事件>.<选项>）用短的，没有用选项的名字（event_option）
+static func option_short(event_id: String, option_id: String) -> String:
+	var short := "event_option_short.%s.%s" % [event_id, option_id]
+	var text := String(TranslationServer.translate(short))
+	return text if text != short else String(TranslationServer.translate("event_option.%s.%s" % [event_id, option_id]))
 
 
 ## 一条效果（随回合的数已经换好）的短文字："4★ 角色"、"高级种族包 ×2"、"15 经验"……；做了没有东西的（0 金币）、不认得的是 ""

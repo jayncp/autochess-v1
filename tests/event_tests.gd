@@ -217,6 +217,8 @@ func _test_copy() -> void:
 ## 时机都有的不能选"附加时机"；钱不够灰着；装备、手牌里的角色也能选（手牌的角色是），装备不能
 func _test_training() -> void:
 	_groups += 1
+	_same(EventCard.lines(EventDB.event("training"))[0][0], "战斗力 · 基础技能 · 时机", "特训卡下面只列名字（数在弹窗右边的选项上）")
+	_same(EventCard.lines(EventDB.event("supply"))[0][0], "牌包 · 生命 · 刷新 · 经验 · 装备", "补给卡下面列名字")
 	var L := RunState.LINEUP
 	for option in 3:
 		var state := _chosen("training", [_item("lionheart")], {0: _item("tiger"), 1: _item("pixie")})
