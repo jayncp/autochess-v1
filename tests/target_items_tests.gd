@@ -151,13 +151,13 @@ func _test_swap() -> void:
 	state.use(state.hand.size() - 1)
 	_same([state.card_offer().kind, state.pending_cards.size()], ["pack", 2], "再开一个卡包：盖在置换上面")
 	state.choose_card(0)
-	var saved := RunState.from_dict(_json(state.to_dict()), state.config)
+	var saved := RunStateCodec.from_dict(_json(RunStateCodec.to_dict(state)), state.config)
 	var chosen: String = state.card_offer().cards[1]
 	out = state.choose_card(1)
 	_same([_types(out.events).slice(0, 2), CardDB.base_id(state.lineup_slots[1].card), state.lineup_slots[1].tags, state.lineup_slots[1].has(RunState.SWAPPING)],
 		[["choose", "replace"], chosen, [tag], false], "选了第 2 张：原地换掉，标签留着，标记去掉")
 	saved.choose_card(1)
-	_same(_json(saved.to_dict()), _json(state.to_dict()), "存读之后接着选一样")
+	_same(_json(RunStateCodec.to_dict(saved)), _json(RunStateCodec.to_dict(state)), "存读之后接着选一样")
 	_conserved(state, "置换之后")
 	state = _use_state("swap")
 	state.lineup_slots[1] = _item("tiger_awakened")
@@ -294,7 +294,7 @@ func _test_growth() -> void:
 	out = state.start_round()
 	_same([_values(out.events, "tag", "at"), minotaur.tags[0].count], [[[L, 0], [L, 1]], 4], "复制出来的也有效")
 	# 存读：接着长的一样
-	var saved := RunState.from_dict(_json(state.to_dict()), state.config)
+	var saved := RunStateCodec.from_dict(_json(RunStateCodec.to_dict(state)), state.config)
 	state.start_round()
 	saved.start_round()
 	_same(saved.lineup_slots, state.lineup_slots, "存读之后接着长的一样")

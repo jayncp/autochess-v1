@@ -40,6 +40,7 @@ extends RefCounted
 ## 摆出来的牌、天赋算已经从牌库、天赋池拿出，没选的放回。三样都会挡住选对手、开战（waiting 给原因，天赋、事件、牌的先后）。
 ## 生命（life、max_life）的上限和每次扣多少由流程（AdventureRun）给，打完一场之后的事在 after_battle 里。
 ## 玩家的操作（PLAYER_OPS）做成之后调 on_op（可以不给）：冒险模式的对局记录经 AdventureRun 接在这里，这里不认识记录。
+## 存和读（写成字典、读回来、查认不得的 id）在 RunStateCodec。
 ##
 ## 天赋（3.9，定义和写法的校验在 TalentDB，效果在 TalentEngine）：每个玩家一个天赋池；流程在天赋的回合调 offer_talents
 ## 摆出 6 张。这里只存天赋的状态（talents、talent_pool、talent_order），效果都在 TalentEngine：每个操作做完之后，
@@ -116,6 +117,7 @@ extends RefCounted
 ## - tag {at, card, tag}：天赋给场上 at 的牌打上一条标签（存在牌上，"每回合开始时永久 +1"这种）；效果牌打上的标签；
 ##   每回合开始时场上带着成长装备（CardDB.GROW）的角色加的战斗力
 
+## 存档的格式的版本（RunStateCodec 写进去、RunSave 和对局记录核对）
 const VERSION := 7
 const MAX_LEVEL := 7
 ## 队列固定 7 格，按等级解锁前几格
@@ -1325,138 +1327,6 @@ func after_battle(result: String, fortune: int, life_loss: int) -> Outcome:
 		life = maxi(life - life_loss, 0)
 		events.append({"type": "life", "change": -life_loss, "life": life})
 	return _finish(events)
-
-
-# ---- 存和读（3.5）----
-
-## 全部状态（含牌库和玩家的随机数、按玩家存的数），可以直接写成 JSON。设定（RunConfig）不在里面，读的时候另给；
-## 天赋一直生效的（改数的条目、金币的下限、不能做的操作）不在里面，读的时候按设定里的天赋现算
-func to_dict() -> Dictionary:
-	return {
-		"version": VERSION,
-		"turn": turn,
-		"gold": gold,
-		"xp": xp,
-		"level": level,
-		"economy": economy.duplicate(true),
-		"debt": debt,
-		"pool": pool.to_dict(),
-		"shop": shop.duplicate(),
-		"shop_stock": shop_stock.duplicate(),
-		"locked": locked,
-		"free_refreshes": free_refreshes,
-		"hand": hand.duplicate(true),
-		"lineup": lineup_slots.duplicate(true),
-		"life": life,
-		"max_life": max_life,
-		"pending_talents": pending_talents.duplicate(true),
-		"pending_cards": pending_cards.duplicate(true),
-		"pending_events": pending_events.duplicate(true),
-		"event_log": event_log.duplicate(true),
-		"next_event": next_event,
-		"next_talent": next_talent,
-		"talents": talents.duplicate(true),
-		"talent_pool": talent_pool.to_dict(),
-		"talent_order": talent_order.duplicate(),
-		"rng": JsonIO.save_rng(rng),
-	}
-
-
-## 从 to_dict 的结果恢复（经过 JSON 的也行）；读回来接着操作，结果和没存过的一样。版本要是 VERSION（旧的由 RunSave 挡掉），
-## 里面的卡、天赋、效果牌都要认得（unknown，同样由 RunSave 挡掉）；只是数值变了的照读
-static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
-	var state := RunState.new(run_config)
-	var d: Dictionary = JsonIO.ints(data)
-	state.turn = d.turn
-	state.gold = d.gold
-	state.xp = d.xp
-	state.level = d.level
-	state.economy = data.economy.duplicate(true)  # 经济规则里的数照原样（概率的权重是小数）
-	state.debt = d.debt
-	state.pool = CardPool.from_dict(data.pool)
-	state.shop = d.shop
-	state.shop_stock = d.shop_stock
-	state.locked = d.locked
-	state.free_refreshes = d.free_refreshes
-	state.hand = d.hand
-	state.lineup_slots = d.lineup
-	state.life = d.life
-	state.max_life = d.max_life
-	state.pending_talents = d.pending_talents
-	state.pending_cards = d.pending_cards
-	state.pending_events = d.pending_events
-	state.event_log = d.event_log
-	state.next_event = d.next_event
-	state.next_talent = d.next_talent
-	for entry in d.talents:
-		# 天赋的效果条数在新版本里变了：计数按现在的条数补 0 或截掉
-		var effects: int = run_config.talents[entry.id].effects.size()
-		for key in ["counts", "fired"]:
-			var counts: Array = entry[key]
-			counts.resize(mini(counts.size(), effects))
-			while counts.size() < effects:
-				counts.append(0)
-		state.talents.append(entry)
-	state.talent_pool = CardPool.from_dict(data.talent_pool)
-	state.talent_order = d.talent_order
-	JsonIO.load_rng(state.rng, data.rng)
-	TalentEngine.rebuild(state)
-	return state
-
-
-## 存档（to_dict 的结果）里认不得的 id：牌库、商店、手牌、队列、待选的牌里的卡和效果牌，记住的牌，
-## 选了的、待选的、天赋池里的天赋（talents 是现在的天赋定义，单人的是 TalentDB.solo()），牌上认不得的标签（写它的 kind），
-## 待处理的、处理过的事件（events 是现在的事件定义）。读档的宽松规则：有认不得的这一局作废
-static func unknown(data: Dictionary, talents: Dictionary, events: Dictionary) -> Array:
-	var cards: Array = data.pool.counts.keys() + data.pool.removed.keys() + data.shop.filter(func(id): return id != "")
-	var talent_ids: Array = data.talent_pool.counts.keys() + data.talent_pool.removed.keys()
-	var found := []
-	var tags := []
-	for item in data.hand:
-		if not CardDB.has(item.card) and not ItemDB.has(item.card):
-			found.append(item.card)
-		if equip_id(item) != "":
-			cards.append(equip_id(item))
-	for unit in data.lineup:
-		if unit:
-			cards.append_array([unit.card] + ([equip_id(unit)] if equip_id(unit) != "" else []))
-	for item in data.hand + data.lineup:
-		if item:
-			tags.append_array(item.get("tags", []) + item.get("equip", {}).get("tags", []))
-	found.append_array(tags.filter(func(tag): return not CardTags.known(tag)).map(func(tag): return str(tag.get("kind", "")) if tag is Dictionary else str(tag)))
-	var event_ids := []
-	for offer in data.pending_cards:
-		cards.append_array(offer.cards)
-		if offer.kind == "pack" and not ItemDB.has(offer.item) or offer.kind == "swap" and not (ItemDB.has(offer.item) or events.has(offer.item)):
-			found.append(offer.item)
-		elif offer.kind == "pick":
-			talent_ids.append(offer.talent)
-		elif offer.kind == "event":
-			event_ids.append(offer.event)
-	for offer in data.pending_events:
-		event_ids.append_array(offer.offer + ([offer.event] if offer.event != "" else []))
-	for entry in data.event_log:
-		event_ids.append(entry.event)
-	for entry in data.talents:
-		if entry.source.get("kind") == "event":
-			event_ids.append(entry.source.id)
-	if data.next_event != "":
-		event_ids.append(data.next_event)
-	found.append_array(event_ids.filter(func(id): return not events.has(id)))
-	for offer in data.pending_talents:
-		for slot in offer.slots:
-			talent_ids.append_array(slot)
-	if data.next_talent != "":
-		talent_ids.append(data.next_talent)
-	for entry in data.talents:
-		talent_ids.append(entry.id)
-		if entry.source.get("kind") == "talent":
-			talent_ids.append(entry.source.id)
-		if entry.kept != "":
-			cards.append(entry.kept)
-	found.append_array(cards.filter(func(id): return not CardDB.has(id)))
-	found.append_array(talent_ids.filter(func(id): return not talents.has(id)))
-	return found
 
 
 # ---- 内部 ----

@@ -517,13 +517,13 @@ func _test_extra_talents() -> void:
 		[[[given.id, {"kind": "talent", "id": "t132"}], [extra.id, debug]], 1, stars, [given.id, extra.id]],
 		"两条额外的天赋按先后；调试拿的第几次天赋按选了几次算，补偿不算")
 	_same(state.talent_pool.counts.get(extra.id, 0), 0, "调试拿的天赋拿出了天赋池")
-	var loaded := RunState.from_dict(_json(state.to_dict()), state.config)
+	var loaded := RunStateCodec.from_dict(_json(RunStateCodec.to_dict(state)), state.config)
 	_same(loaded.talents.map(func(e): return [e.id, e.source]), state.talents.map(func(e): return [e.id, e.source]), "存读：来源还在")
-	var data: Dictionary = _json(state.to_dict())
+	var data: Dictionary = _json(RunStateCodec.to_dict(state))
 	data.talents[-1].source = {"kind": "event", "id": "nothing"}
-	_same(RunState.unknown(data, TalentDB.all(), EventDB.all()), ["nothing"], "存档里额外的天赋来自认不得的事件：作废")
+	_same(RunStateCodec.unknown(data, TalentDB.all(), EventDB.all()), ["nothing"], "存档里额外的天赋来自认不得的事件：作废")
 	data.talents[-1].source = {"kind": "talent", "id": "t999"}
-	_same(RunState.unknown(data, TalentDB.all(), EventDB.all()), ["t999"], "来自认不得的天赋：作废")
+	_same(RunStateCodec.unknown(data, TalentDB.all(), EventDB.all()), ["t999"], "来自认不得的天赋：作废")
 	# 对局记录：调试拿的额外的天赋记在那个回合里，重演对得上
 	run = AdventureRun.start(62)
 	_play(run, 4)

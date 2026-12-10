@@ -698,7 +698,7 @@ func _test_tags_follow() -> void:
 	_same(state.hand.slice(0, 2), [tagged.call("tiger", [tag.call(1, "a")]), tagged.call("lionheart", [tag.call(2, "b")])], "手牌里拆开")
 	state._replace([H, 0], "tiger_man")
 	_same(state.hand[0], tagged.call("tiger_man", [tag.call(1, "a")]), "原地换（变掉）留着标签")
-	var saved := RunState.from_dict(_json(state.to_dict()), state.config)
+	var saved := RunStateCodec.from_dict(_json(RunStateCodec.to_dict(state)), state.config)
 	_same([saved.hand, saved.lineup_slots], [state.hand, state.lineup_slots], "存读之后一样（标签里的数还是整数）")
 	var price := state.sell_price("tiger_man")
 	var gold := state.gold
@@ -842,8 +842,8 @@ func _test_save() -> void:
 	state.buy(2)
 	state.hand.append({"item": "xp_scroll", "uses": 2})
 	state.rng.randi()
-	var saved := RunState.from_dict(_json(state.to_dict()), state.config)
-	_same(_json(saved.to_dict()), _json(state.to_dict()), "存读往返")
+	var saved := RunStateCodec.from_dict(_json(RunStateCodec.to_dict(state)), state.config)
+	_same(_json(RunStateCodec.to_dict(saved)), _json(RunStateCodec.to_dict(state)), "存读往返")
 	_same(saved.hand[-1], {"item": "xp_scroll", "uses": 2}, "认不出的手牌存读不丢")
 	var steps := [
 		func(s: RunState): return s.refresh(),
@@ -862,7 +862,7 @@ func _test_save() -> void:
 		if _json(a.events) != _json(b.events) or a.reason != b.reason:
 			failures.append("[run] 读回来接着操作的结果不同：%s、%s" % [a.events, b.events])
 			break
-	_same(_json(saved.to_dict()), _json(state.to_dict()), "读回来接着操作之后的状态")
+	_same(_json(RunStateCodec.to_dict(saved)), _json(RunStateCodec.to_dict(state)), "读回来接着操作之后的状态")
 	_same([saved.rng.randi(), saved.pool.rng.randi()], [state.rng.randi(), state.pool.rng.randi()], "两个随机数序列都接得上")
 
 
@@ -930,10 +930,10 @@ func _test_random_ops() -> void:
 	var done := {}
 	for step in 4000:
 		if step == 2000:
-			saved = RunState.from_dict(_json(state.to_dict()), state.config)
+			saved = RunStateCodec.from_dict(_json(RunStateCodec.to_dict(state)), state.config)
 			pick_saved.seed = pick.seed
 			pick_saved.state = pick.state
-		var before: Variant = _json(state.to_dict())
+		var before: Variant = _json(RunStateCodec.to_dict(state))
 		var out := _random_op(state, pick)
 		if saved:
 			var again := _random_op(saved, pick_saved)
@@ -945,7 +945,7 @@ func _test_random_ops() -> void:
 		done[out.ok()] = done.get(out.ok(), 0) + 1
 		for e in out.events:
 			done[e.type] = true
-		if not out.ok() and _json(state.to_dict()) != before:
+		if not out.ok() and _json(RunStateCodec.to_dict(state)) != before:
 			failures.append("[run] 随机操作第 %d 步：没做成（%s）却改了状态" % [step, out.reason])
 			return
 		if out.ok() and out.events.is_empty():
@@ -958,7 +958,7 @@ func _test_random_ops() -> void:
 		_conserved(state, "随机操作第 %d 步" % step)
 		if failures.size() > count:
 			return
-	_same(_json(saved.to_dict()), _json(state.to_dict()), "随机操作中途存读，最后的状态一样")
+	_same(_json(RunStateCodec.to_dict(saved)), _json(RunStateCodec.to_dict(state)), "随机操作中途存读，最后的状态一样")
 	_check(done.get(true, 0) > 1000 and done.get(false, 0) > 1000, "随机操作做成和没做成的都要有不少：%s" % [done])
 	var kinds := ["gain", "lose", "replace", "awaken", "buy", "sell", "move", "equip", "unequip", "refresh", "level_up"]
 	_same(kinds.filter(func(k): return not done.has(k)), [], "随机操作里没出现的事")

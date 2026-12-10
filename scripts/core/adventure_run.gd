@@ -460,7 +460,7 @@ func to_dict() -> Dictionary:
 	return {
 		"seed": str(config.rng_seed),
 		"difficulty": config.difficulty,
-		"player": player.to_dict(),
+		"player": RunStateCodec.to_dict(player),
 		"foes": foes.duplicate(true),
 		"picked": picked,
 		"results": results.duplicate(),
@@ -470,11 +470,11 @@ func to_dict() -> Dictionary:
 	}
 
 
-## 存档（to_dict 的结果）里认不得的：难度、对手的阵容里的卡、对手的卡包，加上玩家的（RunState.unknown）。有就不能接着打
+## 存档（to_dict 的结果）里认不得的：难度、对手的阵容里的卡、对手的卡包，加上玩家的（RunStateCodec.unknown）。有就不能接着打
 static func unknown(data: Dictionary) -> Array:
 	if not RunConfig.has_difficulty(data.difficulty):
 		return [data.difficulty]
-	var found := RunState.unknown(data.player, TalentDB.solo(), EventDB.all())
+	var found := RunStateCodec.unknown(data.player, TalentDB.solo(), EventDB.all())
 	for foe in data.foes:
 		if not LineupCode.read(foe.code).problems.is_empty():
 			found.append(foe.code)
@@ -648,7 +648,7 @@ func _forward(op: String, args: Array, events: Array) -> void:
 
 
 func _restore(data: Dictionary) -> void:
-	player = RunState.from_dict(data.player, config)
+	player = RunStateCodec.from_dict(data.player, config)
 	player.on_op = _forward
 	foes = JsonIO.ints(data.foes)
 	picked = int(data.picked)

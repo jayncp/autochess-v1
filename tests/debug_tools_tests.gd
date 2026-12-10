@@ -197,7 +197,7 @@ func _test_talents() -> void:
 	# 指定一条彩色的（第 1 次天赋不一定是这个品质，也不一定能出）
 	var forced: String = TalentDB.solo().keys().filter(func(id): return int(TalentDB.talent(id).quality) == 3 and id != given)[0]
 	_check(state.debug_next_talent(forced).ok() and state.next_talent == forced, "指定下一次天赋")
-	_same(RunState.from_dict(_json(state.to_dict()), state.config).next_talent, forced, "存读还在")
+	_same(RunStateCodec.from_dict(_json(RunStateCodec.to_dict(state)), state.config).next_talent, forced, "存读还在")
 	run.debug_win()
 	run.debug_win()
 	var offer := state.talent_offer()
