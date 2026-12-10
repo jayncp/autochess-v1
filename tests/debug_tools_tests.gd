@@ -249,6 +249,7 @@ func _abandoned(seed_value: int) -> Array:
 
 
 ## 从记录的某一回合接着打：接出来的状态和那一回合的 start 逐项相同，写了存档；新的记录从那个回合记起、from 对；打到底能重演；
+## 原记录用过调试的，新记录的 debug 也是真（接的回合往后没用过也是），没用过的不是；
 ## 从接出来的记录再接一次，from 指向它；"接着打"回到记录停下的那一刻（状态逐项相同），重做的每一步记进新的记录；
 ## 有正在打的一局时把它记成放弃
 func _test_continue() -> void:
@@ -267,6 +268,7 @@ func _test_continue() -> void:
 	var current := RunRecord.read(RunRecord.current_path())
 	_same([current.header.from, current.rounds[0].turn, current.rounds.size()], [{"file": path.get_file(), "turn": 4}, 4, 1],
 		"新的记录从第 4 回合记起，from 是原记录和第 4 回合")
+	_same([record.header.debug, current.header.debug], [true, true], "原记录用过调试（第 6 回合加了金币）：接出来的记录 debug 也是真")
 	var bot := RunBot.new(run.player)
 	while run.end == "":
 		bot.play_round(run)
@@ -289,6 +291,11 @@ func _test_continue() -> void:
 	_same(RunRecord._norm(run.to_dict()), RunRecord._norm(stopped), "接着打：和记录停下时逐项相同")
 	var redone: Array = RunRecord.read(RunRecord.current_path()).rounds[0].ops.map(func(e): return e.op)
 	_same(redone, RunRecord.redo_ops(last).map(func(e): return e.op), "重做的每一步记进新的记录")
+	# 原记录没用过调试：接出来的记录 debug 是假
+	var clean := record.duplicate(true)
+	clean.header.debug = false
+	AdventureRun.start_from(clean, clean.rounds[3], path.get_file())
+	_same(RunRecord.read(RunRecord.current_path()).header.debug, false, "原记录没用过调试：接出来的记录 debug 是假")
 	AdventureRun.current = null
 	_clean()
 
@@ -323,7 +330,7 @@ func _test_continue_rules() -> void:
 
 
 ## tests/builds/ 的每份脚本都跑得成：文件头记 built 和 debug，重演对得上；停在回合中间的那份"接着打"回到停下的那一刻；
-## 写成正式文件标着"留着"，不动正在打的 current.json
+## 写成正式文件标着"留着"，不动正在打的 current.json；目录里已经有 LIMIT 局普通的记录时，写进去之后一份都不少
 func _test_builds() -> void:
 	_groups += 1
 	_clean()
@@ -342,9 +349,16 @@ func _test_builds() -> void:
 	# 停在回合中间的：写成文件、接着打回到停下的那一刻
 	var mid := RunBuild.run(JSON.parse_string(FileAccess.get_file_as_string("res://tests/builds/supply_mid.json")))
 	var stopped := RunRecord._norm(mid.run.to_dict())
+	var filler := []
+	for i in RunRecord.LIMIT:
+		var ended := "2026-01-01T%02d:%02d:00" % [i / 60, i % 60]
+		filler.append(RunRecord._store({"header": {"end": "out", "ended": ended}, "rounds": [{"turn": 1, "ops": []}]}).get_file())
 	FileAccess.open(RunRecord.current_path(), FileAccess.WRITE).store_string("{}")
 	var path := RunRecord.store_kept(mid.record.data)
 	_check(RunRecord.kept(path) and FileAccess.file_exists(path) and FileAccess.file_exists(RunRecord.current_path()), "写成正式文件、标着留着，current.json 还在")
+	var files := RunRecord.files()
+	_same([files.size(), filler.filter(func(name): return not name in files)], [RunRecord.LIMIT + 1, []],
+		"目录里已经有 LIMIT 局普通的记录：写进去之后一份都不少")
 	DirAccess.remove_absolute(RunRecord.current_path())
 	var record := RunRecord.read(path)
 	_check(RunRecord.redoable(record, record.rounds[-1]), "停在回合中间的能接着打")

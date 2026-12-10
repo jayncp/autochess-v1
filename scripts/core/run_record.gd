@@ -13,13 +13,14 @@ extends RefCounted
 ##
 ## 从记录接着打（调试，docs/plans/debug-tools.md 第 5 节）：每个回合"从这里开始"读的是那个回合的 start（can_continue 查能不能接，
 ## 同读档的规则）；没打完的记录最后一个回合另有"接着打"，从 start 把这一回合算数的操作（redo_ops）重做一遍（redoable 先试一遍）。
-## 接出来的是独立的一份新记录，文件头的 from 记原记录的文件名和第几回合；构造出来的（RunBuild）文件头的 built 是脚本的名字。
+## 接出来的是独立的一份新记录，文件头的 from 记原记录的文件名和第几回合，原记录用过调试的，新记录的 debug 也是真；
+## 构造出来的（RunBuild）文件头的 built 是脚本的名字。
 ##
 ## 正在打的一局在 <dir>/current.json，和 run.json 同一个时机写（进入回合、选定天赋、选定事件、事件办完或放弃、选定对手、开战）。
 ## 存档点的那一笔带 save（AdventureRun.is_save_point）。退出再进来接着记，先记一笔 resume（读回最近的存档点：回合开始、
 ## 带 save 的那一笔或选定对手那一刻）。一局结束（out、clear、stop）或放弃（abandon：开了新的一局）时写成
-## <dir>/<结束的时间>-<结果>.json.gz，留最近 LIMIT 局，更早的删掉。标记了"留着"的文件名结尾加 -keep（set_kept 改名），
-## 不删，也不算在 LIMIT 局里；清理只看文件名，不读文件。
+## <dir>/<结束的时间>-<结果>.json.gz，留最近 LIMIT 局，更早的删掉。标记了"留着"的文件名结尾加 -keep（set_kept 改名；
+## 构造出来的写的时候就带着），不删，也不算在 LIMIT 局里；清理只看文件名，不读文件。
 
 ## 记录格式的版本：文件的结构变了加一（2：阵容的单位是一项 {card, equip}；3：单位带标签，对局状态里的牌是 {card, tags, equip}；
 ## 4：特殊事件：回合的 event，存档点的那一笔带 save；5：调试工具：回合的 debug（调试的赢、输，没有战斗），文件头的 from、built）
@@ -56,10 +57,11 @@ func _init(adventure_run: AdventureRun, write := true) -> void:
 
 
 ## 新的一局（已经进入第 1 回合，或者从记录的某一回合接出来的：从这一回合记起），写一次 current.json；
-## from 是接自哪（{file: 原记录的文件名, turn: 第几回合}），不是接出来的是 {}
-static func begin(adventure_run: AdventureRun, write := true, from := {}) -> RunRecord:
+## from 是接自哪（{file: 原记录的文件名, turn: 第几回合}），不是接出来的是 {}；debug 是一开始就算用过调试（原记录用过调试的）
+static func begin(adventure_run: AdventureRun, write := true, from := {}, debug := false) -> RunRecord:
 	var record := RunRecord.new(adventure_run, write)
 	record.data.header.from = from.duplicate()
+	record.data.header.debug = debug
 	record._open_round()
 	record._save()
 	return record
@@ -548,17 +550,16 @@ static func _continues(saved: Dictionary, run: AdventureRun) -> bool:
 		and int(saved.rounds[-1].turn) == run.player.turn
 
 
-## 一份不是正在打的记录（构造出来的，RunBuild）写成记录目录里的正式文件、标上"留着"；不动正在打的 current.json。
-## 返回文件路径（没有回合、写不成是 ""）
+## 一份不是正在打的记录（构造出来的，RunBuild）写成记录目录里的正式文件，一写就标着"留着"（不算在 LIMIT 局里，
+## 不会因为它删掉玩家的记录）；不动正在打的 current.json。返回文件路径（没有回合时是 ""）
 static func store_kept(record: Dictionary) -> String:
-	var path := _store(record, false)
-	return set_kept(path, true) if path else ""
+	return _store(record, true)
 
 
-## 写成正式文件（<结束的时间>-<结果>.json.gz，同一分钟已经有记录时加 -2、-3……），删掉 current.json（drop_current 为假时不删），
-## 留最近 LIMIT 局。没有回合的不写
-static func _store(record: Dictionary, drop_current := true) -> String:
-	if drop_current and FileAccess.file_exists(current_path()):
+## 写成正式文件（<结束的时间>-<结果>.json.gz，同一分钟已经有记录时加 -2、-3……），删掉 current.json，留最近 LIMIT 局；
+## keep 为真时（store_kept）文件名直接带 -keep，不删 current.json、不清理。没有回合的不写
+static func _store(record: Dictionary, keep := false) -> String:
+	if not keep and FileAccess.file_exists(current_path()):
 		DirAccess.remove_absolute(current_path())
 	if record.rounds.is_empty():
 		return ""
@@ -569,10 +570,11 @@ static func _store(record: Dictionary, drop_current := true) -> String:
 		if name.left(13) == stamp:
 			n = maxi(n, _order(name)[1])
 	var base := dir.path_join("%s-%s" % [stamp, record.header.end])
-	var path := base + SUFFIX if n == 0 else "%s-%d%s" % [base, n + 1, SUFFIX]
+	var path := (base if n == 0 else "%s-%d" % [base, n + 1]) + (KEEP if keep else "") + SUFFIX
 	_write(path, JSON.stringify(record).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
 	last_path = path
-	prune()
+	if not keep:
+		prune()
 	return path
 
 
