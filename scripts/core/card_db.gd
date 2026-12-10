@@ -158,7 +158,7 @@ static func add_cards(raw_cards: Array) -> void:
 	all()
 	for raw in raw_cards:
 		var c := _normalize(raw)
-		_report(c)
+		_report(c, "额外的卡牌")
 		if _awakened.has(c.id):
 			_awakened[c.id] = c
 		else:
@@ -247,7 +247,7 @@ static func _load() -> void:
 			var c := _normalize(raw)
 			if _cards.has(c.id) or _awakened.has(c.id) or _derived.has(c.id):
 				push_error("%s：id 重复 %s" % [path.get_file(), c.id])
-			_report(c)
+			_report(c, path.get_file())
 			into[c.id] = c
 
 
@@ -273,10 +273,11 @@ static func _normalize(raw: Dictionary) -> Dictionary:
 	return c
 
 
-static func _report(c: Dictionary) -> void:
+## 一张卡有问题就报错（source 是它从哪来：文件名，或"额外的卡牌"）
+static func _report(c: Dictionary, source: String) -> void:
 	var bad := problems(c)
 	if not bad.is_empty():
-		push_error("cards.json：%s 有误：%s" % [c.get("id"), ", ".join(bad)])
+		push_error("%s：%s 有误：%s" % [source, c.get("id"), ", ".join(bad)])
 
 
 ## 一张卡（_normalize 之后）的问题，没有则为空。每个技能该不该带数值是固定的：
