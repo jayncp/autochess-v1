@@ -6,6 +6,7 @@ extends SceneTree
 ## 冒险模式备战页面的商店那一半（shop_*，和样稿 mockups/shop/ 的同名图对应）；冒险模式的一局（adv_*，和样稿 mockups/adventure/ 的同名图对应）；设置
 ## 设置、存档和对局记录用截图专用的临时目录（user://capture_<进程号>/），不读写玩家的存档
 ## 环境变量 SHOTS=events 时只截特殊事件和额外的天赋的几张（cards_events、adv_event_*、adv_elite_*、adv_extra_*，改这几处界面时看得快）
+## SHOTS=debug 只截调试工具的几张，SHOTS=polish 只截界面的小优化（issue #83）的几张（polish_*）
 
 const TestFiles := preload("res://tests/test_files.gd")
 
@@ -46,6 +47,11 @@ func _initialize() -> void:
 		return
 	if OS.get_environment("SHOTS") == "debug":
 		await _debug_shots(manager)
+		TestFiles.remove("capture")
+		quit()
+		return
+	if OS.get_environment("SHOTS") == "polish":
+		await _polish_shots(manager)
 		TestFiles.remove("capture")
 		quit()
 		return
@@ -1632,6 +1638,37 @@ func _debug_shots(manager: Node) -> void:
 		await _frames(1)
 	await _frames(3)
 	await _shot("records_debug")
+	GameSettings.dev_mode = false
+	manager.load_menu_scene()
+	await _frames(3)
+
+
+## 界面的小优化（issue #83）：收起商店下面的"调试"（展开、收起）；选的面板的搜索框（拿一张牌搜卡名、给一条天赋搜编号）
+func _polish_shots(manager: Node) -> void:
+	GameSettings.dev_mode = true
+	var run := await _adventure_run(manager)
+	var page: Control = manager.current_scene
+	await _shot("polish_debug_button")
+	page.set_collapsed(true)
+	await _frames(4)
+	await _shot("polish_debug_button_collapsed")
+	page.set_collapsed(false)
+	var cards: ItemChooser = page.open_console().open_cards()
+	cards.set_filter("star", 3)
+	cards.set_toggled(true)
+	cards.set_search("狮")
+	await _frames(4)
+	await _shot("polish_search_cards")
+	cards.free()
+	var talents: ItemChooser = page.open_console().open_talents()
+	talents.set_filter("quality", 2)
+	talents.set_search("金币")
+	await _frames(4)
+	await _shot("polish_search_talents")
+	talents.free()
+	AdventureRun.current = null
+	run = null
+	RunSave.clear()
 	GameSettings.dev_mode = false
 	manager.load_menu_scene()
 	await _frames(3)

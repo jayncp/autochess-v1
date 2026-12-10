@@ -2128,7 +2128,7 @@ func _check_safe_area() -> void:
 	SafeArea.simulated = {}
 
 
-## 调试工具（手机）：调试控制台、选的面板（拿一张牌：筛选、开关、第一排牌）：点击范围不小于 110、不重叠，都在安全区里面
+## 调试工具（手机）：调试控制台、选的面板（拿一张牌：筛选、开关、搜索框、第一排牌）：点击范围不小于 110、不重叠，都在安全区里面
 func _check_debug_safe(build: Control, safe: Rect2, inside: Callable, check_hits: Callable) -> void:
 	var console: DebugConsole = build.open_console()
 	await _frames(2)
@@ -2140,7 +2140,7 @@ func _check_debug_safe(build: Control, safe: Rect2, inside: Callable, check_hits
 	await _frames(2)
 	var shown: Array = chooser.shown()
 	var controls: Array = chooser.find_children("*", "FilterOption", true, false) + chooser.find_children("*", "HitButton", true, false) \
-		+ shown.filter(func(b): return b.position.y == shown[0].position.y)
+		+ chooser.find_children("*", "LineEdit", true, false) + shown.filter(func(b): return b.position.y == shown[0].position.y)
 	check_hits.call("拿一张牌的面板", controls)
 	for control in controls:
 		inside.call("拿一张牌的面板的 " + control.name, hit_rect_of(control), safe)

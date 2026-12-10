@@ -80,13 +80,13 @@ func default_target() -> int:
 	return mini(state.turn + 1, run.rounds())
 
 
-## 拿一张牌：角色、装备、衍生卡，按星级筛，"觉醒版"的开关（只对角色）；点了进手牌（牌库里有就从牌库拿，没有就凭空给），凑够三张照常合成。
+## 拿一张牌：角色、装备、衍生卡，按星级筛，按卡名搜（不管筛选），"觉醒版"的开关（只对角色）；点了进手牌（牌库里有就从牌库拿，没有就凭空给），凑够三张照常合成。
 ## 选的面板打开时控制台已经关了：点了之后做的事只用 target（页面），不碰控制台
 func open_cards() -> ItemChooser:
 	close()
 	var target := page
 	return ItemChooser.open(target, func(id: String) -> void: target.apply(target.state.debug_card(id)), "ui.debug.card",
-		ItemChooser.cards(), {"filters": ItemChooser.card_filters(), "toggle": "ui.debug.awakened", "columns": 5})
+		ItemChooser.cards(), {"filters": ItemChooser.card_filters(), "toggle": "ui.debug.awakened", "search": "ui.debug.search_card", "columns": 5})
 
 
 ## 拿一张效果牌：每种列一个按钮，点了进手牌
@@ -106,13 +106,14 @@ func open_events() -> ItemChooser:
 	return ItemChooser.open(target, pick, "ui.debug.next_event", ItemChooser.events())
 
 
-## 给一条天赋：全部天赋，按品质筛；已经有了、正摆着、删掉了的灰着。拿到的是额外的天赋（来源是调试），飞到牌子的"+N"，拿到时的效果照做
+## 给一条天赋：全部天赋，按品质筛、按编号和说明搜；已经有了、正摆着、删掉了的灰着。拿到的是额外的天赋（来源是调试），飞到牌子的"+N"，拿到时的效果照做
 func open_talents() -> ItemChooser:
 	close()
 	var target := page
 	var player := state
 	return ItemChooser.open(target, func(id: String) -> void: target.apply(target.state.debug_talent(id)), "ui.debug.talent",
-		ItemChooser.talents(func(id): return player.talent_pool.left(id) > 0), {"filters": ItemChooser.talent_filters(), "columns": 2})
+		ItemChooser.talents(func(id): return player.talent_pool.left(id) > 0), {"filters": ItemChooser.talent_filters(), "search": "ui.debug.search_talent",
+		"columns": 2})
 
 
 ## 指定下一次天赋：同上的面板（已经有了、删掉了的灰着）；下一次摆天赋时第一张是它
@@ -124,7 +125,7 @@ func open_next_talent() -> ItemChooser:
 		if target.apply(target.state.debug_next_talent(id)):
 			target.toast(target.tr("ui.debug.next_talent_set") % id)
 	return ItemChooser.open(target, pick, "ui.debug.next_talent", ItemChooser.talents(player.can_get_talent),
-		{"filters": ItemChooser.talent_filters(), "columns": 2})
+		{"filters": ItemChooser.talent_filters(), "search": "ui.debug.search_talent", "columns": 2})
 
 
 func _build() -> void:
