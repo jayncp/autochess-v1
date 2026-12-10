@@ -2441,10 +2441,20 @@ func press_adventure(manager: Node, button: String, confirm := false) -> void:
 	await _frames(3)
 
 
-## 单人模式的选择框里点闯关，进关卡选择
+## 单人模式的选择框里点闯关，进关卡选择（真的按下、松开，走 TilePanel 的点击）
 func open_levels(manager: Node) -> void:
-	solo_box(manager).find_child("Levels", true, false).pressed.emit()
+	click_tile(solo_box(manager).find_child("Levels", true, false))
 	await _frames(2)
+
+
+## 点一下一块能点的底板（TilePanel）：在中间按下、松开
+func click_tile(tile: TilePanel) -> void:
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.global_position = tile.get_global_rect().get_center()
+		tile._gui_input(click)
 
 
 func _frames(n: int) -> void:

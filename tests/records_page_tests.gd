@@ -114,7 +114,7 @@ func _check_record_page() -> void:
 	var old := RunRecord.read(RunRecord.dir.path_join(RunRecord.files()[-1]))
 	old.header.battle_version = BattleSim.VERSION - 1
 	RunRecord._write(old_path, JSON.stringify(old).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
-	runner.solo_box(manager).find_child("Records", true, false).pressed.emit()
+	runner.click_tile(runner.solo_box(manager).find_child("Records", true, false))
 	await runner._frames(2)
 	var list = manager.current_scene
 	while list.loading():
@@ -320,7 +320,7 @@ func _check_watch(page: RecordPage, record: Dictionary) -> void:
 ## 列表：从选择框进；几局、每一行；留着、删除；返回回到选择框
 func _check_list() -> void:
 	var files := RunRecord.files()
-	runner.solo_box(manager).find_child("Records", true, false).pressed.emit()
+	runner.click_tile(runner.solo_box(manager).find_child("Records", true, false))
 	await runner._frames(2)
 	var page = manager.current_scene
 	if not page is RecordList:
