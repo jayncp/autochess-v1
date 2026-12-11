@@ -4,7 +4,7 @@ extends Control
 ## 布局按画布大小算，多出来的高度给手牌；紧凑模式下双方队列换成紧凑卡，腾出的高度也给手牌。拖放规则在 advanced_card_manager。
 
 signal back_to_level_select
-signal start_battle
+signal start_battle(options: Dictionary)
 
 ## 对方一排的缩放（非紧凑模式）
 const ENEMY_SCALE := 0.6
@@ -74,13 +74,11 @@ func _on_start_battle_pressed() -> void:
 	if lineup[0].is_empty():
 		Dialog.notice(self, tr("ui.dialog.hint"), tr("ui.level_setup.need_character"))
 		return
-	var enemy: Array = LevelDB.level(level_id).enemy
-	global_var.battle_card_list_1 = enemy.map(func(u): return u[0])
-	global_var.battle_card_list_2 = lineup[0]
-	global_var.battle_equip_list_1 = enemy.map(func(u): return u[1])
-	global_var.battle_equip_list_2 = lineup[1]
-	global_var.battle_level = level_id
-	start_battle.emit()
+	var enemy: Array = LevelDB.level(level_id).enemy.map(func(u): return [u[0], u[1]])
+	var mine := []
+	for i in lineup[0].size():
+		mine.append([lineup[0][i], lineup[1][i]])
+	start_battle.emit({"lineups": {1: enemy, 2: mine}, "level": level_id})
 
 
 # 检索我方队伍：按卡槽从左到右

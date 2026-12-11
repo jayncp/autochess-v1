@@ -1,6 +1,6 @@
 class_name Coin
 ## 金币（样稿 mockups/shop.js 的 coin）：金色圆币，浅色的内环，中间一枚菱形。价格、金币数、利息、卖出都用它。
-## 直接画在给的 CanvasItem 上（draw）；price_label 是"金币 + 数字"的一个小控件。
+## 直接画在给的 CanvasItem 上：一枚金币（draw）、压着价格的金币（draw_price）、金币后面一串字（draw_amount，amount_width 是它多宽）。
 
 const LIGHT := Color("fff6c8")
 const MID := Color("ffd257")
@@ -13,7 +13,6 @@ const MARK_EDGE := Color("7a4f06")
 const PRICE_TEXT := Color("3a2300")
 ## 买不起：数字变红
 const POOR_TEXT := Color("ff9080")
-const FONT := preload("res://assets/fonts/sans_bold.tres")
 
 
 ## 在 canvas 上画一枚金币：center、半径 r；dim 是暗掉的（买不起、利息没到）；mark 为假时不画中间的菱形（上面要写数字）；
@@ -58,16 +57,16 @@ static func draw_price(canvas: CanvasItem, center: Vector2, r: float, value: int
 	draw(canvas, center, r, poor, false)
 	var size := roundi(r * 1.24)
 	var text := str(value)
-	var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var baseline := center.y + (FONT.get_ascent(size) - FONT.get_descent(size)) / 2
+	var width := UiStyle.SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var baseline := center.y + (UiStyle.SANS_BOLD.get_ascent(size) - UiStyle.SANS_BOLD.get_descent(size)) / 2
 	var color := POOR_TEXT if poor else PRICE_TEXT
 	if poor:
-		canvas.draw_string_outline(FONT, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, maxi(2, roundi(r * 0.12)), Color.BLACK)
-	canvas.draw_string(FONT, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+		canvas.draw_string_outline(UiStyle.SANS_BOLD, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, maxi(2, roundi(r * 0.12)), Color.BLACK)
+	canvas.draw_string(UiStyle.SANS_BOLD, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
 
 ## "金币 + 数字"：画在 canvas 上，左边是金币；返回占的宽
-static func draw_amount(canvas: CanvasItem, left_center: Vector2, r: float, text: String, font_size: int, color: Color, dim := false, font: Font = FONT) -> float:
+static func draw_amount(canvas: CanvasItem, left_center: Vector2, r: float, text: String, font_size: int, color: Color, dim := false, font: Font = UiStyle.SANS_BOLD) -> float:
 	draw(canvas, left_center + Vector2(r, 0), r, dim)
 	var x := left_center.x + 2 * r + r * 0.3
 	var baseline := left_center.y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2
@@ -76,5 +75,5 @@ static func draw_amount(canvas: CanvasItem, left_center: Vector2, r: float, text
 	return 2 * r + r * 0.3 + font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 
 
-static func amount_width(r: float, text: String, font_size: int, font: Font = FONT) -> float:
+static func amount_width(r: float, text: String, font_size: int, font: Font = UiStyle.SANS_BOLD) -> float:
 	return 2 * r + r * 0.3 + font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x

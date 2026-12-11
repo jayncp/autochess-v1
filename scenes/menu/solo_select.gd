@@ -15,7 +15,6 @@ signal continue_run
 signal open_levels
 signal open_records
 
-const GOLD := Color("ffd98a")
 const RED := Color("ff8a72")
 const BIG := Vector2(680, 460)
 const SMALL := Vector2(440, 220)
@@ -26,9 +25,9 @@ const PLAY := preload("res://assets/ui/icons/play.png")
 const SWORDS := preload("res://assets/ui/icons/on_engage.png")
 const CHECK := preload("res://assets/ui/icons/check.png")
 const RECORD := preload("res://assets/ui/icons/record.png")
-const SERIF := preload("res://assets/fonts/serif.tres")
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
+
+## 按钮的高（PC、手机）
+const BUTTON_H := {false: 74.0, true: HitButton.PHONE_BUTTON}
 
 ## 存着的一局能不能继续（RunSave.check）：""、none、broken、newer、old、rules
 var reason := ""
@@ -38,6 +37,7 @@ var info := {}
 
 static func open(parent: Node) -> SoloSelect:
 	var box := SoloSelect.new()
+	box.close_on_outside = true
 	box.reason = RunSave.check()
 	box.info = RunSave.summary() if box.reason == "" else {}
 	box._build()
@@ -98,8 +98,8 @@ func _fill_small(tile: TilePanel, icon: Texture2D, title: String, value: String,
 	var text := VBoxContainer.new()
 	text.mouse_filter = MOUSE_FILTER_IGNORE
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
-	text.add_child(UiLabel.make(tr(title), SERIF_HEAVY, 36, GOLD))
-	var count := UiLabel.make(value, SANS_BOLD, 28, Color(1, 1, 1, 0.85))
+	text.add_child(UiLabel.make(tr(title), UiStyle.SERIF_HEAVY, 36, UiStyle.GOLD))
+	var count := UiLabel.make(value, UiStyle.SANS_BOLD, 28, Color(1, 1, 1, 0.85))
 	count.name = "Value"
 	text.add_child(count)
 	row.add_child(text)
@@ -111,7 +111,7 @@ func _fill_adventure(tile: TilePanel) -> void:
 	var column := VBoxContainer.new()
 	column.mouse_filter = MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 12)
-	column.add_child(UiLabel.make(tr("ui.menu.adventure"), SERIF_HEAVY, 36, GOLD))
+	column.add_child(UiLabel.make(tr("ui.menu.adventure"), UiStyle.SERIF_HEAVY, 36, UiStyle.GOLD))
 	var middle := CenterContainer.new()
 	middle.name = "Content"
 	middle.mouse_filter = MOUSE_FILTER_IGNORE
@@ -166,7 +166,7 @@ func _empty_state(key: String, color: Color) -> VBoxContainer:
 	var emblem := _emblem(SWORDS, 120.0, RED)
 	emblem.size_flags_horizontal = SIZE_SHRINK_CENTER
 	box.add_child(emblem)
-	var text := UiLabel.make(tr(key), SERIF, 28, color)
+	var text := UiLabel.make(tr(key), UiStyle.SERIF, 28, color)
 	text.name = "Note"
 	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -188,17 +188,17 @@ func _glance() -> VBoxContainer:
 	round_box.mouse_filter = MOUSE_FILTER_IGNORE
 	round_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	round_box.add_theme_constant_override("separation", 0)
-	var caption := UiLabel.make(tr("ui.adventure.round"), SERIF, 18, Color(0.95, 0.9, 0.77, 0.75))
+	var caption := UiLabel.make(tr("ui.adventure.round"), UiStyle.SERIF, 18, Color(0.95, 0.9, 0.77, 0.75))
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	round_box.add_child(caption)
-	round_box.add_child(RunPlaque.round_value(info.turn, info.rounds, 46))
+	round_box.add_child(RunLook.round_value(info.turn, info.rounds, 46))
 	row.add_child(round_box)
 	row.add_child(_separator())
 	var hearts := VBoxContainer.new()
 	hearts.mouse_filter = MOUSE_FILTER_IGNORE
 	hearts.alignment = BoxContainer.ALIGNMENT_CENTER
 	hearts.add_theme_constant_override("separation", 0)
-	var kinds := RunPlaque.hearts(info.life, info.max_life, info.life_cap)
+	var kinds := RunLook.hearts(info.life, info.max_life, info.life_cap)
 	for part in [kinds.slice(0, 3), kinds.slice(3)]:
 		var line := HBoxContainer.new()
 		line.mouse_filter = MOUSE_FILTER_IGNORE
@@ -207,7 +207,7 @@ func _glance() -> VBoxContainer:
 		for kind in part:
 			var heart := TextureRect.new()
 			heart.mouse_filter = MOUSE_FILTER_IGNORE
-			heart.texture = RunPlaque.icon_of(kind)
+			heart.texture = RunLook.icon_of(kind)
 			heart.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			heart.custom_minimum_size = Vector2(38, 38)
 			line.add_child(heart)
@@ -254,9 +254,9 @@ func _emblem(icon: Texture2D, d: float, tint: Color) -> Control:
 	emblem.size_flags_vertical = SIZE_SHRINK_CENTER
 	emblem.draw.connect(func():
 		var c := emblem.size / 2
-		for layer in [[d, Color.BLACK], [d - 6, GOLD], [d - 12, Color("3d2a0b")]]:
+		for layer in [[d, Color.BLACK], [d - 6, UiStyle.GOLD], [d - 12, Color("3d2a0b")]]:
 			var r: float = layer[0] / 2
-			emblem.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)]), layer[1])
+			UiDraw.diamond(emblem, c, r, layer[1])
 		var s := d * 0.42
 		emblem.draw_texture_rect(icon, Rect2(c - Vector2(s, s) / 2, Vector2(s, s)), false, tint))
 	return emblem
@@ -265,25 +265,13 @@ func _emblem(icon: Texture2D, d: float, tint: Color) -> Control:
 func _separator() -> ColorRect:
 	var line := ColorRect.new()
 	line.mouse_filter = MOUSE_FILTER_IGNORE
-	line.color = Color(GOLD, 0.25)
+	line.color = Color(UiStyle.GOLD, 0.25)
 	line.custom_minimum_size = Vector2(1, 60)
 	line.size_flags_vertical = SIZE_SHRINK_CENTER
 	return line
 
 
 func _button(key: String, primary: bool) -> UiButton:
-	var button := UiButton.new()
-	button.text = key
-	button.custom_minimum_size = Vector2(260, HitButton.PHONE_BUTTON if global_var.touch else 74.0)
-	button.add_theme_font_size_override("font_size", 30)
+	var button := UiButton.make(key, &"PrimaryButton" if primary else &"", Vector2(260, BUTTON_H[global_var.touch]), 30)
 	button.touch_hit = true
-	if primary:
-		button.theme_type_variation = &"PrimaryButton"
 	return button
-
-
-## 点框外关闭
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		close()
-

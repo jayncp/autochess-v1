@@ -35,6 +35,7 @@ var code: String:
 
 static func open(parent: Node, lineups: Dictionary, side_: int, importable_: bool) -> LineupCodePanel:
 	var panel := LineupCodePanel.new()
+	panel.close_on_outside = true
 	panel._lineups = lineups
 	panel.importable = importable_
 	panel._build()
@@ -70,7 +71,7 @@ func _build() -> void:
 	column.add_child(_text)
 	_notes = Label.new()
 	_notes.add_theme_font_size_override("font_size", 24)
-	_notes.add_theme_color_override("font_color", Dialog.GOLD)
+	_notes.add_theme_color_override("font_color", UiStyle.GOLD)
 	_notes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var spacing := StyleBoxEmpty.new()
 	spacing.content_margin_top = 12  # 和文本框隔开；没有说明时整个隐藏
@@ -134,12 +135,6 @@ func import_code() -> void:
 		_show_notes(notes)
 
 
-## 点框外关闭
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		close()
-
-
 func _problem_text(problem: Dictionary) -> String:
 	match problem.kind:
 		"too_many":
@@ -155,17 +150,13 @@ func _show_notes(lines: Array) -> void:
 
 
 func _button(key: String, action: Callable) -> UiButton:
-	var button := UiButton.new()
-	button.text = key
-	button.custom_minimum_size = Vector2(200, 74)
-	button.add_theme_font_size_override("font_size", 30)
+	var button := UiButton.make(key, &"", Vector2(200, 74), 30)
 	button.pressed.connect(action)
 	return button
 
 
 ## 选一方的按钮：单选块，文字前面一面小旗（对方红、我方蓝，和阵营旗帜同色）
 class SideButton extends Button:
-	const FONT := preload("res://assets/fonts/sans_bold.tres")
 	const FONT_SIZE := 26
 	const FLAG := Vector2(22, 30)
 
@@ -178,7 +169,7 @@ class SideButton extends Button:
 		theme_type_variation = &"FilterCheck"
 		toggle_mode = true
 		focus_mode = FOCUS_NONE
-		custom_minimum_size = Vector2(22 + FLAG.x + 12 + FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x + 26, 60)
+		custom_minimum_size = Vector2(22 + FLAG.x + 12 + UiStyle.SANS_BOLD.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x + 26, 60)
 		toggled.connect(func(_on): queue_redraw())
 
 	func _draw() -> void:
@@ -190,5 +181,5 @@ class SideButton extends Button:
 		draw_polygon(shape, PackedColorArray([colors[0], colors[0], colors[1], colors[1], colors[1]]))
 		draw_polyline(shape + PackedVector2Array([shape[0]]), colors[2], 1.5, true)
 		var color := Color.WHITE if button_pressed else Color(1, 1, 1, 0.7)
-		var baseline := size.y / 2 + (FONT.get_ascent(FONT_SIZE) - FONT.get_descent(FONT_SIZE)) / 2
-		draw_string(FONT, Vector2(x + FLAG.x + 12, baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, color)
+		var baseline := size.y / 2 + (UiStyle.SANS_BOLD.get_ascent(FONT_SIZE) - UiStyle.SANS_BOLD.get_descent(FONT_SIZE)) / 2
+		draw_string(UiStyle.SANS_BOLD, Vector2(x + FLAG.x + 12, baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, color)

@@ -18,6 +18,20 @@ var old_z_index
 ## 敌方的卡，不能拖动
 var is_enemy_card = false
 
+## 这张牌从哪来（冒险模式的备战页面 BuildBoard）：商店的第几格和那一格的牌（-1 是不是商店的牌）、待选的牌的第几张和它的 id（-1 是不是）；
+## 商店的牌、待选的牌下面的标注；待选的角色已有 2 张（选它就合成，平时带一圈金光）；商店的牌买下来、正飞去合成（MergeFx 认它）
+var shop := -1
+var shop_id := ""
+var pending := -1
+var pending_id := ""
+var offer: ShopOffer
+var near := false
+var bought := false
+## 科研模式从选卡区拿出来的牌：是哪张卡（空的是不是）
+var picked := ""
+## 正在移动的补间（move_to，冒险模式得到的牌飞进手牌也是）；没在动时可能是 null 或已经停了的
+var tween: Tween
+
 ## 手牌里带装备的角色：那件装备的牌叠在后面、往右上错开 BEHIND 露出边框（稍暗）；没有为 null（set_behind）
 var behind: CardFace
 const BEHIND := 16.0
@@ -49,21 +63,20 @@ func move_to(target: Vector2, duration: float) -> void:
 	if duration <= 0:
 		position = target
 		return
-	var tween := create_tween()
+	tween = create_tween()
 	tween.tween_property(self, "position", target, duration)
-	set_meta("tween", tween)
 
 
 ## 落点：正在移动时（move_to，飞进手牌也是去 move_to 给的位置）是要去的位置，否则就是现在的位置
 func destination() -> Vector2:
-	return _target if has_meta("tween") and get_meta("tween").is_running() else position
+	return _target if tween and tween.is_running() else position
 
 
 ## 停下正在进行的移动（比如被拿起来拖动时）
 func stop_moving() -> void:
-	if has_meta("tween"):
-		get_meta("tween").kill()
-		remove_meta("tween")
+	if tween:
+		tween.kill()
+		tween = null
 
 
 ## 外观：显示缩放、是否紧凑卡；点击区域跟着卡面大小变

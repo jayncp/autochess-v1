@@ -5,15 +5,13 @@ extends Control
 ## 头像（head）、装备圈（ring）可以各自接上快看和点击；它们的 mouse_filter 是 PASS，放在滚动区域里拖动照样能滚。
 ## 未知的角色、装备（id 是 CardFace.UNKNOWN）：灰蓝底、灰圈，里面一个问号，名字写"未知"。
 ## 觉醒牌的头像盖着和卡面一样的流金蒙版（CardFace 的 card_gild 着色器，按 GILD_CARD 那么大的一块圆画）。
-## 只要圆头像（冒险模式对手那一行、选对手的我方、结算页、入口）用 small：没有位置号和名字，装备的小圆压在左下角。
+## 只要圆头像（冒险模式对手那一行、单人模式的选择框）用 small：没有位置号和名字，装备的小圆压在左下角。
 ## 能点开细看的圆头像（选对手的我方、结算页、对局记录的列表和一局的页面）用 unit：一个单位一个点击区域，点一下是角色带着装备的细看，没有快看。
 
 const SIZE := 120.0  ## 头像直径
 const EQUIP_SIZE := 62.0
 const WIDTH := 128.0
 const BADGE := 32.0  ## 位置号的圆
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
-const GOLD := Color("ffd98a")
 ## 流金蒙版按多大的卡画（着色器的 card，单位同卡面）：头像比卡小得多，按小一些的卡画，金光和光点才看得出
 const GILD_CARD := 150.0
 
@@ -43,7 +41,7 @@ func _init(card_id_: String, equip_id_: String, number: int) -> void:
 	var label := Label.new()
 	label.mouse_filter = MOUSE_FILTER_IGNORE
 	label.text = tr("ui.card.unknown") if card_id == CardFace.UNKNOWN else CardDB.card_name(card_id)
-	label.add_theme_font_override("font", SANS_BOLD)
+	label.add_theme_font_override("font", UiStyle.SANS_BOLD)
 	label.add_theme_font_size_override("font_size", 21)
 	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -93,7 +91,7 @@ static func unit(unit_: Array, size: float, parent: Node) -> Control:
 			var moved: bool = event.global_position.distance_to(press.at) > CardPeek.TAP_DISTANCE
 			press.clear()
 			if not moved and CardDetail.open(parent, card, equip, {"tags": tags}) == null:
-				CardDetail.shake(box))
+				UiDraw.shake(box))
 	return box
 
 
@@ -120,12 +118,12 @@ static func circle(id: String, is_character: bool, at: Vector2, size: float, rin
 	background.size = holder.size
 	background.material = ShaderMaterial.new()
 	if unknown:
-		CardFace.apply_unknown_background(background.material, background.size, size / 2)
+		CardArt.apply_unknown_background(background.material, background.size, size / 2)
 	else:
-		CardFace.apply_background(background.material, character, equipment, background.size, size / 2)
+		CardArt.apply_background(background.material, character, equipment, background.size, size / 2)
 	background.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	holder.add_child(background)
-	var texture: Texture2D = null if unknown else CardFace.art(main.id)
+	var texture: Texture2D = null if unknown else CardArt.art(main.id)
 	if unknown:
 		var mark := Control.new()
 		mark.mouse_filter = MOUSE_FILTER_IGNORE
@@ -146,7 +144,7 @@ static func circle(id: String, is_character: bool, at: Vector2, size: float, rin
 		var placeholder := Control.new()
 		placeholder.mouse_filter = MOUSE_FILTER_IGNORE
 		placeholder.size = holder.size
-		placeholder.draw.connect(func(): CardFace.draw_placeholder(placeholder, main, placeholder.size / 2, size * 0.6))
+		placeholder.draw.connect(func(): CardArt.draw_placeholder(placeholder, main, placeholder.size / 2, size * 0.6))
 		background.add_child(placeholder)
 	if character and CardDB.is_awakened(main.id):
 		var gild := ColorRect.new()
@@ -163,7 +161,7 @@ static func circle(id: String, is_character: bool, at: Vector2, size: float, rin
 
 ## 未知的牌：圆里一个问号（带黑边）
 static func _draw_unknown(canvas: Control, size: float) -> void:
-	var font := CardFace.SERIF
+	var font := UiStyle.SERIF_HEAVY
 	var font_size := roundi(size * 0.62)
 	var width := font.get_string_size("?", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var at := Vector2(size / 2 - width / 2, size / 2 + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2)
@@ -176,9 +174,9 @@ func _draw_badge(canvas: Control, number: int) -> void:
 	var center := canvas.size / 2
 	var r := BADGE / 2
 	canvas.draw_circle(center, r + 3, Color.BLACK, true, -1, true)
-	canvas.draw_circle(center, r + 1.5, GOLD, true, -1, true)
+	canvas.draw_circle(center, r + 1.5, UiStyle.GOLD, true, -1, true)
 	canvas.draw_circle(center, r, Color("2a1d10"), true, -1, true)
 	var text := str(number)
-	var width := SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	var baseline := center.y + (SANS_BOLD.get_ascent(18) - SANS_BOLD.get_descent(18)) / 2
-	canvas.draw_string(SANS_BOLD, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+	var width := UiStyle.SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	var baseline := center.y + (UiStyle.SANS_BOLD.get_ascent(18) - UiStyle.SANS_BOLD.get_descent(18)) / 2
+	canvas.draw_string(UiStyle.SANS_BOLD, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)

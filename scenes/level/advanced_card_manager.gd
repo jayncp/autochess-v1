@@ -56,7 +56,7 @@ func default_action(card) -> Callable:
 ## 双击手牌的角色：上场；没有空位时牌抖一下
 func deploy_or_shake(card) -> void:
 	if first_empty_slot() == null:
-		CardDetail.shake(card)
+		UiDraw.shake(card)
 	else:
 		deploy(card)
 
@@ -167,7 +167,7 @@ func drop_on_card(card, slot, origin_slot):
 		place_card(card, slot)
 		target.card_slot_card_is_in = origin_slot
 		origin_slot.card_in_slot = target
-		animate_card_to_position(target, origin_slot.position, SWAP_TIME)
+		target.move_to(origin_slot.position, SWAP_TIME)
 	# 手牌拖到场上的卡：手牌占位，原来那张整张回手，不拆开
 	else:
 		target.card_slot_card_is_in = null

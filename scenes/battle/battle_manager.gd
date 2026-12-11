@@ -112,24 +112,18 @@ func relayout() -> void:
 			card.position = _ui.slot_position(side, n)
 
 
-## 双方的阵容和结算：开战的一方算好了（选项里的 sim，冒险模式）就用它，否则按 global_var 的阵容现算。
-## 选项里的 lineups（{1: 阵容, 2: 阵容}，BattleSim 的格式）带着加成的标签时，卡面按标签标出加过的数
+## 双方的阵容（选项里的 lineups：{1: 阵容, 2: 阵容}，BattleSim 的格式）和结算：开战的一方算好了（选项里的 sim，冒险模式）就用它，
+## 否则现算。阵容带着加成的标签时，卡面按标签标出加过的数
 func load_player_deck():
 	_result = _ui.options.get("sim", {})
-	var lineups: Dictionary = _ui.options.get("lineups", {})
+	var lineups: Dictionary = _ui.options.lineups
 	if _result.is_empty():
-		lineups = {1: [], 2: []}
-		for side in [1, 2]:
-			var cards: Array = global_var.battle_card_list_1 if side == 1 else global_var.battle_card_list_2
-			var equips: Array = global_var.battle_equip_list_1 if side == 1 else global_var.battle_equip_list_2
-			for n in cards.size():
-				lineups[side].append([cards[n], equips[n]])
 		_result = BattleSim.simulate(lineups[1], lineups[2])
 	for side in [1, 2]:
 		var units: Array = _result.events[0]["p%d" % side]
 		for n in units.size():
 			var u: Dictionary = units[n]
-			var unit: Array = lineups.get(side, [])[n] if n < lineups.get(side, []).size() else []
+			var unit: Array = lineups[side][n] if n < lineups[side].size() else []
 			var tags := {"card": unit[2], "equip": unit[3]} if unit.size() > 3 else {}
 			var new_card = load_card.generate(u.card_id, u.equip_id, tags)
 			# 战斗中始终显示实时状态：合并后的时机和基础技能、当前战斗力
@@ -182,8 +176,8 @@ func _on_start_battle_pressed_battle() -> void:
 
 ## 显示胜负；闯关打赢了（我方是 2）记通关
 func show_winner():
-	if winner == 2 and global_var.battle_level:
-		SaveData.mark_cleared(global_var.battle_level)
+	if winner == 2 and _ui.options.get("level", ""):
+		SaveData.mark_cleared(_ui.options.level)
 	_ui.show_result(winner, _result_text())
 
 

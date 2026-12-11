@@ -59,7 +59,7 @@ func enter_level(level_id: String) -> void:
 func open_detail(card_id: String, equip_id: String, item: CanvasItem = null) -> CardDetail:
 	var detail := CardDetail.open(self, card_id, equip_id)
 	if detail == null and item:
-		CardDetail.shake(item)
+		UiDraw.shake(item)
 	return detail
 
 
@@ -177,11 +177,7 @@ func _detail(level_id: String, tile: LevelTile) -> Control:
 	bar.changed.connect(func(): fade.visible = bar.max_value > bar.page)
 	row.add_child(strip)
 
-	var enter := UiButton.new()
-	enter.theme_type_variation = &"PrimaryButton"
-	enter.text = "ui.level_select.enter"
-	enter.custom_minimum_size = Vector2(250, 80)
-	enter.add_theme_font_size_override("font_size", 30)
+	var enter := UiButton.make("ui.level_select.enter", &"PrimaryButton", Vector2(250, 80), 30)
 	enter.size_flags_vertical = SIZE_SHRINK_CENTER
 	enter.pressed.connect(enter_level.bind(level_id))
 	row.add_child(enter)
@@ -194,7 +190,7 @@ func _draw_pointer(panel: PanelContainer, tile: LevelTile) -> void:
 	var r := 15.0
 	var fill := (panel.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
 	panel.draw_colored_polygon(PackedVector2Array([Vector2(x - r, 1), Vector2(x, 1 - r), Vector2(x + r, 1)]), fill)
-	panel.draw_polyline(PackedVector2Array([Vector2(x - r, 0), Vector2(x, -r), Vector2(x + r, 0)]), LevelTile.GOLD, 2, true)
+	panel.draw_polyline(PackedVector2Array([Vector2(x - r, 0), Vector2(x, -r), Vector2(x + r, 0)]), UiStyle.GOLD, 2, true)
 
 
 func _text(text: String, font_size: int, color: Color) -> Label:
@@ -212,7 +208,7 @@ func _count(n: int) -> HBoxContainer:
 	var parts := tr("ui.level_select.enemy_count").split("%s")
 	box.add_child(_text(parts[0].strip_edges(), 22, HINT))
 	var number := _text(str(n), 26, Color.WHITE)
-	number.add_theme_font_override("font", preload("res://assets/fonts/sans_bold.tres"))
+	number.add_theme_font_override("font", UiStyle.SANS_BOLD)
 	box.add_child(number)
 	box.add_child(_text(parts[1].strip_edges(), 22, HINT))
 	return box

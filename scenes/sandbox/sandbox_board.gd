@@ -34,7 +34,7 @@ func render(slots: Dictionary) -> void:
 ## 从选卡区拖出一张卡：在指针处生成（不显示，原卡还在选卡区，不留影子），一按下就开始拖动
 func start_drag_new(id: String) -> void:
 	var card = load_card.generate_single_card(id)
-	card.set_meta("picked", id)
+	card.picked = id
 	card.position = get_global_mouse_position()
 	add_child(card)
 	start_drag(card, false)
@@ -43,7 +43,7 @@ func start_drag_new(id: String) -> void:
 
 
 func drop_zones(card) -> Array:
-	var picked: String = card.get_meta("picked", "")
+	var picked: String = card.picked
 	var character: bool = picked != "" and CardDB.card(picked).type == "character"
 	var zones := []
 	for side in [1, 2]:
@@ -76,10 +76,10 @@ func drop_card(target) -> void:
 	var origin = drag_origin_slot
 	end_drag()
 	var slot: CardSlot = target if target is CardSlot else null
-	if card.has_meta("picked"):
+	if card.picked != "":
 		card.queue_free()
 		if slot:
-			sandbox.place(slot.get_meta("side"), slot.get_meta("index"), card.get_meta("picked"))
+			sandbox.place(slot.get_meta("side"), slot.get_meta("index"), card.picked)
 	elif slot and slot != origin:
 		sandbox.move_unit(origin.get_meta("side"), origin.get_meta("index"), slot.get_meta("side"), slot.get_meta("index"))
 	elif target is String and target == "remove":

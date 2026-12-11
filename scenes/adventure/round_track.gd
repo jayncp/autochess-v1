@@ -5,8 +5,6 @@ extends Control
 ## 收尾的几个回合垫一块暗红的底。ended 为真时一局已经结束，没有"这一回合"，没打到的淡一些。数都问 AdventureRun（或它的 summary），
 ## 对局记录的页面按记录的概况填（show_record）。
 
-const GOLD := Color("ffd98a")
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
 
 ## 回合数、每个回合有什么（AdventureRun.round_mark）、是不是收尾、打过的结果、这一回合（0 是一局已经结束）
 var rounds := 20
@@ -67,7 +65,7 @@ func _draw() -> void:
 	for r in range(1, rounds):
 		var done := r + 1 <= reached
 		draw_line(Vector2(x_of.call(r) + icon * 0.4, y), Vector2(x_of.call(r + 1) - icon * 0.4, y),
-			Color(GOLD, 0.85) if done else Color(1, 1, 1, 0.12), 2.5 if done else 1.5)
+			Color(UiStyle.GOLD, 0.85) if done else Color(1, 1, 1, 0.12), 2.5 if done else 1.5)
 	for r in range(1, rounds + 1):
 		var center := Vector2(x_of.call(r), y)
 		var past: bool = r <= results.size() and results[r - 1] != ""
@@ -76,11 +74,11 @@ func _draw() -> void:
 		var s := icon if past or marks[r - 1] != "" or now else icon * 0.62
 		if now:
 			draw_circle(center, icon * 0.62, Color(1, 0.84, 0.47, 0.25), true, -1, true)
-			draw_arc(center, icon * 0.6, 0, TAU, 40, GOLD, 3, true)
+			draw_arc(center, icon * 0.6, 0, TAU, 40, UiStyle.GOLD, 3, true)
 		var alpha := 0.45 if current == 0 and not past else 1.0
-		draw_texture_rect(RunPlaque.icon_of(name), Rect2(center - Vector2.ONE * s / 2, Vector2.ONE * s), false, Color(1, 1, 1, alpha))
+		draw_texture_rect(RunLook.icon_of(name), Rect2(center - Vector2.ONE * s / 2, Vector2.ONE * s), false, Color(1, 1, 1, alpha))
 		var text := str(r)
 		var font_size := 22 if now else 19
-		var width := SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		var color := GOLD if now else Color(1, 1, 1, 0.8 * alpha)
-		draw_string(SANS_BOLD, Vector2(center.x - width / 2, size.y - 6), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+		var width := UiStyle.SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var color := UiStyle.GOLD if now else Color(1, 1, 1, 0.8 * alpha)
+		draw_string(UiStyle.SANS_BOLD, Vector2(center.x - width / 2, size.y - 6), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

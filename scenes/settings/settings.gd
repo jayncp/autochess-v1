@@ -11,9 +11,6 @@ signal back_to_menu
 
 const WIDTH := 1160.0
 const TOP := 110.0
-const GOLD := Color("ffd98a")
-const SERIF := preload("res://assets/fonts/serif.tres")
-const BOLD := preload("res://assets/fonts/sans_bold.tres")
 
 ## PC 上可以复制路径、打开存档文件夹；手机上存档在应用内部，改成一行说明
 var desktop := not OS.has_feature("mobile")
@@ -30,10 +27,9 @@ var _dev: CheckButton
 
 
 ## 盖在当前页面上面打开：返回（左上角、Esc）关掉这一层
-static func open_overlay(parent: Node, pause_below := false) -> Modal:
+static func open_overlay(parent: Node) -> Modal:
 	var layer := Modal.new()
 	layer.name = "SettingsLayer"
-	layer.pause_below = pause_below
 	var settings: SettingsScene = load("res://scenes/settings/settings.tscn").instantiate()
 	settings.overlay = true
 	settings.back_to_menu.connect(layer.close)
@@ -117,7 +113,7 @@ func _build() -> void:
 		button.focus_mode = FOCUS_NONE
 		button.text = tr("ui.battle.speed") % str(speed).trim_suffix(".0")
 		button.custom_minimum_size = Vector2(104, 60)
-		button.add_theme_font_override("font", BOLD)
+		button.add_theme_font_override("font", UiStyle.SANS_BOLD)
 		button.add_theme_font_size_override("font_size", 26)
 		button.button_pressed = speed == GameSettings.speed
 		button.pressed.connect(set_speed.bind(speed))
@@ -209,7 +205,7 @@ func _group(title_key: String, rows: Array) -> void:
 	for i in rows.size():
 		if i > 0:
 			var divider := ColorRect.new()
-			divider.color = Color(GOLD, 0.16)
+			divider.color = Color(UiStyle.GOLD, 0.16)
 			divider.custom_minimum_size.y = 1
 			column.add_child(divider)
 		column.add_child(rows[i])
@@ -225,7 +221,7 @@ func _row(title_key: String, hint: Label, control: Control) -> HBoxContainer:
 	text.add_theme_constant_override("separation", 2)
 	var title := Label.new()
 	title.text = title_key
-	title.add_theme_font_override("font", SERIF)
+	title.add_theme_font_override("font", UiStyle.SERIF)
 	title.add_theme_font_size_override("font_size", 30)
 	text.add_child(title)
 	text.add_child(hint)
@@ -244,10 +240,7 @@ func _hint(key: String) -> Label:
 
 
 func _button(key: String, action: Callable) -> UiButton:
-	var button := UiButton.new()
-	button.theme_type_variation = &"SmallButton"
-	button.text = key
-	button.custom_minimum_size.y = 58
+	var button := UiButton.make(key, &"SmallButton", Vector2(0, 58))
 	button.size_flags_vertical = SIZE_SHRINK_CENTER
 	button.pressed.connect(action)
 	return button
@@ -261,7 +254,7 @@ func _gap(height: int) -> Control:
 
 func _rule_texture() -> GradientTexture2D:
 	var gradient := Gradient.new()
-	gradient.colors = PackedColorArray([Color(GOLD, 0.6), Color(GOLD, 0)])
+	gradient.colors = PackedColorArray([Color(UiStyle.GOLD, 0.6), Color(UiStyle.GOLD, 0)])
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.width = 256

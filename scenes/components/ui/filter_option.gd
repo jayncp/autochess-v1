@@ -5,7 +5,6 @@ extends CheckBox
 ## size 是高度，48 是常规，44 是小号（字和图标也小一号）。box 为假时不画勾选框，勾上时只有金框（科研模式的选卡区放不下勾选框）；
 ## 没有勾选框的勾选块比内容宽时（手机上统一的宽），内容居中。
 
-const FONT := preload("res://assets/fonts/sans_medium.tres")
 const STAR_COLOR := Color("ffd866")
 ## 勾选框左边的边距、勾选框、间距（和主题的 FilterCheck 一致），右边距；没有勾选框时左边只有边距
 const CONTENT_LEFT := 40.0
@@ -47,7 +46,7 @@ func _init(spec_: Dictionary, height := 48.0, box := true) -> void:
 
 ## "觉醒"勾选块（图鉴、科研模式的选卡区共用）：亮着时角色显示觉醒版
 static func awakening(height := 48.0, box := true) -> FilterOption:
-	return FilterOption.new({"text": String(TranslationServer.translate("ui.book.awakened"))}, height, box)
+	return FilterOption.new({"text": UiLabel.translate("ui.book.awakened")}, height, box)
 
 
 func _has_point(point: Vector2) -> bool:
@@ -63,7 +62,7 @@ func _content_width() -> float:
 	if spec.has("chip"):
 		width += CardFace.chip_width(spec.chip, 19)
 	if spec.has("text"):
-		width += FONT.get_string_size(spec.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _font_size).x
+		width += UiStyle.SANS_MEDIUM.get_string_size(spec.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _font_size).x
 	return width
 
 
@@ -73,7 +72,7 @@ func _draw() -> void:
 		x += maxf(0, (size.x - natural_width) / 2)
 	var middle := size.y / 2
 	if spec.has("icon"):
-		var icon := CardFace.cached_texture("res://assets/ui/icons/%s.png" % spec.icon)
+		var icon := CardArt.cached_texture("res://assets/ui/icons/%s.png" % spec.icon)
 		draw_texture_rect(icon, Rect2(x, middle - _icon_size / 2, _icon_size, _icon_size), false, spec.tint)
 		x += _icon_size + 6
 	if spec.has("stars"):
@@ -87,5 +86,5 @@ func _draw() -> void:
 
 
 func _string(text: String, left_middle: Vector2, font_size: int, color: Color) -> void:
-	var baseline := left_middle.y + (FONT.get_ascent(font_size) - FONT.get_descent(font_size)) / 2
-	draw_string(FONT, Vector2(left_middle.x, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	var baseline := left_middle.y + (UiStyle.SANS_MEDIUM.get_ascent(font_size) - UiStyle.SANS_MEDIUM.get_descent(font_size)) / 2
+	draw_string(UiStyle.SANS_MEDIUM, Vector2(left_middle.x, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

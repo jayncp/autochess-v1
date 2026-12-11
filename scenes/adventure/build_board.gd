@@ -15,10 +15,11 @@ extends BoardDrag
 ##   （进手牌末尾），长按、PC 右键细看（同商店的牌）；拖到卡位、手牌区就是选它、放到那里（同从商店拖：上场、替换、装备，排进手牌，
 ##   没有卖出；问 RunState.can_choose_card）。置换的拿不起来，只能点。
 ## - 对着目标用的效果牌（docs/plans/target-items.md 第 6 节）：拖到场上能用的目标上（卡位亮、写动作名，装备的效果牌拖到带装备的角色上
-##   是对它身上那件用），拖到右下角的卖出是丢掉，拖到别处是放回手牌；没有整屏的"用"。点"使用"、双击是点选目标（start_pick）：压暗、场上和手牌里能用的
+##   是对它身上那件用），拖到右下角的卖出是丢掉，拖到别处是放回手牌；没有整屏的"用"。点"使用"、双击是点选目标（aim_item）：压暗、场上和手牌里能用的
 ##   目标亮，点一个就用；点空白处、右键、Esc 取消，这时别的操作都不响应。用了之后：变掉的牌原地翻一下，打上标签的飘一个加成的数。
-## - 事件的点选目标（docs/plans/events.md 第 6 节，start_event_pick）：同一个状态，能选的目标由页面给（RunState.event_targets），
-##   点一个交给页面的回调。角色和它身上的装备都能选时（复制、变化、熔炼），装备是卡上装备的那一小块（先找它），角色是整张卡。
+## - 点选目标只有一个入口 start_pick（点选的那一层是 TargetLayer）：能选的目标的区域、提示里的小图由调用的地方给，点一个交给回调。
+##   事件的点选目标（docs/plans/events.md 第 6 节）也走它，能选的目标由页面给（RunState.event_targets）。
+##   角色和它身上的装备都能选时（复制、变化、熔炼），装备是卡上装备的那一小块（先找它），角色是整张卡。
 ## 拖动时能放的区域和动作名都问 RunState.can_drop（待选的牌问 can_choose_card）。
 
 ## 卡位、手牌之间移动的时长（放回原处用 BoardDrag.MOVE_TIME）
@@ -29,7 +30,8 @@ const HOVER_LIFT := 6.0
 const GAIN_STAGGER := 0.1
 const GAIN_FLY := 0.25
 
-var page
+## 冒险的备战页面：每个操作的结果交给它（apply）
+var page: AdventureBuild
 var state: RunState:
 	get:
 		return page.state
@@ -60,9 +62,9 @@ var _spawn = null
 ## 待选的牌（最上面那项摆出来的几张）：节点、每张的中心（页面给）；打开卡包时由动画（PackFx）带着飞过去
 var pending_cards: Array = []
 var pending_centers: Array = []
-## 点选目标的状态：正在用的那张效果牌的节点（事件的是 true）；不在点选时为 null
-var picking = null
-## 事件的点选目标：点了一个目标调 _on_pick(位置)，取消调 _on_cancel
+## 点选目标的那一层：不在点选时为 null
+var picker: TargetLayer
+## 点选目标时点了一个目标调 _on_pick(位置)，取消调 _on_cancel（可以没有）
 var _on_pick := Callable()
 var _on_cancel := Callable()
 ## 用了效果牌之后的飘字（打上的标签）
@@ -170,7 +172,7 @@ func _fly_in(card, k: int) -> void:
 	var tween: Tween = card.create_tween()
 	tween.tween_interval(k * GAIN_STAGGER)
 	tween.tween_property(card, "position", card.starting_position, GAIN_FLY).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	card.set_meta("tween", tween)
+	card.tween = tween
 
 
 ## 一次合成：飞的两张从刚去掉的节点里找（同一张原卡的），不够的是买来的那张（商店那一格的节点）、
@@ -185,11 +187,11 @@ func _merge(e: Dictionary, leaving: Array, bought_slots: Array, gain_order: Dict
 			leaving.erase(card)
 	for s in bought_slots:
 		var shop_card = shop_cards[s] if s < shop_cards.size() else null
-		if flyers.size() < 2 and shop_card and is_instance_valid(shop_card) and CardDB.base_id(shop_card.get_meta("shop_id")) == base:
+		if flyers.size() < 2 and shop_card and is_instance_valid(shop_card) and CardDB.base_id(shop_card.shop_id) == base:
 			flyers.append(shop_card)
-			shop_card.remove_meta("shop")
-			shop_card.set_meta("bought", true)
-			shop_card.get_meta("offer").queue_free()
+			shop_card.shop = -1
+			shop_card.bought = true
+			shop_card.offer.queue_free()
 			shop_card.face.hide_stars = false
 			shop_card.face.modulate = Color.WHITE
 			shop_cards[s] = null
@@ -254,17 +256,17 @@ func _sync_shop() -> void:
 	for i in shop_cards.size():
 		var id: String = state.shop[i] if i < state.shop.size() and show_shop else ""
 		var card = shop_cards[i]
-		if card and (not is_instance_valid(card) or card.get_meta("shop_id") != id):
+		if card and (not is_instance_valid(card) or card.shop_id != id):
 			if is_instance_valid(card):
 				card.queue_free()
 			card = null
 		if card == null and id != "":
 			var ids := ids_of({"card": id})
 			card = load_card.generate(ids[0], ids[1])
-			card.set_meta("shop_id", id)
-			card.set_meta("shop", i)
+			card.shop_id = id
+			card.shop = i
 			var offer := ShopOffer.new()
-			card.set_meta("offer", offer)
+			card.offer = offer
 			card.add_child(offer)
 			add_child(card)
 			card.set_look(shop_scale, false)
@@ -282,7 +284,7 @@ func _sync_shop() -> void:
 ## 角色已有 2 张（选它就合成）的带一圈金光。换了一批就重新生成
 func _sync_pending() -> void:
 	var ids: Array = state.card_offer().get("cards", [])
-	var shown := pending_cards.map(func(c): return c.get_meta("pending_id") if is_instance_valid(c) else "")
+	var shown := pending_cards.map(func(c): return c.pending_id if is_instance_valid(c) else "")
 	if shown != ids or pending_cards.size() != pending_centers.size():
 		for card in pending_cards:
 			if is_instance_valid(card):
@@ -290,10 +292,10 @@ func _sync_pending() -> void:
 		pending_cards = []
 		for i in ids.size():
 			var card = load_card.generate(ids_of({"card": ids[i]})[0], ids_of({"card": ids[i]})[1])
-			card.set_meta("pending", i)
-			card.set_meta("pending_id", ids[i])
+			card.pending = i
+			card.pending_id = ids[i]
 			var offer := ShopOffer.new()
-			card.set_meta("offer", offer)
+			card.offer = offer
 			card.add_child(offer)
 			add_child(card)
 			pending_cards.append(card)
@@ -307,16 +309,16 @@ func _sync_pending() -> void:
 		card.z_index = 0
 		card.old_z_index = 0
 		var near: bool = CardDB.card(id).type == "character" and not CardDB.is_awakened(id) and state.owned(id) == 2
-		card.set_meta("near", near)
+		card.near = near
 		card.face.glow = near
-		card.get_meta("offer").set_owned(state.owned(id), near)
+		card.offer.set_owned(state.owned(id), near)
 
 
 ## 打开卡包时商店的牌交给动画跟着暗层淡出：返回还在的商店牌节点，之后不再按状态管它们（动画播完由页面去掉）
 func release_shop() -> Array:
 	var cards := shop_cards.filter(func(c): return c != null and is_instance_valid(c))
 	for card in cards:
-		card.remove_meta("shop")
+		card.shop = -1
 	shop_cards = []
 	return cards
 
@@ -325,7 +327,7 @@ func release_shop() -> Array:
 func release_pending() -> Array:
 	var cards := pending_cards.filter(func(c): return is_instance_valid(c))
 	for card in cards:
-		card.remove_meta("pending")
+		card.pending = -1
 	pending_cards = []
 	return cards
 
@@ -333,7 +335,7 @@ func release_pending() -> Array:
 func _label_offer(card, i: int) -> void:
 	var id: String = state.shop[i]
 	var near: bool = CardDB.card(id).type == "character" and state.owned(id) == 2
-	card.get_meta("offer").set_info(state.buy_cost(id), state.owned(id), state.shop_stock[i], state.total_copies(id), state.can_buy(i) in ["no_gold", "blocked"], near)
+	card.offer.set_info(state.buy_cost(id), state.owned(id), state.shop_stock[i], state.total_copies(id), state.can_buy(i) in ["no_gold", "blocked"], near)
 
 
 ## 一项的卡牌节点要的 [角色 id, 装备 id]：装备牌是 ["", 装备 id]；效果牌放在角色那一格
@@ -346,8 +348,8 @@ static func ids_of(item: Dictionary) -> Array:
 
 ## 卡牌节点在 RunState 里的位置 [区域, 下标]；找不到是 []（拖动时卡位已经不记着它，所以按对应的那一项在状态里找）
 func place_of(card) -> Array:
-	if card.has_meta("shop"):
-		return [RunState.SHOP, card.get_meta("shop")]
+	if card.shop >= 0:
+		return [RunState.SHOP, card.shop]
 	for pair in _pairs:
 		if pair[1] != card:
 			continue
@@ -372,20 +374,20 @@ func card_at(at: Array):
 # ---------- 点击 ----------
 
 func can_pick(card) -> bool:
-	if card.has_meta("pending"):
+	if card.pending >= 0:
 		return state.card_offer().get("kind", "") != "swap"
-	if card.has_meta("shop"):
-		return state.can_buy(card.get_meta("shop")) == ""
+	if card.shop >= 0:
+		return state.can_buy(card.shop) == ""
 	return true
 
 
 func tap_card(card) -> void:
-	if card.has_meta("pending"):
-		page.choose_pending(card.get_meta("pending"))
+	if card.pending >= 0:
+		page.choose_pending(card.pending)
 		return
-	if card.has_meta("shop"):
+	if card.shop >= 0:
 		return_card(card)
-		page.apply(state.buy(card.get_meta("shop")), card)
+		page.apply(state.buy(card.shop), card)
 		return
 	super.tap_card(card)
 
@@ -393,7 +395,7 @@ func tap_card(card) -> void:
 ## 商店的牌、待选的牌：长按出快看后原地松开，固定成细看面板（待选的牌拿起来过的先放回原处）
 func long_press_release(card) -> void:
 	super.long_press_release(card)
-	if card.has_meta("shop") or card.has_meta("pending"):
+	if card.shop >= 0 or card.pending >= 0:
 		open_detail(card)
 
 
@@ -401,7 +403,7 @@ func open_detail(card) -> CardDetail:
 	var detail := CardDetail.open(page, card.card_id, card.equip_id, {"actions": detail_actions(card), "default": default_action(card), "tags": card.tags,
 		"status": func(id: String) -> Dictionary: return {"owned": state.owned(id), "stock": state.stock(id), "total": state.total_copies(id)}})
 	if detail == null:
-		CardDetail.shake(card)
+		UiDraw.shake(card)
 	return detail
 
 
@@ -451,10 +453,10 @@ func deploy(card) -> void:
 func on_hovered_over_card(card) -> void:
 	super.on_hovered_over_card(card)
 	page.hover_changed()
-	if card.has_meta("shop") and card_being_dragged == null and not global_var.touch and can_pick(card):
+	if card.shop >= 0 and card_being_dragged == null and not global_var.touch and can_pick(card):
 		card.face.glow = true
 		card.position.y = card.starting_position.y - HOVER_LIFT
-	elif card.has_meta("pending") and card_being_dragged == null and not global_var.touch:
+	elif card.pending >= 0 and card_being_dragged == null and not global_var.touch:
 		card.face.glow = true
 		card.position.y = card.starting_position.y - HOVER_LIFT
 
@@ -465,25 +467,25 @@ func on_hovered_off_card(card) -> void:
 	page.hover_changed()
 	if not is_instance_valid(card):
 		return
-	if card.has_meta("shop"):
+	if card.shop >= 0:
 		card.face.glow = false
 		card.position.y = card.starting_position.y
-	elif card.has_meta("pending"):
-		card.face.glow = card.get_meta("near", false)
+	elif card.pending >= 0:
+		card.face.glow = card.near
 		card.position.y = card.starting_position.y
 
 
 # ---------- 拖动 ----------
 
 func drag_price(card) -> int:
-	return state.buy_cost(card.get_meta("shop_id")) if card.has_meta("shop") else 0
+	return state.buy_cost(card.shop_id) if card.shop >= 0 else 0
 
 
 func begin_drag() -> void:
-	if card_being_dragged and card_being_dragged.has_meta("shop"):
+	if card_being_dragged and card_being_dragged.shop >= 0:
 		card_being_dragged.face.glow = false
-	elif card_being_dragged and card_being_dragged.has_meta("pending"):
-		card_being_dragged.face.glow = card_being_dragged.get_meta("near", false)
+	elif card_being_dragged and card_being_dragged.pending >= 0:
+		card_being_dragged.face.glow = card_being_dragged.near
 	super.begin_drag()
 	page.set_dragging(true)
 
@@ -543,7 +545,7 @@ func drop_zones(card) -> Array:
 
 ## 一张牌从哪里拿起来：待选的牌是 [PENDING, 第几张]，别的同 place_of
 func _from(card) -> Array:
-	return [RunState.PENDING, card.get_meta("pending")] if card.has_meta("pending") else place_of(card)
+	return [RunState.PENDING, card.pending] if card.pending >= 0 else place_of(card)
 
 
 ## 能不能把 from 的牌放到 to：待选的牌问 can_choose_card，别的问 can_drop
@@ -652,84 +654,76 @@ func _target_rect(at: Array, inset: bool) -> Rect2:
 	return _rect(node) if node else Rect2()
 
 
-## 进入点选目标的状态（细看面板的"使用"、双击）；一个能用的目标都没有时牌抖一下
-func start_pick(card) -> void:
+## 用对着目标的效果牌（细看面板的"使用"、双击）：进入点选目标，手牌和场上能用的目标亮，点一个就对它用；一个能用的目标都没有时牌抖一下
+func aim_item(card) -> void:
 	var at := place_of(card)
 	if at.is_empty() or at[0] != RunState.HAND or card_being_dragged:
 		return
 	var zones := target_zones(at[1], true)
 	if zones.is_empty():
-		CardDetail.shake(card)
+		UiDraw.shake(card)
 		return
-	picking = card
-	if peek:
-		peek.cancel()
-	layer = DragLayer.open_pick(get_parent(), card.card_id, zones, safe_rect())
-	layer.cancelled.connect(end_pick)
-	layer.point(get_global_mouse_position())
+	start_pick(zones, TargetLayer.card_icon(card.card_id), "ui.pick.target", func(to: Array) -> void: page.use_target(card, to))
 
 
-## 事件的点选目标（同 start_pick）：zones 是能选的目标的区域（zones_for），event_id 是哪个事件（提示里的图标），hint 是提示的翻译 key；
-## 点一个目标调 on_pick(位置)，点提示上的叉、空白处、右键、Esc 调 on_cancel。一个能选的都没有时直接 on_cancel
-func start_event_pick(event_id: String, zones: Array, hint: String, on_pick: Callable, on_cancel: Callable) -> void:
+## 进入点选目标的状态：压暗，zones（zones_for 给的区域，target 是位置）亮；上面一行提示：icon（调用的地方给的小图，
+## TargetLayer.card_icon、texture_icon）、hint（翻译 key）、叉。点一个目标调 on_pick(位置)；点提示上的叉、空白处、右键、Esc
+## 调 on_cancel（可以没有）。正拖着牌、一个能选的都没有时不进入（icon 丢掉），直接调 on_cancel，返回 false
+func start_pick(zones: Array, icon: Control, hint: String, on_pick: Callable, on_cancel := Callable()) -> bool:
 	if card_being_dragged or zones.is_empty():
-		on_cancel.call()
-		return
-	picking = true
+		icon.free()
+		if on_cancel.is_valid():
+			on_cancel.call()
+		return false
 	_on_pick = on_pick
 	_on_cancel = on_cancel
 	if peek:
 		peek.cancel()
-	layer = DragLayer.open_pick(get_parent(), event_id, zones, safe_rect(), hint)
-	layer.cancelled.connect(end_pick)
-	layer.point(get_global_mouse_position())
+	picker = TargetLayer.open(get_parent(), zones, safe_rect(), icon, hint)
+	picker.cancelled.connect(end_pick)
+	picker.point(get_global_mouse_position())
+	return true
 
 
-## 退出点选目标的状态（事件的取消了调它的 on_cancel）
+## 退出点选目标的状态（取消了调 on_cancel）
 func end_pick(cancelled := true) -> void:
 	var cancel := _on_cancel if cancelled else Callable()
-	picking = null
 	_on_pick = Callable()
 	_on_cancel = Callable()
-	if layer:
-		layer.queue_free()
-		layer = null
+	if picker:
+		picker.queue_free()
+		picker = null
 	if cancel.is_valid():
 		cancel.call()
 
 
 ## 点选目标时：指针下的目标发光；点一个目标就用，点提示上的叉、空白处、右键取消；别的输入都不往下传（指针移动照传，叉有悬停的样子）
 func _input(event: InputEvent) -> void:
-	if picking == null:
+	if picker == null:
 		super._input(event)
 		return
 	if event is InputEventMouseMotion:
-		layer.point(get_global_mouse_position())
+		picker.point(get_global_mouse_position())
 	elif event is InputEventMouseButton and event.pressed:
 		get_viewport().set_input_as_handled()
-		if event.button_index == MOUSE_BUTTON_LEFT and not layer.on_close(get_global_mouse_position()):
+		if event.button_index == MOUSE_BUTTON_LEFT and not picker.on_close(get_global_mouse_position()):
 			pick_at(get_global_mouse_position())
 		else:
 			end_pick()
 
 
-## 点选目标时点了 p：在一个目标上就对它用（事件的交给 on_pick），不在就取消
+## 点选目标时点了 p：在一个目标上就交给 on_pick，不在就取消
 func pick_at(p: Vector2) -> void:
-	var zone: Dictionary = layer.zone_at(p) if layer else {}
-	var card = picking
+	var zone: Dictionary = picker.zone_at(p) if picker else {}
 	var done := _on_pick
 	end_pick(zone.is_empty())
-	if zone.is_empty():
-		return
-	if done.is_valid():
+	if not zone.is_empty():
 		done.call(zone.target)
-	else:
-		page.use_target(card, zone.target)
 
 
 ## Esc（SceneManager 先问它）：点选目标时取消点选
 func cancel_drag() -> bool:
-	if picking != null:
+	if picker != null:
 		end_pick()
 		return true
 	return super.cancel_drag()
@@ -756,16 +750,12 @@ static func tag_badge(tag: Dictionary) -> FloatBadge:
 	var n: int = tag.get("amount", 0) * tag.get("count", 1) if tag.get("amount") is int else 0
 	match tag.kind:
 		"strength":
-			return FloatBadge.phrase(tr_static("ui.detail.strength"), n)
+			return FloatBadge.phrase(UiLabel.translate("ui.detail.strength"), n)
 		"skills":
-			return FloatBadge.skill(tag.skill, n, true) if tag.has("skill") else FloatBadge.phrase(tr_static("keyword.any"), n, true)
+			return FloatBadge.skill(tag.skill, n, true) if tag.has("skill") else FloatBadge.phrase(UiLabel.translate("keyword.any"), n, true)
 		"keyword":
 			return FloatBadge.keyword(tag.keyword, n if tag.amount != null else null, true)
 	return FloatBadge.phrase(CardTags.text(tag))
-
-
-static func tr_static(key: String) -> String:
-	return String(TranslationServer.translate(key))
 
 
 ## 松在手牌区：排在指针左边的几张后面（不算拖着的这张）
@@ -779,7 +769,7 @@ func _hand_index(x: float, dragged) -> int:
 
 ## 放回原处（点一下、取消、放不下）：按状态重新摆
 func return_card(card) -> void:
-	if card.has_meta("shop") or card.has_meta("pending"):
+	if card.shop >= 0 or card.pending >= 0:
 		card.move_to(card.starting_position, MOVE_TIME)
 		return
 	sync([], MOVE_TIME)

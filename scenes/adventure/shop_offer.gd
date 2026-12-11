@@ -11,11 +11,8 @@ extends Node2D
 
 const INFO_H := 34.0
 const INFO_GAP := 6.0
-const SANS := preload("res://assets/fonts/sans_medium.tres")
-const BOLD := preload("res://assets/fonts/sans_bold.tres")
 const DECK := preload("res://assets/ui/icons/deck.png")
 const SPARK := preload("res://assets/ui/icons/spark.png")
-const SERIF := preload("res://assets/fonts/serif_heavy.tres")
 const DIM := Color(0.42, 0.42, 0.46)
 const TWO := Color("ffd257")
 
@@ -68,16 +65,16 @@ func _draw() -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.02, 0.027, 0.07, 0.72)
 	box.set_corner_radius_all(roundi(INFO_H / 2))
-	box.border_color = Color(1, 0.851, 0.541, 0.28)
+	box.border_color = Color(UiStyle.GOLD, 0.28)
 	box.set_border_width_all(1)
 	var fade := 0.7 if poor else 1.0
 	draw_style_box(box, pill)
 	var label := tr("ui.shop.owned") + " "
 	var number := str(owned)
 	var pool := "%d/%d" % [stock, total]
-	var label_w := SANS.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
-	var number_w := BOLD.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-	var pool_w := SANS.get_string_size(pool, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+	var label_w := UiStyle.SANS_MEDIUM.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+	var number_w := UiStyle.SANS_BOLD.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+	var pool_w := UiStyle.SANS_MEDIUM.get_string_size(pool, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
 	var icon := 18.0
 	var gap := 14.0
 	var width := label_w + number_w + gap + icon + 4 + pool_w
@@ -85,14 +82,14 @@ func _draw() -> void:
 	var y := pill.get_center().y
 	var baseline := func(font: Font, font_size: int) -> float:
 		return y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2
-	draw_string(SANS, Vector2(x, baseline.call(SANS, 19)), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(1, 1, 1, 0.65 * fade))
+	draw_string(UiStyle.SANS_MEDIUM, Vector2(x, baseline.call(UiStyle.SANS_MEDIUM, 19)), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(1, 1, 1, 0.65 * fade))
 	x += label_w
 	var number_color := Color(1, 1, 1, 0.45 * fade) if owned == 0 else (Color(TWO, fade) if near_awaken else Color(1, 1, 1, fade))
-	draw_string(BOLD, Vector2(x, baseline.call(BOLD, 22)), number, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, number_color)
+	draw_string(UiStyle.SANS_BOLD, Vector2(x, baseline.call(UiStyle.SANS_BOLD, 22)), number, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, number_color)
 	x += number_w + gap
 	draw_texture_rect(DECK, Rect2(x, y - icon / 2, icon, icon), false, Color(1, 1, 1, 0.45 * fade))
 	x += icon + 4
-	draw_string(SANS, Vector2(x, baseline.call(SANS, 19)), pool, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(1, 1, 1, 0.6 * fade))
+	draw_string(UiStyle.SANS_MEDIUM, Vector2(x, baseline.call(UiStyle.SANS_MEDIUM, 19)), pool, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(1, 1, 1, 0.6 * fade))
 
 
 ## 待选的牌下面那一行："已有 N"；已有 2 张的数字变黄、后面接"✦觉醒"，金色的底
@@ -100,7 +97,7 @@ func _draw_owned(pill: Rect2) -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.235, 0.165, 0.024, 0.85) if near_awaken else Color(0.02, 0.027, 0.07, 0.72)
 	box.set_corner_radius_all(roundi(INFO_H / 2))
-	box.border_color = TWO if near_awaken else Color(1, 0.851, 0.541, 0.28)
+	box.border_color = TWO if near_awaken else Color(UiStyle.GOLD, 0.28)
 	box.set_border_width_all(2 if near_awaken else 1)
 	if near_awaken:
 		box.shadow_color = Color(1, 0.78, 0.31, 0.45)
@@ -109,20 +106,20 @@ func _draw_owned(pill: Rect2) -> void:
 	var label := tr("ui.shop.owned") + " "
 	var number := str(owned)
 	var awaken := tr("ui.detail.awakening") if near_awaken else ""
-	var label_w := SANS.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
-	var number_w := BOLD.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+	var label_w := UiStyle.SANS_MEDIUM.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+	var number_w := UiStyle.SANS_BOLD.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 	var icon := 18.0
-	var awaken_w := SERIF.get_string_size(awaken, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + icon + 3 if near_awaken else 0.0
+	var awaken_w := UiStyle.SERIF_HEAVY.get_string_size(awaken, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + icon + 3 if near_awaken else 0.0
 	var gap := 12.0 if near_awaken else 0.0
 	var x := pill.get_center().x - (label_w + number_w + gap + awaken_w) / 2
 	var y := pill.get_center().y
 	var baseline := func(font: Font, font_size: int) -> float:
 		return y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2
-	draw_string(SANS, Vector2(x, baseline.call(SANS, 19)), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(1, 1, 1, 0.65))
+	draw_string(UiStyle.SANS_MEDIUM, Vector2(x, baseline.call(UiStyle.SANS_MEDIUM, 19)), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(1, 1, 1, 0.65))
 	x += label_w
 	var number_color := Color(1, 1, 1, 0.45) if owned == 0 else (TWO if near_awaken else Color.WHITE)
-	draw_string(BOLD, Vector2(x, baseline.call(BOLD, 22)), number, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, number_color)
+	draw_string(UiStyle.SANS_BOLD, Vector2(x, baseline.call(UiStyle.SANS_BOLD, 22)), number, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, number_color)
 	if near_awaken:
 		x += number_w + gap
 		draw_texture_rect(SPARK, Rect2(x, y - icon / 2, icon, icon), false, TWO)
-		draw_string(SERIF, Vector2(x + icon + 3, baseline.call(SERIF, 20)), awaken, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, TWO)
+		draw_string(UiStyle.SERIF_HEAVY, Vector2(x + icon + 3, baseline.call(UiStyle.SERIF_HEAVY, 20)), awaken, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, TWO)

@@ -19,9 +19,6 @@ const LINE_FONT := 22
 const RADIUS := 16.0
 const TEAL := Color("4fd1c5")
 const RED := Color("ff7a62")
-const GOLD := Color("ffd98a")
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 
 ## 事件的 id
 var event := ""
@@ -43,7 +40,7 @@ static func make(def: Dictionary) -> EventCard:
 	card._name.text = EventDB.event_name(def.id)
 	card._desc.text = card.tr("event_desc." + def.id)
 	for line in lines(def):
-		var label := UiLabel.make(line[0], SANS_MEDIUM, LINE_FONT, line[1])
+		var label := UiLabel.make(line[0], UiStyle.SANS_MEDIUM, LINE_FONT, line[1])
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
@@ -54,7 +51,7 @@ static func make(def: Dictionary) -> EventCard:
 ## 事件的图标（just art 画的）；不认得的是 null
 static func icon(id: String) -> Texture2D:
 	var path := "res://assets/ui/events/%s.png" % id
-	return CardFace.cached_texture(path) if ResourceLoader.exists(path) else null
+	return CardArt.cached_texture(path) if ResourceLoader.exists(path) else null
 
 
 ## 主动选的风险：不能放弃、选了就成交的（魔鬼交易、精英；选之前确认一次）
@@ -71,11 +68,11 @@ static func lines(def: Dictionary) -> Array:
 		out.append([" · ".join(names), Color(1, 0.94, 0.84, 0.8)])
 	var price = def.get("price")
 	if price is Array:
-		out.append([TranslationServer.translate("ui.event.price_star") % _range(price.min(), price.max()), GOLD])
+		out.append([UiLabel.translate("ui.event.price_star") % _range(price.min(), price.max()), UiStyle.GOLD])
 	elif price != null:
-		out.append([TranslationServer.translate("ui.event.price") % price, GOLD])
+		out.append([UiLabel.translate("ui.event.price") % price, UiStyle.GOLD])
 	elif def.get("steps", 0) > 0 and def.has("act"):
-		out.append([TranslationServer.translate("ui.event.free"), Color(1, 0.94, 0.84, 0.7)])
+		out.append([UiLabel.translate("ui.event.free"), Color(1, 0.94, 0.84, 0.7)])
 	var costs := []
 	var gains := []
 	for e in def.get("effects", []):
@@ -83,13 +80,13 @@ static func lines(def: Dictionary) -> Array:
 		if text != "":
 			(costs if e.do == "life" and e.amount < 0 else gains).append(text)
 	if def.get("elite", false):
-		costs.append(TranslationServer.translate("ui.event.fx.elite"))
+		costs.append(UiLabel.translate("ui.event.fx.elite"))
 	if costs:
-		out.append([TranslationServer.translate("ui.event.cost") % "、".join(costs), RED])
+		out.append([UiLabel.translate("ui.event.cost") % "、".join(costs), RED])
 	if gains:
-		out.append([TranslationServer.translate("ui.event.reward") % "、".join(gains), GOLD])
+		out.append([UiLabel.translate("ui.event.reward") % "、".join(gains), UiStyle.GOLD])
 	if def.get("elite", false):
-		out.append([TranslationServer.translate("ui.event.win_reward") % reward_text(def), GOLD])
+		out.append([UiLabel.translate("ui.event.win_reward") % reward_text(def), UiStyle.GOLD])
 	return out
 
 
@@ -101,32 +98,31 @@ static func reward_text(def: Dictionary) -> String:
 ## 一个选项在卡上列的名字：有短名字（event_option_short.<事件>.<选项>）用短的，没有用选项的名字（event_option）
 static func option_short(event_id: String, option_id: String) -> String:
 	var short := "event_option_short.%s.%s" % [event_id, option_id]
-	var text := String(TranslationServer.translate(short))
-	return text if text != short else String(TranslationServer.translate("event_option.%s.%s" % [event_id, option_id]))
+	var text := UiLabel.translate(short)
+	return text if text != short else UiLabel.translate("event_option.%s.%s" % [event_id, option_id])
 
 
 ## 一条效果（随回合的数已经换好）的短文字："4★ 角色"、"高级种族包 ×2"、"15 经验"……；做了没有东西的（0 金币）、不认得的是 ""
 static func effect_text(e: Dictionary) -> String:
-	var tr_ := func(key: String) -> String: return String(TranslationServer.translate(key))
 	var count: int = e.get("count", 1)
 	var text := ""
 	match e.do:
 		"card":
 			var star = e.get("star", e.get("filter", {}).get("star", 0))
 			var stars: String = _range(star[0], star[1]) if star is Array else str(star)
-			text = tr_.call("ui.event.fx.card") % [stars, tr_.call("ui.event.fx." + e.filter.get("type", "character"))]
+			text = UiLabel.translate("ui.event.fx.card") % [stars, UiLabel.translate("ui.event.fx." + e.filter.get("type", "character"))]
 		"pack":
-			var names: Array = e.packs.map(func(p): return ItemDB.item_name(p) if ItemDB.has(p) else tr_.call("ui.event.group." + p))
-			text = tr_.call("ui.event.fx.or").join(names)
+			var names: Array = e.packs.map(func(p): return ItemDB.item_name(p) if ItemDB.has(p) else UiLabel.translate("ui.event.group." + p))
+			text = UiLabel.translate("ui.event.fx.or").join(names)
 		"gold":
-			text = tr_.call("ui.event.fx.gold") % e.amount if e.amount else ""
+			text = UiLabel.translate("ui.event.fx.gold") % e.amount if e.amount else ""
 		"xp":
-			text = tr_.call("ui.event.fx.xp") % e.amount
+			text = UiLabel.translate("ui.event.fx.xp") % e.amount
 		"free_refreshes":
-			text = tr_.call("ui.event.fx.refresh") % e.amount
+			text = UiLabel.translate("ui.event.fx.refresh") % e.amount
 		"life":
-			text = tr_.call("ui.event.fx.life") % e.amount if e.amount > 0 else tr_.call("ui.event.fx.life_cost") % -e.amount
-	return tr_.call("ui.event.fx.times") % [text, count] if text != "" and count > 1 else text
+			text = UiLabel.translate("ui.event.fx.life") % e.amount if e.amount > 0 else UiLabel.translate("ui.event.fx.life_cost") % -e.amount
+	return UiLabel.translate("ui.event.fx.times") % [text, count] if text != "" and count > 1 else text
 
 
 static func _range(low: int, high: int) -> String:
@@ -146,13 +142,13 @@ func _init() -> void:
 		label.mouse_filter = MOUSE_FILTER_IGNORE
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_child(label)
-	_name.add_theme_font_override("font", SERIF_HEAVY)
-	_name.add_theme_color_override("font_color", GOLD)
+	_name.add_theme_font_override("font", UiStyle.SERIF_HEAVY)
+	_name.add_theme_color_override("font_color", UiStyle.GOLD)
 	_name.add_theme_constant_override("outline_size", 6)
 	_name.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	_desc.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_desc.add_theme_font_override("font", SANS_MEDIUM)
+	_desc.add_theme_font_override("font", UiStyle.SANS_MEDIUM)
 	_desc.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
 	_lines.mouse_filter = MOUSE_FILTER_IGNORE
 	_lines.alignment = BoxContainer.ALIGNMENT_END
@@ -215,4 +211,4 @@ func _draw() -> void:
 	draw_line(Vector2(SIDE * k, y), Vector2(size.x - SIDE * k, y), Color(edge, 0.45), 1.5)
 	var c := Vector2(size.x / 2, y)
 	var d := 5.0 * k
-	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)]), edge)
+	UiDraw.diamond(self, c, d, edge)

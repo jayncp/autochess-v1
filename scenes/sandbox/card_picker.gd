@@ -24,7 +24,11 @@ const HEAD_GAP := 14.0
 const PHONE_CHIP := Vector2(72, 48)
 const PHONE_SEARCH_MIN := 150.0
 const GAP := 18.0
-const DRAG_DISTANCE := 16.0
+
+## 上面那一排之间的空、勾选块的高、搜索框最窄多宽（PC、手机）
+const HEAD_SEP := {false: HEAD_GAP, true: 0}
+const CHIP_H := {false: 44.0, true: PHONE_CHIP.y}
+const SEARCH_MIN := {false: 260.0, true: PHONE_SEARCH_MIN}
 
 var tab := "character"
 var stars := []
@@ -68,9 +72,9 @@ func _ready() -> void:
 	add_child(column)
 	var touch := global_var.touch
 	_head.custom_minimum_size.y = HEAD_HEIGHT[touch] - 16
-	_head.add_theme_constant_override("separation", 0 if touch else HEAD_GAP)
+	_head.add_theme_constant_override("separation", HEAD_SEP[touch])
 	column.add_child(_head)
-	var chip_height := PHONE_CHIP.y if touch else 44.0
+	var chip_height: float = CHIP_H[touch]
 
 	var group := ButtonGroup.new()
 	for type in ["character", "equipment"]:
@@ -87,7 +91,7 @@ func _ready() -> void:
 		_head.add_child(_cell(filter_button))
 	# 星级、种族的勾选块不画勾选框（星级到 5★ 以后一行放不下），勾上时是金框
 	for row in [_star_row, _race_row]:
-		row.add_theme_constant_override("separation", 0 if touch else HEAD_GAP)
+		row.add_theme_constant_override("separation", HEAD_SEP[touch])
 	var all := FilterOption.new({"text": tr("ui.sandbox.all_stars")}, chip_height, false)
 	all.pressed.connect(_clear_stars)
 	_star_row.add_child(_cell(all))
@@ -106,7 +110,7 @@ func _ready() -> void:
 		option.pressed.connect(_toggle_race.bind(race))
 		_race_row.add_child(_cell(option))
 		_races[race] = option
-	var search_box := SearchBox.make("ui.sandbox.search_hint", PHONE_SEARCH_MIN if touch else 260.0)
+	var search_box := SearchBox.make("ui.sandbox.search_hint", SEARCH_MIN[touch])
 	search_box.text_changed.connect(_on_search_changed)
 	if touch:
 		# 手机：勾选块排在顶栏里，搜索框占剩下的宽；放不下时收进"筛选"按钮（fit_head）
@@ -282,6 +286,7 @@ class FilterPanel extends Modal:
 
 	func _init(picker: CardPicker) -> void:
 		super()  # 带参数的 _init 不会自动调 Modal 的：整屏、图层、"modal" 组都在那里
+		close_on_outside = true
 		_picker = picker
 		var column := Dialog.frame(self, tr("ui.sandbox.filter"), WIDTH)
 		Dialog.add_close_button(column.get_parent().get_parent(), close)  # 框：column 在框的边距容器里
@@ -296,40 +301,12 @@ class FilterPanel extends Modal:
 			column.add_child(label)
 			row.reparent(column)
 
-	func _gui_input(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-			close()
-
 	## 勾选块放回选卡区里藏起来的地方
 	func close() -> void:
 		for row in [_picker._star_row, _picker._race_row]:
 			row.visible = true
 			row.reparent(_picker._filter_home)
 		queue_free()
-
-
-## 搜索框（科研模式的选卡区、调试控制台的选的面板）：主题的 SearchEdit，左边一个放大镜，右边清空的叉；手机上点击范围扩到 110
-class SearchBox extends LineEdit:
-	## hint 是没写字时的提示（翻译 key），width 是最窄多宽
-	static func make(hint: String, width: float) -> SearchBox:
-		var box := SearchBox.new()
-		box.theme_type_variation = &"SearchEdit"
-		box.placeholder_text = hint
-		box.custom_minimum_size = Vector2(width, 48)
-		box.size_flags_vertical = SIZE_SHRINK_CENTER
-		box.clear_button_enabled = true
-		var icon := TextureRect.new()
-		icon.texture = preload("res://assets/ui/icons/search.png")
-		icon.modulate = Color(1, 0.851, 0.541, 0.7)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.position = Vector2(18, 11)
-		icon.size = Vector2(26, 26)
-		icon.mouse_filter = MOUSE_FILTER_IGNORE
-		box.add_child(icon)
-		return box
-
-	func _has_point(point: Vector2) -> bool:
-		return HitButton.hit_rect(self, true).has_point(point)
 
 
 ## 快看：悬停、长按；点一下发出 tapped，PC 右键发出 detail_requested
@@ -454,7 +431,7 @@ func _on_cell_input(event: InputEvent, id: String) -> void:
 			return
 		var delta: Vector2 = event.global_position - _press.position
 		# 往上拖（和水平方向夹角大于约 22°）才算拿卡；横着拖是在滚动
-		var upward := delta.y < -DRAG_DISTANCE and -delta.y > absf(delta.x) * 0.4
+		var upward := delta.y < -CardPeek.TAP_DISTANCE and -delta.y > absf(delta.x) * 0.4
 		var after_peek: bool = _peek != null and _peek.long_pressed and delta.length() > CardPeek.TAP_DISTANCE
 		if upward or after_peek:
 			_press.dragged = true

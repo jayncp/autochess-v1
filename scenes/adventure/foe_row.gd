@@ -12,7 +12,6 @@ signal pressed
 ## 卡包的图、头像的直径（PC、手机）
 const PACK := {false: 60.0, true: 72.0}
 const PORTRAIT := {false: 34.0, true: 40.0}
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 
 ## 一共能占多宽（头像多时叠得紧一点）
 var room := 340.0
@@ -24,6 +23,8 @@ var disabled := false:
 ## 点击范围往上、往下多伸出的距离（手机上由页面给；PC 是 0）
 var hit_up := 0.0
 var hit_down := 0.0
+## 现在摆的是哪一回合、选了哪个、哪几个对手（变了才重新摆）
+var _key := ""
 var _pressing := false
 var _hover := false
 
@@ -81,7 +82,12 @@ func _draw() -> void:
 	draw_style_box(box, Rect2(rect.position.x - 6, rect.position.y + hit_up - 4, rect.size.x + 12, rect.size.y - hit_up - hit_down + 8))
 
 
+## 按这一回合的对手摆（回合、选了哪个、对手都没变就不动）
 func show_run(run: AdventureRun) -> void:
+	var key := var_to_str([run.player.turn, run.picked, run.foes])
+	if key == _key:
+		return
+	_key = key
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -136,7 +142,7 @@ func show_run(run: AdventureRun) -> void:
 	arrow.mouse_filter = MOUSE_FILTER_IGNORE
 	arrow.custom_minimum_size = Vector2(14, 20)
 	arrow.size_flags_vertical = SIZE_SHRINK_CENTER
-	arrow.draw.connect(func(): arrow.draw_colored_polygon(PackedVector2Array([Vector2(1, 1), Vector2(13, 10), Vector2(1, 19)]), Color("ffd98a")))
+	arrow.draw.connect(func(): arrow.draw_colored_polygon(PackedVector2Array([Vector2(1, 1), Vector2(13, 10), Vector2(1, 19)]), UiStyle.GOLD))
 	add_child(arrow)
 	add_child(reward_image(foe, PACK[touch]))
 
@@ -150,14 +156,14 @@ static func reward_image(foe: Dictionary, size: float) -> TextureRect:
 
 ## 同上，只要贴图（对局记录的页面用）
 static func reward_texture(foe: Dictionary) -> Texture2D:
-	return EventCard.icon(foe.elite) if foe.get("elite", "") != "" else CardFace.item_art(foe.get("pack", ""))
+	return EventCard.icon(foe.elite) if foe.get("elite", "") != "" else CardArt.item_art(foe.get("pack", ""))
 
 
 ## 卡包的图（效果牌的卡图），size 见方
 static func pack_image(id: String, size: float) -> TextureRect:
 	var image := TextureRect.new()
 	image.mouse_filter = MOUSE_FILTER_IGNORE
-	image.texture = CardFace.item_art(id)
+	image.texture = CardArt.item_art(id)
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	image.custom_minimum_size = Vector2.ONE * size
@@ -166,6 +172,6 @@ static func pack_image(id: String, size: float) -> TextureRect:
 
 
 func _text(key: String) -> Label:
-	var label := UiLabel.make(key, SANS_MEDIUM, 20, Color(1, 0.94, 0.84, 0.7))
+	var label := UiLabel.make(key, UiStyle.SANS_MEDIUM, 20, Color(1, 0.94, 0.84, 0.7))
 	label.size_flags_vertical = SIZE_SHRINK_CENTER
 	return label

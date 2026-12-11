@@ -26,8 +26,6 @@ const LINE := 1.38
 ## 素材的九宫格：四个角不拉伸的大小（圆角 16 + 边框 5，取整）
 const MARGIN := 24
 const RADIUS := 16.0
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 ## 悬停时外面一圈光的颜色（按品质）
 const HOVER := {1: Color(0.86, 0.92, 1, 0.5), 2: Color(1, 0.82, 0.4, 0.55), 3: Color(0.82, 0.6, 1, 0.6)}
 
@@ -73,7 +71,7 @@ func _init() -> void:
 	_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_desc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_desc.add_theme_font_override("font", SANS_MEDIUM)
+	_desc.add_theme_font_override("font", UiStyle.SANS_MEDIUM)
 	_desc.add_theme_color_override("font_color", Color(1, 1, 1, 0.92))
 	add_child(_desc)
 	mouse_entered.connect(queue_redraw)
@@ -118,7 +116,7 @@ func _layout() -> void:
 	for font in range(FONT, MIN_FONT - 1, -1):
 		var font_size := roundi(font * k)
 		_desc.add_theme_font_size_override("font_size", font_size)
-		_desc.add_theme_constant_override("line_spacing", roundi(font_size * LINE - SANS_MEDIUM.get_height(font_size)))
+		_desc.add_theme_constant_override("line_spacing", roundi(font_size * LINE - UiStyle.SANS_MEDIUM.get_height(font_size)))
 		var count := _desc.get_line_count()
 		if font == FONT:
 			_lines = count
@@ -149,9 +147,9 @@ func _draw() -> void:
 	draw_style_box(_frame("card" if talent else "back", quality), rect)
 	if talent == "":
 		var font_size := roundi(64 * k)
-		var width := SERIF_HEAVY.get_string_size("?", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		var baseline := size.y / 2 + (SERIF_HEAVY.get_ascent(font_size) - SERIF_HEAVY.get_descent(font_size)) / 2
-		draw_string(SERIF_HEAVY, Vector2((size.x - width) / 2, baseline), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1, 0.94, 0.82, 0.8))
+		var width := UiStyle.SERIF_HEAVY.get_string_size("?", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var baseline := size.y / 2 + (UiStyle.SERIF_HEAVY.get_ascent(font_size) - UiStyle.SERIF_HEAVY.get_descent(font_size)) / 2
+		draw_string(UiStyle.SERIF_HEAVY, Vector2((size.x - width) / 2, baseline), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1, 0.94, 0.82, 0.8))
 		return
 	var badge := badge_rect()
 	TalentBadge.draw(self, talent, badge.get_center(), badge.size.x)

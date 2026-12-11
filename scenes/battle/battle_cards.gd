@@ -18,7 +18,7 @@ func connect_card_signals(card) -> void:
 			peek.hover_on(c.card_id, c.equip_id, _rect(c), c.face))
 	card.hovered_off.connect(func(_c):
 		if peek:
-			peek.hover_off())
+			peek.cancel())
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -54,7 +54,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func open_detail(card) -> CardDetail:
 	var detail := CardDetail.open(get_parent(), card.card_id, card.equip_id, {"live": card.face, "tags": card.tags})
 	if detail == null:
-		CardDetail.shake(card.face)
+		UiDraw.shake(card.face)
 	return detail
 
 

@@ -21,7 +21,6 @@ const WIDTH := 300.0
 const RADIUS := 16.0
 ## 未知的牌：show_cards 的 id 写这个
 const UNKNOWN := "?"
-const UNKNOWN_BG := Color("4a5476")
 const UNKNOWN_MARK := Color("e8dcc0")
 ## 自动缩字的下限（缩放 1 时的字号）
 const MIN_FONT_SIZE := 8.0
@@ -63,27 +62,18 @@ const CHIP_COLORS := {
 	"rage": Color("ff9d92"), "rally": Color("ffb66e"), "support": Color("8be8f2"), "inspire": Color("ffe07a"),
 	"corrode": Color("a8e68c"), "annihilate": Color("d3cede"),
 }
-## 按星级（下标是星级）：法阵和面板的线色、星星颜色、装备底色
+## 按星级（下标是星级）：法阵和面板的线色、星星颜色
 const TIER_LINE: Array[Color] = [Color(), Color("b4bcc6"), Color("dcab6a"), Color("eef4ff"), Color("ffd866"), Color("e6d4ff")]
 const TIER_STAR: Array[Color] = [Color(), Color("d9dee5"), Color("e8b878"), Color("ffffff"), Color("ffd84a"), Color("ffffff")]
-const EQUIP_BG: Array[Color] = [Color(), Color("4b525e"), Color("7c5a32"), Color("4d6a90"), Color("8c6a12"), Color("5a3d93")]
-## 棱彩：星星逐颗换色，装备背景是彩虹
+## 棱彩：星星逐颗换色
 const PRISM_STARS: Array[Color] = [Color("ff9ad8"), Color("ffd56e"), Color("8af5c6"), Color("7ab8ff"), Color("c58aff")]
-const PRISM_BACKGROUND: Array[Color] = [Color("6a3fb0"), Color("2f6fb8"), Color("2aa58a"), Color("b8962e"), Color("b04a8a")]
 const DARK := Color("070a14")
-## 还没有卡图时的种族图标、虚线六边形
-const PLACEHOLDER := Color(1, 1, 1, 0.35)
 const CHIP_TEXT := Color("141414")
 ## 和卡面印的不一样的数（标签加的、装备乘的、战斗中改的）：方块里的紫字和紫框，战斗力、特殊技能的浅紫字，附加的时机图标的紫框
 const CHANGED_TEXT := Color("7a12b0")
 const CHANGED_RING := Color("c58aff")
 const CHANGED_SPECIAL := Color("dcb0ff")
 
-const SANS := preload("res://assets/fonts/sans.tres")
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
-const SERIF := preload("res://assets/fonts/serif_heavy.tres")
-const BACKGROUND_SHADER := preload("res://scenes/components/card/card_background.gdshader")
 const GILD_SHADER := preload("res://scenes/components/card/card_gild.gdshader")
 ## 觉醒牌的卡名
 const GILD_NAME := Color("ffd45a")
@@ -102,8 +92,6 @@ static var _fade: GradientTexture2D
 static var _glow: GradientTexture2D
 ## 效果牌的动词：字距拉开（"打 开"）
 static var _spaced: FontVariation
-## 画过的纹理：绘制命令只记纹理的 RID，要一直持有引用，否则 _draw 结束后纹理被释放，画出来是白块
-static var _textures := {}
 
 ## 紧凑卡（300×300）
 var compact := false:
@@ -199,34 +187,13 @@ static func _static_init() -> void:
 	_glow.fill_from = Vector2(0.5, 0.5)
 	_glow.fill_to = Vector2(1, 0.5)
 	_spaced = FontVariation.new()
-	_spaced.base_font = SERIF
+	_spaced.base_font = UiStyle.SERIF_HEAVY
 	_spaced.spacing_glyph = 6
-
-
-## 卡图的纹理（觉醒牌用原卡的）；还没有卡图时返回 null（卡面上画淡显的种族图标或虚线六边形）
-static func art(id: String) -> Texture2D:
-	var path := "res://assets/cards/%s.png" % CardDB.base_id(id)
-	return cached_texture(path) if ResourceLoader.exists(path) else null
-
-
-## 效果牌的卡图：卡包的在 assets/items/（仓库外画的），别的在 assets/ui/items/（just art 生成）；都没有时是 null
-static func item_art(id: String) -> Texture2D:
-	for path in ["res://assets/items/%s.png" % id, "res://assets/ui/items/%s.png" % id]:
-		if ResourceLoader.exists(path):
-			return cached_texture(path)
-	return null
 
 
 ## 效果牌的动词：卡包是"打开"，别的是"使用"
 static func item_verb(id: String) -> String:
 	return "ui.item.open" if ItemDB.item(id).kind == "pack" else "ui.item.use"
-
-
-## 带缓存地加载纹理：在 _draw 里画的纹理都要用它取（见 _textures）
-static func cached_texture(path: String) -> Texture2D:
-	if not _textures.has(path):
-		_textures[path] = load(path)
-	return _textures[path]
 
 
 func _init() -> void:
@@ -282,11 +249,6 @@ func _combined(tagged := true, printed := false) -> Dictionary:
 ## 整张卡是未知的：未知的角色，或单独一件未知的装备
 func is_unknown() -> bool:
 	return _unknown_character or (_unknown_equipment and _character.is_empty())
-
-
-## 是效果牌
-func is_item() -> bool:
-	return not _item.is_empty()
 
 
 ## 角色是觉醒牌
@@ -358,7 +320,7 @@ func set_firing(timing: String) -> void:
 ## 卡名在缩放 1 时的宽度（太长的会缩小到 NAME_WIDTH）：手牌叠压时要露出居中的卡名
 static func name_width(id: String) -> float:
 	var text := ItemDB.item_name(id) if ItemDB.has(id) else CardDB.card_name(id)
-	return minf(NAME_WIDTH, SERIF.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x)
+	return minf(NAME_WIDTH, UiStyle.SERIF_HEAVY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x)
 
 
 ## 显示尺寸（像素）
@@ -398,62 +360,14 @@ func _refresh() -> void:
 func _update_background() -> void:
 	_background.visible = not _blank() and _item.is_empty()
 	if is_unknown():
-		apply_unknown_background(_background.material, _background.size, RADIUS * display_scale)
+		CardArt.apply_unknown_background(_background.material, _background.size, RADIUS * display_scale)
 	elif _background.visible:
-		apply_background(_background.material, _character, _equipment, _background.size, RADIUS * display_scale)
+		CardArt.apply_background(_background.material, _character, _equipment, _background.size, RADIUS * display_scale)
 
 
 ## 什么都没有（还没 show_cards）
 func _blank() -> bool:
 	return _character.is_empty() and _equipment.is_empty() and _item.is_empty() and not _unknown_character and not _unknown_equipment
-
-
-## 未知的牌的背景：灰蓝色的径向渐变（头像也用）
-static func apply_unknown_background(shader: ShaderMaterial, size: Vector2, radius: float) -> void:
-	shader.shader = BACKGROUND_SHADER
-	shader.set_shader_parameter("size", size)
-	shader.set_shader_parameter("radius", radius)
-	shader.set_shader_parameter("mode", 0)
-	shader.set_shader_parameter("mid_stop", 0.4)
-	shader.set_shader_parameter("count", 3)
-	var colors := _radial(UNKNOWN_BG, 0.3, 0.08)
-	colors.resize(5)
-	shader.set_shader_parameter("colors", PackedColorArray(colors))
-
-
-## 设置背景着色器（card_background.gdshader）的参数；装备框、关卡里的头像也用。radius 等于边长一半时是圆
-static func apply_background(shader: ShaderMaterial, character: Dictionary, equipment: Dictionary, size: Vector2, radius: float) -> void:
-	shader.shader = BACKGROUND_SHADER
-	shader.set_shader_parameter("size", size)
-	shader.set_shader_parameter("radius", radius)
-	var colors: Array[Color] = []
-	var mode := 0
-	if character:
-		colors.assign(CardDB.sorted_races(character.races).map(func(r): return RACE_COLORS[r].lerp(Color.WHITE, 0.12)))
-		if colors.size() == 1:
-			colors = _radial(colors[0], 0.4, 0.1)
-			shader.set_shader_parameter("mid_stop", 0.4)
-		else:
-			mode = 1
-			shader.set_shader_parameter("solid", 1 - 1 / 2.2)
-			shader.set_shader_parameter("start_angle", -180.0 / colors.size())
-	elif equipment.star == 5:
-		mode = 1
-		colors = PRISM_BACKGROUND.duplicate()
-		shader.set_shader_parameter("solid", 0.0)
-		shader.set_shader_parameter("start_angle", 0.0)
-	else:
-		colors = _radial(EQUIP_BG[equipment.star], 0.45, 0.15)
-		shader.set_shader_parameter("mid_stop", 0.45)
-	shader.set_shader_parameter("mode", mode)
-	shader.set_shader_parameter("count", colors.size())
-	colors.resize(5)
-	shader.set_shader_parameter("colors", PackedColorArray(colors))
-
-
-## 径向渐变的三个颜色：中心、中段（各混一些白）、边缘（混一些暗色）
-static func _radial(base: Color, center_white: float, mid_white: float) -> Array[Color]:
-	return [base.lerp(Color.WHITE, center_white), base.lerp(Color.WHITE, mid_white), base.lerp(DARK, 0.25)]
 
 
 func _draw() -> void:
@@ -469,7 +383,7 @@ func _draw() -> void:
 	var layout := _layout()
 	var tier: int = main.star
 	_unit_space()
-	var frame := cached_texture("res://assets/ui/card/%s_%d.png" % ["frame_compact" if compact else "frame", tier])
+	var frame := CardArt.cached_texture("res://assets/ui/card/%s_%d.png" % ["frame_compact" if compact else "frame", tier])
 	draw_texture_rect(frame, Rect2(-32, -32, WIDTH + 64, layout.height + 64), false)
 	_draw_header(main, tier)
 	if _character and (_equipment or _unknown_equipment):
@@ -546,8 +460,8 @@ func _draw_shelter(rect: Rect2) -> void:
 func _draw_art_layer() -> void:
 	if _item:
 		_art.draw_set_transform(_offset, 0, Vector2.ONE * display_scale)
-		_art.draw_texture_rect(cached_texture("res://assets/ui/card/item_back.png"), Rect2(-32, -32, WIDTH + 64, _layout().height + 64), false)
-		var texture := item_art(_item.id)
+		_art.draw_texture_rect(CardArt.cached_texture("res://assets/ui/card/item_back.png"), Rect2(-32, -32, WIDTH + 64, _layout().height + 64), false)
+		var texture := CardArt.item_art(_item.id)
 		if texture:
 			_draw_contained(_art, texture, ITEM.art)
 		return
@@ -563,7 +477,7 @@ func _draw_art_layer() -> void:
 
 ## 法阵：角色是圆形法阵，装备是六边形附魔阵，颜色和复杂度随星级
 func _draw_pattern(layout: Dictionary, tier: int) -> void:
-	var texture := cached_texture("res://assets/ui/card/%s_%d.png" % ["circle" if _character else "array", tier])
+	var texture := CardArt.cached_texture("res://assets/ui/card/%s_%d.png" % ["circle" if _character else "array", tier])
 	var center: Vector2 = layout.pattern if _character else layout.equip_pattern
 	var size: Vector2 = Vector2.ONE * layout.pattern_size
 	_art.draw_texture_rect(texture, Rect2(center - size / 2, size), false, Color(1, 1, 1, 0.85))
@@ -571,23 +485,11 @@ func _draw_pattern(layout: Dictionary, tier: int) -> void:
 
 ## 卡图；还没有卡图时画占位
 func _draw_art(layout: Dictionary, main: Dictionary) -> void:
-	var texture := art(main.id)
+	var texture := CardArt.art(main.id)
 	if texture:
 		_draw_contained(_art, texture, layout.art if _character else layout.equip_art)
 	else:
-		draw_placeholder(_art, main, layout.placeholder, layout.placeholder_size)
-
-
-## 还没有卡图：角色画第一种族的大图标，装备画虚线六边形（按 48 格的图标画），都淡显；size 是边长
-static func draw_placeholder(canvas: CanvasItem, data: Dictionary, center: Vector2, size: float) -> void:
-	if data.type == "character":
-		var icon := cached_texture("res://assets/ui/icons/%s.png" % CardDB.sorted_races(data.races)[0])
-		canvas.draw_texture_rect(icon, Rect2(center - Vector2.ONE * size / 2, Vector2.ONE * size), false, PLACEHOLDER)
-		return
-	var points := [Vector2(24, 3), Vector2(42, 13.5), Vector2(42, 34.5), Vector2(24, 45), Vector2(6, 34.5), Vector2(6, 13.5)]
-	points = points.map(func(p): return center + (p - Vector2(24, 24)) * size / 48)
-	for i in points.size():
-		canvas.draw_dashed_line(points[i], points[(i + 1) % points.size()], PLACEHOLDER, 2.5 * size / 48, 5 * size / 48)
+		CardArt.draw_placeholder(_art, main, layout.placeholder, layout.placeholder_size)
 
 
 ## 按比例放进 box，靠底居中
@@ -599,8 +501,8 @@ static func _draw_contained(canvas: CanvasItem, texture: Texture2D, box: Rect2) 
 ## 直接压在卡图上的：左上星级（竖排）、上中卡名（觉醒牌是金色）、右上种族图标（竖排），都带黑色描边
 func _draw_header(main: Dictionary, tier: int) -> void:
 	for i in (0 if hide_stars else tier):
-		_text("★", SANS, Vector2(31.5, 31.5 + i * 23), 23, PRISM_STARS[i] if tier == 5 else TIER_STAR[tier], 3)
-	_text(CardDB.card_name(main.id), SERIF, Vector2(150, 36), NAME_SIZE, GILD_NAME if is_awakened() else Color.WHITE, 4, NAME_WIDTH, true)
+		_text("★", UiStyle.SANS, Vector2(31.5, 31.5 + i * 23), 23, PRISM_STARS[i] if tier == 5 else TIER_STAR[tier], 3)
+	_text(CardDB.card_name(main.id), UiStyle.SERIF_HEAVY, Vector2(150, 36), NAME_SIZE, GILD_NAME if is_awakened() else Color.WHITE, 4, NAME_WIDTH, true)
 	if _character:
 		var races := CardDB.sorted_races(_character.races)
 		for i in races.size():
@@ -611,24 +513,24 @@ func _draw_header(main: Dictionary, tier: int) -> void:
 func _draw_equip_box(layout: Dictionary) -> void:
 	var box: Rect2 = layout.equip_box
 	if _unknown_equipment:
-		draw_texture_rect(cached_texture("res://assets/ui/card/equip_box_1.png"), box, false)
-		_text("?", SERIF, box.get_center() + Vector2(0, 2), box.size.y * 0.55, UNKNOWN_MARK, 4)
+		draw_texture_rect(CardArt.cached_texture("res://assets/ui/card/equip_box_1.png"), box, false)
+		_text("?", UiStyle.SERIF_HEAVY, box.get_center() + Vector2(0, 2), box.size.y * 0.55, UNKNOWN_MARK, 4)
 		return
 	var tier: int = _equipment.star
-	draw_texture_rect(cached_texture("res://assets/ui/card/equip_box_%d.png" % tier), box, false)
+	draw_texture_rect(CardArt.cached_texture("res://assets/ui/card/equip_box_%d.png" % tier), box, false)
 	var x := box.get_center().x
 	var y := box.position.y + 2
 	var stars_height: float = layout.equip_stars * 1.2
-	_text("★".repeat(tier), SANS, Vector2(x, y + stars_height / 2), layout.equip_stars, TIER_STAR[tier], 2)
+	_text("★".repeat(tier), UiStyle.SANS, Vector2(x, y + stars_height / 2), layout.equip_stars, TIER_STAR[tier], 2)
 	y += stars_height
 	var image: Vector2 = layout.equip_image
-	var texture := art(_equipment.id)
+	var texture := CardArt.art(_equipment.id)
 	if texture:
 		_draw_contained(self, texture, Rect2(x - image.x / 2, y, image.x, image.y))
 	else:
-		draw_placeholder(self, _equipment, Vector2(x, y + image.y / 2), image.y)
+		CardArt.draw_placeholder(self, _equipment, Vector2(x, y + image.y / 2), image.y)
 	y += image.y
-	_text(CardDB.card_name(_equipment.id), SANS_BOLD, Vector2(x, y + layout.equip_name * 0.6), layout.equip_name, Color.WHITE, 3, box.size.x - 6)
+	_text(CardDB.card_name(_equipment.id), UiStyle.SANS_BOLD, Vector2(x, y + layout.equip_name * 0.6), layout.equip_name, Color.WHITE, 3, box.size.x - 6)
 
 
 ## 未知的牌：灰蓝底、1★ 的边框和淡淡的法阵，卡图处一个大问号，名字写"未知"，没有星级；面板空着，战斗力是"?"
@@ -636,16 +538,16 @@ func _draw_unknown() -> void:
 	var layout := _layout()
 	var character := _unknown_character
 	_unit_space()
-	var pattern := cached_texture("res://assets/ui/card/%s_1.png" % ("circle" if character else "array"))
+	var pattern := CardArt.cached_texture("res://assets/ui/card/%s_1.png" % ("circle" if character else "array"))
 	var center: Vector2 = layout.pattern if character else layout.equip_pattern
 	var size: Vector2 = Vector2.ONE * layout.pattern_size
 	draw_texture_rect(pattern, Rect2(center - size / 2, size), false, Color(1, 1, 1, 0.45))
 	var placeholder: Vector2 = layout.placeholder
-	_text("?", SERIF, placeholder + Vector2(0, 6), layout.placeholder_size * 1.15, UNKNOWN_MARK, 6, 0, true)
+	_text("?", UiStyle.SERIF_HEAVY, placeholder + Vector2(0, 6), layout.placeholder_size * 1.15, UNKNOWN_MARK, 6, 0, true)
 	draw_texture_rect(_fade, Rect2(6, layout.height - layout.fade, WIDTH - 12, layout.fade - 6), false)
-	var frame := cached_texture("res://assets/ui/card/%s_1.png" % ("frame_compact" if compact else "frame"))
+	var frame := CardArt.cached_texture("res://assets/ui/card/%s_1.png" % ("frame_compact" if compact else "frame"))
 	draw_texture_rect(frame, Rect2(-32, -32, WIDTH + 64, layout.height + 64), false)
-	_text(tr("ui.card.unknown"), SERIF, Vector2(150, 36), 30, Color(1, 1, 1, 0.85), 4, 208, true)
+	_text(tr("ui.card.unknown"), UiStyle.SERIF_HEAVY, Vector2(150, 36), 30, Color(1, 1, 1, 0.85), 4, 208, true)
 	if character and _unknown_equipment:
 		_draw_equip_box(layout)
 	var rect: Rect2 = layout.special
@@ -656,16 +558,16 @@ func _draw_unknown() -> void:
 	rect = layout.strength
 	mid = rect.get_center()
 	_panel(rect, 1, [Vector2(mid.x, rect.position.y), Vector2(mid.x, rect.end.y)])
-	_text("?", SANS_BOLD, mid, 46 if character else 36, Color(1, 1, 1, 0.75), 4)
+	_text("?", UiStyle.SANS_BOLD, mid, 46 if character else 36, Color(1, 1, 1, 0.75), 4)
 
 
 ## 效果牌：外框、横幅、羊皮纸和记号（item_front）压在卡图上，再写名字、动词和说明
 func _draw_item() -> void:
 	_unit_space()
-	draw_texture_rect(cached_texture("res://assets/ui/card/item_front.png"), Rect2(-32, -32, WIDTH + 64, _layout().height + 64), false)
-	_text(ItemDB.item_name(_item.id), SERIF, ITEM.name, 32, ITEM_NAME, 3, 260, true, Color(0.59, 0.9, 1, 0.35))
+	draw_texture_rect(CardArt.cached_texture("res://assets/ui/card/item_front.png"), Rect2(-32, -32, WIDTH + 64, _layout().height + 64), false)
+	_text(ItemDB.item_name(_item.id), UiStyle.SERIF_HEAVY, ITEM.name, 32, ITEM_NAME, 3, 260, true, Color(0.59, 0.9, 1, 0.35))
 	_text(tr(item_verb(_item.id)), _spaced, ITEM.verb, 21, ITEM_VERB)
-	_draw_special([[tr("item_desc." + _item.id), SANS_BOLD, ITEM_TEXT]], ITEM.text, 20)
+	_draw_special([[tr("item_desc." + _item.id), UiStyle.SANS_BOLD, ITEM_TEXT]], ITEM.text, 20)
 
 
 # ---------- 面板 ----------
@@ -696,7 +598,7 @@ func _draw_panels(layout: Dictionary, tier: int) -> void:
 	var grow := 1 + 0.28 * _pulse * _pulse
 	var tint := Color("b9ffc6") if _pulse_up else Color("ffc0b8")
 	var glow_color := Color(Color("3dff6a") if _pulse_up else Color("ff4a3a"), 0.7 * _pulse)
-	_text(strength, SANS_BOLD, mid, (46 if _character else 36) * grow, color.lerp(tint, _pulse), 4, (rect.size.x - 4) * grow, false, glow_color)
+	_text(strength, UiStyle.SANS_BOLD, mid, (46 if _character else 36) * grow, color.lerp(tint, _pulse), 4, (rect.size.x - 4) * grow, false, glow_color)
 
 
 ## 战斗力那一格写的字和颜色：[文字, 颜色]。构筑阶段是合并后的战斗力，和卡面印的（角色、装备各自印的相加）不同时标紫
@@ -729,7 +631,7 @@ func _draw_lit(rect: Rect2, glow_color: Color, radius: float, glow_size: float) 
 
 ## 面板：深蓝底、细线（颜色随星级），边上的菱形点缀
 func _panel(rect: Rect2, tier: int, diamonds: Array, alpha := 1.0) -> void:
-	var texture := cached_texture("res://assets/ui/card/panel_%d.png" % tier)
+	var texture := CardArt.cached_texture("res://assets/ui/card/panel_%d.png" % tier)
 	nine_patch(self, texture, rect, 7, Color(1, 1, 1, alpha))
 	for point in diamonds:
 		draw_texture_rect(DIAMOND, Rect2(point - Vector2(5, 5), Vector2(10, 10)), false, Color(TIER_LINE[tier], alpha))
@@ -755,13 +657,13 @@ func _draw_table(area: Rect2, tier: int) -> void:
 			var own: Array = timing if timing is Array else []
 			_draw_slot_timings(CardDB.TIMINGS.filter(func(t): return t in own or t in added), center, added)
 		elif timing is String:
-			_text(tr("ui.card.clear"), SANS_BOLD, center, 19, Color(1, 1, 1, 0.6))
+			_text(tr("ui.card.clear"), UiStyle.SANS_BOLD, center, 19, Color(1, 1, 1, 0.6))
 		elif timing:
 			_draw_slot_timings(CardDB.TIMINGS.filter(func(t): return t in timing), center)
 		var skills = _slot(CardDB.SKILL_SLOTS[row], true)
 		var cell := Rect2(column + 4, top, area.end.x - column - 8, area.size.y / 2)
 		if skills is String:
-			_text(tr("ui.card.clear"), SANS_BOLD, cell.get_center(), 19, Color(1, 1, 1, 0.6))
+			_text(tr("ui.card.clear"), UiStyle.SANS_BOLD, cell.get_center(), 19, Color(1, 1, 1, 0.6))
 		elif skills:
 			var times := CardDB.skill_times(special, _equipment, CardDB.SKILL_SLOTS[row])
 			var plain = _slot(CardDB.SKILL_SLOTS[row])
@@ -775,7 +677,7 @@ func _draw_table(area: Rect2, tier: int) -> void:
 ## 附加的（added）画成图标，加紫框
 func _draw_slot_timings(timings: Array, center: Vector2, added := []) -> void:
 	if timings.size() == 1 and not added:
-		_text(tr("timing." + timings[0]), SANS_BOLD, center, 19, TIMING_COLORS[timings[0]], 2)
+		_text(tr("timing." + timings[0]), UiStyle.SANS_BOLD, center, 19, TIMING_COLORS[timings[0]], 2)
 		return
 	var size := 21.0 if timings.size() <= 2 else 15.0
 	var step := size + 2
@@ -923,7 +825,7 @@ func _chip_rows(chips: Array, px: int, width: float, gap: float, wrap: bool) -> 
 
 ## 方块的宽度（像素）：左右留 0.32 个字，名称和数值之间 0.1 个字
 static func chip_width(chip: Array, px: int) -> float:
-	return SANS_MEDIUM.get_string_size(chip[0] + chip[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + px * 0.74
+	return UiStyle.SANS_MEDIUM.get_string_size(chip[0] + chip[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + px * 0.74
 
 
 ## 一个基础技能方块（像素坐标）：种族色底、黑字；和印的不一样的是紫字加紫框。图鉴的筛选和词条说明也用
@@ -933,11 +835,11 @@ static func draw_chip(canvas: CanvasItem, chip: Array, rect: Rect2, px: int) -> 
 		canvas.draw_rect(rect.grow(1.5), CHANGED_RING, false, 2)
 	nine_patch(canvas, CHIP, rect, 4, chip[2])
 	var color := CHANGED_TEXT if chip[3] else CHIP_TEXT
-	var baseline := rect.get_center().y + (SANS_MEDIUM.get_ascent(px) - SANS_MEDIUM.get_descent(px)) / 2
+	var baseline := rect.get_center().y + (UiStyle.SANS_MEDIUM.get_ascent(px) - UiStyle.SANS_MEDIUM.get_descent(px)) / 2
 	var x := rect.position.x + px * 0.32
-	canvas.draw_string(SANS_MEDIUM, Vector2(x, baseline), chip[0], HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
-	x += SANS_MEDIUM.get_string_size(chip[0], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + px * 0.1
-	canvas.draw_string(SANS_MEDIUM, Vector2(x, baseline), chip[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
+	canvas.draw_string(UiStyle.SANS_MEDIUM, Vector2(x, baseline), chip[0], HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
+	x += UiStyle.SANS_MEDIUM.get_string_size(chip[0], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + px * 0.1
+	canvas.draw_string(UiStyle.SANS_MEDIUM, Vector2(x, baseline), chip[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
 
 
 # ---------- 特殊技能 ----------
@@ -957,15 +859,15 @@ func _special_parts() -> Array:
 	if skills == null:
 		return []
 	if skills is String:
-		return [[tr("ui.card.clear"), SANS_BOLD, Color(1, 1, 1, 0.6)]]
+		return [[tr("ui.card.clear"), UiStyle.SANS_BOLD, Color(1, 1, 1, 0.6)]]
 	var parts := []
 	for skill in CardDB.sorted_skills(skills):
 		if parts:
-			parts.append([tr("ui.card.special_separator"), SANS, Color(1, 1, 1, 0.7)])
+			parts.append([tr("ui.card.special_separator"), UiStyle.SANS, Color(1, 1, 1, 0.7)])
 		var start = _origin.special_skills.get(skill) if live else skills[skill]
 		var changed: bool = live and skills[skill] != start or plain is Dictionary and start != plain.get(skill)
 		var color := CHANGED_SPECIAL if changed else Color.WHITE
-		var font := SANS if skill in CardDB.DESCRIPTIVE_SPECIALS else SANS_BOLD
+		var font := UiStyle.SANS if skill in CardDB.DESCRIPTIVE_SPECIALS else UiStyle.SANS_BOLD
 		parts.append([load_card.one_skill_text(skill, skills[skill]), font, color])
 	return parts
 
@@ -1051,7 +953,7 @@ func _text(text: String, font: Font, center: Vector2, size: float, color: Color,
 ## 带黑色描边的图标，以 center 为中心，size 是图标本身的边长
 func _outline_icon(id: String, center: Vector2, size: float, color: Color) -> void:
 	var box := Vector2.ONE * size * OUTLINE_ICON_SCALE
-	draw_texture_rect(cached_texture("res://assets/ui/icons/%s_outline.png" % id), Rect2(center - box / 2, box), false, color)
+	draw_texture_rect(CardArt.cached_texture("res://assets/ui/icons/%s_outline.png" % id), Rect2(center - box / 2, box), false, color)
 
 
 ## 九宫格贴图（四边按 margin 不拉伸），modulate 上色

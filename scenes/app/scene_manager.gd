@@ -199,8 +199,8 @@ func _on_to_settings() -> void:
 	_switch(settings)
 
 
-## 开战：options 是开战的一方给战斗页面的选项（见 battle.gd 的 options），闯关、科研模式不给
-func _on_start_battle(options := {}) -> void:
+## 开战：options 是开战的一方给战斗页面的选项（双方的阵容等，见 battle.gd 的 options）
+func _on_start_battle(options: Dictionary) -> void:
 	var battle := BATTLE.instantiate()
 	battle.options = options
 	battle.get_node("battle_manager").back_to_last_scene.connect(_on_back_to_last_scene)

@@ -3,13 +3,11 @@ extends Control
 ## 天赋的图标（docs/plans/adventure-mvp-ui.md 4.4，样稿 mockups/adventure/talent_cards_*.png）：八角徽章，外圈是品质的材质
 ## （1 银、2 金、3 彩），里面是类别的图形；素材 assets/ui/talents/<类别>_<品质>.png（just art，四周留了阴影和光晕的空）。
 ## 还没拿到的天赋画成"座"：虚线八角，里面写第几回合来；这一回合要选的金色、发亮。
-## 天赋卡、左下角的牌子、概况、结算页、入口都用：当控件用（talent 为空时画座），或者直接画在别的控件上（draw、draw_seat）。
+## 天赋卡、左下角的牌子、概况、结算页、单人模式的选择框、对局记录都用：当控件用（talent 为空时画座），或者直接画在别的控件上（draw、draw_seat）。
 ## 大小一律指八角的大小。
 
 ## 素材里八角占的比例（64 网格四周各留 8）
 const ART_SCALE := 80.0 / 64.0
-const GOLD := Color("ffd98a")
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
 
 ## 天赋的 id；空的是座
 var talent := ""
@@ -70,16 +68,16 @@ static func draw_seat(canvas: CanvasItem, center: Vector2, size_: float, round__
 		canvas.draw_texture_rect(_glow, Rect2(center - Vector2.ONE * size_, Vector2.ONE * size_ * 2), false, Color(1, 0.85, 0.5, 0.55))
 		canvas.draw_colored_polygon(points, Color(0.3, 0.21, 0.06, 0.95))
 		points.append(points[0])
-		canvas.draw_polyline(points, GOLD, 2, true)
+		canvas.draw_polyline(points, UiStyle.GOLD, 2, true)
 	else:
 		canvas.draw_colored_polygon(points, Color(0.02, 0.03, 0.08, 0.5))
 		for i in 8:
-			canvas.draw_dashed_line(points[i], points[(i + 1) % 8], Color(GOLD, 0.55), 1.5, 3)
+			canvas.draw_dashed_line(points[i], points[(i + 1) % 8], Color(UiStyle.GOLD, 0.55), 1.5, 3)
 	var text := str(round__)
 	var font_size := roundi(size_ * 0.42)
-	var width := SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var width := UiStyle.SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var color := Color("ffe7a8") if now_ else Color(1, 1, 1, 0.75)
-	canvas.draw_string(SANS_BOLD, Vector2(center.x - width / 2, center.y + (SANS_BOLD.get_ascent(font_size) - SANS_BOLD.get_descent(font_size)) / 2),
+	canvas.draw_string(UiStyle.SANS_BOLD, Vector2(center.x - width / 2, center.y + (UiStyle.SANS_BOLD.get_ascent(font_size) - UiStyle.SANS_BOLD.get_descent(font_size)) / 2),
 		text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 

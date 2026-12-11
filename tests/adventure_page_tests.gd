@@ -100,7 +100,7 @@ func _pick(i: int) -> void:
 
 ## 开战，打完点结束时的一个按钮
 func _battle(button: String) -> int:
-	if page.start_button.disabled:
+	if page.battle.start_button.disabled:
 		_fail("选了对手、场上有角色时“开始战斗”应能按")
 	page._on_start_pressed()
 	return await runner._finish_battle(manager, button)
@@ -109,10 +109,10 @@ func _battle(button: String) -> int:
 ## 第 1 回合：主按钮是"选对手"、对手那一行是两个卡包；选弱的，按钮变成"开始战斗"；打赢点"继续"：第 2 回合、卡包进手牌
 func _check_win() -> void:
 	_set_foes()
-	if page.start_button.text != "ui.adventure.pick" or page.foe_row.get_child_count() != 4 or page.plaque.run != run:
+	if page.battle.start_button.text != "ui.adventure.pick" or page.battle.foe_row.get_child_count() != 4 or page.plaque.run != run:
 		_fail("还没选对手：主按钮应是“选对手”、对手那一行是“赢了给 A 或 B”")
 	# 没选时点对手那一行等于点"选对手"
-	page.foe_row.pressed.emit()
+	page.battle.foe_row.pressed.emit()
 	await runner._frames(1)
 	var opened := page.find_children("*", "PickLayer", true, false)
 	if opened.size() != 1 or opened[0].view:
@@ -121,10 +121,10 @@ func _check_win() -> void:
 		layer.free()
 	_field(["erlang"])
 	await _pick(0)
-	if run.picked != 0 or page.start_button.text != "ui.battle.start" or page.view_button.disabled or page.foe_row.disabled:
+	if run.picked != 0 or page.battle.start_button.text != "ui.battle.start" or page.battle.view_button.disabled or page.battle.foe_row.disabled:
 		_fail("选了对手：主按钮应是“开始战斗”、查看对手和对手那一行能按")
 	# 选了之后点对手那一行是查看对手（只有选定的那一排）
-	page.foe_row.pressed.emit()
+	page.battle.foe_row.pressed.emit()
 	await runner._frames(1)
 	opened = page.find_children("*", "PickLayer", true, false)
 	if opened.size() != 1 or not opened[0].view:
@@ -192,7 +192,7 @@ func _check_pack() -> void:
 	var at_land := board.pending_cards.map(func(c): return [c.position, c.rotation, c.visible])
 	if not anim.landed() or at_land != board.pending_centers.map(func(p): return [p, 0.0, true]) \
 			or sizes != board.pending_cards.map(func(_c): return Vector2(CardFace.WIDTH, BoardLayout.card_height(1, false)) * board.shop_scale) \
-			or board.pending_cards.any(func(c): return c.get_meta("offer").modulate.a > 0):
+			or board.pending_cards.any(func(c): return c.offer.modulate.a > 0):
 		_fail("落定时应和平时同样大小、同一位置，“已有 N”随后才出来，实际 %s、大小 %s，应为 %s" % [at_land, sizes, board.pending_centers])
 	anim._tween.custom_step(PackFx.END)
 	await runner._frames(1)
@@ -203,7 +203,7 @@ func _check_pack() -> void:
 	if not page.pending_panel.visible or page.pending_panel.modulate.a < 1 or shop_before.any(func(c): return is_instance_valid(c) and not c.is_queued_for_deletion()) \
 			or page.shop_frame.visible or page.shop_frame.modulate.a < 1:
 		_fail("播完待选的那一块占着商店的位置，商店的牌去掉")
-	if not page.start_button.disabled or not page.econ.refresh_button.disabled or not page.fold_button.disabled:
+	if not page.battle.start_button.disabled or not page.econ.refresh_button.disabled or not page.fold_button.disabled:
 		_fail("没选完时选对手（主按钮）、刷新、收起商店应灰着")
 	await _check_view_only("ui.adventure.cards_first")
 	# 没选完再开一包：摆着的那几张跟着暗层淡出，新开的照样飞出来，盖在上面
@@ -225,7 +225,7 @@ func _check_pack() -> void:
 		_fail("播完摆着的那几张去掉，新开的露出来")
 	page.choose_pending(0)
 	await runner._frames(1)
-	if state.card_offer().get("cards", []) != first or board.pending_cards.map(func(c): return c.get_meta("pending_id")) != first:
+	if state.card_offer().get("cards", []) != first or board.pending_cards.map(func(c): return c.pending_id) != first:
 		_fail("选完新开的应露出先开的那包：%s" % [state.card_offer()])
 	var chosen: String = state.card_offer().cards[1]
 	var count := state.hand.size()
@@ -233,7 +233,7 @@ func _check_pack() -> void:
 	await runner._frames(1)
 	if state.waiting() or not state.hand.any(func(item): return item.card == chosen or CardDB.base_id(item.card) == chosen) or board.pending_cards:
 		_fail("选一张应进手牌、商店回来，手牌 %d → %d" % [count, state.hand.size()])
-	if page.pending_panel.visible or page.start_button.disabled:
+	if page.pending_panel.visible or page.battle.start_button.disabled:
 		_fail("选完之后选对手应能按")
 
 
@@ -288,7 +288,7 @@ func _check_retry_and_continue() -> void:
 	page = manager.current_scene
 	if winner != 1 or JSON.stringify(run.to_dict()) != at_battle or page.board.hand_node.player_hand.size() != state.hand.size():
 		_fail("输了调整阵容应回到开战前那一刻、卡牌按新的状态摆")
-	if run.picked != 1 or page.start_button.text != "ui.battle.start" or JSON.stringify(run.snapshot) != at_pick:
+	if run.picked != 1 or page.battle.start_button.text != "ui.battle.start" or JSON.stringify(run.snapshot) != at_pick:
 		_fail("调整阵容之后还是选定的那个对手，存档点不动")
 	var buttons: Array = []
 	page._on_start_pressed()
@@ -309,7 +309,7 @@ func _check_retry_and_continue() -> void:
 	page = manager.current_scene
 	if winner != 1 or JSON.stringify(run.to_dict()) != at_pick or page.board.hand_node.player_hand.size() != state.hand.size():
 		_fail("输了重来应回到选定对手那一刻、卡牌按新的状态摆")
-	if run.picked != 1 or page.start_button.text != "ui.battle.start":
+	if run.picked != 1 or page.battle.start_button.text != "ui.battle.start":
 		_fail("重来之后还是选定的那个对手")
 	var life := state.life
 	await _battle("Continue")
@@ -364,36 +364,36 @@ func _check_talent_shown() -> void:
 func _check_event_pick() -> void:
 	page.refresh(state.offer_events(["smelt", "supply"]).events)
 	await runner._frames(2)
-	page.event_layer.chose.emit(0)
+	page.flow.event_layer.chose.emit(0)
 	await runner._frames(1)
 	var before := run.to_dict()
-	page.event_layer.stepped.emit(0)
+	page.flow.event_layer.stepped.emit(0)
 	await runner._frames(1)
 	var board: BuildBoard = page.board
-	if board.picking == null:
+	if board.picker == null:
 		_fail("熔炼点“选两张牌”应进入点选目标")
 		return
-	if board.layer.close_button == null or board.layer.zones.any(func(z): return z.rect.intersects(board.layer._hint_row)):
+	if board.picker.close_button == null or board.picker.zones.any(func(z): return z.rect.intersects(board.picker._hint_row)):
 		_fail("点选目标的提示右边应有叉，提示不挡能选的目标")
-	if board.layer.zones.any(func(z): return not z.label in ["ui.pick.choose", ""]):
-		_fail("事件的点选目标，卡上写“选这张”：%s" % [board.layer.zones.map(func(z): return z.label)])
-	var zone: Dictionary = board.layer.zones.filter(func(z): return board.layer.zone_at(z.rect.get_center()) == z)[0]
+	if board.picker.zones.any(func(z): return not z.label in ["ui.pick.choose", ""]):
+		_fail("事件的点选目标，卡上写“选这张”：%s" % [board.picker.zones.map(func(z): return z.label)])
+	var zone: Dictionary = board.picker.zones.filter(func(z): return board.picker.zone_at(z.rect.get_center()) == z)[0]
 	var first: Array = zone.target
 	board.pick_at(zone.rect.get_center())
 	await runner._frames(2)
-	var chosen: Array = board.layer.zones.filter(func(z): return z.style == "chosen") if board.layer else []
-	if chosen.map(func(z): return z.target) != [first] or board.layer.zones[0].style != "chosen" or chosen[0].label != "" \
-			or not board.layer.zones.any(func(z): return z.style == "slot"):
+	var chosen: Array = board.picker.zones.filter(func(z): return z.style == "chosen") if board.picker else []
+	if chosen.map(func(z): return z.target) != [first] or board.picker.zones[0].style != "chosen" or chosen[0].label != "" \
+			or not board.picker.zones.any(func(z): return z.style == "slot"):
 		_fail("熔炼选了第一张：它是青色框的区域（排在最前、不写字），后面是能选的第二张")
 	board.pick_at(chosen[0].rect.get_center())
 	await runner._frames(2)
-	if board.picking == null or board.layer.zones.any(func(z): return z.style == "chosen") or board.layer._hint != "ui.pick.target":
+	if board.picker == null or board.picker.zones.any(func(z): return z.style == "chosen") or board.picker._hint != "ui.pick.target":
 		_fail("再点已选的那张：不要它，重新选第一张")
 	board.pick_at(zone.rect.get_center())
 	await runner._frames(2)
-	board.layer.close_button.pressed.emit()
+	board.picker.close_button.pressed.emit()
 	await runner._frames(1)
-	if board.picking != null or not page.event_open():
+	if board.picker != null or not page.flow.event_open():
 		_fail("点提示上的叉应取消点选、回到事件的弹窗")
 	if run.to_dict() != before:
 		_fail("取消点选之后，状态应和点“选两张牌”之前逐项相同")
@@ -403,17 +403,17 @@ func _check_event_pick() -> void:
 	state.debug_item("copier_high")
 	page.refresh()
 	await runner._frames(1)
-	board.start_pick(board.card_at([RunState.HAND, state.hand.size() - 1]))
+	board.aim_item(board.card_at([RunState.HAND, state.hand.size() - 1]))
 	await runner._frames(1)
-	if board.picking == null or board.layer.close_button == null:
+	if board.picker == null or board.picker.close_button == null:
 		_fail("效果牌的点选目标也应有叉")
 		return
-	var close := board.layer.close_button
-	if not board.layer.on_close(close.position + close.size / 2) or board.layer.zones.any(func(z): return board.layer.on_close(z.rect.get_center())):
+	var close := board.picker.close_button
+	if not board.picker.on_close(close.position + close.size / 2) or board.picker.zones.any(func(z): return board.picker.on_close(z.rect.get_center())):
 		_fail("点在叉上算点叉，点在目标上不算")
 	close.pressed.emit()
 	await runner._frames(1)
-	if board.picking != null or state.hand[-1].card != "copier_high":
+	if board.picker != null or state.hand[-1].card != "copier_high":
 		_fail("点效果牌点选目标的叉应取消，效果牌还在手里")
 	page.apply(state.sell([RunState.HAND, state.hand.size() - 1]))
 	await runner._frames(1)
@@ -481,9 +481,9 @@ func _check_extras() -> void:
 
 ## 有东西没选完时：对手那一行能点，打开选对手的那一层只能看（"选这个"灰着，下面写 note）
 func _check_view_only(note: String) -> void:
-	if page.foe_row.disabled:
+	if page.battle.foe_row.disabled:
 		_fail("有东西没选完时对手那一行也应能点")
-	page.foe_row.pressed.emit()
+	page.battle.foe_row.pressed.emit()
 	await runner._frames(1)
 	var layers := page.find_children("*", "PickLayer", true, false)
 	if layers.size() != 1:
@@ -499,7 +499,7 @@ func _check_view_only(note: String) -> void:
 
 ## 选天赋的弹窗（开着时），没开是 null
 func _talent_layer() -> TalentLayer:
-	return page.talent_layer if page.talent_open() else null
+	return page.flow.talent_layer if page.flow.talent_open() else null
 
 
 ## 第 3 回合是天赋的回合（docs/plans/talent-popup.md 4.1）：进入回合时自动打开选天赋的弹窗，3 个位置，每个位置一张天赋卡（徽章、
@@ -512,11 +512,11 @@ func _check_talent() -> void:
 	if layer == null or state.talent_offer().is_empty() or layer.slots.size() != RunState.TALENT_SLOTS:
 		_fail("第 3 回合进入时应自动打开选天赋的弹窗")
 		return
-	if layer.fold_button.get_global_rect() != page.start_button.get_global_rect():
-		_fail("“收起”应在主按钮的位置：%s，主按钮 %s" % [layer.fold_button.get_global_rect(), page.start_button.get_global_rect()])
+	if layer.fold_button.get_global_rect() != page.battle.start_button.get_global_rect():
+		_fail("“收起”应在主按钮的位置：%s，主按钮 %s" % [layer.fold_button.get_global_rect(), page.battle.start_button.get_global_rect()])
 	layer.fold_button.pressed.emit()
 	await runner._frames(1)
-	if _talent_layer() or page.start_button.text != "ui.adventure.choose_talent" or page.start_button.disabled:
+	if _talent_layer() or page.battle.start_button.text != "ui.adventure.choose_talent" or page.battle.start_button.disabled:
 		_fail("点“收起”应关掉弹窗，主按钮是“选择天赋”、能点")
 	await _check_view_only("ui.adventure.talent_first")
 	page._on_start_pressed()
@@ -555,8 +555,8 @@ func _check_talent() -> void:
 		_fail("天赋卡应写 TalentDB.desc 的说明")
 	if under and (not layer.slots[0].has("under") or layer.slots[0].under.talent != ""):
 		_fail("盖着的那张应露出背面")
-	if not card.size.is_equal_approx(TalentLayer.card_size(layer.size, SafeArea.margins(layer.get_viewport()), global_var.touch)):
-		_fail("天赋卡应是 TalentLayer.card_size 的大小，实际 %s" % card.size)
+	if not card.size.is_equal_approx(FoldLayer.card_size(layer.size, SafeArea.margins(layer.get_viewport()), global_var.touch)):
+		_fail("天赋卡应是 FoldLayer.card_size 的大小，实际 %s" % card.size)
 	layer.find_child("Discard0", true, false).pressed.emit()
 	await runner._frames(1)
 	if state.talent_offer().slots[0].has(first) or (under and layer.slots[0].card.talent != under):
@@ -601,10 +601,10 @@ func _check_talent() -> void:
 	var seat: Rect2 = page.plaque.seat_rect(1)
 	flying.pressed.emit()
 	await runner._frames(1)
-	if state.talents.is_empty() or state.talents[0].id != chosen or page.start_button.text != "ui.adventure.pick":
+	if state.talents.is_empty() or state.talents[0].id != chosen or page.battle.start_button.text != "ui.adventure.pick":
 		_fail("点一张明的天赋就是选它，主按钮跟着变成“选对手”")
 	layer.close()
-	if not page.talent_open():
+	if not page.flow.talent_open():
 		_fail("选中的动画在播时不应收起")
 	layer._tween.pause()
 	layer._tween.custom_step(TalentLayer.CHOSEN - 0.0001)
@@ -614,7 +614,7 @@ func _check_talent() -> void:
 		_fail("选中的那张，徽章应落在牌子上的座：%s，座 %s" % [landed, seat])
 	layer._tween.custom_step(0.01)
 	await runner._frames(1)
-	if page.talent_open() or page.plaque._seats[0][1] != chosen:
+	if page.flow.talent_open() or page.plaque._seats[0][1] != chosen:
 		_fail("选中的动画播完：弹窗去掉，牌子上第 1 个座是徽章")
 	if page.board.hand_node.player_hand.size() != state.hand.size():
 		_fail("播完按发生了什么重新摆：手牌 %d 张，状态里 %d 张" % [page.board.hand_node.player_hand.size(), state.hand.size()])
@@ -675,23 +675,23 @@ func _check_event() -> void:
 		page.refresh(state.offer_events(pair).events)
 		await runner._frames(2)
 	await offer.call(["copy", "devil"])
-	var layer: EventLayer = page.event_layer if page.event_open() else null
+	var layer: EventLayer = page.flow.event_layer if page.flow.event_open() else null
 	if layer == null or layer.cards.size() != 2 or layer.cards.map(func(c): return c.event) != ["copy", "devil"]:
 		_fail("摆出事件时应自动打开事件的弹窗，两张事件卡")
 		return
 	layer.fold_button.pressed.emit()
 	await runner._frames(1)
-	if page.event_open() or page.start_button.text != "ui.event.handle" or page.start_button.disabled or page.event_button.disabled:
+	if page.flow.event_open() or page.battle.start_button.text != "ui.event.handle" or page.battle.start_button.disabled or page.battle.event_button.disabled:
 		_fail("收起之后主按钮应是“处理事件”（能按），指南针亮")
 	await _check_view_only("ui.adventure.event_first")
-	page.event_button.pressed.emit()
+	page.battle.event_button.pressed.emit()
 	await runner._frames(1)
-	if not page.event_open():
+	if not page.flow.event_open():
 		_fail("点指南针应再打开事件的弹窗")
 		return
-	page.event_layer.chose.emit(0)
+	page.flow.event_layer.chose.emit(0)
 	await runner._frames(1)
-	layer = page.event_layer
+	layer = page.flow.event_layer
 	if layer.cards.size() != 1 or layer.options.size() != 1 or layer.options[0].text != "ui.event.pick_target" or layer.end_button.text != "ui.event.skip":
 		_fail("选了复制：一张卡、一个“选择目标”、右上角“放弃”")
 		return
@@ -700,17 +700,17 @@ func _check_event() -> void:
 	var hand := state.hand.size()
 	layer.stepped.emit(0)
 	await runner._frames(1)
-	if page.event_open() or page.board.picking == null:
+	if page.flow.event_open() or page.board.picker == null:
 		_fail("点“选择目标”应收起弹窗、进入点选目标")
 		return
 	page.board.pick_at(page.board.slots[0].global_position)
 	await runner._frames(2)
-	if state.hand.size() != hand + 1 or state.hand[-1].card != CardDB.base_id(copied) or state.event_offer() or page.start_button.text != "ui.adventure.pick" \
-			or not page.event_button.disabled:
+	if state.hand.size() != hand + 1 or state.hand[-1].card != CardDB.base_id(copied) or state.event_offer() or page.battle.start_button.text != "ui.adventure.pick" \
+			or not page.battle.event_button.disabled:
 		_fail("点场上第 1 格应复制它、事件办完：主按钮回到“选对手”、指南针灰")
 	await offer.call(["supply", "devil"])
 	var life := state.life
-	page.event_layer.chose.emit(1)
+	page.flow.event_layer.chose.emit(1)
 	await runner._frames(2)
 	var dialogs := page.find_children("*", "Dialog", true, false)
 	if dialogs.size() != 1:
@@ -718,12 +718,12 @@ func _check_event() -> void:
 		return
 	dialogs[0].find_children("*", "UiButton", true, false)[-1].pressed.emit()
 	await runner._frames(2)
-	if state.life != life - 1 or state.max_life != run.life_cap() - 1 or page.event_open():
+	if state.life != life - 1 or state.max_life != run.life_cap() - 1 or page.flow.event_open():
 		_fail("魔鬼交易成交：生命和上限各少 1，弹窗关掉；实际 %d/%d" % [state.life, state.max_life])
 	await offer.call(["training", "change"])
-	page.event_layer.chose.emit(0)
+	page.flow.event_layer.chose.emit(0)
 	await runner._frames(1)
-	page.event_layer.finished.emit()
+	page.flow.event_layer.finished.emit()
 	await runner._frames(2)
 	dialogs = page.find_children("*", "Dialog", true, false)
 	if dialogs.size() != 1:
@@ -737,12 +737,11 @@ func _check_event() -> void:
 	var foes := run.foes.duplicate(true)
 	run.foes = [STRONG.duplicate()]
 	run.foes[0].merge({"pack": "", "elite": "elite"}, true)
-	page.foe_row.set_meta("key", [])
 	page.refresh()
-	var labels: Array = page.foe_row.find_children("*", "Label", true, false).map(func(l): return l.text)
-	if page.foe_row.get_child_count() != 3 or not "ui.adventure.tier_elite" in labels:
+	var labels: Array = page.battle.foe_row.find_children("*", "Label", true, false).map(func(l): return l.text)
+	if page.battle.foe_row.get_child_count() != 3 or not "ui.adventure.tier_elite" in labels:
 		_fail("精英的回合：对手那一行应是“精英”的牌子、“赢了给”和精英的图标，实际 %s" % [labels])
-	page.foe_row.pressed.emit()
+	page.battle.foe_row.pressed.emit()
 	await runner._frames(1)
 	var layers := page.find_children("*", "PickLayer", true, false)
 	if layers.size() != 1 or layers[0].find_child("Pick1", true, false) != null or layers[0].find_child("Pick0", true, false) == null:
@@ -750,7 +749,6 @@ func _check_event() -> void:
 	for opened in layers:
 		opened.close()
 	run.foes = foes
-	page.foe_row.set_meta("key", [])
 	page.refresh()
 	var chooser: ItemChooser = page.open_console().open_events()
 	await runner._frames(1)
@@ -795,7 +793,7 @@ func _check_save_quit() -> void:
 	run = AdventureRun.current
 	page = manager.current_scene
 	var after := [state.turn, state.life, state.gold, run.picked, state.hand.map(func(item): return item.card), run.results]
-	if run == null or after != before or page.start_button.text != "ui.battle.start":
+	if run == null or after != before or page.battle.start_button.text != "ui.battle.start":
 		_fail("继续应和退出前一样：%s，实际 %s" % [before, after])
 
 

@@ -17,8 +17,13 @@ const RESULT_COLORS := {2: [Color.WHITE, Color(1, 0.914, 0.69), Color(0.851, 0.6
 	1: [Color("fff0ec"), Color("ffb4a4"), Color("d9483a")], 3: [Color.WHITE, Color("dfe4ee"), Color("8e96a8")]}
 const HEART := preload("res://assets/ui/adventure/life_full.png")
 
+## 结束时的按钮的高（PC、手机）
+const BUTTON_H := {false: 86.0, true: HitButton.PHONE_PRIMARY}
+
 ## 开战的一方给的选项（SceneManager 在加进场景树之前设好）：
-## - sim：算好的结算（BattleSim.simulate 的结果，对手是第 1 方），不给就按 global_var 的阵容现算；
+## - lineups：双方的阵容 {1: 对手, 2: 我方}（BattleSim 的格式，可以带加成的标签），一定要给；
+## - level：来自哪个关卡（闯关，我方打赢了记通关），不给是别的模式；
+## - sim：算好的结算（BattleSim.simulate 的结果，对手是第 1 方），不给就按 lineups 现算；
 ## - ending：Callable(winner) -> 结束时放什么 {mark: 结果上面的图标（assets/ui/adventure/ 的名字）, reward: 原因后面的卡包,
 ##   reward_art: 卡包以外的奖励的图（精英的奖励：事件的图标；有它时不用卡包的卡图）,
 ##   reward_lost: 卡包灰掉、划掉（平局）, buttons: [{text, icon, style（primary 金色、plain、danger 红色）, note: 按钮里的一句说明,
@@ -64,7 +69,7 @@ func _ready() -> void:
 ## 冒险模式是"保存并退出"）
 func open_menu() -> GameMenu:
 	var back: Array = options.get("menu_back", [])
-	var menu := GameMenu.open(self, true, false, back[0] if back else "ui.common.back", back[1] if back else GameMenu.BACK)
+	var menu := GameMenu.open(self, true, back[0] if back else "ui.common.back", back[1] if back else GameMenu.BACK)
 	menu.back_pressed.connect(back[2] if back else func(): _manager.back_to_last_scene.emit())
 	menu.compact_changed.connect(_layout)
 	return menu
@@ -116,7 +121,7 @@ func show_ready() -> void:
 ## 战斗中：阶段名（时机图标加名称）；下面一行是计数，空字符串表示没有
 func show_phase(timing: String, sub: String) -> void:
 	var color: Color = TIMING_COLORS[timing]
-	%PhaseIcon.texture = CardFace.cached_texture("res://assets/ui/icons/%s.png" % timing)
+	%PhaseIcon.texture = CardArt.cached_texture("res://assets/ui/icons/%s.png" % timing)
 	%PhaseIcon.modulate = color
 	%PhaseLabel.text = tr("timing." + timing)
 	%PhaseLabel.add_theme_color_override("font_shadow_color", Color(color, 0.6))
@@ -145,7 +150,7 @@ func show_result(winner: int, sub: String) -> void:
 		shown.append(_mark)
 	_reward.visible = ending.get("reward", "") != ""
 	if _reward.visible:
-		_reward.texture = ending.reward_art if ending.get("reward_art") else CardFace.item_art(ending.reward)
+		_reward.texture = ending.reward_art if ending.get("reward_art") else CardArt.item_art(ending.reward)
 		_reward.set_meta("lost", ending.get("reward_lost", false))
 		_reward.modulate = Color(0.55, 0.55, 0.6, 0.8) if ending.get("reward_lost", false) else Color.WHITE
 		_reward.queue_redraw()
@@ -229,10 +234,9 @@ func _fill_buttons(specs: Array) -> void:
 	# 三个按钮（两种重来和继续 / 结束这一局）时排得紧一点
 	_buttons.add_theme_constant_override("separation", 48 if specs.size() < 3 else 28)
 	for spec in specs:
-		var button := UiButton.new()
+		var style: StringName = {"primary": &"PrimaryButton", "danger": &"DangerButton"}.get(spec.get("style", "plain"), &"")
+		var button := UiButton.make("", style, Vector2(300, BUTTON_H[touch]))
 		button.name = String(spec.get("name", spec.text.get_slice(".", 2).capitalize().replace(" ", "")))
-		button.theme_type_variation = {"primary": &"PrimaryButton", "danger": &"DangerButton"}.get(spec.get("style", "plain"), &"")
-		button.custom_minimum_size = Vector2(300, HitButton.PHONE_PRIMARY if touch else 86.0)
 		button.touch_hit = true
 		button.focus_mode = FOCUS_NONE
 		var content := VBoxContainer.new()
@@ -248,7 +252,7 @@ func _fill_buttons(specs: Array) -> void:
 			line.add_child(_icon(spec.icon, 30, button))
 		var label := Label.new()
 		label.text = spec.text
-		label.add_theme_font_override("font", preload("res://assets/fonts/serif_heavy.tres"))
+		label.add_theme_font_override("font", UiStyle.SERIF_HEAVY)
 		label.add_theme_font_size_override("font_size", 34)
 		label.add_theme_color_override("font_color", button.get_theme_color("font_color"))
 		label.mouse_filter = MOUSE_FILTER_IGNORE
@@ -257,7 +261,7 @@ func _fill_buttons(specs: Array) -> void:
 			line.add_child(_icon(HEART, 34, null))
 			var change := Label.new()
 			change.text = "−%d" % -spec.life if spec.life < 0 else "+%d" % spec.life
-			change.add_theme_font_override("font", preload("res://assets/fonts/sans_bold.tres"))
+			change.add_theme_font_override("font", UiStyle.SANS_BOLD)
 			change.add_theme_font_size_override("font_size", 30)
 			change.add_theme_color_override("font_color", Color("ff6a6a"))
 			change.mouse_filter = MOUSE_FILTER_IGNORE
@@ -266,7 +270,7 @@ func _fill_buttons(specs: Array) -> void:
 		if spec.get("note", ""):
 			var note := Label.new()
 			note.text = spec.note
-			note.add_theme_font_override("font", preload("res://assets/fonts/sans_medium.tres"))
+			note.add_theme_font_override("font", UiStyle.SANS_MEDIUM)
 			note.add_theme_font_size_override("font_size", 18)
 			note.add_theme_color_override("font_color", Color(1, 0.94, 0.84, 0.75))
 			note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

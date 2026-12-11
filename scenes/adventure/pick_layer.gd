@@ -13,8 +13,6 @@ extends Modal
 signal chose(index: int)
 
 const BACK_ICON := preload("res://assets/ui/icons/back.png")
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 ## 排法（样稿 pickLayout）：标题那一块的高、左边信息那一列的宽、我方那一行的高，PC、手机
 const HEAD := {false: 100.0, true: 112.0}
 const INFO := {false: 300.0, true: 330.0}
@@ -27,6 +25,12 @@ const GAP_ROW := 20.0
 ## 有东西没选完、"选这个"灰着时下面写的一句（按 AdventureRun.can_pick 的原因）
 const WAIT_NOTES := {"pending_talent": "ui.adventure.talent_first", "pending_event": "ui.adventure.event_first",
 	"pending_cards": "ui.adventure.cards_first"}
+
+## 左边信息那一列的行距、"选这个"的高、两边留的空、我方那一行往下压多少（PC、手机）
+const INFO_GAP := {false: 12, true: 14}
+const PICK_H := {false: 76.0, true: HitButton.PHONE_BUTTON}
+const SIDE := {false: 24.0, true: 8.0}
+const OWN_INSET := {false: 18.0, true: 12.0}
 
 var run: AdventureRun
 var view := false
@@ -62,18 +66,10 @@ func _build() -> void:
 	_back.name = "Back"
 	_back.pressed.connect(close)
 	_head.add_child(_back)
-	var title := Label.new()
-	title.theme_type_variation = &"TitleLabel"
-	title.text = "ui.adventure.foes" if view else "ui.adventure.pick"
-	title.add_theme_font_size_override("font_size", 46)
-	var gold := ShaderMaterial.new()
-	gold.shader = Dialog.GOLD_TEXT_SHADER
-	gold.set_shader_parameter("height", 64.0)
-	title.material = gold
-	_head.add_child(title)
+	_head.add_child(UiLabel.title("ui.adventure.foes" if view else "ui.adventure.pick", 46))
 	var sub := Label.new()
 	sub.text = tr("ui.adventure.round_n") % run.player.turn
-	sub.add_theme_font_override("font", SANS_MEDIUM)
+	sub.add_theme_font_override("font", UiStyle.SANS_MEDIUM)
 	sub.add_theme_font_size_override("font_size", 24)
 	sub.add_theme_color_override("font_color", Color(1, 0.94, 0.84, 0.75))
 	sub.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -117,13 +113,13 @@ func _build_row(i: int) -> Dictionary:
 		panel.draw_style_box(box, Rect2(Vector2.ZERO, panel.size))
 		# 空的位置：虚线框（_layout 记下每个位置的范围）
 		for rect in panel.get_meta("empty", []):
-			DragLayer.dashed_rect(panel, rect, Color(1, 1, 1, 0.12), 1.5, 12))
+			UiDraw.dashed_rect(panel, rect, Color(1, 1, 1, 0.12), 1.5, 12))
 	add_child(panel)
 
 	var info := VBoxContainer.new()
 	info.mouse_filter = MOUSE_FILTER_IGNORE
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	info.add_theme_constant_override("separation", 14 if touch else 12)
+	info.add_theme_constant_override("separation", INFO_GAP[touch])
 	var elite: String = foe.get("elite", "")
 	info.add_child(TierBadge.make(strong, 26, true, elite != ""))
 	var reward := HBoxContainer.new()
@@ -134,11 +130,11 @@ func _build_row(i: int) -> Dictionary:
 	text.mouse_filter = MOUSE_FILTER_IGNORE
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
 	text.add_theme_constant_override("separation", 2)
-	text.add_child(UiLabel.make(tr("ui.adventure.win_gives"), SANS_MEDIUM, 18, Color(1, 0.94, 0.84, 0.6)))
+	text.add_child(UiLabel.make(tr("ui.adventure.win_gives"), UiStyle.SANS_MEDIUM, 18, Color(1, 0.94, 0.84, 0.6)))
 	var title := tr("ui.adventure.elite_reward") if elite else ItemDB.item_name(foe.pack)
-	text.add_child(UiLabel.make(title, SERIF_HEAVY, 30, Color("ffcf6a")))
+	text.add_child(UiLabel.make(title, UiStyle.SERIF_HEAVY, 30, Color("ffcf6a")))
 	var about := EventCard.reward_text(run.player.event_def(elite)) if elite else tr("item_desc." + foe.pack)
-	var desc := UiLabel.make(about, SANS_MEDIUM, 19, Color(1, 0.94, 0.84, 0.8))
+	var desc := UiLabel.make(about, UiStyle.SANS_MEDIUM, 19, Color(1, 0.94, 0.84, 0.8))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size.x = INFO[touch] - PACK[touch] - 14
 	text.add_child(desc)
@@ -147,18 +143,15 @@ func _build_row(i: int) -> Dictionary:
 	if view:
 		info.add_child(_picked_tag())
 	else:
-		var button := UiButton.new()
+		var button := UiButton.make("ui.adventure.pick_this", &"PrimaryButton", Vector2(INFO[touch], PICK_H[touch]))
 		button.name = "Pick%d" % i
-		button.text = "ui.adventure.pick_this"
-		button.theme_type_variation = &"PrimaryButton"
-		button.custom_minimum_size = Vector2(INFO[touch], HitButton.PHONE_BUTTON if touch else 76.0)
 		button.touch_hit = true
 		var why := run.can_pick(i)
 		button.disabled = why != ""
 		button.pressed.connect(func(): chose.emit(i))
 		info.add_child(button)
 		if WAIT_NOTES.has(why):
-			var note := UiLabel.make(tr(WAIT_NOTES[why]), SANS_MEDIUM, 22, Color("ffcf6a"))
+			var note := UiLabel.make(tr(WAIT_NOTES[why]), UiStyle.SANS_MEDIUM, 22, Color("ffcf6a"))
 			note.name = "Wait%d" % i
 			note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			info.add_child(note)
@@ -193,7 +186,7 @@ func _layout() -> void:
 	var x0: float = safe.left
 	var x1: float = size.x - safe.right
 	var bottom: float = size.y - maxf(14.0, safe.bottom)
-	var side := 8.0 if touch else 24.0
+	var side: float = SIDE[touch]
 	var left := x0 + side
 	var right := x1 - side
 	_head.position = Vector2(x0 + GameMenu.GEAR_INSET.x, HitButton.top_inset() + safe.top)
@@ -235,13 +228,13 @@ func _layout() -> void:
 		row.panel.set_meta("empty", empty)
 		row.panel.queue_redraw()
 		y += row_h + GAP_ROW
-	_own.position = Vector2(left + PAD.x, bottom - own_h + (12.0 if touch else 18.0))
-	_own.size = Vector2(right - left - PAD.x, own_h - (12.0 if touch else 18.0))
+	_own.position = Vector2(left + PAD.x, bottom - own_h + OWN_INSET[touch])
+	_own.size = Vector2(right - left - PAD.x, own_h - OWN_INSET[touch])
 
 
 ## 查看对手时按钮的位置："已选定"（绿色的框）
 func _picked_tag() -> Label:
-	var label := UiLabel.make(tr("ui.adventure.picked"), SERIF_HEAVY, 26, Color("9cf08a"))
+	var label := UiLabel.make(tr("ui.adventure.picked"), UiStyle.SERIF_HEAVY, 26, Color("9cf08a"))
 	label.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.06, 0.16, 0.08, 0.8)

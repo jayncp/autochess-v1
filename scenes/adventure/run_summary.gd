@@ -12,9 +12,6 @@ signal again
 ## 进这一局的对局记录（record_path）
 signal to_record
 
-const GOLD := Color("ffd98a")
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 const HOME := preload("res://assets/ui/icons/home.png")
 const CODE := preload("res://assets/ui/icons/code.png")
 const RECORD := preload("res://assets/ui/icons/record.png")
@@ -22,8 +19,12 @@ const RECORD := preload("res://assets/ui/icons/record.png")
 const LOOKS := {
 	"out": {"title": "ui.adventure.out", "icon": "life_sealed", "colors": [Color.WHITE, Color("e6e2ee"), Color("9a94a8")], "line": Color(1, 1, 1, 0.35)},
 	"stop": {"title": "ui.adventure.stop", "icon": "crown_gray", "colors": [Color.WHITE, Color("dfe4ee"), Color("8e96a8")], "line": Color(1, 1, 1, 0.35)},
-	"clear": {"title": "ui.adventure.clear", "icon": "round_final", "colors": [Color.WHITE, Color(1, 0.914, 0.69), Color(0.851, 0.659, 0.29)], "line": GOLD},
+	"clear": {"title": "ui.adventure.clear", "icon": "round_final", "colors": [Color.WHITE, Color(1, 0.914, 0.69), Color(0.851, 0.659, 0.29)], "line": UiStyle.GOLD},
 }
+
+## 阵容码、底下的大按钮的高（PC、手机）
+const CODE_H := {false: 66.0, true: HitButton.PHONE_BUTTON}
+const BUTTON_H := {false: 84.0, true: HitButton.PHONE_PRIMARY}
 
 var run: AdventureRun
 var info := {}
@@ -70,23 +71,16 @@ func _ready() -> void:
 	_column.sort_children.connect(_rays.queue_redraw)
 	add_child(_column)
 	var icon := TextureRect.new()
-	icon.texture = RunPlaque.icon_of(look.icon)
+	icon.texture = RunLook.icon_of(look.icon)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.custom_minimum_size = Vector2(96, 96)
 	icon.size_flags_horizontal = SIZE_SHRINK_CENTER
 	_column.add_child(icon)
-	var title := Label.new()
+	var title := UiLabel.title(look.title, 104, 130.0)
 	title.name = "Title"
-	title.text = look.title
-	title.theme_type_variation = &"TitleLabel"
-	title.add_theme_font_size_override("font_size", 104)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var shader := ShaderMaterial.new()
-	shader.shader = Dialog.GOLD_TEXT_SHADER
-	shader.set_shader_parameter("height", 130.0)
 	for i in 3:
-		shader.set_shader_parameter(["top_color", "mid_color", "bottom_color"][i], look.colors[i])
-	title.material = shader
+		title.material.set_shader_parameter(["top_color", "mid_color", "bottom_color"][i], look.colors[i])
 	_column.add_child(title)
 	_column.add_child(_stats(look.line))
 	var track_box := _block(look.line)
@@ -119,7 +113,7 @@ func _ready() -> void:
 
 ## 齿轮菜单：继续、设置、返回主菜单
 func open_menu() -> GameMenu:
-	var menu := GameMenu.open(self, false, false, "ui.adventure.main_menu", HOME)
+	var menu := GameMenu.open(self, false, "ui.adventure.main_menu", HOME)
 	menu.back_pressed.connect(func(): to_menu.emit())
 	return menu
 
@@ -130,14 +124,14 @@ func _stats(line: Color) -> HBoxContainer:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 20)
 	row.mouse_filter = MOUSE_FILTER_IGNORE
-	row.add_child(_stat("ui.adventure.round", RunPlaque.round_value(info.turn, info.rounds, 52), line))
-	row.add_child(_stat("ui.adventure.wins", UiLabel.make(str(info.wins), SANS_BOLD, 52, Color.WHITE), line))
+	row.add_child(_stat("ui.adventure.round", RunLook.round_value(info.turn, info.rounds, 52), line))
+	row.add_child(_stat("ui.adventure.wins", UiLabel.make(str(info.wins), UiStyle.SANS_BOLD, 52, Color.WHITE), line))
 	var hearts := HBoxContainer.new()
 	hearts.alignment = BoxContainer.ALIGNMENT_CENTER
 	hearts.add_theme_constant_override("separation", 4)
-	for kind in RunPlaque.hearts_of(run):
+	for kind in RunLook.hearts_of(run):
 		var heart := TextureRect.new()
-		heart.texture = RunPlaque.icon_of(kind)
+		heart.texture = RunLook.icon_of(kind)
 		heart.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		heart.custom_minimum_size = Vector2(32, 32)
 		hearts.add_child(heart)
@@ -151,7 +145,7 @@ func _stats(line: Color) -> HBoxContainer:
 	# 额外的天赋（不占座的）：一道竖线后面，小一点
 	if info.extras:
 		var bar := ColorRect.new()
-		bar.color = Color(GOLD, 0.35)
+		bar.color = Color(UiStyle.GOLD, 0.35)
 		bar.custom_minimum_size = Vector2(1, 34)
 		bar.size_flags_vertical = SIZE_SHRINK_CENTER
 		talents.add_child(bar)
@@ -166,15 +160,7 @@ func _stats(line: Color) -> HBoxContainer:
 func _stat(key: String, value: Control, line: Color) -> PanelContainer:
 	var block := _block(line)
 	block.custom_minimum_size = Vector2(180, 116)
-	var column := VBoxContainer.new()
-	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", 2)
-	var caption := UiLabel.make(tr(key), SERIF_HEAVY, 20, Color(1, 0.94, 0.84, 0.75))
-	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(caption)
-	value.size_flags_horizontal = SIZE_SHRINK_CENTER
-	column.add_child(value)
-	block.add_child(column)
+	block.add_child(UiLabel.stat(key, value, 2))
 	return block
 
 
@@ -191,7 +177,7 @@ func _lineup_row(line: Color) -> PanelContainer:
 		row.add_child(portrait)
 	var code := _button("ui.adventure.lineup_code", CODE, false)
 	code.name = "LineupCode"
-	code.custom_minimum_size = Vector2(220, HitButton.PHONE_BUTTON if global_var.touch else 66.0)
+	code.custom_minimum_size = Vector2(220, CODE_H[global_var.touch])
 	code.add_theme_font_size_override("font_size", 26)
 	code.size_flags_vertical = SIZE_SHRINK_CENTER
 	code.pressed.connect(func(): LineupCodePanel.open(self, {2: info.lineup}, 2, false))
@@ -207,12 +193,12 @@ func _block(line: Color) -> PanelContainer:
 	box.bg_color = Color(0.03, 0.04, 0.1, 0.85)
 	box.set_corner_radius_all(6)
 	box.border_color = line
-	box.set_border_width_all(2 if line == GOLD else 1)
+	box.set_border_width_all(2 if line == UiStyle.GOLD else 1)
 	box.content_margin_left = 22
 	box.content_margin_right = 22
 	box.content_margin_top = 14
 	box.content_margin_bottom = 14
-	if line == GOLD:
+	if line == UiStyle.GOLD:
 		box.shadow_color = Color(1, 0.84, 0.47, 0.25)
 		box.shadow_size = 14
 	block.add_theme_stylebox_override("panel", box)
@@ -220,15 +206,10 @@ func _block(line: Color) -> PanelContainer:
 
 
 func _button(key: String, icon: Texture2D, primary: bool) -> UiButton:
-	var button := UiButton.new()
-	button.text = key
+	var button := UiButton.make(key, &"PrimaryButton" if primary else &"", Vector2(300, BUTTON_H[global_var.touch]), 34)
 	button.icon = icon
-	button.custom_minimum_size = Vector2(300, HitButton.PHONE_PRIMARY if global_var.touch else 84.0)
-	button.add_theme_font_size_override("font_size", 34)
 	button.touch_hit = true
 	button.focus_mode = FOCUS_NONE
-	if primary:
-		button.theme_type_variation = &"PrimaryButton"
 	return button
 
 

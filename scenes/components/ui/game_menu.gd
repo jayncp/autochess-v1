@@ -26,9 +26,9 @@ const GEAR_INSET := Vector2(25, 16)
 
 
 ## back_key、back_icon 是"返回"那一项写什么、用什么图标
-static func open(parent: Node, compact_item := false, pause_below_ := false, back_key := "ui.common.back", back_icon: Texture2D = BACK) -> GameMenu:
+static func open(parent: Node, compact_item := false, back_key := "ui.common.back", back_icon: Texture2D = BACK) -> GameMenu:
 	var menu := GameMenu.new()
-	menu.pause_below = pause_below_
+	menu.close_on_outside = true
 	menu._build(compact_item, back_key, back_icon)
 	parent.add_child(menu)
 	return menu
@@ -51,7 +51,7 @@ static func add_gear(page: Control, on_press: Callable) -> Button:
 
 ## 盖着的设置（从菜单的"设置"打开）：和菜单同一层级，菜单先藏起来，设置关掉后再出现
 func open_settings() -> Modal:
-	var layer := SettingsScene.open_overlay(get_parent(), pause_below)
+	var layer := SettingsScene.open_overlay(get_parent())
 	visible = false
 	layer.tree_exited.connect(func():
 		if is_instance_valid(self):
@@ -96,23 +96,12 @@ func _build(compact_item: bool, back_key: String, back_icon: Texture2D) -> void:
 
 ## 一个大按钮：图标加文字
 func _item(key: String, icon: Texture2D, action: Callable, primary := false) -> UiButton:
-	var button := UiButton.new()
+	var button := UiButton.make(key, &"PrimaryButton" if primary else &"", Vector2(ITEM_WIDTH, ITEM_HEIGHT[global_var.touch]), 30)
 	button.name = key.get_slice(".", 2).capitalize().replace(" ", "")
-	button.text = key
 	button.icon = icon
 	button.expand_icon = false
 	button.add_theme_constant_override("icon_max_width", 32)
 	button.add_theme_constant_override("h_separation", 18)
-	button.custom_minimum_size = Vector2(ITEM_WIDTH, ITEM_HEIGHT[global_var.touch])
-	button.add_theme_font_size_override("font_size", 30)
 	button.focus_mode = FOCUS_NONE
-	if primary:
-		button.theme_type_variation = &"PrimaryButton"
 	button.pressed.connect(action)
 	return button
-
-
-## 点框外关闭
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		close()

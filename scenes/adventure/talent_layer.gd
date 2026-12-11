@@ -1,6 +1,6 @@
 class_name TalentLayer
-extends Modal
-## 选天赋的弹窗（docs/plans/talent-popup.md 4.1，没有样稿，按计划的排法直接做）：整屏压暗的一层，盖在备战页面上。
+extends FoldLayer
+## 选天赋的弹窗（docs/plans/talent-popup.md 4.1，没有样稿，按计划的排法直接做）：可以收起的弹窗（FoldLayer：标题、收起、齿轮、压暗）。
 ## - 左上角标题"选择天赋"，旁边写第几次（"1 / 3"）。
 ## - 中间三个位置并排，每个位置一张大的天赋卡（TalentCard，高约屏幕的一半，手机、电脑同一个排法：card_size），下面还盖着一张时
 ##   往右下错开露出它的背面。点明的那张就是选它（chose，不确认）。
@@ -8,24 +8,12 @@ extends Modal
 ##   下面那张移上来、翻开、发一下白光（页面把删除的事件交给 show_state 时播）；删空的位置画虚线框；一共只剩 1 张时没有叉。
 ##   能不能删问 RunState.can_discard_talent。
 ## - 选中（play_chosen，约 CHOSEN 秒）：那张缩小、徽章飞到左下角牌子上这一次的座，别的一起淡出，播完去掉这一层（页面接着播天赋做的事）。
-## - 收起：右下角主按钮的位置是"收起"（盖在页面的主按钮上，同样大小），点压暗的空白处、Esc 也是；收起就是关掉这一层，状态不变。
-## - 右上角的齿轮还在最上面（盖在页面的齿轮上，打开页面的同一个菜单）。
-## 数都问 RunState，这里只排。
 
 signal chose(index: int)
 signal discarded(index: int)
 
-const GOLD := Color("ffd98a")
-## 压暗的底色
-const DIM := Color(0.016, 0.024, 0.063, 0.9)
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 const CLOSE_ICON := preload("res://assets/ui/icons/close.png")
-## 天赋卡的高是屏幕的几成；两边至少留的空、牌之间的空（叉的点击范围在牌外，手机上留够 110）
-const CARD_HEIGHT := 0.5
-const SIDE := 40.0
-const GAP := {false: 90.0, true: 110.0}
-## 下面盖着的那张往右下错开多少、叉的半径（手机上点击范围 110，大部分在牌外）、叉的圆心在牌角外面多远
-const UNDER := 24.0
+## 叉的半径（手机上点击范围 110，大部分在牌外）、叉的圆心在牌角外面多远
 const X_RADIUS := {false: 28.0, true: 32.0}
 const X_OUT := 8.0
 ## 删除的动画：烧散多久；下面那张等多久开始移上来、移多久、翻开的每一半多久、白光多久褪掉
@@ -37,15 +25,8 @@ const SHINE := 0.45
 ## 选中的动画多久
 const CHOSEN := 0.4
 
-var state: RunState
 ## 天赋的位置：每个 {card: 明的那张, under: 盖着的那张的背面, close: 叉, flip: 翻开时的背面}；删空的是 {}
 var slots: Array = []
-## 右下角的"收起"（盖在 main 上）
-var fold_button := UiButton.new()
-## 页面的主按钮："收起"按它的位置和大小摆
-var main: Control
-var _head := HBoxContainer.new()
-var _stage := Label.new()
 ## 现在摆的是哪一次（offer 的 stage 和每个位置的牌）：变了才重新摆
 var _key := ""
 ## 选中的动画在播（不接收点击、不收起，播完自己去掉）
@@ -56,59 +37,8 @@ var _tween: Tween
 ## 打开：盖在 page 上；main 是页面的主按钮（"收起"摆在它的位置），open_menu 是齿轮打开的菜单
 static func open(page: Control, state_: RunState, main_: Control, open_menu: Callable) -> TalentLayer:
 	var layer := TalentLayer.new()
-	layer.state = state_
-	layer.main = main_
-	layer._build()
-	page.add_child(layer)
-	GameMenu.add_gear(layer, open_menu)
-	layer.show_state(state_)
+	layer._open(page, state_, main_, open_menu, "ui.adventure.choose_talent")
 	return layer
-
-
-## 天赋卡的大小：高是屏幕的一半，宽按天赋卡的比例；安全区里放不下三张（加上牌之间的空、盖着的那张错开的）时按宽缩小
-static func card_size(view: Vector2, safe: Dictionary, touch: bool) -> Vector2:
-	var room: float = view.x - safe.left - safe.right - 2 * SIDE - 2 * float(GAP[touch]) - UNDER
-	var h := minf(view.y * CARD_HEIGHT, room / (3 * TalentCard.ASPECT))
-	return Vector2(h * TalentCard.ASPECT, h)
-
-
-func _build() -> void:
-	_head.mouse_filter = MOUSE_FILTER_IGNORE
-	_head.add_theme_constant_override("separation", 22)
-	var title := Label.new()
-	title.theme_type_variation = &"TitleLabel"
-	title.text = "ui.adventure.choose_talent"
-	title.add_theme_font_size_override("font_size", 46)
-	var gold := ShaderMaterial.new()
-	gold.shader = Dialog.GOLD_TEXT_SHADER
-	gold.set_shader_parameter("height", 64.0)
-	title.material = gold
-	_head.add_child(title)
-	_stage.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
-	_stage.add_theme_font_override("font", SANS_MEDIUM)
-	_stage.add_theme_font_size_override("font_size", 28)
-	_stage.add_theme_color_override("font_color", Color(1, 0.94, 0.84, 0.75))
-	_stage.size_flags_vertical = SIZE_SHRINK_CENTER
-	_head.add_child(_stage)
-	add_child(_head)
-	fold_button.name = "Fold"
-	fold_button.text = "ui.adventure.fold"
-	fold_button.touch_hit = true
-	fold_button.pressed.connect(close)
-	add_child(fold_button)
-	# 页面重新布局之后主按钮会挪（它在战斗区的容器里，容器下一帧才排）："收起"跟着它
-	resized.connect(_queue_layout)
-	if main:
-		main.item_rect_changed.connect(_queue_layout)
-		main.get_parent().item_rect_changed.connect(_queue_layout)
-
-
-func _ready() -> void:
-	_queue_layout()
-
-
-func _queue_layout() -> void:
-	_layout.call_deferred()
 
 
 ## 收起（选中的动画在播时不收起：播完自己去掉）
@@ -153,7 +83,7 @@ func show_state(state_: RunState, events: Array = []) -> void:
 	if key == _key:
 		return
 	_key = key
-	_stage.text = "%d / %d" % [offer.stage, state.talent_order.size()]
+	_sub.text = "%d / %d" % [offer.stage, state.talent_order.size()]
 	var burned := -1
 	for e in events:
 		if e.type == "discard":
@@ -176,27 +106,24 @@ func show_state(state_: RunState, events: Array = []) -> void:
 	queue_redraw()
 
 
-## 点压暗的空白处（不在牌和盖着的那张上）是收起
-func _gui_input(event: InputEvent) -> void:
-	if _leaving:
-		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		var geometry := _geometry()
-		for i in RunState.TALENT_SLOTS:
-			if Rect2(geometry.xs[i], geometry.top, geometry.w + UNDER, geometry.h + UNDER).has_point(event.position):
-				return
-		close()
+## 点在牌和盖着的那张上不收起（选中的动画在播时也不收起，见 close）
+func _keeps(p: Vector2) -> bool:
+	var geometry := _geometry()
+	for i in RunState.TALENT_SLOTS:
+		if Rect2(geometry.xs[i], geometry.top, geometry.w + UNDER, geometry.h + UNDER).has_point(p):
+			return true
+	return false
 
 
 ## 压暗的底，删空了的位置画虚线框
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), DIM)
+	super()
 	if slots.is_empty():
 		return
 	var geometry := _geometry()
 	for i in slots.size():
 		if not slots[i].has("card"):
-			DragLayer.dashed_rect(self, Rect2(geometry.xs[i], geometry.top, geometry.w, geometry.h), Color(GOLD, 0.3), 1.5, 16)
+			UiDraw.dashed_rect(self, Rect2(geometry.xs[i], geometry.top, geometry.w, geometry.h), Color(UiStyle.GOLD, 0.3), 1.5, 16)
 
 
 func _build_slots(offer: Dictionary) -> void:
@@ -225,10 +152,7 @@ func _build_slots(offer: Dictionary) -> void:
 			slot.close = close
 		slots.append(slot)
 	# 齿轮、收起在牌的上面
-	move_child(fold_button, -1)
-	var gear := get_node_or_null("Gear")
-	if gear:
-		move_child(gear, -1)
+	_raise_controls()
 
 
 ## 三个位置的排法：天赋卡（card_size）在安全区里水平居中，上下在标题和屏幕底之间居中；每个位置左上角的 x、上边、宽、高
@@ -245,16 +169,9 @@ func _geometry() -> Dictionary:
 	return {"xs": [x0, x0 + card.x + gap, x0 + 2 * (card.x + gap)], "top": top, "w": card.x, "h": card.y}
 
 
-## 标题在左上角（和页面左上角的返回同一个位置），收起在页面主按钮的位置，三个位置按 _geometry
+## 标题、收起（FoldLayer），三个位置按 _geometry
 func _layout() -> void:
-	var safe := SafeArea.margins(get_viewport())
-	_head.position = Vector2(safe.left + GameMenu.GEAR_INSET.x, HitButton.top_inset() + safe.top)
-	_head.size = _head.get_combined_minimum_size()
-	if is_instance_valid(main):
-		var rect := main.get_global_rect()
-		fold_button.position = rect.position - global_position
-		fold_button.size = rect.size
-		fold_button.add_theme_font_size_override("font_size", main.get_theme_font_size("font_size"))
+	super()
 	var geometry := _geometry()
 	var r: float = X_RADIUS[global_var.touch]
 	for i in slots.size():

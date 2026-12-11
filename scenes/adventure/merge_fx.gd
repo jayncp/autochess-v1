@@ -58,7 +58,7 @@ func _run(landing: Node2D, flyers: Array, awakened: String, delay: float) -> voi
 	# 1. 亮起，买来的那张弹起
 	tween.tween_interval(LIFT)
 	for flyer in flyers:
-		if flyer.has_meta("bought"):
+		if flyer.bought:
 			tween.parallel().tween_property(flyer, "position:y", flyer.position.y - 24, LIFT).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	# 2. 沿弧线飞到落点
 	tween.tween_callback(func():

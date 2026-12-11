@@ -25,7 +25,6 @@ signal start_battle(options: Dictionary)
 ## 从第 index 个回合接着打（redo 为真是"接着打"：回到记录停下的那一刻）
 signal play_from(index: int, redo: bool)
 
-const GOLD := Color("ffd98a")
 const RED := Color("ff8a72")
 ## 最宽多少（手机上是安全区里能放的宽度）
 const MAX_WIDTH := {false: 1800.0, true: 2400.0}
@@ -42,10 +41,10 @@ const PLAY := preload("res://assets/ui/icons/play.png")
 const DEBUG := preload("res://assets/ui/icons/debug.png")
 ## 调试的标记的颜色
 const DEBUG_TINT := Color("8fd3ff")
-const SERIF := preload("res://assets/fonts/serif.tres")
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
+
+## 分享的高；最右边一列按钮之间的空（手机上点击范围 110 不重叠）（PC、手机）
+const SHARE_H := {false: 66.0, true: HitButton.PHONE_BUTTON}
+const ACTIONS_GAP := {false: 6.0, true: HitButton.HIT - HitButton.PHONE_BUTTON}
 
 ## 记录文件的路径
 var path := ""
@@ -111,11 +110,6 @@ func watch(round: Dictionary) -> void:
 	if not RunRecord.same_fight(fight, sim):
 		Dialog.notice(self, tr("ui.dialog.hint"), tr("ui.records.changed"))
 		return
-	global_var.battle_card_list_1 = enemy.map(func(u): return u[0])
-	global_var.battle_equip_list_1 = enemy.map(func(u): return u[1])
-	global_var.battle_card_list_2 = mine.map(func(u): return u[0])
-	global_var.battle_equip_list_2 = mine.map(func(u): return u[1])
-	global_var.battle_level = ""
 	start_battle.emit({"sim": sim, "lineups": {1: enemy, 2: mine}})
 
 
@@ -160,7 +154,7 @@ static func _share_android(file_path: String) -> bool:
 	intent.setType("application/gzip")
 	intent.putExtra(intent_class.EXTRA_STREAM, uri)
 	intent.addFlags(intent_class.FLAG_GRANT_READ_URI_PERMISSION)
-	activity.startActivity(intent_class.createChooser(intent, TranslationServer.translate("ui.records.share")))
+	activity.startActivity(intent_class.createChooser(intent, UiLabel.translate("ui.records.share")))
 	return true
 
 
@@ -190,15 +184,15 @@ func _build_head() -> void:
 	back_button.pressed.connect(func(): back.emit())
 	_head.add_child(back_button)
 	if record.is_empty():
-		_head.add_child(RecordList.title_label("ui.records.broken"))
+		_head.add_child(UiLabel.title("ui.records.broken", 46))
 		add_child(_head)
 		return
 	var look: Array = RecordList.ENDS.get(info.end, RecordList.ENDS.abandon)
-	var title := RecordList.title_label(look[1])
+	var title := UiLabel.title(look[1], 46)
 	title.name = "Title"
 	_head.add_child(title)
 	var sub := UiLabel.make("%s · %s" % [RecordList.short_time(info.ended), RecordList.difficulty_name(info.difficulty)],
-		SANS_MEDIUM, 26, Color(1, 0.94, 0.84, 0.75))
+		UiStyle.SANS_MEDIUM, 26, Color(1, 0.94, 0.84, 0.75))
 	sub.size_flags_vertical = SIZE_SHRINK_CENTER
 	_head.add_child(sub)
 	add_child(_head)
@@ -216,10 +210,10 @@ func _build_summary() -> TilePanel:
 	top.mouse_filter = MOUSE_FILTER_IGNORE
 	top.add_theme_constant_override("separation", 30)
 	var look: Array = RecordList.ENDS.get(info.end, RecordList.ENDS.abandon)
-	top.add_child(_icon(RunPlaque.icon_of(look[0]), 72))
+	top.add_child(_icon(RunLook.icon_of(look[0]), 72))
 	var total: int = RunConfig.load_adventure(info.difficulty).rounds.size() if RunConfig.has_difficulty(info.difficulty) else info.turn
-	top.add_child(_stat("ui.adventure.round", RunPlaque.round_value(info.turn, total, 44)))
-	top.add_child(_stat("ui.adventure.wins", UiLabel.make(str(info.wins), SANS_BOLD, 44, Color.WHITE)))
+	top.add_child(_stat("ui.adventure.round", RunLook.round_value(info.turn, total, 44)))
+	top.add_child(_stat("ui.adventure.wins", UiLabel.make(str(info.wins), UiStyle.SANS_BOLD, 44, Color.WHITE)))
 	var track := RoundTrack.new()
 	track.name = "Track"
 	track.icon = 34.0
@@ -227,12 +221,9 @@ func _build_summary() -> TilePanel:
 	track.size_flags_horizontal = SIZE_EXPAND_FILL
 	track.size_flags_vertical = SIZE_SHRINK_CENTER
 	top.add_child(track)
-	var share_button := UiButton.new()
+	var share_button := UiButton.make("ui.records.share", &"", Vector2(170, SHARE_H[global_var.touch]), 26)
 	share_button.name = "Share"
-	share_button.text = "ui.records.share"
 	share_button.icon = SHARE
-	share_button.custom_minimum_size = Vector2(170, HitButton.PHONE_BUTTON if global_var.touch else 66.0)
-	share_button.add_theme_font_size_override("font_size", 26)
 	share_button.touch_hit = true
 	share_button.focus_mode = FOCUS_NONE
 	share_button.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -249,8 +240,7 @@ func _build_summary() -> TilePanel:
 		item.mouse_filter = MOUSE_FILTER_IGNORE
 		item.add_theme_constant_override("separation", 10)
 		item.add_child(TalentBadge.make(id, 48))
-		var desc := UiLabel.make(TalentDB.desc(id) if TalentDB.has(id) else id, SANS_MEDIUM, 20, Color(1, 1, 1, 0.85))
-		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var desc := TalentTip.desc_label(id, 20, 0.85)
 		desc.custom_minimum_size.x = 380
 		desc.size_flags_vertical = SIZE_SHRINK_CENTER
 		item.add_child(desc)
@@ -260,7 +250,7 @@ func _build_summary() -> TilePanel:
 	# 不能重看的战斗：战斗规则变了是全部，有认不得的卡是那几个回合
 	var reasons: Array = record.rounds.map(func(r): return RunRecord.watchable(record, r))
 	if "battle" in reasons or "cards" in reasons:
-		var note := UiLabel.make(tr("ui.records.old" if "battle" in reasons else "ui.records.old_some"), SERIF, 24, RED)
+		var note := UiLabel.make(tr("ui.records.old" if "battle" in reasons else "ui.records.old_some"), UiStyle.SERIF, 24, RED)
 		note.name = "OldNote"
 		column.add_child(note)
 	panel.add_child(column)
@@ -268,15 +258,8 @@ func _build_summary() -> TilePanel:
 
 
 func _stat(key: String, value: Control) -> VBoxContainer:
-	var box := VBoxContainer.new()
+	var box := UiLabel.stat(key, value)
 	box.mouse_filter = MOUSE_FILTER_IGNORE
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 0)
-	var caption := UiLabel.make(tr(key), SERIF_HEAVY, 20, Color(1, 0.94, 0.84, 0.75))
-	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(caption)
-	value.size_flags_horizontal = SIZE_SHRINK_CENTER
-	box.add_child(value)
 	return box
 
 
@@ -290,7 +273,7 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 	var line := HBoxContainer.new()
 	line.mouse_filter = MOUSE_FILTER_IGNORE
 	line.add_theme_constant_override("separation", GAP)
-	var turn := UiLabel.make(str(round.turn), SANS_BOLD, 34, Color.WHITE)
+	var turn := UiLabel.make(str(round.turn), UiStyle.SANS_BOLD, 34, Color.WHITE)
 	turn.custom_minimum_size.x = 50
 	turn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	turn.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -326,7 +309,7 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 		mine.add_child(tag)
 		mine.add_child(_units(RunRecord.lineup_of(round.lineup)))
 	line.add_child(mine)
-	var result := _icon(RunPlaque.icon_of("round_" + round.result) if round.result else null, 48)
+	var result := _icon(RunLook.icon_of("round_" + round.result) if round.result else null, 48)
 	result.name = "Result"
 	if round.debug:
 		var mark := _icon(DEBUG, 24)
@@ -347,7 +330,7 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 			var icon := _icon(kind[0], 26)
 			icon.modulate = Color(1, 1, 1, 0.75)
 			again.add_child(icon)
-			var count := UiLabel.make(str(kind[1]), SANS_BOLD, 22, Color(1, 1, 1, 0.85))
+			var count := UiLabel.make(str(kind[1]), UiStyle.SANS_BOLD, 22, Color(1, 1, 1, 0.85))
 			count.size_flags_vertical = SIZE_SHRINK_CENTER
 			again.add_child(count)
 	line.add_child(again)
@@ -360,7 +343,7 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 		var badge := TalentBadge.make(id, 44)
 		badge.size_flags_vertical = SIZE_SHRINK_CENTER
 		if TalentDB.has(id):
-			_watch_popup(badge, RunPlaque.talent_tip.bind([id]))
+			_watch_popup(badge, TalentTip.make.bind([id]))
 		talents.add_child(badge)
 	line.add_child(talents)
 	# 这一回合的事件（选了的那个；放弃了的淡）
@@ -379,7 +362,7 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 	var actions := VBoxContainer.new()
 	actions.name = "Actions"
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
-	actions.add_theme_constant_override("separation", int(HitButton.HIT - HitButton.PHONE_BUTTON) if touch else 6)
+	actions.add_theme_constant_override("separation", int(ACTIONS_GAP[touch]))
 	actions.custom_minimum_size.x = 150
 	actions.size_flags_vertical = SIZE_SHRINK_CENTER
 	if not round.debug:
@@ -397,13 +380,9 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 
 ## 最右边那一列的一个按钮；compact 是开发模式（几个叠在一起，PC 上矮一点）
 func _action_button(name_: String, key: String, compact: bool) -> UiButton:
-	var button := UiButton.new()
+	var height: float = HitButton.PHONE_BUTTON if global_var.touch else 42.0 if compact else 58.0
+	var button := UiButton.make(key, &"SmallButton", Vector2(0, height), 20 if compact and not global_var.touch else 0)
 	button.name = name_
-	button.theme_type_variation = &"SmallButton"
-	button.text = key
-	button.custom_minimum_size.y = HitButton.PHONE_BUTTON if global_var.touch else 42.0 if compact else 58.0
-	if compact and not global_var.touch:
-		button.add_theme_font_size_override("font_size", 20)
 	button.touch_hit = true
 	button.focus_mode = FOCUS_NONE
 	return button
@@ -468,16 +447,7 @@ func open_popup(source: Control, popup: Control) -> void:
 	_popup_source = source
 	popup.z_index = 100
 	add_child(popup)
-	popup.reset_size()
-	var safe := SafeArea.rect(get_viewport())
-	var rect := source.get_global_rect()
-	var x := rect.end.x + RunPlaque.TIP_GAP
-	if x + popup.size.x > safe.end.x - 8:
-		x = maxf(safe.position.x + 8, rect.position.x - RunPlaque.TIP_GAP - popup.size.x)
-	var y := clampf(rect.get_center().y - popup.size.y / 2, safe.position.y + 8, safe.end.y - 8 - popup.size.y)
-	popup.global_position = Vector2(x, y)
-	if popup is PanelContainer and x > rect.position.x:
-		RunPlaque.point_left(popup, rect.get_center().y - y)
+	TalentTip.beside(popup, source.get_global_rect(), SafeArea.rect(get_viewport()))
 
 
 func close_popup() -> void:
@@ -510,16 +480,15 @@ func _stats(stats: Dictionary) -> Control:
 	box.custom_minimum_size = Vector2(200, 40)
 	box.size_flags_vertical = SIZE_SHRINK_CENTER
 	box.size_flags_horizontal = SIZE_EXPAND_FILL
-	box.set_meta("stats", stats)
 	box.draw.connect(func():
 		var y := box.size.y / 2
 		var x := 14.0
 		x += Coin.draw_amount(box, Vector2(x, y), 13, str(stats.gold), 24, Color.WHITE) + 24
 		var level := "%d %s" % [stats.level, tr("ui.records.level")]
-		box.draw_string(SANS_BOLD, Vector2(x, y + 9), level, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
-		x += SANS_BOLD.get_string_size(level, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 24
-		box.draw_texture_rect(RunPlaque.icon_of("life_full"), Rect2(x, y - 14, 28, 28), false)
-		box.draw_string(SANS_BOLD, Vector2(x + 34, y + 9), str(stats.life), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE))
+		box.draw_string(UiStyle.SANS_BOLD, Vector2(x, y + 9), level, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+		x += UiStyle.SANS_BOLD.get_string_size(level, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 24
+		box.draw_texture_rect(RunLook.icon_of("life_full"), Rect2(x, y - 14, 28, 28), false)
+		box.draw_string(UiStyle.SANS_BOLD, Vector2(x + 34, y + 9), str(stats.life), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE))
 	return box
 
 

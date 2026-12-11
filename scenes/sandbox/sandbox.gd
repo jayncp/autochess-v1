@@ -5,7 +5,7 @@ extends Control
 ## 右列：标题、开始战斗、交换双方、清空全部、阵容码；右上角齿轮菜单（紧凑模式、返回主菜单）。布局按画布大小算；紧凑模式下双方队列换成紧凑卡，选卡区放大。
 
 signal back_to_menu
-signal start_battle
+signal start_battle(options: Dictionary)
 
 const MARGIN := 14.0
 const GAP_ROWS := 22.0
@@ -121,7 +121,7 @@ func deploy_picked(id: String) -> void:
 	var side: int = _picker.side
 	var index: int = lineups[side].find([])
 	if index < 0:
-		CardDetail.shake(_picker.cell(id))
+		UiDraw.shake(_picker.cell(id))
 	else:
 		place(side, index, id)
 
@@ -144,12 +144,7 @@ func _on_start_battle_pressed() -> void:
 	if battle_lineup(1).is_empty() or battle_lineup(2).is_empty():
 		Dialog.notice(self, tr("ui.dialog.hint"), tr("ui.sandbox.need_both"))
 		return
-	global_var.battle_card_list_1 = battle_lineup(1).map(func(u): return u[0])
-	global_var.battle_equip_list_1 = battle_lineup(1).map(func(u): return u[1])
-	global_var.battle_card_list_2 = battle_lineup(2).map(func(u): return u[0])
-	global_var.battle_equip_list_2 = battle_lineup(2).map(func(u): return u[1])
-	global_var.battle_level = ""
-	start_battle.emit()
+	start_battle.emit({"lineups": {1: battle_lineup(1), 2: battle_lineup(2)}})
 
 
 ## 右列的标题（和它下面的空白）显示不显示

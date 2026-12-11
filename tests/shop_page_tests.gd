@@ -110,7 +110,7 @@ func _check_start() -> void:
 	if page.slots[4].lock_text != tr("ui.shop.unlock_at") % state.unlock_level(4):
 		_fail("没解锁的卡位应写几级解锁，实际 %s" % page.slots[4].lock_text)
 	for i in state.shop.size():
-		var offer: ShopOffer = board.shop_cards[i].get_meta("offer")
+		var offer: ShopOffer = board.shop_cards[i].offer
 		var id: String = state.shop[i]
 		var expect := [state.buy_cost(id), state.owned(id), state.shop_stock[i], state.total_copies(id), state.can_buy(i) == "no_gold"]
 		if [offer.price, offer.owned, offer.stock, offer.total, offer.poor] != expect:
@@ -123,7 +123,7 @@ func _check_buy() -> void:
 	state.gold = 1
 	page.refresh()
 	var poor = board.shop_cards[2]
-	if board.can_pick(poor) or not poor.get_meta("offer").poor:
+	if board.can_pick(poor) or not poor.offer.poor:
 		_fail("买不起的牌应拿不起来、标成买不起")
 	board.tap_card(poor)
 	await runner._frames(1)
@@ -340,7 +340,7 @@ func _check_buttons() -> void:
 		_fail("钱不够升级时按钮应是灰的")
 	state.gold = 30
 	_give(["venom_sac", "tiger"])
-	page.sort_button.pressed.emit()
+	page.battle.sort_button.pressed.emit()
 	await runner._frames(1)
 	if _hand_ids() != ["tiger", "venom_sac"]:
 		_fail("整理手牌应按序号排，实际 %s" % [_hand_ids()])
@@ -398,20 +398,20 @@ func _check_target_items() -> void:
 	await runner._frames(1)
 	var copier = board.card_at([H, 1])
 	page.use_item(copier)
-	if board.picking != copier or board.layer == null or not board.layer.picking or board.layer.zones.map(func(z): return z.target) != [[L, 0], [H, 0]]:
+	if board.picker == null or board.layer != null or board.picker.zones.map(func(z): return z.target) != [[L, 0], [H, 0]]:
 		_fail("点“使用”应进入点选目标：场上的老虎、手牌里的士兵都亮")
 	board.cancel_drag()
-	if board.picking != null or board.layer != null:
+	if board.picker != null:
 		_fail("Esc 应取消点选目标")
 	page.use_item(copier)
 	board.pick_at(Vector2(-500, -500))
-	if board.picking != null or state.hand.size() != 2:
+	if board.picker != null or state.hand.size() != 2:
 		_fail("点空白处应取消点选目标，效果牌还在")
 	page.use_item(copier)
-	var zone: Dictionary = board.layer.zones.filter(func(z): return z.target == [H, 0])[0]
+	var zone: Dictionary = board.picker.zones.filter(func(z): return z.target == [H, 0])[0]
 	board.pick_at(zone.rect.get_center())
 	await runner._frames(1)
-	if _hand_ids() != ["soldier", "soldier"] or board.picking != null:
+	if _hand_ids() != ["soldier", "soldier"] or board.picker != null:
 		_fail("点手牌里的士兵：复制一张，实际手牌 %s" % [_hand_ids()])
 	_give(["swap"])
 	await runner._frames(1)
@@ -568,8 +568,9 @@ func _check_battle(manager: Node) -> void:
 	var shop := state.shop.duplicate()
 	var foe := run.foe_lineup(run.picked)
 	page._on_start_pressed()
-	if global_var.battle_card_list_2 != state.lineup().map(func(u): return u[0]) or global_var.battle_card_list_1 != foe.map(func(u): return u[0]):
-		_fail("开战时双方的阵容应交给战斗，实际我方 %s、对方 %s" % [global_var.battle_card_list_2, global_var.battle_card_list_1])
+	var lineups: Dictionary = manager.get_node("main").options.get("lineups", {})
+	if lineups.get(2, []) != state.lineup() or lineups.get(1, []) != foe:
+		_fail("开战时双方的阵容应交给战斗，实际我方 %s、对方 %s" % [lineups.get(2), lineups.get(1)])
 	if await runner._finish_battle(manager, "Continue") < 0:
 		_fail("打完应有“继续”")
 	await runner._frames(2)
@@ -582,7 +583,7 @@ func _check_battle(manager: Node) -> void:
 
 ## 还没选对手时主按钮是"选对手"；选了之后是"开始战斗"，队列空着时灰着
 func _check_empty_battle(_manager: Node) -> void:
-	if page.start_button.text != "ui.adventure.pick" or page.view_button.disabled == false:
+	if page.battle.start_button.text != "ui.adventure.pick" or page.battle.view_button.disabled == false:
 		_fail("还没选对手时主按钮应是“选对手”、查看对手灰着")
 	page._on_start_pressed()
 	await runner._frames(1)
@@ -592,7 +593,7 @@ func _check_empty_battle(_manager: Node) -> void:
 		return
 	layers[0].find_child("Pick0", true, false).pressed.emit()
 	await runner._frames(1)
-	if page.run.picked != 0 or page.start_button.text != "ui.battle.start" or not page.start_button.disabled:
+	if page.run.picked != 0 or page.battle.start_button.text != "ui.battle.start" or not page.battle.start_button.disabled:
 		_fail("选了对手、队列空着时主按钮应是灰着的“开始战斗”")
 
 
@@ -601,18 +602,18 @@ func _check_collapsed() -> void:
 	_stock(["tiger", "soldier", "", "pixie", "lionheart", "venom_sac"])
 	page.fold_button.pressed.emit()
 	await runner._frames(1)
-	if not page.collapsed or board.shop_cards.any(func(c): return c != null and is_instance_valid(c) and not c.is_queued_for_deletion()):
+	if not page.shop_frame.collapsed or board.shop_cards.any(func(c): return c != null and is_instance_valid(c) and not c.is_queued_for_deletion()):
 		_fail("收起后商店的牌应去掉")
-	if not page.econ.bar or page.minis.filter(func(m): return m.visible).size() != 6 or page.minis[2].id != "":
+	if not page.econ.bar or page.shop_frame.minis.filter(func(m): return m.visible).size() != 6 or page.shop_frame.minis[2].id != "":
 		_fail("收起后细栏里应有六张简写（第 3 格买走了）、经济区排成一行")
 	var gold := state.gold
-	page.minis[0].pressed.emit()
+	page.shop_frame.minis[0].pressed.emit()
 	await runner._frames(1)
-	if state.shop[0] != "" or state.gold != gold - 1 or page.minis[0].id != "":
+	if state.shop[0] != "" or state.gold != gold - 1 or page.shop_frame.minis[0].id != "":
 		_fail("点细栏里的简写应买下")
 	page.econ.refresh_pressed.emit()
 	await runner._frames(1)
-	if page.minis.any(func(m): return m.id == "") and state.shop.all(func(id): return id != ""):
+	if page.shop_frame.minis.any(func(m): return m.id == "") and state.shop.all(func(id): return id != ""):
 		_fail("细栏里刷新后简写应跟着换")
 	# 收起时手牌那一排更高，拖动时的大图会压到手牌区和卖出那一条：指针在左半边（大图在右边）、右半边各拖一次，不报错
 	_give(["pixie"])
@@ -625,7 +626,7 @@ func _check_collapsed() -> void:
 	page.econ.lock_pressed.emit()  # 刷新会解锁；后面开战要检查锁着的商店不换
 	page.fold_button.pressed.emit()
 	await runner._frames(1)
-	if page.collapsed or page.econ.bar or board.shop_cards.filter(func(c): return c != null).size() != state.shop.filter(func(id): return id != "").size():
+	if page.shop_frame.collapsed or page.econ.bar or board.shop_cards.filter(func(c): return c != null).size() != state.shop.filter(func(id): return id != "").size():
 		_fail("展开后商店的牌应回来")
 
 

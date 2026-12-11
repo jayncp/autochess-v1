@@ -118,7 +118,7 @@ func _check_data() -> void:
 	for item_id in ItemDB.all():
 		keys.append_array(["item." + item_id, "item_desc." + item_id])
 		# 效果牌的卡图：卡包在 assets/items/（仓库外画的），别的在 assets/ui/items/（just art 生成）
-		if CardFace.item_art(item_id) == null:
+		if CardArt.item_art(item_id) == null:
 			_failures.append("[data] 效果牌 %s 没有卡图" % item_id)
 	# 特殊事件：名字、说明，每个选项的名字
 	for event_id in EventDB.all():
@@ -659,11 +659,8 @@ func _run_replay_checks() -> void:
 				if mark not in seen:
 					_failures.append("[replay-%s] 阵容里没有出现 %s，换一个阵容" % [c[0], mark])
 	for c in cases:
-		global_var.battle_card_list_1 = c[1].map(func(u): return u[0])
-		global_var.battle_equip_list_1 = c[1].map(func(u): return u[1])
-		global_var.battle_card_list_2 = c[2].map(func(u): return u[0])
-		global_var.battle_equip_list_2 = c[2].map(func(u): return u[1])
 		var scene: Node = load("res://scenes/battle/battle.tscn").instantiate()
+		scene.options = {"lineups": {1: c[1], 2: c[2]}}
 		root.add_child(scene)
 		var battle_manager: Node = scene.get_node("battle_manager")
 		battle_manager.battle_speed = 1000.0
@@ -765,11 +762,8 @@ func _remove_test_files() -> void:
 
 ## 测回放时长（cli/replay_time.gd）：不真的等，一次播完，记下时长和每个时点；最后的局面照样和 BattleSim 一致
 func _check_measuring(c: Array) -> void:
-	global_var.battle_card_list_1 = c[1].map(func(u): return u[0])
-	global_var.battle_equip_list_1 = c[1].map(func(u): return u[1])
-	global_var.battle_card_list_2 = c[2].map(func(u): return u[0])
-	global_var.battle_equip_list_2 = c[2].map(func(u): return u[1])
 	var scene: Node = load("res://scenes/battle/battle.tscn").instantiate()
+	scene.options = {"lineups": {1: c[1], 2: c[2]}}
 	root.add_child(scene)
 	var battle_manager: Node = scene.get_node("battle_manager")
 	battle_manager.battle_speed = 1.0
@@ -789,11 +783,8 @@ func _check_measuring(c: Array) -> void:
 ## 播放途中跳过：已经播放过的庇护消耗不能在最终局面里重复扣。
 ## 淤泥怪的腐蚀和交战各消耗一层，庇护3 最后剩 1
 func _check_skip_keeps_shelter() -> void:
-	global_var.battle_card_list_1 = ["t_sludge"]
-	global_var.battle_equip_list_1 = [""]
-	global_var.battle_card_list_2 = ["t_shelter_3"]
-	global_var.battle_equip_list_2 = [""]
 	var scene: Node = load("res://scenes/battle/battle.tscn").instantiate()
+	scene.options = {"lineups": {1: [["t_sludge", ""]], 2: [["t_shelter_3", ""]]}}
 	root.add_child(scene)
 	var battle_manager: Node = scene.get_node("battle_manager")
 	for e in battle_manager._result.events:
@@ -811,12 +802,7 @@ func _check_skip_keeps_shelter() -> void:
 
 ## 场景里显示的胜负和双方幸存单位的战力，应与 BattleSim 的结果一致
 func _check_replay(battle_manager: Node, label: String) -> void:
-	var lineups := {1: [], 2: []}
-	for side in [1, 2]:
-		var cards: Array = global_var.battle_card_list_1 if side == 1 else global_var.battle_card_list_2
-		var equips: Array = global_var.battle_equip_list_1 if side == 1 else global_var.battle_equip_list_2
-		for n in cards.size():
-			lineups[side].append([cards[n], equips[n]])
+	var lineups: Dictionary = battle_manager.get_parent().options.lineups
 	var expected := Harness.run(lineups[1], lineups[2])
 	var shown := {"winner": battle_manager.winner}
 	for side in [1, 2]:
@@ -1209,7 +1195,7 @@ func _check_picker_awakened(sandbox: Node) -> void:
 	var motion := InputEventMouseMotion.new()
 	motion.global_position = click.global_position + Vector2(0, -60)
 	cell.gui_input.emit(motion)
-	if board.card_being_dragged == null or board.card_being_dragged.get_meta("picked", "") != "soldier_awakened" \
+	if board.card_being_dragged == null or board.card_being_dragged.picked != "soldier_awakened" \
 			or board.card_being_dragged.face._character.get("id") != "soldier_awakened":
 		fail.call("切到觉醒后从选卡区拖出来的应是觉醒牌")
 	else:
@@ -1714,7 +1700,7 @@ func _check_peek(peek: CardPeek) -> void:
 	await create_timer(CardPeek.HOVER_DELAY + 0.1).timeout
 	if not peek.visible:
 		fail.call("悬停 %s 秒后应出现" % CardPeek.HOVER_DELAY)
-	peek.hover_off()
+	peek.cancel()
 	if peek.visible:
 		fail.call("移开应消失")
 	# PC 上按住 Shift：临时显示另一种形态（原版的显示觉醒后，觉醒的显示原版），松开换回来
@@ -2047,7 +2033,7 @@ func _check_safe_area() -> void:
 	var econ_buttons: Array = [build.get_node("Gear"), build.fold_button, build.debug_button, econ.level_block, econ.upgrade, econ.refresh_button,
 		econ.lock_button]
 	check_hits.call("备战页面的齿轮和经济区", econ_buttons)
-	var battle_buttons: Array = build.battle.find_children("*", "HitButton", true, false) + [build.start_button]
+	var battle_buttons: Array = build.battle.find_children("*", "HitButton", true, false) + [build.battle.start_button]
 	check_hits.call("备战页面的战斗区", battle_buttons)
 	for control in econ_buttons + battle_buttons:
 		inside.call("备战页面的 " + control.name, hit.call(control), safe)
@@ -2065,7 +2051,7 @@ func _check_safe_area() -> void:
 		build.run.picked = picked
 		build.refresh()
 		await _frames(2)
-		var row: FoeRow = build.foe_row
+		var row: FoeRow = build.battle.foe_row
 		var row_hit := Rect2(row.global_position + row.hit_rect().position, row.hit_rect().size)
 		if row_hit.size.x < HitButton.HIT - 0.5 or row_hit.size.y < 100:
 			fail.call("对手那一行的点击范围应不小于 110 宽、100 高，实际 %s" % [row_hit.size])
@@ -2085,7 +2071,7 @@ func _check_safe_area() -> void:
 	# 收起成细栏：细栏里的简写和经济区的按钮、齿轮、收起按钮，点击范围不小于 110、不重叠，都在安全区里面；队列让开齿轮那一竖条
 	build.set_collapsed(true)
 	await _frames(2)
-	var bar_buttons: Array = build.minis + [econ.refresh_button, econ.lock_button, econ.level_block, econ.upgrade, build.get_node("Gear"), build.fold_button,
+	var bar_buttons: Array = build.shop_frame.minis + [econ.refresh_button, econ.lock_button, econ.level_block, econ.upgrade, build.get_node("Gear"), build.fold_button,
 		build.debug_button]
 	check_hits.call("备战页面收起后的细栏", bar_buttons)
 	for control in bar_buttons:
@@ -2154,7 +2140,7 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 	# 选天赋的弹窗：叉、收起、齿轮的点击范围不小于 110、不重叠，都在安全区里面；叉不压住旁边的牌，牌在安全区里面
 	state.offer_talents(1)
 	build.refresh()
-	var layer: TalentLayer = build.open_talent()
+	var layer: TalentLayer = build.flow.open_talent()
 	await _frames(3)
 	var slots: Array = layer.slots
 	var closes: Array = slots.filter(func(s): return s.has("close")).map(func(s): return s.close)
@@ -2183,7 +2169,7 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 	run.pick_opponent(1)
 	run.battle()
 	var battle: Control = load("res://scenes/battle/battle.tscn").instantiate()
-	battle.options = {"sim": run.fight.sim, "ending": build.battle_ending}
+	battle.options = {"sim": run.fight.sim, "lineups": {1: run.foe_lineup(1), 2: state.lineup()}, "ending": build.battle_ending}
 	view.add_child(battle)
 	await _frames(2)
 	battle.show_result(run.fight.sim.winner, "")

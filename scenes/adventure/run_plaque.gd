@@ -15,25 +15,16 @@ const SEAT := {false: 33.0, true: 38.0}
 const MARK := {false: 20.0, true: 22.0}
 const PAD := Vector2(6, 12)
 const GAP := 9.0
-const GOLD := Color("ffd98a")
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
-const SERIF := preload("res://assets/fonts/serif.tres")
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 ## 小标签的底色：天赋是彩色的（画成一条渐变），事件青色，最终对手和收尾红色
 const TAG_COLORS := {"event": Color("4fd1c5"), "elite": Color("ff8a72"), "final": Color("ff8a72"), "finale": Color("ff8a72")}
 const PRISM: Array[Color] = [Color("ff9ad8"), Color("ffd56e"), Color("8af5c6"), Color("7ab8ff")]
 ## 只剩 1 点生命时心跳的周期
 const BEAT := 1.1
-## PC 悬停的小牌子：宽、离牌子多远、徽章多大
-const TIP_WIDTH := 430.0
-const TIP_GAP := 16.0
-const TIP_BADGE := 64.0
 ## "+N" 的小标签（PC、手机）：大小，压进牌子右边框多少
 const EXTRA := {false: Vector2(34, 24), true: Vector2(40, 28)}
 const EXTRA_INSET := 6.0
 ## 悬停在"+N"上时小牌子记的"天赋"
 const EXTRAS := "+"
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 
 var run: AdventureRun
 ## 概况开着：边框发亮
@@ -112,7 +103,7 @@ func _draw() -> void:
 	if is_hovered():
 		box.bg_color = box.bg_color.lightened(0.06)
 	box.set_corner_radius_all(10)
-	box.border_color = Color("ffe9a8") if open else (Color("ff9a86") if finale else Color(GOLD, 0.75))
+	box.border_color = Color("ffe9a8") if open else (Color("ff9a86") if finale else Color(UiStyle.GOLD, 0.75))
 	box.set_border_width_all(2 if open else 1)
 	box.shadow_color = Color(1, 0.84, 0.47, 0.6) if open else (Color(1, 0.35, 0.27, 0.3) if finale else Color(0, 0, 0, 0.6))
 	box.shadow_size = 20 if open else 16
@@ -123,7 +114,7 @@ func _draw() -> void:
 	inner.border_color = Color(0, 0, 0, 0.45)
 	inner.set_border_width_all(3)
 	draw_style_box(inner, rect.grow(-2))
-	_diamond(Vector2(size.x / 2, 0), 7, GOLD)
+	UiDraw.diamond(self, Vector2(size.x / 2, 0), 7, UiStyle.GOLD)
 
 	var y := PAD.y
 	_draw_tag(run.round_mark(turn), finale, Vector2(size.x / 2, y + 12))
@@ -131,13 +122,13 @@ func _draw() -> void:
 	var number := str(turn)
 	var total := "/%d" % run.rounds()
 	var big := 40 if not touch else 46
-	var number_w := SANS_BOLD.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
-	var total_w := SANS_BOLD.get_string_size(total, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+	var number_w := UiStyle.SANS_BOLD.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
+	var total_w := UiStyle.SANS_BOLD.get_string_size(total, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 	var x := (size.x - number_w - total_w - 3) / 2
 	var baseline := y + 40
-	draw_string_outline(SANS_BOLD, Vector2(x, baseline), number, HORIZONTAL_ALIGNMENT_LEFT, -1, big, 6, Color.BLACK)
-	draw_string(SANS_BOLD, Vector2(x, baseline), number, HORIZONTAL_ALIGNMENT_LEFT, -1, big, Color.WHITE)
-	draw_string(SANS_BOLD, Vector2(x + number_w + 3, baseline), total, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.55))
+	draw_string_outline(UiStyle.SANS_BOLD, Vector2(x, baseline), number, HORIZONTAL_ALIGNMENT_LEFT, -1, big, 6, Color.BLACK)
+	draw_string(UiStyle.SANS_BOLD, Vector2(x, baseline), number, HORIZONTAL_ALIGNMENT_LEFT, -1, big, Color.WHITE)
+	draw_string(UiStyle.SANS_BOLD, Vector2(x + number_w + 3, baseline), total, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.55))
 	y += 46 + 5
 	_draw_track(turn, y)
 	y += MARK[touch] + GAP
@@ -158,10 +149,10 @@ func _draw_tag(mark: String, finale: bool, center: Vector2) -> void:
 		key = "ui.adventure.mark_finale"
 		mark = "finale"
 	if key == "":
-		EconPanel.centered(self, SERIF, tr("ui.adventure.round"), center, 18, Color(0.95, 0.9, 0.77, 0.7))
+		UiDraw.centered(self, UiStyle.SERIF, tr("ui.adventure.round"), center, 18, Color(0.95, 0.9, 0.77, 0.7))
 		return
 	var text := tr(key)
-	var width := SERIF_HEAVY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 14
+	var width := UiStyle.SERIF_HEAVY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 14
 	var tag := Rect2(center.x - width / 2, center.y - 11, width, 22)
 	if mark == "talent":
 		var colors := PackedColorArray(PRISM)
@@ -175,7 +166,7 @@ func _draw_tag(mark: String, finale: bool, center: Vector2) -> void:
 		box.bg_color = TAG_COLORS[mark]
 		box.set_corner_radius_all(4)
 		draw_style_box(box, tag)
-	EconPanel.centered(self, SERIF_HEAVY, text, tag.get_center(), 16, Color("1a0e00"))
+	UiDraw.centered(self, UiStyle.SERIF_HEAVY, text, tag.get_center(), 16, Color("1a0e00"))
 
 
 ## 接下来 5 个回合的小标记：普通的回合是一个小菱形（收尾的偏红），有东西的是图标；这一回合在最左，金色、发亮
@@ -193,22 +184,22 @@ func _draw_track(turn: int, top: float) -> void:
 			var d := 6.5 if now else 4.0
 			if now:
 				draw_texture_rect(_glow, Rect2(center - Vector2.ONE * 12, Vector2.ONE * 24), false, Color(1, 0.85, 0.5, 0.8))
-			var fill := GOLD if now else (Color("3a1018") if run.is_finale(r) else Color("141a3a"))
-			var line := Color.BLACK if now else (Color(1, 0.55, 0.47, 0.75) if run.is_finale(r) else Color(GOLD, 0.6))
-			_diamond(center, d + 1.5, line)
-			_diamond(center, d, fill)
+			var fill := UiStyle.GOLD if now else (Color("3a1018") if run.is_finale(r) else Color("141a3a"))
+			var line := Color.BLACK if now else (Color(1, 0.55, 0.47, 0.75) if run.is_finale(r) else Color(UiStyle.GOLD, 0.6))
+			UiDraw.diamond(self, center, d + 1.5, line)
+			UiDraw.diamond(self, center, d, fill)
 		else:
 			if now:
 				draw_texture_rect(_glow, Rect2(center - Vector2.ONE * m, Vector2.ONE * m * 2), false, Color(1, 0.85, 0.5, 0.9))
 			var size_ := m * 1.15
-			draw_texture_rect(icon_of("round_" + mark), Rect2(center - Vector2.ONE * size_ / 2, Vector2.ONE * size_), false)
+			draw_texture_rect(RunLook.icon_of("round_" + mark), Rect2(center - Vector2.ONE * size_ / 2, Vector2.ONE * size_), false)
 		x += m + gap
 
 
 ## 生命：两排（3 + 2），满的、空的、被扣掉的；只剩 1 点时那颗心一跳一跳、发红光
 func _draw_lives(top: float) -> void:
 	var h: float = HEART[global_var.touch]
-	var kinds := hearts_of(run)
+	var kinds := RunLook.hearts_of(run)
 	var rows := [kinds.slice(0, 3), kinds.slice(3)]
 	var beat := 0.0
 	if run.player.life == 1:
@@ -222,7 +213,7 @@ func _draw_lives(top: float) -> void:
 			if kind == "life_full" and run.player.life == 1:
 				draw_texture_rect(_glow, rect.grow(h * 0.45), false, Color(1, 1, 1, 0.75 + 0.25 * beat))
 				rect = rect.grow(h * 0.06 * beat)
-			draw_texture_rect(icon_of(kind), rect, false)
+			draw_texture_rect(RunLook.icon_of(kind), rect, false)
 			x += h + 3
 
 
@@ -260,12 +251,12 @@ func _draw_extra(count: int) -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.09, 0.11, 0.25, 0.97).lightened(0.06) if _tip_talent == EXTRAS else Color(0.09, 0.11, 0.25, 0.97)
 	box.set_corner_radius_all(int(_extra.size.y / 2))
-	box.border_color = GOLD
+	box.border_color = UiStyle.GOLD
 	box.set_border_width_all(2)
 	box.shadow_color = Color(0, 0, 0, 0.5)
 	box.shadow_size = 6
 	draw_style_box(box, _extra)
-	EconPanel.centered(self, SANS_BOLD, "+%d" % count, _extra.get_center(), 17 if not global_var.touch else 19, GOLD)
+	UiDraw.centered(self, UiStyle.SANS_BOLD, "+%d" % count, _extra.get_center(), 17 if not global_var.touch else 19, UiStyle.GOLD)
 
 
 ## 点击和悬停的范围：牌子加上"+N"（它伸出牌子的右边）
@@ -312,87 +303,13 @@ func _hover_talent(talent: String) -> void:
 	if talent == "" or open:
 		return
 	var seat: Rect2 = _extra if talent == EXTRAS else _seats.filter(func(x): return x[1] == talent)[0][0]
-	_tip = talent_tip(run.extra_talents().map(func(e): return e.id) if talent == EXTRAS else [talent])
+	_tip = TalentTip.make(run.extra_talents().map(func(e): return e.id) if talent == EXTRAS else [talent])
 	add_child(_tip)
 	_tip.reset_size()
 	var center_y := seat.get_center().y
 	var left := maxf(size.x, _extra.end.x) if _extra_shown else size.x
-	_tip.position = Vector2(left + TIP_GAP, minf(center_y - _tip.size.y / 2, size.y - _tip.size.y))
-	point_left(_tip, center_y - _tip.position.y)
-
-
-## 天赋的小牌子（牌子上悬停的、对局记录里一局的页面上的）：深色的底、淡金的边，一条一行（徽章和说明）；不接收输入，盖在上面（z_index）
-static func talent_tip(ids: Array) -> PanelContainer:
-	var tip := PanelContainer.new()
-	tip.name = "TalentTip"
-	tip.mouse_filter = MOUSE_FILTER_IGNORE
-	tip.z_index = 100
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.07, 0.09, 0.21, 0.97)
-	box.set_corner_radius_all(8)
-	box.border_color = Color(GOLD, 0.6)
-	box.set_border_width_all(2)
-	box.shadow_color = Color(0, 0, 0, 0.7)
-	box.shadow_size = 18
-	box.content_margin_left = 16
-	box.content_margin_right = 20
-	box.content_margin_top = 16
-	box.content_margin_bottom = 18
-	tip.add_theme_stylebox_override("panel", box)
-	var rows := VBoxContainer.new()
-	rows.mouse_filter = MOUSE_FILTER_IGNORE
-	rows.add_theme_constant_override("separation", 12)
-	for id in ids:
-		var row := HBoxContainer.new()
-		row.mouse_filter = MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 14)
-		row.add_child(TalentBadge.make(id, TIP_BADGE))
-		var desc := UiLabel.make(TalentDB.desc(id), SANS_MEDIUM, 19, Color(1, 1, 1, 0.9))
-		desc.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
-		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		desc.custom_minimum_size.x = TIP_WIDTH - TIP_BADGE - 50
-		desc.size_flags_vertical = SIZE_SHRINK_CENTER
-		row.add_child(desc)
-		rows.add_child(row)
-	tip.add_child(rows)
-	return tip
-
-
-## 小牌子左边的尖角，指着 y（小牌子自己的坐标）
-static func point_left(tip: PanelContainer, y: float) -> void:
-	var box: StyleBoxFlat = tip.get_theme_stylebox("panel")
-	tip.draw.connect(func():
-		var c := Vector2(0, y)
-		tip.draw_colored_polygon(PackedVector2Array([c + Vector2(-9, 0), c + Vector2(1, -9), c + Vector2(1, 9)]), box.bg_color)
-		tip.draw_polyline(PackedVector2Array([c + Vector2(1, -9), c + Vector2(-9, 0), c + Vector2(1, 9)]), box.border_color, 2, true))
-
-
-## 一颗颗心（生命的上限一开始有几颗就几颗）：满的 life_full、空的 life_empty、上限被扣掉的 life_sealed（排在最后）
-static func hearts_of(run_: AdventureRun) -> Array:
-	return hearts(run_.player.life, run_.player.max_life, run_.life_cap())
-
-
-## 同上，按生命、现在的上限、一开始的上限（AdventureRun.summary 的 life、max_life、life_cap）
-static func hearts(life: int, max_life: int, cap: int) -> Array:
-	var list := []
-	for i in cap:
-		list.append("life_full" if i < life else ("life_empty" if i < max_life else "life_sealed"))
-	return list
-
-
-## "6/20"：这一回合是大字，"/一共几回合"字号减半、贴底（结算页、入口的对话框）
-static func round_value(turn: int, rounds: int, font_size: int) -> HBoxContainer:
-	var box := HBoxContainer.new()
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_child(UiLabel.make(str(turn), SANS_BOLD, font_size, Color.WHITE))
-	var total := UiLabel.make("/%d" % rounds, SANS_BOLD, roundi(font_size / 2.0), Color(1, 1, 1, 0.55))
-	total.size_flags_vertical = SIZE_SHRINK_END
-	box.add_child(total)
-	return box
-
-
-static func icon_of(name: String) -> Texture2D:
-	return CardFace.cached_texture("res://assets/ui/adventure/%s.png" % name)
+	_tip.position = Vector2(left + TalentTip.GAP, minf(center_y - _tip.size.y / 2, size.y - _tip.size.y))
+	TalentTip.point_left(_tip, center_y - _tip.position.y)
 
 
 func _separator(y: float) -> void:
@@ -402,8 +319,5 @@ func _separator(y: float) -> void:
 	for i in steps:
 		var t := (i + 0.5) / steps
 		var alpha := 0.55 * (1 - absf(t - 0.5) * 2)
-		draw_line(Vector2(x + i * w / steps, y), Vector2(x + (i + 1) * w / steps, y), Color(GOLD, alpha), 1)
+		draw_line(Vector2(x + i * w / steps, y), Vector2(x + (i + 1) * w / steps, y), Color(UiStyle.GOLD, alpha), 1)
 
-
-func _diamond(center: Vector2, r: float, color: Color) -> void:
-	draw_colored_polygon(PackedVector2Array([center + Vector2(0, -r), center + Vector2(r, 0), center + Vector2(0, r), center + Vector2(-r, 0)]), color)

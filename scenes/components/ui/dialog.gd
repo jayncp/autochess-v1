@@ -10,8 +10,6 @@ extends Modal
 signal closed(confirmed: bool)
 
 const WIDTH := 760.0
-const GOLD := Color("ffd98a")
-const GOLD_TEXT_SHADER := preload("res://scenes/components/ui/gold_text.gdshader")
 const CLOSE_ICON := preload("res://assets/ui/icons/close.png")
 ## 右上角的叉：边长、离框的上边和右边
 const CLOSE_SIZE := 54.0
@@ -30,6 +28,7 @@ static func confirm(parent: Node, title: String, text: String, ok_key := "ui.dia
 static func _open(parent: Node, title: String, text: String, ask: bool, ok_key := "ui.dialog.confirm", danger := false,
 		emblem: Texture2D = null) -> Dialog:
 	var dialog := Dialog.new()
+	dialog.close_on_outside = true
 	dialog._build(title, text, ask, ok_key, danger, emblem)
 	parent.add_child(dialog)
 	return dialog
@@ -91,15 +90,8 @@ static func frame(overlay: Control, title: String, width: float) -> VBoxContaine
 	column.add_theme_constant_override("separation", 0)
 	margin.add_child(column)
 
-	var heading := Label.new()
-	heading.theme_type_variation = &"TitleLabel"
-	heading.add_theme_font_size_override("font_size", 40)
-	heading.text = title
+	var heading := UiLabel.title(title, 40, 56.0)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var gold := ShaderMaterial.new()
-	gold.shader = GOLD_TEXT_SHADER
-	gold.set_shader_parameter("height", 56.0)
-	heading.material = gold
 	column.add_child(heading)
 	var rule := TextureRect.new()
 	rule.texture = _rule_texture()
@@ -111,12 +103,7 @@ static func frame(overlay: Control, title: String, width: float) -> VBoxContaine
 
 
 func _button(key: String, primary: bool, confirmed: bool) -> UiButton:
-	var button := UiButton.new()
-	button.text = key
-	button.custom_minimum_size = Vector2(200, 74)
-	button.add_theme_font_size_override("font_size", 30)
-	if primary:
-		button.theme_type_variation = &"PrimaryButton"
+	var button := UiButton.make(key, &"PrimaryButton" if primary else &"", Vector2(200, 74), 30)
 	button.pressed.connect(_close.bind(confirmed))
 	return button
 
@@ -128,12 +115,6 @@ func _close(confirmed: bool) -> void:
 
 func close() -> void:
 	_close(false)
-
-
-## 点框外是取消（确认框不放叉）
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		close()
 
 
 ## 右上角的叉：盖在框上的一层（不挡点击），叉离框的上边、右边各 CLOSE_INSET；手机上点击范围扩到 HitButton.HIT
@@ -170,7 +151,7 @@ static func gap(height: int) -> Control:
 static func _rule_texture() -> GradientTexture2D:
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0, 0.5, 1])
-	gradient.colors = PackedColorArray([Color(GOLD, 0), GOLD, Color(GOLD, 0)])
+	gradient.colors = PackedColorArray([Color(UiStyle.GOLD, 0), UiStyle.GOLD, Color(UiStyle.GOLD, 0)])
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.width = 320
@@ -181,7 +162,6 @@ static func _rule_texture() -> GradientTexture2D:
 
 ## 对话框的框：两侧中间各一枚菱形，顶部中间一枚徽记（emblem 为假时没有，比如细看面板；emblem_icon 是徽记里的图标，比如菜单的齿轮）
 class Box extends PanelContainer:
-	const GOLD := Color("ffd98a")
 
 	var emblem := true
 	var emblem_icon: Texture2D
@@ -191,20 +171,16 @@ class Box extends PanelContainer:
 	func _draw() -> void:
 		var y := size.y / 2
 		for x in [0.0, size.x]:
-			_diamond(Vector2(x, y), 16, Color.BLACK)
-			_diamond(Vector2(x, y), 14, GOLD)
+			UiDraw.diamond(self, Vector2(x, y), 8, Color.BLACK)
+			UiDraw.diamond(self, Vector2(x, y), 7, UiStyle.GOLD)
 		if not emblem:
 			return
 		var top := Vector2(size.x / 2, 0)
-		var d := 62.0 if emblem_icon else 46.0
-		_diamond(top, d, Color.BLACK)
-		_diamond(top, d - 4, GOLD)
-		_diamond(top, d - 8, Color("3d2a0b"))
+		var r := 31.0 if emblem_icon else 23.0
+		UiDraw.diamond(self, top, r, Color.BLACK)
+		UiDraw.diamond(self, top, r - 2, UiStyle.GOLD)
+		UiDraw.diamond(self, top, r - 4, Color("3d2a0b"))
 		if emblem_icon:
 			draw_texture_rect(emblem_icon, Rect2(top - Vector2(13, 13), Vector2(26, 26)), false, emblem_tint)
 		else:
-			_diamond(top, 12, Color("ffe7a8"))
-
-	func _diamond(center: Vector2, d: float, color: Color) -> void:
-		var r := d / 2
-		draw_colored_polygon(PackedVector2Array([center + Vector2(0, -r), center + Vector2(r, 0), center + Vector2(0, r), center + Vector2(-r, 0)]), color)
+			UiDraw.diamond(self, top, 6, Color("ffe7a8"))

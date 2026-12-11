@@ -1,3 +1,4 @@
+class_name AdventureBuild
 extends Control
 ## 冒险模式的备战页面（计划 docs/plans/shop-build-dev.md、adventure-ui-dev.md，交互规则 docs/plans/shop-build-ui.md、adventure-mvp-ui.md，
 ## 样稿 design-workspace/mockups/shop/、mockups/adventure/）：
@@ -27,25 +28,11 @@ const GAP_AH := 24.0
 const GEAR_STRIP := {false: GameMenu.GEAR_INSET.x + GameMenu.GEAR_SIZE + 12, true: GameMenu.GEAR_INSET.x + (GameMenu.GEAR_SIZE + HitButton.HIT) / 2 + 8}
 ## 经济区、战斗区的宽：PC、手机
 const RIGHT_W := {false: 352.0, true: 420.0}
-## 商店：上下左右的空、角色和装备之间多出来的空、相邻两张最少空多少；经济区最矮多少
-const SHOP_PAD := {"top": 12.0, "bottom": 10.0, "x": 22.0}
-const SHOP_SEP := 40.0
-const SHOP_MIN_GAP := 30.0
-const SHOP_MAX_GAP := {false: 40.0, true: 56.0}
-const SHOP_SCALE := 0.68
-const ECON_MIN := 316.0
 ## 卖出那一条的宽（安全区里面）、和手牌区之间的空带
 const CORNER_W := {false: 140.0, true: 150.0}
 const BAND := 60.0
-## 收起后的细栏：高（手机上点击范围 110，PC 100）、里面的边距和简写之间的空
-const BAR_HEIGHT := {false: 100.0, true: 110.0}
-const BAR_PAD := 14.0
-const MINI_GAP := 10.0
 ## 齿轮下面的收起 / 展开按钮离齿轮多远、调试离收起多远（手机上点击范围各 110、不重叠）
 const FOLD_GAP := {false: 12.0, true: 44.0}
-## 战斗区：图标按钮的图形边长、开始战斗的高
-const ICON_BUTTON := {false: 66.0, true: 96.0}
-const START_HEIGHT := {false: 84.0, true: 104.0}
 ## 拿到额外的天赋时飞的徽章多大（落到"+N"时缩到它的高）
 const EXTRA_FLY := 96.0
 const TOAST_TIME := 1.2
@@ -57,6 +44,9 @@ const REWIND_ICON := preload("res://assets/ui/icons/back.png")
 const CROWN := preload("res://assets/ui/adventure/crown.png")
 const BROKEN_HEART := preload("res://assets/ui/adventure/life_sealed.png")
 
+## 队列、手牌离两边多远；牌子比卖出那一条窄多少（PC、手机）
+const SIDE := {false: 40.0, true: 20.0}
+const PLAQUE_INSET := {false: 20.0, true: 16.0}
 var run: AdventureRun
 var state: RunState:
 	get:
@@ -65,32 +55,21 @@ var state: RunState:
 @onready var board: BuildBoard = $cards
 @onready var hand = $hand
 var econ := EconPanel.new()
-var shop_frame := Control.new()
-var battle := VBoxContainer.new()
-## 这一回合的对手（战斗区上面一行）、查看对手
-var foe_row := FoeRow.new()
-var view_button: HitButton
-var sort_button: HitButton
-var start_button := UiButton.new()
+## 商店的底板和收起后的细栏
+var shop_frame := ShopFrame.new()
+## 战斗区：这一回合的对手、查看对手、特殊事件、整理手牌，主按钮
+var battle := BattleColumn.new()
 ## 左下角的牌子：回合、生命、天赋的座
 var plaque := RunPlaque.new()
 ## 待选的牌（打开的卡包、天赋给的几张里选 1 张）占着商店的位置
 var pending_panel := PendingPanel.new()
-## 选天赋的弹窗（开着时；收起了是 null 或已经关掉的）
-var talent_layer: TalentLayer
-## 特殊事件的弹窗（同上）
-var event_layer: EventLayer
-## 特殊事件的图标按钮（战斗区中间那一排，有事件没处理完时亮）
-var event_button: HitButton
+## 选天赋、特殊事件的两个弹窗和它们的流程
+var flow: TalentEventFlow
 var front_mark := HBoxContainer.new()
 var peek := CardPeek.new()
-## 商店收起成细栏（这一页里记着，不存档）
-var collapsed := false
 var fold_button: HitButton
 ## 收起下面的"调试"（开发模式开着时才有，打开调试控制台）
 var debug_button: HitButton
-var shop_bar := Control.new()
-var minis: Array[ShopMini] = []
 ## 按住 Tab 显示的快捷键（PC）
 var keys := KeyHints.new()
 var slots: Array[CardSlot] = []
@@ -98,16 +77,12 @@ var slots: Array[CardSlot] = []
 var _in_battle := false
 ## 战斗页面里点了结束的按钮之后（结算、重来）发生了什么：回到这一页时按它重新摆
 var _after_battle: RunState.Outcome
-## 商店每一格的中心（布局给出）、商店那一块的范围、分隔线的 x
-var _shop_rect := Rect2()
-var _separator_x := 0.0
-var _bar_separator_x := 0.0
 
 
 func _ready() -> void:
 	run = AdventureRun.current
-	shop_frame.mouse_filter = MOUSE_FILTER_IGNORE
-	shop_frame.draw.connect(_draw_shop_frame)
+	flow = TalentEventFlow.new(self)
+	shop_frame.setup(run, board, econ)
 	add_child(shop_frame)
 	move_child(shop_frame, $Shade.get_index() + 1)
 	add_child(econ)
@@ -117,10 +92,15 @@ func _ready() -> void:
 	econ.buy_level_pressed.connect(func(): apply(state.buy_level(), econ.upgrade))
 	econ.refresh_pressed.connect(func(): apply(state.refresh(), econ.refresh_button))
 	econ.lock_pressed.connect(func(): apply(state.set_locked(not state.locked), econ.lock_button))
-	econ.draw.connect(func(): shop_bar.queue_redraw())
 	econ.level_pressed.connect(open_odds)
 	_build_front_mark()
-	_build_battle()
+	battle.build(RIGHT_W[global_var.touch] - 10)
+	battle.foe_row.pressed.connect(func(): open_view() if run.picked >= 0 else open_pick())
+	battle.view_button.pressed.connect(open_view)
+	battle.event_button.pressed.connect(flow.open_event)
+	battle.sort_button.pressed.connect(func(): apply(state.sort_hand()))
+	battle.start_button.pressed.connect(_on_start_pressed)
+	add_child(battle)
 	add_child(plaque)
 	plaque.name = "Plaque"
 	plaque.pressed.connect(open_status)
@@ -135,20 +115,20 @@ func _ready() -> void:
 	add_child(peek)
 	GameMenu.add_gear(self, open_menu)
 	_build_bar()
-	keys.buttons = [[econ.refresh_button, KeyHints.key_name(KeyHints.KEYS.refresh)], [econ.upgrade, KeyHints.key_name(KeyHints.KEYS.level)],
-		[econ.lock_button, KeyHints.key_name(KeyHints.KEYS.lock)]]
+	keys.buttons = [[econ.refresh_button, OS.get_keycode_string(KeyHints.KEYS.refresh)], [econ.upgrade, OS.get_keycode_string(KeyHints.KEYS.level)],
+		[econ.lock_button, OS.get_keycode_string(KeyHints.KEYS.lock)]]
 	add_child(keys)
 	resized.connect(_layout)
 	visibility_changed.connect(_on_visibility_changed)
 	_layout()
 	refresh()
-	_auto_open_talent.call_deferred()
+	_auto_open.call_deferred()
 
 
 ## 齿轮菜单：继续、设置、保存并退出（不再确认：存档已经是最近的存档点那一刻的，不另存）。
 ## 在盖着的设置里开关了开发模式：关掉设置时"调试"跟着出现、消失
 func open_menu() -> GameMenu:
-	var menu := GameMenu.open(self, false, false, "ui.adventure.save_quit", SAVE_ICON)
+	var menu := GameMenu.open(self, false, "ui.adventure.save_quit", SAVE_ICON)
 	menu.back_pressed.connect(func(): back_to_menu.emit())
 	menu.settings_closed.connect(func(): debug_button.visible = GameSettings.dev_mode)
 	return menu
@@ -192,7 +172,7 @@ func after_round(out: RunState.Outcome) -> void:
 func apply(out: RunState.Outcome, source: CanvasItem = null) -> bool:
 	if not out.ok():
 		if out.reason in ["no_gold", "no_slot", "blocked", "max_level", "no_target"] and source and is_instance_valid(source):
-			CardDetail.shake(source)
+			UiDraw.shake(source)
 		if out.reason == "no_slot":
 			toast(tr("ui.shop.no_slot"))
 		board.sync()
@@ -202,27 +182,16 @@ func apply(out: RunState.Outcome, source: CanvasItem = null) -> bool:
 
 
 ## 按状态重画整页。待选的牌（打开的卡包、天赋给的）来了而商店收着时自动展开，没选完时收起商店灰着；
-## 来了天赋时打开选天赋的弹窗，弹窗开着时跟着重画（删除的动画），选完了关掉；事件的弹窗同样（来了事件、天赋的弹窗没开着时打开）
+## 选天赋、事件的弹窗开着时跟着重画（删除的动画），选完了、办完了关掉；来了天赋、事件时打开在等的那一层（_waiting）
 func refresh(events: Array = []) -> void:
 	var cards := not state.card_offer().is_empty()
-	if collapsed and cards:
+	if shop_frame.collapsed and cards:
 		_set_fold(false)
 	fold_button.disabled = cards
 	_show_pending()
-	if talent_open():
-		if state.talent_offer().is_empty():
-			talent_layer.close()
-		else:
-			talent_layer.show_state(state, events)
-	elif events.any(func(e): return e.type == "offer" and e.kind == "talent"):
-		open_talent()
-	if event_open():
-		if state.event_offer().is_empty():
-			event_layer.close()
-		else:
-			event_layer.show_state(state)
-	elif events.any(func(e): return e.type == "offer" and e.kind == "event" and e.has("events")) and not talent_open():
-		open_event()
+	flow.sync(events)
+	if events.any(func(e): return e.type == "offer" and (e.kind == "talent" or e.kind == "event" and e.has("events"))):
+		_open_waiting()
 	var open := state.slots()
 	for i in slots.size():
 		slots[i].locked = i >= open
@@ -231,18 +200,11 @@ func refresh(events: Array = []) -> void:
 	board.sync(events)
 	board.play_effects(events)
 	econ.show_state(state)
-	shop_frame.queue_redraw()
-	for i in minis.size():
-		minis[i].visible = collapsed and i < state.shop.size()
-		if minis[i].visible:
-			minis[i].show_offer(state, i)
+	shop_frame.show_state()
 	plaque.show_run(run)
 	_fly_extras(events)
-	var foe_key := [state.turn, run.picked, run.foes.map(func(f): return f.code)]
-	if foe_row.get_meta("key", []) != foe_key:
-		foe_row.set_meta("key", foe_key)
-		foe_row.show_run(run)
-	_show_buttons()
+	battle.foe_row.show_run(run)
+	show_buttons()
 
 
 ## 拿到额外的天赋（有来源的）：徽章从给它的天赋的座（不是天赋给的就是屏幕中间）冒出来，飞到牌子的"+N"，落下时"+N"才加上
@@ -274,23 +236,28 @@ func _fly_extras(events: Array) -> void:
 				plaque.landing -= 1)
 
 
-## 战斗区的按钮按状态重画
-func _show_buttons() -> void:
-	# 主按钮按先后：有天赋没选是"选择天赋"、有事件没处理完是"处理事件"（都一直能点），没选对手是"选对手"，选了是"开始战斗"；
-	# 灰不灰问 AdventureRun。对手那一行一直能点（没选对手时打开选对手的那一层，有东西没选完时那一层只能看）
-	var picked := run.picked >= 0
+## 现在在等什么，按先后：talent 有天赋没选、event 有事件没处理完、pick 还没选对手、battle 能开战。
+## 主按钮写什么、点了做什么、进这一页时自动打开哪一层都从这里分；以后再加一种待处理的东西只改这里和 BattleColumn.START_TEXT
+func _waiting() -> String:
 	if state.talent_offer():
-		start_button.text = "ui.adventure.choose_talent"
-		start_button.disabled = false
-	elif state.event_offer():
-		start_button.text = "ui.event.handle"
-		start_button.disabled = false
-	else:
-		start_button.text = "ui.battle.start" if picked else "ui.adventure.pick"
-		start_button.disabled = run.can_battle() != "" if picked else run.can_pick(0) != ""
-	view_button.disabled = not picked
-	event_button.disabled = state.event_offer().is_empty()
-	foe_row.disabled = run.end != ""
+		return "talent"
+	if state.event_offer():
+		return "event"
+	return "pick" if run.picked < 0 else "battle"
+
+
+## 打开在等的那一层（选天赋、事件的弹窗，已经开着就是它）；等的是别的时不打开
+func _open_waiting() -> void:
+	match _waiting():
+		"talent":
+			flow.open_talent()
+		"event":
+			flow.open_event()
+
+
+## 战斗区的按钮按在等什么重画（选了天赋之后，飞到牌子上的动画播着时就先变）
+func show_buttons() -> void:
+	battle.show_state(run, _waiting())
 
 
 # ---------- 快捷键（PC，docs/plans/shop-build-ui.md 4.6）----------
@@ -311,7 +278,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if global_var.touch or not (event is InputEventKey and event.pressed and not event.echo):
 		return
-	if Modal.top(get_tree()) or board.card_being_dragged or board.picking != null:
+	if Modal.top(get_tree()) or board.card_being_dragged or board.picker != null:
 		return
 	var card = board.hovered if board.hovered and is_instance_valid(board.hovered) else null
 	var at: Array = board.place_of(card) if card else []
@@ -357,7 +324,7 @@ func set_collapsed(on: bool) -> void:
 
 
 func _set_fold(on: bool) -> void:
-	collapsed = on
+	shop_frame.collapsed = on
 	fold_button.icon = load("res://assets/ui/icons/%s.png" % ("fold_down" if on else "fold_up"))
 	_layout()
 
@@ -365,16 +332,12 @@ func _set_fold(on: bool) -> void:
 ## 待选的牌占着商店的位置：商店的牌藏起来，换成待选的那一块；牌按张数在这一块里居中
 func _show_pending() -> void:
 	var head := state.card_offer()
-	board.show_shop = not collapsed and head.is_empty()
-	shop_frame.visible = not collapsed and head.is_empty()
-	var key := var_to_str(head)
-	if pending_panel.get_meta("key", "") != key:
-		pending_panel.set_meta("key", key)
-		pending_panel.show_state(state)
+	board.show_shop = not shop_frame.collapsed and head.is_empty()
+	shop_frame.show_frame()
+	pending_panel.show_state(state)
 	var count: int = head.get("cards", []).size()
 	var card_w := CardFace.WIDTH * board.shop_scale
-	var y := _shop_rect.position.y + SHOP_PAD.top + (_shop_rect.size.y - SHOP_PAD.top - SHOP_PAD.bottom - ShopOffer.height(board.shop_scale)) / 2 \
-		+ BoardLayout.card_height(board.shop_scale, false) / 2
+	var y := shop_frame.card_y()
 	board.pending_centers = pending_panel.card_xs(count, card_w).map(func(x): return Vector2(x, y))
 
 
@@ -387,12 +350,12 @@ func use_item(card) -> void:
 		return
 	var id: String = card.card_id
 	if ItemDB.item(id).kind == "target":
-		board.start_pick(card)
+		board.aim_item(card)
 		return
 	var from := Rect2(card.global_position - card.face.get_size() / 2, card.face.get_size())
 	var out := state.use(at[1])
 	if not out.ok():
-		CardDetail.shake(card)
+		UiDraw.shake(card)
 		return
 	if ItemDB.item(id).kind != "pack":
 		apply(out)
@@ -407,7 +370,7 @@ func use_item(card) -> void:
 		shop_frame.visible = true
 		fade_out.append(shop_frame)
 	for c in cards:
-		c.get_meta("offer").modulate.a = 0.0
+		c.offer.modulate.a = 0.0
 	PackFx.play(self, id, from, cards, board.pending_centers.duplicate(), _pack_opened.bind(leaving, cards), fade_out,
 		[] if covered else [pending_panel])
 
@@ -421,7 +384,7 @@ func use_target(card, target: Array) -> void:
 	var node = board.card_at(target.slice(0, 2))
 	var out := state.use(at[1], target)
 	if not out.ok():
-		CardDetail.shake(card)
+		UiDraw.shake(card)
 		board.sync()
 		return
 	board.gain_origin = node.position if node else size / 2
@@ -435,10 +398,10 @@ func _pack_opened(leaving: Array, cards: Array) -> void:
 		if is_instance_valid(c):
 			c.queue_free()
 	shop_frame.modulate.a = 1.0
-	shop_frame.visible = not collapsed and state.card_offer().is_empty()
+	shop_frame.show_frame()
 	for c in cards:
 		if is_instance_valid(c):
-			c.get_meta("offer").create_tween().tween_property(c.get_meta("offer"), "modulate:a", 1.0, PackFx.END)
+			c.offer.create_tween().tween_property(c.offer, "modulate:a", 1.0, PackFx.END)
 
 
 ## 选待选的牌里的第 i 张（卡包、天赋给的、事件摆的）：进手牌（从这张牌的位置飞过去），凑够三张接着播合成；
@@ -452,8 +415,8 @@ func choose_pending(i: int, to := []) -> bool:
 	board.gain_origin = board.pending_cards[i].position
 	var done := apply(state.choose_card(i, to))
 	board.gain_origin = size / 2
-	if from_event and state.event_in_progress() and not event_open() and Modal.top(get_tree()) == null:
-		open_event()
+	if from_event and state.event_in_progress() and not flow.event_open() and Modal.top(get_tree()) == null:
+		flow.open_event()
 	return done
 
 
@@ -464,29 +427,25 @@ func set_dragging(on: bool) -> void:
 
 # ---------- 开战 ----------
 
-## 主按钮：有天赋没选是"选择天赋"（打开选天赋的弹窗），有事件没处理完是"处理事件"（打开事件的弹窗），
-## 还没选对手是"选对手"（打开选对手的一层），选了是"开始战斗"
+## 主按钮：按在等什么打开选天赋的弹窗、事件的弹窗、选对手的一层，或者开始战斗
 func _on_start_pressed() -> void:
-	if state.talent_offer():
-		open_talent()
-		return
-	if state.event_offer():
-		open_event()
-		return
-	if run.picked < 0:
-		open_pick()
-		return
+	match _waiting():
+		"talent", "event":
+			_open_waiting()
+		"pick":
+			open_pick()
+		"battle":
+			_start_battle()
+
+
+## 开战：双方的阵容和算好的结算交给战斗页面
+func _start_battle() -> void:
 	var out := run.battle()
 	if not out.ok():
-		CardDetail.shake(start_button)
+		UiDraw.shake(battle.start_button)
 		return
 	var enemy := run.foe_lineup(run.picked)
 	var mine := state.lineup()
-	global_var.battle_card_list_1 = enemy.map(func(u): return u[0])
-	global_var.battle_equip_list_1 = enemy.map(func(u): return u[1])
-	global_var.battle_card_list_2 = mine.map(func(u): return u[0])
-	global_var.battle_equip_list_2 = mine.map(func(u): return u[1])
-	global_var.battle_level = ""
 	_in_battle = true
 	_after_battle = null
 	start_battle.emit({"sim": run.fight.sim, "lineups": {1: enemy, 2: mine}, "ending": battle_ending,
@@ -539,130 +498,21 @@ func _rewind() -> void:
 	_after_battle = run.rewind()
 
 
-## 选天赋的弹窗（已经开着就是它）：点一张就是选它，叉是删掉；收起就是关掉这一层。没有天赋要选时是 null
-func open_talent() -> TalentLayer:
-	if talent_open():
-		return talent_layer
-	if state.talent_offer().is_empty():
-		return null
-	talent_layer = TalentLayer.open(self, state, start_button, open_menu)
-	talent_layer.chose.connect(_choose_talent)
-	talent_layer.discarded.connect(func(i: int): apply(state.discard_talent(i)))
-	return talent_layer
-
-
-## 选第 i 个位置的天赋：逻辑立刻生效、主按钮跟着变；那张飞到左下角牌子上这一次的座，弹窗退掉，播完再按发生了什么重新摆
-## （天赋给的牌飞进手牌、金币变了）
-func _choose_talent(i: int) -> void:
-	var stage := int(state.talent_offer().get("stage", 0))
-	var out := state.choose_talent(i)
-	if not out.ok():
-		apply(out)
+## 进这一页（读档回来）、打完回来时天赋还没选、事件没处理完：自动打开在等的那一层（点选目标时不打开事件的）
+func _auto_open() -> void:
+	if Modal.top(get_tree()) != null or _waiting() == "event" and board.picker != null:
 		return
-	_show_buttons()
-	talent_layer.play_chosen(i, plaque.seat_rect(stage), apply.bind(out))
+	_open_waiting()
 
 
-func talent_open() -> bool:
-	return is_instance_valid(talent_layer) and not talent_layer.is_queued_for_deletion()
-
-
-## 进这一页（读档回来）、打完回来时天赋还没选：自动打开选天赋的弹窗；天赋选了、事件没处理完时打开事件的弹窗
-func _auto_open_talent() -> void:
-	if Modal.top(get_tree()) != null:
-		return
-	if state.talent_offer():
-		open_talent()
-	elif state.event_offer() and board.picking == null:
-		open_event()
-
-
-# ---------- 特殊事件（docs/plans/events.md 第 6 节）----------
-
-## 事件的弹窗（已经开着就是它）：还没选时点一张就是选它（魔鬼交易、精英先确认一次），选了之后点选项办一步（对着牌做的先选目标），
-## 右上角放弃（确认一次）或完成；收起就是关掉这一层。没有事件时是 null
-func open_event() -> EventLayer:
-	if event_open():
-		return event_layer
-	if state.event_offer().is_empty():
-		return null
-	event_layer = EventLayer.open(self, state, start_button, open_menu)
-	event_layer.chose.connect(_choose_event)
-	event_layer.stepped.connect(_event_step)
-	event_layer.finished.connect(_finish_event)
-	return event_layer
-
-
-func event_open() -> bool:
-	return is_instance_valid(event_layer) and not event_layer.is_queued_for_deletion()
-
-
-## 选摆出来的第 i 个事件：主动选的风险（选了就成交：魔鬼交易、精英）先确认一次，红色的确定
-func _choose_event(i: int) -> void:
-	var id: String = state.event_offer().offer[i]
-	var def := state.event_def(id)
-	if EventCard.is_risky(def):
-		var text := "\n".join(EventCard.lines(def).map(func(line): return line[0]))
-		var ok: bool = await Dialog.confirm(self, "%s：%s" % [EventDB.event_name(id), tr("ui.event.deal_title")], text, "ui.dialog.confirm", true,
-			EventCard.icon(id)).closed
-		if not ok:
-			return
-	apply(state.choose_event(i))
-
-
-## 办选了的事件的第 option 个选项：不对着牌做的直接办；对着牌做的收起弹窗、进入点选目标的状态（熔炼选两张）
-func _event_step(option: int) -> void:
-	var opt: Dictionary = state.event_options()[option]
-	if not opt.has("act"):
-		apply(state.event_step(option), event_layer.options[option] if event_open() else null)
-		return
-	event_layer.close()
-	_pick_event_target(option, [])
-
-
-## 点选事件的目标（能选的写"选这张"）：已经选了 chosen（青色的框包着）；够了（熔炼两张，别的一张）就办。再点已选的那张是不要它、重新选第一张；
-## 取消（提示上的叉、空白处、右键、Esc）是整个不办：回到事件的弹窗，选了的清掉，状态没动过（选够了才办这一步、付钱）
-func _pick_event_target(option: int, chosen: Array) -> void:
-	var id: String = state.event_offer().event
-	var zones := board.chosen_zones(chosen) + board.zones_for(state.event_targets(option, chosen), "ui.pick.choose")
-	var need := 2 if state.event_def().get("pair", false) else 1
-	var on_pick := func(at: Array) -> void:
-		if at in chosen:
-			_pick_event_target.call_deferred(option, [])
-			return
-		var picked := chosen + [at]
-		if picked.size() < need:
-			_pick_event_target.call_deferred(option, picked)
-		else:
-			_do_event_step(option, picked)
-	board.start_event_pick(id, zones, "ui.pick.second" if chosen else "ui.pick.target", on_pick, open_event)
-
-
-## 对着选好的目标办一步：复制出来的牌从目标那里飞进手牌（同 use_target）
-func _do_event_step(option: int, targets: Array) -> void:
-	var node = board.card_at(targets[0].slice(0, 2))
-	board.gain_origin = node.position if node else size / 2
-	var out := state.event_step(option, targets)
-	board.gain_origin = size / 2
-	if not apply(out):
-		open_event()
-
-
-## 放弃（一步都没办，确认一次：这一次就没了）或完成（办过一步之后）
-func _finish_event() -> void:
-	if state.event_offer().get("steps", 0) == 0:
-		var ok: bool = await Dialog.confirm(self, tr("ui.event.skip_title"), tr("ui.event.skip_text"), "ui.event.skip", true).closed
-		if not ok:
-			return
-	apply(state.skip_event())
-
+# ---------- 选对手、打完回来 ----------
 
 ## 选对手：盖在这一页上的整屏的一层；点"选这个"就是选定，回到这一页
 func open_pick() -> PickLayer:
 	var layer := PickLayer.open(self, run, peek)
 	layer.chose.connect(func(i: int):
 		layer.close()
-		apply(run.pick_opponent(i), start_button))
+		apply(run.pick_opponent(i), battle.start_button))
 	return layer
 
 
@@ -693,7 +543,7 @@ func _on_visibility_changed() -> void:
 		refresh()
 	else:
 		apply(out)
-	_auto_open_talent()
+	_auto_open()
 
 
 # ---------- 布局 ----------
@@ -706,7 +556,7 @@ func _layout() -> void:
 	var x0: float = safe.left
 	var x1: float = size.x - safe.right
 	var bottom: float = size.y - maxf(MARGIN, safe.bottom)
-	var side := 20.0 if touch else 40.0
+	var side: float = SIDE[touch]
 	var right_w: float = RIGHT_W[touch]
 
 	# 齿轮下面是收起 / 展开商店，再下面是调试
@@ -715,50 +565,20 @@ func _layout() -> void:
 	fold_button.size = Vector2.ONE * GameMenu.GEAR_SIZE
 	debug_button.position = fold_button.position + Vector2(0, GameMenu.GEAR_SIZE + FOLD_GAP[touch])
 	debug_button.size = fold_button.size
-	shop_frame.visible = not collapsed and state.card_offer().is_empty()
-	shop_bar.visible = collapsed
+	var collapsed := shop_frame.collapsed
+	shop_frame.show_frame()
 	board.show_shop = not collapsed and state.card_offer().is_empty()
 	econ.bar = collapsed
 	if collapsed:
-		_layout_bar(x0, x1, safe)
+		shop_frame.layout_bar(x0, x1 - float(GEAR_STRIP[touch]), MARGIN + safe.top, touch)
 
 	# 商店和经济区
-	var econ_rect := Rect2(x1 - float(GEAR_STRIP[touch]) - right_w + 10, MARGIN + safe.top, right_w - 10, 0)
-	var shop_left := x0 + (8.0 if touch else 16.0)
-	var shop_w := econ_rect.position.x - 22 - shop_left
-	var room := shop_w - 2 * SHOP_PAD.x - SHOP_SEP
-	var count := state.shop.size()
-	var card_w := minf(CardFace.WIDTH * SHOP_SCALE, (room - (count - 1) * SHOP_MIN_GAP) / count)
-	var card_scale := card_w / CardFace.WIDTH
-	var card_h := BoardLayout.card_height(card_scale, false)
-	var offer_h := ShopOffer.height(card_scale)
-	var shop_h := maxf(SHOP_PAD.top + offer_h + SHOP_PAD.bottom, ECON_MIN)
-	shop_h = maxf(shop_h, 2 * econ.row_height() + 2 * EconPanel.PAD.y + 2 * EconPanel.GAP + 70)
-	var gap := minf(SHOP_MAX_GAP[touch], (room - count * card_w) / (count - 1))
-	_shop_rect = Rect2(shop_left, econ_rect.position.y, shop_w, shop_h)
-	econ_rect.size.y = shop_h
-	if not collapsed:
-		econ.position = econ_rect.position
-		econ.size = econ_rect.size
-	var x := shop_left + SHOP_PAD.x + (room - count * card_w - (count - 1) * gap) / 2
-	var top := _shop_rect.position.y + SHOP_PAD.top + (shop_h - SHOP_PAD.top - SHOP_PAD.bottom - offer_h) / 2
-	var centers := []
-	var characters := int(state.economy.shop.character)
-	for i in count:
-		if i == characters:
-			_separator_x = x - gap + (SHOP_SEP + gap) / 2
-			x += SHOP_SEP
-		centers.append(Vector2(x + card_w / 2, top + card_h / 2))
-		x += card_w + gap
-	board.shop_centers = centers
-	board.shop_scale = card_scale
-	shop_frame.position = _shop_rect.position
-	shop_frame.size = _shop_rect.size
-	pending_panel.position = _shop_rect.position
-	pending_panel.size = _shop_rect.size
+	shop_frame.layout(x0, Rect2(x1 - float(GEAR_STRIP[touch]) - right_w + 10, MARGIN + safe.top, right_w - 10, 0), touch)
+	pending_panel.position = shop_frame.shop_rect.position
+	pending_panel.size = shop_frame.shop_rect.size
 
 	# 队列和手牌（收起时队列让开齿轮那一竖条）
-	var queue_top := (shop_bar.get_rect().end.y if collapsed else _shop_rect.end.y) + GAP_ROW
+	var queue_top := (shop_frame.bar.get_rect().end.y if collapsed else shop_frame.shop_rect.end.y) + GAP_ROW
 	var room_y := bottom - queue_top - GAP_AH
 	var queue_right: float = x1 - GEAR_STRIP[touch] if collapsed else x1 - side
 	var columns := BoardLayout.columns(x0 + side, queue_right, minf(1.0, room_y / 2 / BoardLayout.card_height(1, false)))
@@ -779,21 +599,8 @@ func _layout() -> void:
 	var hand_right := x1 - right_w - 30
 	hand.layout(hand_y, hand_left, hand_right, hand_scale)
 
-	# 战斗区：对手那一行、图标按钮、主按钮在手牌那一排的高度里排开（间距按高度定）；手机上主按钮的点击范围不伸出安全区
-	var battle_h: float = hand_h - (HitButton.HIT - START_HEIGHT[touch]) / 2 if touch else hand_h
-	var content: float = FoeRow.PACK[touch] + ICON_BUTTON[touch] + START_HEIGHT[touch]
-	var separation := int(clampf((battle_h - content) / 2, 8, 22))
-	battle.add_theme_constant_override("separation", separation)
-	# 对手那一行的点击范围（手机上往 110 高扩）：往下伸到图标按钮的点击范围为止，往上伸到卡位为止；
-	# 战斗区夹在队列和安全区的下边之间，三行都扩到 110 差一点放不下，就扩到碰上为止
-	var stretch := maxf(0, HitButton.HIT - FoeRow.PACK[touch]) if touch else 0.0
-	var down_room := maxf(0, separation - maxf(0, HitButton.HIT - ICON_BUTTON[touch]) / 2)
-	var up_room := maxf(0, hand_y - (queue_y + row_h) + maxf(0, (battle_h - content - 2 * separation) / 2) - 2)
-	foe_row.hit_down = minf(down_room, stretch / 2)
-	foe_row.hit_up = minf(up_room, stretch - foe_row.hit_down)
-	foe_row.hit_down = minf(down_room, stretch - foe_row.hit_up)
-	battle.position = Vector2(x1 - right_w - 6, hand_y)
-	battle.size = Vector2(right_w - 10, battle_h)
+	# 战斗区：对手那一行、图标按钮、主按钮在手牌那一排的高度里排开
+	battle.layout(Vector2(x1 - right_w - 6, hand_y), right_w - 10, hand_h, hand_y - (queue_y + row_h), touch)
 
 	# 拖动：大图在商店那一排；手牌区一直到卖出那一条前面的空带；卖出在右下角（底色铺到屏幕边）
 	board.preview = Rect2(0, safe.top + MARGIN / 2, size.x, queue_y - safe.top - MARGIN)
@@ -804,90 +611,12 @@ func _layout() -> void:
 	board.gain_origin = size / 2
 
 	# 左下角的牌子：贴着手牌这一排的底
-	var plaque_w := corner - (16.0 if touch else 20.0)
+	var plaque_w: float = corner - PLAQUE_INSET[touch]
 	var plaque_h := RunPlaque.height_for()
 	plaque.size = Vector2(plaque_w, plaque_h)
-	plaque.position = Vector2(x0 + (corner - plaque_w) / 2 + (4.0 if touch else 4.0), hand_y + hand_h - plaque_h)
+	plaque.position = Vector2(x0 + (corner - plaque_w) / 2 + 4.0, hand_y + hand_h - plaque_h)
 	if is_node_ready():
 		board.sync([], 0)
-
-
-## 商店的底板：金边（锁定后蓝边），角色和装备之间一道竖的分隔线
-func _draw_shop_frame() -> void:
-	var rect := Rect2(Vector2.ZERO, shop_frame.size)
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.05, 0.065, 0.16, 0.84)
-	box.set_corner_radius_all(8)
-	var locked := state.locked
-	box.border_color = Color("9fd0ff") if locked else Color(1, 0.851, 0.541, 0.5)
-	box.set_border_width_all(2 if locked else 1)
-	box.shadow_color = Color(0.47, 0.7, 1, 0.35) if locked else Color(0, 0, 0, 0.55)
-	box.shadow_size = 22 if locked else 18
-	box.shadow_offset = Vector2.ZERO if locked else Vector2(0, 8)
-	shop_frame.draw_style_box(box, rect)
-	var inner := StyleBoxFlat.new()
-	inner.draw_center = false
-	inner.border_color = Color(0.62, 0.82, 1, 0.25) if locked else Color(1, 0.851, 0.541, 0.14)
-	inner.set_border_width_all(1)
-	inner.set_corner_radius_all(6)
-	shop_frame.draw_style_box(inner, rect.grow(-5))
-	# 买走的格子：只留虚线框（不写字），到下次刷新
-	var card_size := Vector2(CardFace.WIDTH, BoardLayout.card_height(1, false)) * board.shop_scale
-	for i in state.shop.size():
-		if state.shop[i] == "" and i < board.shop_centers.size():
-			var sold := Rect2(board.shop_centers[i] - card_size / 2 - shop_frame.position, card_size)
-			var fill := StyleBoxFlat.new()
-			fill.bg_color = Color(0.04, 0.055, 0.13, 0.35)
-			fill.set_corner_radius_all(12)
-			shop_frame.draw_style_box(fill, sold)
-			DragLayer.dashed_rect(shop_frame, sold.grow(-1), Color(1, 0.851, 0.541, 0.3), 1.5, 12)
-	var x := _separator_x - shop_frame.position.x
-	var gold := Color(1, 0.851, 0.541, 0.55)
-	shop_frame.draw_line(Vector2(x, 24), Vector2(x, rect.size.y - 24), gold, 2)
-	var c := Vector2(x, rect.size.y / 2)
-	var d := 5.0
-	shop_frame.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)]), Color("ffd98a"))
-
-
-## 收起后的细栏（样稿 collapsed_*.png）：左边这批牌的简写（点一下就买，角色和装备之间一道分隔），右边经济区排成一行
-func _layout_bar(x0: float, x1: float, safe: Dictionary) -> void:
-	var touch: bool = global_var.touch
-	var left := x0 + (8.0 if touch else 16.0)
-	shop_bar.position = Vector2(left, MARGIN + safe.top)
-	shop_bar.size = Vector2(x1 - float(GEAR_STRIP[touch]) - left, BAR_HEIGHT[touch])
-	var econ_w := EconPanel.bar_width()
-	econ.size = Vector2(econ_w, shop_bar.size.y)
-	econ.position = Vector2(shop_bar.get_rect().end.x - BAR_PAD - econ_w, shop_bar.position.y)
-	var count := minis.size()
-	var characters := int(state.economy.shop.character)
-	var room := econ.position.x - MINI_GAP - shop_bar.position.x - BAR_PAD - (count - 1) * MINI_GAP - ShopMini.SEPARATOR
-	var width := room / count
-	var height: float = EconPanel.BAR_BUTTON[touch]
-	var x := shop_bar.position.x + BAR_PAD
-	for i in count:
-		if i == characters:
-			_bar_separator_x = x + ShopMini.SEPARATOR / 2 - MINI_GAP / 2
-			x += ShopMini.SEPARATOR
-		minis[i].position = Vector2(x, shop_bar.position.y + (shop_bar.size.y - height) / 2)
-		minis[i].size = Vector2(width, height)
-		x += width + MINI_GAP
-
-
-func _draw_bar() -> void:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.05, 0.065, 0.16, 0.9)
-	box.set_corner_radius_all(8)
-	var locked := state.locked
-	box.border_color = Color("9fd0ff") if locked else Color(1, 0.851, 0.541, 0.5)
-	box.set_border_width_all(2 if locked else 1)
-	box.shadow_color = Color(0.47, 0.7, 1, 0.35) if locked else Color(0, 0, 0, 0.55)
-	box.shadow_size = 22 if locked else 16
-	shop_bar.draw_style_box(box, Rect2(Vector2.ZERO, shop_bar.size))
-	var x := _bar_separator_x - shop_bar.position.x
-	var c := Vector2(x, shop_bar.size.y / 2)
-	shop_bar.draw_line(c - Vector2(0, 28), c + Vector2(0, 28), Color(1, 0.851, 0.541, 0.6), 2)
-	var d := 4.0
-	shop_bar.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)]), Color("ffd98a"))
 
 
 # ---------- 搭界面 ----------
@@ -896,25 +625,19 @@ func _draw_bar() -> void:
 func _build_bar() -> void:
 	fold_button = HitButton.make(load("res://assets/ui/icons/fold_up.png"), GameMenu.GEAR_SIZE)
 	fold_button.name = "Fold"
-	fold_button.pressed.connect(func(): set_collapsed(not collapsed))
+	fold_button.pressed.connect(func(): set_collapsed(not shop_frame.collapsed))
 	add_child(fold_button)
 	debug_button = HitButton.make(DEBUG_ICON, GameMenu.GEAR_SIZE)
 	debug_button.name = "Debug"
 	debug_button.visible = GameSettings.dev_mode
 	debug_button.pressed.connect(open_console)
 	add_child(debug_button)
-	shop_bar.mouse_filter = MOUSE_FILTER_IGNORE
-	shop_bar.draw.connect(_draw_bar)
-	shop_bar.visible = false
-	add_child(shop_bar)
-	move_child(shop_bar, econ.get_index())
-	for i in state.shop.size():
-		var mini := ShopMini.new()
-		mini.name = "Mini%d" % i
-		mini.visible = false
+	add_child(shop_frame.bar)
+	move_child(shop_frame.bar, econ.get_index())
+	for i in shop_frame.minis.size():
+		var mini := shop_frame.minis[i]
 		mini.pressed.connect(func(): apply(state.buy(i), mini))
 		add_child(mini)
-		minis.append(mini)
 
 
 func _build_front_mark() -> void:
@@ -934,47 +657,6 @@ func _build_front_mark() -> void:
 	label.add_theme_font_size_override("font_size", 20)
 	front_mark.add_child(label)
 	add_child(front_mark)
-
-
-## 战斗区：这一回合的对手（整行能点：选了之后是查看对手，没选时打开选对手的那一层，有东西没选完时只能看）；查看对手、特殊事件
-## （有事件没处理完时亮，打开事件的弹窗）、整理手牌；选对手 / 开始战斗。
-## 手机上图标按钮之间留够空，点击范围各 110 不重叠
-func _build_battle() -> void:
-	var touch: bool = global_var.touch
-	battle.mouse_filter = MOUSE_FILTER_IGNORE
-	battle.alignment = BoxContainer.ALIGNMENT_CENTER
-	battle.add_theme_constant_override("separation", 22)
-	foe_row.room = RIGHT_W[touch] - 10
-	foe_row.name = "FoeRow"
-	foe_row.pressed.connect(func(): open_view() if run.picked >= 0 else open_pick())
-	battle.add_child(foe_row)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 24 if touch else 18)
-	row.mouse_filter = MOUSE_FILTER_IGNORE
-	for icon in ["eye", "compass", "sort"]:
-		var button := HitButton.make(load("res://assets/ui/icons/%s.png" % icon), ICON_BUTTON[touch])
-		button.name = icon.capitalize()
-		row.add_child(button)
-		if icon == "sort":
-			sort_button = button
-			button.pressed.connect(func(): apply(state.sort_hand()))
-		elif icon == "eye":
-			view_button = button
-			button.pressed.connect(open_view)
-		else:
-			event_button = button
-			button.pressed.connect(open_event)
-	battle.add_child(row)
-	start_button.text = "ui.adventure.pick"
-	start_button.theme_type_variation = &"PrimaryButton"
-	start_button.custom_minimum_size = Vector2(320 if touch else 290, START_HEIGHT[touch])
-	start_button.add_theme_font_size_override("font_size", 34 if touch else 32)
-	start_button.size_flags_horizontal = SIZE_SHRINK_CENTER
-	start_button.touch_hit = true
-	start_button.pressed.connect(_on_start_pressed)
-	battle.add_child(start_button)
-	add_child(battle)
 
 
 ## 一句很快消失的提示（没有空位）：在屏幕中间偏下
