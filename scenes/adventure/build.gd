@@ -33,11 +33,6 @@ const CORNER_W := {false: 140.0, true: 150.0}
 const BAND := 60.0
 ## 齿轮下面的收起 / 展开按钮离齿轮多远、调试离收起多远（手机上点击范围各 110、不重叠）
 const FOLD_GAP := {false: 12.0, true: 44.0}
-## 战斗区：图标按钮的图形边长、开始战斗的高
-const ICON_BUTTON := {false: 66.0, true: 96.0}
-const START_HEIGHT := {false: 84.0, true: 104.0}
-## 主按钮在等什么时写什么（_waiting）
-const START_TEXT := {"talent": "ui.adventure.choose_talent", "event": "ui.event.handle", "pick": "ui.adventure.pick", "battle": "ui.battle.start"}
 ## 拿到额外的天赋时飞的徽章多大（落到"+N"时缩到它的高）
 const EXTRA_FLY := 96.0
 const TOAST_TIME := 1.2
@@ -49,14 +44,9 @@ const REWIND_ICON := preload("res://assets/ui/icons/back.png")
 const CROWN := preload("res://assets/ui/adventure/crown.png")
 const BROKEN_HEART := preload("res://assets/ui/adventure/life_sealed.png")
 
-## 队列、手牌离两边多远；商店、细栏离左边多远；牌子比卖出那一条窄多少（PC、手机）
+## 队列、手牌离两边多远；牌子比卖出那一条窄多少（PC、手机）
 const SIDE := {false: 40.0, true: 20.0}
 const PLAQUE_INSET := {false: 20.0, true: 16.0}
-## 战斗区：图标按钮之间的空、开始战斗的宽和字号
-const ICON_GAP := {false: 18, true: 24}
-const START_WIDTH := {false: 290, true: 320}
-const START_FONT := {false: 32, true: 34}
-
 var run: AdventureRun
 var state: RunState:
 	get:
@@ -67,12 +57,8 @@ var state: RunState:
 var econ := EconPanel.new()
 ## 商店的底板和收起后的细栏
 var shop_frame := ShopFrame.new()
-var battle := VBoxContainer.new()
-## 这一回合的对手（战斗区上面一行）、查看对手
-var foe_row := FoeRow.new()
-var view_button: HitButton
-var sort_button: HitButton
-var start_button := UiButton.new()
+## 战斗区：这一回合的对手、查看对手、特殊事件、整理手牌，主按钮
+var battle := BattleColumn.new()
 ## 左下角的牌子：回合、生命、天赋的座
 var plaque := RunPlaque.new()
 ## 待选的牌（打开的卡包、天赋给的几张里选 1 张）占着商店的位置
@@ -81,8 +67,6 @@ var pending_panel := PendingPanel.new()
 var talent_layer: TalentLayer
 ## 特殊事件的弹窗（同上）
 var event_layer: EventLayer
-## 特殊事件的图标按钮（战斗区中间那一排，有事件没处理完时亮）
-var event_button: HitButton
 var front_mark := HBoxContainer.new()
 var peek := CardPeek.new()
 var fold_button: HitButton
@@ -109,7 +93,13 @@ func _ready() -> void:
 	econ.lock_pressed.connect(func(): apply(state.set_locked(not state.locked), econ.lock_button))
 	econ.level_pressed.connect(open_odds)
 	_build_front_mark()
-	_build_battle()
+	battle.build(RIGHT_W[global_var.touch] - 10)
+	battle.foe_row.pressed.connect(func(): open_view() if run.picked >= 0 else open_pick())
+	battle.view_button.pressed.connect(open_view)
+	battle.event_button.pressed.connect(open_event)
+	battle.sort_button.pressed.connect(func(): apply(state.sort_hand()))
+	battle.start_button.pressed.connect(_on_start_pressed)
+	add_child(battle)
 	add_child(plaque)
 	plaque.name = "Plaque"
 	plaque.pressed.connect(open_status)
@@ -221,8 +211,8 @@ func refresh(events: Array = []) -> void:
 	shop_frame.show_state()
 	plaque.show_run(run)
 	_fly_extras(events)
-	foe_row.show_run(run)
-	_show_buttons()
+	battle.foe_row.show_run(run)
+	battle.show_state(run, _waiting())
 
 
 ## 拿到额外的天赋（有来源的）：徽章从给它的天赋的座（不是天赋给的就是屏幕中间）冒出来，飞到牌子的"+N"，落下时"+N"才加上
@@ -255,7 +245,7 @@ func _fly_extras(events: Array) -> void:
 
 
 ## 现在在等什么，按先后：talent 有天赋没选、event 有事件没处理完、pick 还没选对手、battle 能开战。
-## 主按钮写什么、点了做什么、进这一页时自动打开哪一层都从这里分；以后再加一种待处理的东西只改这里和 START_TEXT
+## 主按钮写什么、点了做什么、进这一页时自动打开哪一层都从这里分；以后再加一种待处理的东西只改这里和 BattleColumn.START_TEXT
 func _waiting() -> String:
 	if state.talent_offer():
 		return "talent"
@@ -271,24 +261,6 @@ func _open_waiting() -> void:
 			open_talent()
 		"event":
 			open_event()
-
-
-## 战斗区的按钮按状态重画
-func _show_buttons() -> void:
-	# 主按钮按在等什么：选择天赋、处理事件（都一直能点），选对手、开始战斗（灰不灰问 AdventureRun）。
-	# 对手那一行一直能点（没选对手时打开选对手的那一层，有东西没选完时那一层只能看）
-	var waiting := _waiting()
-	start_button.text = START_TEXT[waiting]
-	match waiting:
-		"pick":
-			start_button.disabled = run.can_pick(0) != ""
-		"battle":
-			start_button.disabled = run.can_battle() != ""
-		_:
-			start_button.disabled = false
-	view_button.disabled = run.picked < 0
-	event_button.disabled = state.event_offer().is_empty()
-	foe_row.disabled = run.end != ""
 
 
 # ---------- 快捷键（PC，docs/plans/shop-build-ui.md 4.6）----------
@@ -473,7 +445,7 @@ func _on_start_pressed() -> void:
 func _start_battle() -> void:
 	var out := run.battle()
 	if not out.ok():
-		UiDraw.shake(start_button)
+		UiDraw.shake(battle.start_button)
 		return
 	var enemy := run.foe_lineup(run.picked)
 	var mine := state.lineup()
@@ -540,7 +512,7 @@ func open_talent() -> TalentLayer:
 		return talent_layer
 	if state.talent_offer().is_empty():
 		return null
-	talent_layer = TalentLayer.open(self, state, start_button, open_menu)
+	talent_layer = TalentLayer.open(self, state, battle.start_button, open_menu)
 	talent_layer.chose.connect(_choose_talent)
 	talent_layer.discarded.connect(func(i: int): apply(state.discard_talent(i)))
 	return talent_layer
@@ -554,7 +526,7 @@ func _choose_talent(i: int) -> void:
 	if not out.ok():
 		apply(out)
 		return
-	_show_buttons()
+	battle.show_state(run, _waiting())
 	talent_layer.play_chosen(i, plaque.seat_rect(stage), apply.bind(out))
 
 
@@ -583,7 +555,7 @@ func open_event() -> EventLayer:
 		return event_layer
 	if state.event_offer().is_empty():
 		return null
-	event_layer = EventLayer.open(self, state, start_button, open_menu)
+	event_layer = EventLayer.open(self, state, battle.start_button, open_menu)
 	event_layer.chose.connect(_choose_event)
 	event_layer.stepped.connect(_event_step)
 	event_layer.finished.connect(_finish_event)
@@ -659,7 +631,7 @@ func open_pick() -> PickLayer:
 	var layer := PickLayer.open(self, run, peek)
 	layer.chose.connect(func(i: int):
 		layer.close()
-		apply(run.pick_opponent(i), start_button))
+		apply(run.pick_opponent(i), battle.start_button))
 	return layer
 
 
@@ -746,21 +718,8 @@ func _layout() -> void:
 	var hand_right := x1 - right_w - 30
 	hand.layout(hand_y, hand_left, hand_right, hand_scale)
 
-	# 战斗区：对手那一行、图标按钮、主按钮在手牌那一排的高度里排开（间距按高度定）；手机上主按钮的点击范围不伸出安全区
-	var battle_h: float = hand_h - (HitButton.HIT - START_HEIGHT[touch]) / 2 if touch else hand_h
-	var content: float = FoeRow.PACK[touch] + ICON_BUTTON[touch] + START_HEIGHT[touch]
-	var separation := int(clampf((battle_h - content) / 2, 8, 22))
-	battle.add_theme_constant_override("separation", separation)
-	# 对手那一行的点击范围（手机上往 110 高扩）：往下伸到图标按钮的点击范围为止，往上伸到卡位为止；
-	# 战斗区夹在队列和安全区的下边之间，三行都扩到 110 差一点放不下，就扩到碰上为止
-	var stretch := maxf(0, HitButton.HIT - FoeRow.PACK[touch]) if touch else 0.0
-	var down_room := maxf(0, separation - maxf(0, HitButton.HIT - ICON_BUTTON[touch]) / 2)
-	var up_room := maxf(0, hand_y - (queue_y + row_h) + maxf(0, (battle_h - content - 2 * separation) / 2) - 2)
-	foe_row.hit_down = minf(down_room, stretch / 2)
-	foe_row.hit_up = minf(up_room, stretch - foe_row.hit_down)
-	foe_row.hit_down = minf(down_room, stretch - foe_row.hit_up)
-	battle.position = Vector2(x1 - right_w - 6, hand_y)
-	battle.size = Vector2(right_w - 10, battle_h)
+	# 战斗区：对手那一行、图标按钮、主按钮在手牌那一排的高度里排开
+	battle.layout(Vector2(x1 - right_w - 6, hand_y), right_w - 10, hand_h, hand_y - (queue_y + row_h), touch)
 
 	# 拖动：大图在商店那一排；手牌区一直到卖出那一条前面的空带；卖出在右下角（底色铺到屏幕边）
 	board.preview = Rect2(0, safe.top + MARGIN / 2, size.x, queue_y - safe.top - MARGIN)
@@ -817,47 +776,6 @@ func _build_front_mark() -> void:
 	label.add_theme_font_size_override("font_size", 20)
 	front_mark.add_child(label)
 	add_child(front_mark)
-
-
-## 战斗区：这一回合的对手（整行能点：选了之后是查看对手，没选时打开选对手的那一层，有东西没选完时只能看）；查看对手、特殊事件
-## （有事件没处理完时亮，打开事件的弹窗）、整理手牌；选对手 / 开始战斗。
-## 手机上图标按钮之间留够空，点击范围各 110 不重叠
-func _build_battle() -> void:
-	var touch: bool = global_var.touch
-	battle.mouse_filter = MOUSE_FILTER_IGNORE
-	battle.alignment = BoxContainer.ALIGNMENT_CENTER
-	battle.add_theme_constant_override("separation", 22)
-	foe_row.room = RIGHT_W[touch] - 10
-	foe_row.name = "FoeRow"
-	foe_row.pressed.connect(func(): open_view() if run.picked >= 0 else open_pick())
-	battle.add_child(foe_row)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", ICON_GAP[touch])
-	row.mouse_filter = MOUSE_FILTER_IGNORE
-	for icon in ["eye", "compass", "sort"]:
-		var button := HitButton.make(load("res://assets/ui/icons/%s.png" % icon), ICON_BUTTON[touch])
-		button.name = icon.capitalize()
-		row.add_child(button)
-		if icon == "sort":
-			sort_button = button
-			button.pressed.connect(func(): apply(state.sort_hand()))
-		elif icon == "eye":
-			view_button = button
-			button.pressed.connect(open_view)
-		else:
-			event_button = button
-			button.pressed.connect(open_event)
-	battle.add_child(row)
-	start_button.text = "ui.adventure.pick"
-	start_button.theme_type_variation = &"PrimaryButton"
-	start_button.custom_minimum_size = Vector2(START_WIDTH[touch], START_HEIGHT[touch])
-	start_button.add_theme_font_size_override("font_size", START_FONT[touch])
-	start_button.size_flags_horizontal = SIZE_SHRINK_CENTER
-	start_button.touch_hit = true
-	start_button.pressed.connect(_on_start_pressed)
-	battle.add_child(start_button)
-	add_child(battle)
 
 
 ## 一句很快消失的提示（没有空位）：在屏幕中间偏下

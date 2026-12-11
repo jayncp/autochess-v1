@@ -340,7 +340,7 @@ func _check_buttons() -> void:
 		_fail("钱不够升级时按钮应是灰的")
 	state.gold = 30
 	_give(["venom_sac", "tiger"])
-	page.sort_button.pressed.emit()
+	page.battle.sort_button.pressed.emit()
 	await runner._frames(1)
 	if _hand_ids() != ["tiger", "venom_sac"]:
 		_fail("整理手牌应按序号排，实际 %s" % [_hand_ids()])
@@ -582,7 +582,7 @@ func _check_battle(manager: Node) -> void:
 
 ## 还没选对手时主按钮是"选对手"；选了之后是"开始战斗"，队列空着时灰着
 func _check_empty_battle(_manager: Node) -> void:
-	if page.start_button.text != "ui.adventure.pick" or page.view_button.disabled == false:
+	if page.battle.start_button.text != "ui.adventure.pick" or page.battle.view_button.disabled == false:
 		_fail("还没选对手时主按钮应是“选对手”、查看对手灰着")
 	page._on_start_pressed()
 	await runner._frames(1)
@@ -592,7 +592,7 @@ func _check_empty_battle(_manager: Node) -> void:
 		return
 	layers[0].find_child("Pick0", true, false).pressed.emit()
 	await runner._frames(1)
-	if page.run.picked != 0 or page.start_button.text != "ui.battle.start" or not page.start_button.disabled:
+	if page.run.picked != 0 or page.battle.start_button.text != "ui.battle.start" or not page.battle.start_button.disabled:
 		_fail("选了对手、队列空着时主按钮应是灰着的“开始战斗”")
 
 

@@ -2047,7 +2047,7 @@ func _check_safe_area() -> void:
 	var econ_buttons: Array = [build.get_node("Gear"), build.fold_button, build.debug_button, econ.level_block, econ.upgrade, econ.refresh_button,
 		econ.lock_button]
 	check_hits.call("备战页面的齿轮和经济区", econ_buttons)
-	var battle_buttons: Array = build.battle.find_children("*", "HitButton", true, false) + [build.start_button]
+	var battle_buttons: Array = build.battle.find_children("*", "HitButton", true, false) + [build.battle.start_button]
 	check_hits.call("备战页面的战斗区", battle_buttons)
 	for control in econ_buttons + battle_buttons:
 		inside.call("备战页面的 " + control.name, hit.call(control), safe)
@@ -2065,7 +2065,7 @@ func _check_safe_area() -> void:
 		build.run.picked = picked
 		build.refresh()
 		await _frames(2)
-		var row: FoeRow = build.foe_row
+		var row: FoeRow = build.battle.foe_row
 		var row_hit := Rect2(row.global_position + row.hit_rect().position, row.hit_rect().size)
 		if row_hit.size.x < HitButton.HIT - 0.5 or row_hit.size.y < 100:
 			fail.call("对手那一行的点击范围应不小于 110 宽、100 高，实际 %s" % [row_hit.size])
