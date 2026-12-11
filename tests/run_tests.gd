@@ -1714,7 +1714,7 @@ func _check_peek(peek: CardPeek) -> void:
 	await create_timer(CardPeek.HOVER_DELAY + 0.1).timeout
 	if not peek.visible:
 		fail.call("悬停 %s 秒后应出现" % CardPeek.HOVER_DELAY)
-	peek.hover_off()
+	peek.cancel()
 	if peek.visible:
 		fail.call("移开应消失")
 	# PC 上按住 Shift：临时显示另一种形态（原版的显示觉醒后，觉醒的显示原版），松开换回来

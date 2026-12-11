@@ -115,8 +115,8 @@ func _ready() -> void:
 	add_child(peek)
 	GameMenu.add_gear(self, open_menu)
 	_build_bar()
-	keys.buttons = [[econ.refresh_button, KeyHints.key_name(KeyHints.KEYS.refresh)], [econ.upgrade, KeyHints.key_name(KeyHints.KEYS.level)],
-		[econ.lock_button, KeyHints.key_name(KeyHints.KEYS.lock)]]
+	keys.buttons = [[econ.refresh_button, OS.get_keycode_string(KeyHints.KEYS.refresh)], [econ.upgrade, OS.get_keycode_string(KeyHints.KEYS.level)],
+		[econ.lock_button, OS.get_keycode_string(KeyHints.KEYS.lock)]]
 	add_child(keys)
 	resized.connect(_layout)
 	visibility_changed.connect(_on_visibility_changed)

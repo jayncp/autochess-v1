@@ -9,7 +9,7 @@ extends Control
 ## behind：手牌里带装备的角色，放大的卡后面也叠着那件装备的牌、露出边框（和手牌里一样）。
 ## PC 上按住 Shift：角色临时显示另一种形态（原版的显示觉醒后，觉醒的显示原版），松开换回来；战斗中的实时状态不换。
 ## 用法：页面放一个 CardPeek。Control 做的卡（图鉴、选卡区、头像）用 watch() 接上；卡牌节点（布阵、战斗）由拖放、点卡的脚本
-## 调 hover_on / hover_off（悬停）和 press_on / press_off（按住）。
+## 调 hover_on / cancel（悬停、离开）和 press_on / press_off（按住）。
 
 const HOVER_DELAY := 0.15
 const LONG_PRESS := 0.4
@@ -57,10 +57,6 @@ func hover_on(card_id: String, equip_id: String, anchor: Rect2, source: CardFace
 	_schedule(card_id, equip_id, anchor, 0.0 if visible else HOVER_DELAY, false, source, behind, tags)
 
 
-func hover_off() -> void:
-	cancel()
-
-
 ## 按住一张卡：按住 LONG_PRESS 秒不动就显示（手机的快看；PC 上也可以）
 func press_on(card_id: String, equip_id: String, anchor: Rect2, source: CardFace = null, behind := false, tags := {}) -> void:
 	long_pressed = false
@@ -95,7 +91,7 @@ func watch_with(control: Control, ids: Callable, on_tap := Callable(), on_second
 	control.mouse_entered.connect(func():
 		var shown: Array = ids.call()
 		hover_on(shown[0], shown[1], control.get_global_rect()))
-	control.mouse_exited.connect(hover_off)
+	control.mouse_exited.connect(cancel)
 	control.gui_input.connect(func(event: InputEvent):
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and on_secondary.is_valid():
 			cancel()

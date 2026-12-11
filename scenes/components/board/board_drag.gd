@@ -272,10 +272,6 @@ func end_drag() -> void:
 		peek.cancel()
 
 
-func animate_card_to_position(card, new_position: Vector2, speed := MOVE_TIME) -> void:
-	card.move_to(new_position, speed)
-
-
 ## 卡位在画布上的范围
 func slot_rect(slot) -> Rect2:
 	return Rect2(slot.global_position - slot.size / 2, slot.size)
@@ -319,7 +315,7 @@ func on_hovered_over_card(card) -> void:
 ## 离开一张牌（指针下最上面的换了；card 可能已经删掉了）：下面没有别的牌就收起快看
 func on_hovered_off_card(_card) -> void:
 	if card_being_dragged == null and peek and hovered == null:
-		peek.hover_off()
+		peek.cancel()
 
 
 ## 卡牌在画布上的范围；正在移动的按落点算（牌滑到指针下时打开的快看不偏）

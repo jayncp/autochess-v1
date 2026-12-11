@@ -63,10 +63,6 @@ func set_card(new_card, new_place: Array) -> void:
 	_over.queue_redraw()
 
 
-static func key_name(keycode: int) -> String:
-	return OS.get_keycode_string(keycode)
-
-
 func _draw() -> void:
 	_canvas = self
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.012, 0.02, 0.055, 0.55))
@@ -108,9 +104,9 @@ func _card_hints() -> void:
 	var lines := []
 	var character: bool = card.card_id != "" and not ItemDB.has(card.card_id)
 	if place[0] == RunState.SHOP:
-		lines.append([key_name(KEYS.buy), tr("ui.keys.buy"), KEY_COLOR])
+		lines.append([OS.get_keycode_string(KEYS.buy), tr("ui.keys.buy"), KEY_COLOR])
 	else:
-		lines.append([key_name(KEYS.sell), tr("ui.keys.sell"), KEY_COLOR])
+		lines.append([OS.get_keycode_string(KEYS.sell), tr("ui.keys.sell"), KEY_COLOR])
 	if character:
 		var awakened := CardDB.is_awakened(card.card_id)
 		lines.append(["Shift", tr("ui.keys.original" if awakened else "ui.keys.awakened"), KEY_COLOR])
@@ -146,10 +142,10 @@ func _card_hints() -> void:
 ## 队列中间的总表：标题一行，三列（悬停在牌上、按钮、鼠标），最下面一行小字
 func _table() -> void:
 	var columns := [
-		[tr("ui.keys.hover"), [[key_name(KEYS.buy), "ui.keys.buy", "ui.keys.shop_card", KEY_COLOR],
-			[key_name(KEYS.sell), "ui.keys.sell", "ui.keys.own_card", KEY_COLOR], ["Shift", "ui.keys.shift", "", KEY_COLOR]]],
-		[tr("ui.keys.buttons"), [[key_name(KEYS.refresh), "ui.keys.refresh", "", KEY_COLOR],
-			[key_name(KEYS.level), "ui.keys.level", "", KEY_COLOR], [key_name(KEYS.lock), "ui.keys.lock", "", KEY_COLOR]]],
+		[tr("ui.keys.hover"), [[OS.get_keycode_string(KEYS.buy), "ui.keys.buy", "ui.keys.shop_card", KEY_COLOR],
+			[OS.get_keycode_string(KEYS.sell), "ui.keys.sell", "ui.keys.own_card", KEY_COLOR], ["Shift", "ui.keys.shift", "", KEY_COLOR]]],
+		[tr("ui.keys.buttons"), [[OS.get_keycode_string(KEYS.refresh), "ui.keys.refresh", "", KEY_COLOR],
+			[OS.get_keycode_string(KEYS.level), "ui.keys.level", "", KEY_COLOR], [OS.get_keycode_string(KEYS.lock), "ui.keys.lock", "", KEY_COLOR]]],
 		[tr("ui.keys.mouse"), [[tr("ui.keys.left"), "ui.keys.buy", "ui.keys.shop_card", MOUSE_COLOR],
 			[tr("ui.keys.right"), "ui.keys.detail", "ui.keys.shop_card", MOUSE_COLOR], [tr("ui.keys.double"), "ui.keys.deploy", "ui.keys.hand_char", MOUSE_COLOR]]],
 	]

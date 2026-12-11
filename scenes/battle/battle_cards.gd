@@ -18,7 +18,7 @@ func connect_card_signals(card) -> void:
 			peek.hover_on(c.card_id, c.equip_id, _rect(c), c.face))
 	card.hovered_off.connect(func(_c):
 		if peek:
-			peek.hover_off())
+			peek.cancel())
 
 
 func _unhandled_input(event: InputEvent) -> void:
