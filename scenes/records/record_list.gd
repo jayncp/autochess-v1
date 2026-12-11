@@ -33,6 +33,9 @@ const DEBUG := preload("res://assets/ui/icons/debug.png")
 ## 调试的标记和"接自"的小字的颜色
 const DEBUG_TINT := Color("8fd3ff")
 
+## 底下一排按钮之间的空（PC、手机）
+const BUTTON_GAP := {false: 18, true: 60}
+
 ## 还没读的文件名（新的在前）
 var _pending: Array = []
 var _head := HBoxContainer.new()
@@ -262,7 +265,7 @@ func _row(name: String) -> TilePanel:
 			units.add_child(portrait)
 		line.add_child(units)
 	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 60 if touch else 18)
+	buttons.add_theme_constant_override("separation", BUTTON_GAP[touch])
 	if not record.is_empty():
 		var keep := HitButton.make(KEEP_OFF, 54)
 		keep.name = "Keep"

@@ -42,6 +42,10 @@ const DEBUG := preload("res://assets/ui/icons/debug.png")
 ## 调试的标记的颜色
 const DEBUG_TINT := Color("8fd3ff")
 
+## 分享的高；最右边一列按钮之间的空（手机上点击范围 110 不重叠）（PC、手机）
+const SHARE_H := {false: 66.0, true: HitButton.PHONE_BUTTON}
+const ACTIONS_GAP := {false: 6.0, true: HitButton.HIT - HitButton.PHONE_BUTTON}
+
 ## 记录文件的路径
 var path := ""
 ## 读出来的记录（读不了是 {}）、它的概况（RunRecord.overview）
@@ -222,7 +226,7 @@ func _build_summary() -> TilePanel:
 	track.size_flags_horizontal = SIZE_EXPAND_FILL
 	track.size_flags_vertical = SIZE_SHRINK_CENTER
 	top.add_child(track)
-	var share_button := UiButton.make("ui.records.share", &"", Vector2(170, HitButton.PHONE_BUTTON if global_var.touch else 66.0), 26)
+	var share_button := UiButton.make("ui.records.share", &"", Vector2(170, SHARE_H[global_var.touch]), 26)
 	share_button.name = "Share"
 	share_button.icon = SHARE
 	share_button.touch_hit = true
@@ -363,7 +367,7 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 	var actions := VBoxContainer.new()
 	actions.name = "Actions"
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
-	actions.add_theme_constant_override("separation", int(HitButton.HIT - HitButton.PHONE_BUTTON) if touch else 6)
+	actions.add_theme_constant_override("separation", int(ACTIONS_GAP[touch]))
 	actions.custom_minimum_size.x = 150
 	actions.size_flags_vertical = SIZE_SHRINK_CENTER
 	if not round.debug:

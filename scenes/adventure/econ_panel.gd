@@ -26,6 +26,9 @@ const ICONS := {
 	"unlock": preload("res://assets/ui/icons/unlock.png"),
 }
 
+## 利息的字号（PC、手机）
+const INTEREST_FONT := {false: 17, true: 19}
+
 var state: RunState
 ## 收起后的细栏里：排成一行
 var bar := false:
@@ -211,7 +214,7 @@ func _draw() -> void:
 	var baseline := center_y + (UiStyle.SANS_BOLD.get_ascent(56) - UiStyle.SANS_BOLD.get_descent(56)) / 2
 	draw_string_outline(UiStyle.SANS_BOLD, Vector2(PAD.x + 2 * r + 14, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 56, 6, Color.BLACK)
 	draw_string(UiStyle.SANS_BOLD, Vector2(PAD.x + 2 * r + 14, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 56, Color.WHITE)
-	_draw_interest(Vector2(size.x - PAD.x, center_y), 17.0, 19 if global_var.touch else 17, line)
+	_draw_interest(Vector2(size.x - PAD.x, center_y), 17.0, INTEREST_FONT[global_var.touch], line)
 
 
 ## 细栏里：两道竖线，中间金币和利息（小一号）

@@ -16,8 +16,15 @@ const WIDTH := {false: 1180.0, true: 1500.0}
 const LABEL_W := {false: 180.0, true: 230.0}
 const BUTTON_H := {false: 64.0, true: 96.0}
 
-## 冒险的备战页面（build.gd）：做完操作交给它的 apply 重新摆
-var page: Control
+## 组之间的空、加减号的宽、一组里的空、组名和按钮的字号（PC、手机）
+const ROWS_GAP := {false: 18, true: 26}
+const SMALL_W := {false: 64, true: 96}
+const ROW_GAP := {false: 16, true: 24}
+const LABEL_FONT := {false: 24, true: 28}
+const BUTTON_FONT := {false: 22, true: 28}
+
+## 冒险的备战页面：做完操作交给它的 apply 重新摆
+var page: AdventureBuild
 var run: AdventureRun
 var state: RunState:
 	get:
@@ -31,7 +38,7 @@ var _less: UiButton
 var _more: UiButton
 
 
-static func open(page_: Control) -> DebugConsole:
+static func open(page_: AdventureBuild) -> DebugConsole:
 	var console := DebugConsole.new()
 	console.close_on_outside = true
 	console.page = page_
@@ -80,51 +87,51 @@ func default_target() -> int:
 
 
 ## 拿一张牌：角色、装备、衍生卡，按星级筛，按卡名搜（不管筛选），"觉醒版"的开关（只对角色）；点了进手牌（牌库里有就从牌库拿，没有就凭空给），凑够三张照常合成。
-## 选的面板打开时控制台已经关了：点了之后做的事只用 target（页面），不碰控制台
+## 选的面板打开时控制台已经关了：点了之后做的事只用 build（页面），不碰控制台
 func open_cards() -> ItemChooser:
 	close()
-	var target := page
-	return ItemChooser.open(target, func(id: String) -> void: target.apply(target.state.debug_card(id)), "ui.debug.card",
-		ItemChooser.cards(), {"filters": ItemChooser.card_filters(), "toggle": "ui.debug.awakened", "search": "ui.debug.search_card", "columns": 5})
+	var build := page
+	return ItemChooser.open(build, func(id: String) -> void: build.apply(build.state.debug_card(id)), "ui.debug.card",
+		cards(), {"filters": card_filters(), "toggle": "ui.debug.awakened", "search": "ui.debug.search_card", "columns": 5})
 
 
 ## 拿一张效果牌：每种列一个按钮，点了进手牌
 func open_items() -> ItemChooser:
 	close()
-	var target := page
-	return ItemChooser.open(target, func(id: String) -> void: target.apply(target.state.debug_item(id)), "ui.debug.item", ItemChooser.items())
+	var build := page
+	return ItemChooser.open(build, func(id: String) -> void: build.apply(build.state.debug_item(id)), "ui.debug.item", items())
 
 
 ## 指定下一个事件：每个事件一个按钮；下一个事件的回合摆出的两个里有它
 func open_events() -> ItemChooser:
 	close()
-	var target := page
+	var build := page
 	var pick := func(id: String) -> void:
-		if target.apply(target.state.debug_event(id)):
-			target.toast(target.tr("ui.event.next") % EventDB.event_name(id))
-	return ItemChooser.open(target, pick, "ui.debug.next_event", ItemChooser.events())
+		if build.apply(build.state.debug_event(id)):
+			build.toast(build.tr("ui.event.next") % EventDB.event_name(id))
+	return ItemChooser.open(build, pick, "ui.debug.next_event", events())
 
 
 ## 给一条天赋：全部天赋，按品质筛、按编号和说明搜；已经有了、正摆着、删掉了的灰着。拿到的是额外的天赋（来源是调试），飞到牌子的"+N"，拿到时的效果照做
 func open_talents() -> ItemChooser:
 	close()
-	var target := page
+	var build := page
 	var player := state
-	return ItemChooser.open(target, func(id: String) -> void: target.apply(target.state.debug_talent(id)), "ui.debug.talent",
-		ItemChooser.talents(func(id): return player.talent_pool.left(id) > 0), {"filters": ItemChooser.talent_filters(), "search": "ui.debug.search_talent",
+	return ItemChooser.open(build, func(id: String) -> void: build.apply(build.state.debug_talent(id)), "ui.debug.talent",
+		talents(func(id): return player.talent_pool.left(id) > 0), {"filters": talent_filters(), "search": "ui.debug.search_talent",
 		"columns": 2})
 
 
 ## 指定下一次天赋：同上的面板（已经有了、删掉了的灰着）；下一次摆天赋时第一张是它
 func open_next_talent() -> ItemChooser:
 	close()
-	var target := page
+	var build := page
 	var player := state
 	var pick := func(id: String) -> void:
-		if target.apply(target.state.debug_next_talent(id)):
-			target.toast(target.tr("ui.debug.next_talent_set") % id)
-	return ItemChooser.open(target, pick, "ui.debug.next_talent", ItemChooser.talents(player.can_get_talent),
-		{"filters": ItemChooser.talent_filters(), "search": "ui.debug.search_talent", "columns": 2})
+		if build.apply(build.state.debug_next_talent(id)):
+			build.toast(build.tr("ui.debug.next_talent_set") % id)
+	return ItemChooser.open(build, pick, "ui.debug.next_talent", talents(player.can_get_talent),
+		{"filters": talent_filters(), "search": "ui.debug.search_talent", "columns": 2})
 
 
 func _build() -> void:
@@ -134,7 +141,7 @@ func _build() -> void:
 	box.emblem_icon = preload("res://assets/ui/icons/debug.png")
 	Dialog.add_close_button(box, close)
 	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 26 if touch else 18)
+	rows.add_theme_constant_override("separation", ROWS_GAP[touch])
 	column.add_child(rows)
 	_life = _button("ui.debug.life", add_life)
 	rows.add_child(_group("ui.debug.resources", [_button("ui.debug.gold_10", add_gold.bind(10)), _button("ui.debug.gold_50", add_gold.bind(50)),
@@ -148,7 +155,7 @@ func _build() -> void:
 	_more.name = "More"
 	_bot_to = _button("ui.debug.bot_to", func(): bot_to(target))
 	for small in [_less, _more]:
-		small.custom_minimum_size.x = 96 if global_var.touch else 64
+		small.custom_minimum_size.x = SMALL_W[global_var.touch]
 	rows.add_child(_group("ui.debug.bot", [_button("ui.debug.bot_round", func(): bot_to(state.turn + 1)), _less, _bot_to, _more]))
 	rows.add_child(_group("ui.debug.cards", [_button("ui.debug.card", open_cards), _button("ui.debug.item", open_items)]))
 	rows.add_child(_group("ui.debug.talents", [_button("ui.debug.next_talent", open_next_talent), _button("ui.debug.talent", open_talents),
@@ -160,8 +167,8 @@ func _build() -> void:
 func _group(key: String, buttons: Array) -> HBoxContainer:
 	var touch: bool = global_var.touch
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 24 if touch else 16)
-	var label := UiLabel.make(tr(key), UiStyle.SERIF_HEAVY, 28 if touch else 24, UiStyle.GOLD)
+	row.add_theme_constant_override("separation", ROW_GAP[touch])
+	var label := UiLabel.make(tr(key), UiStyle.SERIF_HEAVY, LABEL_FONT[touch], UiStyle.GOLD)
 	label.custom_minimum_size.x = LABEL_W[touch]
 	label.size_flags_vertical = SIZE_SHRINK_CENTER
 	row.add_child(label)
@@ -172,7 +179,7 @@ func _group(key: String, buttons: Array) -> HBoxContainer:
 
 func _button(key: String, action: Callable) -> UiButton:
 	var touch: bool = global_var.touch
-	var button := UiButton.make(key, &"SmallButton", Vector2(0, BUTTON_H[touch]), 28 if touch else 22)
+	var button := UiButton.make(key, &"SmallButton", Vector2(0, BUTTON_H[touch]), BUTTON_FONT[touch])
 	button.name = key.get_slice(".", 2).to_pascal_case()
 	button.add_theme_constant_override("h_separation", 10)
 	button.touch_hit = true
@@ -191,3 +198,64 @@ func _show_state() -> void:
 		_bot_to.disabled = target <= state.turn
 		_less.disabled = target <= state.turn + 1
 		_more.disabled = target >= run.rounds()
+
+
+# ---------- 选的面板的条目和筛选（ItemChooser 的 entries、filters）----------
+
+## 效果牌：每种一项
+static func items() -> Array:
+	return ItemDB.all().keys().map(func(id): return {"id": id, "text": ItemDB.item_name(id)})
+
+
+## 事件：每个一项
+static func events() -> Array:
+	return EventDB.all().keys().map(func(id): return {"id": id, "text": EventDB.event_name(id)})
+
+
+## 卡牌：角色、装备、衍生卡，按星级（同一星级按卡牌的先后），角色带觉醒版
+static func cards() -> Array:
+	var found := []
+	for star in range(1, 6):
+		for id in CardDB.all().keys() + CardDB.all_derived().keys():
+			var card := CardDB.card(id)
+			if card.star != star:
+				continue
+			var kind: String = "derived" if CardDB.is_derived(id) else card.type
+			var entry := {"id": id, "text": _card_text(id), "tags": {"kind": kind, "star": star}, "search": CardDB.card_name(id)}
+			if kind == "character" and CardDB.awakened_id(id) != "":
+				entry.alt = {"id": CardDB.awakened_id(id), "text": _card_text(CardDB.awakened_id(id))}
+			found.append(entry)
+	return found
+
+
+## 卡牌的筛选：类型（角色、装备、衍生卡）、星级
+static func card_filters() -> Array:
+	var stars := [["", {"text": UiLabel.translate("ui.debug.all")}]]
+	for star in range(1, 6):
+		stars.append([star, {"stars": star}])
+	return [
+		{"key": "kind", "values": [["character", {"text": UiLabel.translate("ui.debug.kind_character")}],
+			["equipment", {"text": UiLabel.translate("ui.debug.kind_equipment")}],
+			["derived", {"text": UiLabel.translate("ui.debug.kind_derived")}]]},
+		{"key": "star", "values": stars},
+	]
+
+
+## 天赋：全部（按 id），按钮上是图标、id 和说明；can_take(id) 为假的灰着
+static func talents(can_take: Callable) -> Array:
+	var ids := TalentDB.solo().keys()
+	ids.sort()
+	return ids.map(func(id): return {"id": id, "text": "%s  %s" % [id, TalentDB.desc(id)], "icon": TalentBadge.texture(id),
+		"tags": {"quality": int(TalentDB.talent(id).quality)}, "disabled": not can_take.call(id)})
+
+
+## 天赋的筛选：品质（银、金、彩）
+static func talent_filters() -> Array:
+	var values := [["", {"text": UiLabel.translate("ui.debug.all")}]]
+	for quality in [1, 2, 3]:
+		values.append([quality, {"text": UiLabel.translate("ui.debug.quality_%d" % quality)}])
+	return [{"key": "quality", "values": values}]
+
+
+static func _card_text(id: String) -> String:
+	return "%s %d★" % [CardDB.card_name(id), CardDB.card(id).star]

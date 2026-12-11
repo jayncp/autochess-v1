@@ -6,14 +6,22 @@ extends Modal
 ## 搜索框里有字时按它找（不分大小写），不管筛选（筛选那几排淡下去），开关照常；清空了回到筛选。
 ## 每一项是 {id, text, icon（可以没有）, tags: {筛选的键: 值}, alt: 开关开着时换成的 {id, text}（没有就不变）, disabled（灰着），
 ## search: 搜索框按什么找（没有就按 text）}。按钮的名字是 id（开关开着时也是原来的 id）。
-## 现在用它的：拿一张牌（cards：类型、星级，觉醒版，按卡名搜）、拿一张效果牌（items）、给一条天赋、指定下一次天赋（talents：品质，
-## 按编号和说明搜）、指定下一个事件（events）。效果牌、事件的条目少，没有搜索框。
+## 现在用它的：调试控制台的拿一张牌（类型、星级，觉醒版，按卡名搜）、拿一张效果牌、给一条天赋、指定下一次天赋（品质，
+## 按编号和说明搜）、指定下一个事件。效果牌、事件的条目少，没有搜索框。条目和筛选由 DebugConsole 列。
 
 const WIDTH := {false: 1240.0, true: 1640.0}
 const LIST_HEIGHT := {false: 560.0, true: 520.0}
 const BUTTON_H := {false: 60.0, true: 96.0}
 const FILTER_H := {false: 48.0, true: 64.0}
 const SEARCH_W := {false: 300.0, true: 380.0}
+
+## 筛选那几排里的空、筛选的块最窄多宽、按钮的行距、字号、图标的宽、带图标的按钮的字号（PC、手机）
+const FILTER_GAP := {false: 12, true: 24}
+const CHIP_MIN := {false: 0.0, true: HitButton.HIT}
+const ROW_GAP := {false: 12, true: 26}
+const FONT := {false: 22, true: 26}
+const ICON_W := {false: 44, true: 56}
+const ICON_FONT := {false: 18, true: 22}
 
 var _on_pick: Callable
 var _title := ""
@@ -50,65 +58,6 @@ static func open(parent: Node, on_pick: Callable, title: String, entries: Array,
 	chooser._build()
 	parent.add_child(chooser)
 	return chooser
-
-
-## 效果牌：每种一项
-static func items() -> Array:
-	return ItemDB.all().keys().map(func(id): return {"id": id, "text": ItemDB.item_name(id)})
-
-
-## 事件：每个一项
-static func events() -> Array:
-	return EventDB.all().keys().map(func(id): return {"id": id, "text": EventDB.event_name(id)})
-
-
-## 卡牌：角色、装备、衍生卡，按星级（同一星级按卡牌的先后），角色带觉醒版
-static func cards() -> Array:
-	var found := []
-	for star in range(1, 6):
-		for id in CardDB.all().keys() + CardDB.all_derived().keys():
-			var card := CardDB.card(id)
-			if card.star != star:
-				continue
-			var kind: String = "derived" if CardDB.is_derived(id) else card.type
-			var entry := {"id": id, "text": _card_text(id), "tags": {"kind": kind, "star": star}, "search": CardDB.card_name(id)}
-			if kind == "character" and CardDB.awakened_id(id) != "":
-				entry.alt = {"id": CardDB.awakened_id(id), "text": _card_text(CardDB.awakened_id(id))}
-			found.append(entry)
-	return found
-
-
-## 卡牌的筛选：类型（角色、装备、衍生卡）、星级
-static func card_filters() -> Array:
-	var stars := [["", {"text": UiLabel.translate("ui.debug.all")}]]
-	for star in range(1, 6):
-		stars.append([star, {"stars": star}])
-	return [
-		{"key": "kind", "values": [["character", {"text": UiLabel.translate("ui.debug.kind_character")}],
-			["equipment", {"text": UiLabel.translate("ui.debug.kind_equipment")}],
-			["derived", {"text": UiLabel.translate("ui.debug.kind_derived")}]]},
-		{"key": "star", "values": stars},
-	]
-
-
-## 天赋：全部（按 id），按钮上是图标、id 和说明；can_take(id) 为假的灰着
-static func talents(can_take: Callable) -> Array:
-	var ids := TalentDB.solo().keys()
-	ids.sort()
-	return ids.map(func(id): return {"id": id, "text": "%s  %s" % [id, TalentDB.desc(id)], "icon": TalentBadge.texture(id),
-		"tags": {"quality": int(TalentDB.talent(id).quality)}, "disabled": not can_take.call(id)})
-
-
-## 天赋的筛选：品质（银、金、彩）
-static func talent_filters() -> Array:
-	var values := [["", {"text": UiLabel.translate("ui.debug.all")}]]
-	for quality in [1, 2, 3]:
-		values.append([quality, {"text": UiLabel.translate("ui.debug.quality_%d" % quality)}])
-	return [{"key": "quality", "values": values}]
-
-
-static func _card_text(id: String) -> String:
-	return "%s %d★" % [CardDB.card_name(id), CardDB.card(id).star]
 
 
 ## 这一项现在点了是哪个 id（开关开着、有 alt 时是 alt 的）
@@ -154,16 +103,16 @@ func _build() -> void:
 	for row in _filters:
 		_chosen[row.key] = row.values[0][0]
 		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 24 if touch else 12)
+		line.add_theme_constant_override("separation", FILTER_GAP[touch])
 		var chips := HBoxContainer.new()
-		chips.add_theme_constant_override("separation", 24 if touch else 12)
+		chips.add_theme_constant_override("separation", FILTER_GAP[touch])
 		line.add_child(chips)
 		_filter_rows.append(chips)
 		var group := ButtonGroup.new()
 		for value in row.values:
 			var chip := FilterOption.new(value[1], FILTER_H[touch], false)
 			# 手机上一样宽（不小于点击范围），相邻的点击范围不重叠
-			chip.custom_minimum_size.x = maxf(chip.natural_width, HitButton.HIT if touch else 0.0)
+			chip.custom_minimum_size.x = maxf(chip.natural_width, CHIP_MIN[touch])
 			chip.name = "Filter_%s_%s" % [row.key, value[0]]
 			chip.set_meta("value", value[0])
 			chip.button_group = group
@@ -196,11 +145,11 @@ func _build() -> void:
 	grid.columns = _columns
 	grid.size_flags_horizontal = SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 26 if touch else 12)
+	grid.add_theme_constant_override("v_separation", ROW_GAP[touch])
 	scroll.add_child(grid)
 	var width: float = (WIDTH[touch] - 160 - 20) / _columns - 16
 	for entry in _entries:
-		var button := UiButton.make(entry.text, &"", Vector2(width, BUTTON_H[touch]), 26 if touch else 22)
+		var button := UiButton.make(entry.text, &"", Vector2(width, BUTTON_H[touch]), FONT[touch])
 		button.name = entry.id
 		button.set_meta("entry", entry)
 		button.disabled = entry.get("disabled", false)
@@ -209,10 +158,10 @@ func _build() -> void:
 		if entry.has("icon"):
 			button.icon = entry.icon
 			button.expand_icon = false
-			button.add_theme_constant_override("icon_max_width", 56 if touch else 44)
+			button.add_theme_constant_override("icon_max_width", ICON_W[touch])
 			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			button.add_theme_font_size_override("font_size", 22 if touch else 18)
+			button.add_theme_font_size_override("font_size", ICON_FONT[touch])
 		button.pressed.connect(_pick.bind(button))
 		grid.add_child(button)
 		_buttons.append(button)

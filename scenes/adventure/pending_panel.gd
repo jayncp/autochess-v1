@@ -12,14 +12,20 @@ const PAD := 24.0
 var state: RunState
 ## 卡包的牌左边从哪里开始（本身的坐标，card_xs 算出来的）："选 1 张，获得 N 张"写在它左边的空里
 var cards_left := 0.0
+## 现在画的是哪一项（变了才重画）
+var _key := ""
 
 
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 
-## 按待选的牌重画；没有待选的牌时藏起来
+## 按待选的牌重画（最上面那项没变就不动）；没有待选的牌时藏起来
 func show_state(state_: RunState) -> void:
+	var key := var_to_str(state_.card_offer())
+	if state_ == state and key == _key:
+		return
+	_key = key
 	state = state_
 	visible = not state.card_offer().is_empty()
 	queue_redraw()

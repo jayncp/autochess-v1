@@ -1424,7 +1424,6 @@ func _event_shots(manager: Node) -> void:
 	state.turn = 6
 	run.foes = [ADV_FOES[1].duplicate()]
 	run.foes[0].merge({"pack": "", "elite": "elite", "tier": 11}, true)
-	page.foe_row.set_meta("key", [])
 	page.refresh()
 	await _frames(4)
 	await _shot("adv_elite_build")

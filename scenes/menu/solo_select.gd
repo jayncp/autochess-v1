@@ -26,6 +26,9 @@ const SWORDS := preload("res://assets/ui/icons/on_engage.png")
 const CHECK := preload("res://assets/ui/icons/check.png")
 const RECORD := preload("res://assets/ui/icons/record.png")
 
+## 按钮的高（PC、手机）
+const BUTTON_H := {false: 74.0, true: HitButton.PHONE_BUTTON}
+
 ## 存着的一局能不能继续（RunSave.check）：""、none、broken、newer、old、rules
 var reason := ""
 ## 能继续时这一局的概要（RunSave.summary）
@@ -269,6 +272,6 @@ func _separator() -> ColorRect:
 
 
 func _button(key: String, primary: bool) -> UiButton:
-	var button := UiButton.make(key, &"PrimaryButton" if primary else &"", Vector2(260, HitButton.PHONE_BUTTON if global_var.touch else 74.0), 30)
+	var button := UiButton.make(key, &"PrimaryButton" if primary else &"", Vector2(260, BUTTON_H[global_var.touch]), 30)
 	button.touch_hit = true
 	return button

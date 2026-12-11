@@ -13,6 +13,9 @@ const LEGEND := [["round_talent", "ui.adventure.mark_talent"], ["round_event", "
 	["round_elite", "ui.adventure.mark_elite"], ["round_final", "ui.adventure.mark_final"], ["round_win", "ui.adventure.win"],
 	["round_draw", "ui.adventure.draw"], ["round_loss", "ui.adventure.loss"]]
 
+## 回合进度的图标多大（PC、手机）
+const TRACK_ICON := {false: 42.0, true: 46.0}
+
 var run: AdventureRun
 ## 牌子在画布上的范围（面板挂在它上面，尖角指着它的中间）
 var anchor := Rect2()
@@ -78,7 +81,7 @@ func _build() -> void:
 	spacer.size_flags_horizontal = SIZE_EXPAND_FILL
 	head.add_child(spacer)
 	column.add_child(head)
-	track.icon = 46.0 if global_var.touch else 42.0
+	track.icon = TRACK_ICON[global_var.touch]
 	track.show_run(run)
 	column.add_child(track)
 	column.add_child(_talents())

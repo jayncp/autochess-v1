@@ -1,3 +1,4 @@
+class_name AdventureBuild
 extends Control
 ## 冒险模式的备战页面（计划 docs/plans/shop-build-dev.md、adventure-ui-dev.md，交互规则 docs/plans/shop-build-ui.md、adventure-mvp-ui.md，
 ## 样稿 design-workspace/mockups/shop/、mockups/adventure/）：
@@ -56,6 +57,15 @@ const RETRY_ICON := preload("res://assets/ui/icons/refresh.png")
 const REWIND_ICON := preload("res://assets/ui/icons/back.png")
 const CROWN := preload("res://assets/ui/adventure/crown.png")
 const BROKEN_HEART := preload("res://assets/ui/adventure/life_sealed.png")
+
+## 队列、手牌离两边多远；商店、细栏离左边多远；牌子比卖出那一条窄多少（PC、手机）
+const SIDE := {false: 40.0, true: 20.0}
+const SHOP_INSET := {false: 16.0, true: 8.0}
+const PLAQUE_INSET := {false: 20.0, true: 16.0}
+## 战斗区：图标按钮之间的空、开始战斗的宽和字号
+const ICON_GAP := {false: 18, true: 24}
+const START_WIDTH := {false: 290, true: 320}
+const START_FONT := {false: 32, true: 34}
 
 var run: AdventureRun
 var state: RunState:
@@ -238,10 +248,7 @@ func refresh(events: Array = []) -> void:
 			minis[i].show_offer(state, i)
 	plaque.show_run(run)
 	_fly_extras(events)
-	var foe_key := [state.turn, run.picked, run.foes.map(func(f): return f.code)]
-	if foe_row.get_meta("key", []) != foe_key:
-		foe_row.set_meta("key", foe_key)
-		foe_row.show_run(run)
+	foe_row.show_run(run)
 	_show_buttons()
 
 
@@ -367,10 +374,7 @@ func _show_pending() -> void:
 	var head := state.card_offer()
 	board.show_shop = not collapsed and head.is_empty()
 	shop_frame.visible = not collapsed and head.is_empty()
-	var key := var_to_str(head)
-	if pending_panel.get_meta("key", "") != key:
-		pending_panel.set_meta("key", key)
-		pending_panel.show_state(state)
+	pending_panel.show_state(state)
 	var count: int = head.get("cards", []).size()
 	var card_w := CardFace.WIDTH * board.shop_scale
 	var y := _shop_rect.position.y + SHOP_PAD.top + (_shop_rect.size.y - SHOP_PAD.top - SHOP_PAD.bottom - ShopOffer.height(board.shop_scale)) / 2 \
@@ -706,7 +710,7 @@ func _layout() -> void:
 	var x0: float = safe.left
 	var x1: float = size.x - safe.right
 	var bottom: float = size.y - maxf(MARGIN, safe.bottom)
-	var side := 20.0 if touch else 40.0
+	var side: float = SIDE[touch]
 	var right_w: float = RIGHT_W[touch]
 
 	# 齿轮下面是收起 / 展开商店，再下面是调试
@@ -724,7 +728,7 @@ func _layout() -> void:
 
 	# 商店和经济区
 	var econ_rect := Rect2(x1 - float(GEAR_STRIP[touch]) - right_w + 10, MARGIN + safe.top, right_w - 10, 0)
-	var shop_left := x0 + (8.0 if touch else 16.0)
+	var shop_left: float = x0 + SHOP_INSET[touch]
 	var shop_w := econ_rect.position.x - 22 - shop_left
 	var room := shop_w - 2 * SHOP_PAD.x - SHOP_SEP
 	var count := state.shop.size()
@@ -804,7 +808,7 @@ func _layout() -> void:
 	board.gain_origin = size / 2
 
 	# 左下角的牌子：贴着手牌这一排的底
-	var plaque_w := corner - (16.0 if touch else 20.0)
+	var plaque_w: float = corner - PLAQUE_INSET[touch]
 	var plaque_h := RunPlaque.height_for()
 	plaque.size = Vector2(plaque_w, plaque_h)
 	plaque.position = Vector2(x0 + (corner - plaque_w) / 2 + 4.0, hand_y + hand_h - plaque_h)
@@ -852,7 +856,7 @@ func _draw_shop_frame() -> void:
 ## 收起后的细栏（样稿 collapsed_*.png）：左边这批牌的简写（点一下就买，角色和装备之间一道分隔），右边经济区排成一行
 func _layout_bar(x0: float, x1: float, safe: Dictionary) -> void:
 	var touch: bool = global_var.touch
-	var left := x0 + (8.0 if touch else 16.0)
+	var left: float = x0 + SHOP_INSET[touch]
 	shop_bar.position = Vector2(left, MARGIN + safe.top)
 	shop_bar.size = Vector2(x1 - float(GEAR_STRIP[touch]) - left, BAR_HEIGHT[touch])
 	var econ_w := EconPanel.bar_width()
@@ -950,7 +954,7 @@ func _build_battle() -> void:
 	battle.add_child(foe_row)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 24 if touch else 18)
+	row.add_theme_constant_override("separation", ICON_GAP[touch])
 	row.mouse_filter = MOUSE_FILTER_IGNORE
 	for icon in ["eye", "compass", "sort"]:
 		var button := HitButton.make(load("res://assets/ui/icons/%s.png" % icon), ICON_BUTTON[touch])
@@ -968,8 +972,8 @@ func _build_battle() -> void:
 	battle.add_child(row)
 	start_button.text = "ui.adventure.pick"
 	start_button.theme_type_variation = &"PrimaryButton"
-	start_button.custom_minimum_size = Vector2(320 if touch else 290, START_HEIGHT[touch])
-	start_button.add_theme_font_size_override("font_size", 34 if touch else 32)
+	start_button.custom_minimum_size = Vector2(START_WIDTH[touch], START_HEIGHT[touch])
+	start_button.add_theme_font_size_override("font_size", START_FONT[touch])
 	start_button.size_flags_horizontal = SIZE_SHRINK_CENTER
 	start_button.touch_hit = true
 	start_button.pressed.connect(_on_start_pressed)

@@ -737,7 +737,6 @@ func _check_event() -> void:
 	var foes := run.foes.duplicate(true)
 	run.foes = [STRONG.duplicate()]
 	run.foes[0].merge({"pack": "", "elite": "elite"}, true)
-	page.foe_row.set_meta("key", [])
 	page.refresh()
 	var labels: Array = page.foe_row.find_children("*", "Label", true, false).map(func(l): return l.text)
 	if page.foe_row.get_child_count() != 3 or not "ui.adventure.tier_elite" in labels:
@@ -750,7 +749,6 @@ func _check_event() -> void:
 	for opened in layers:
 		opened.close()
 	run.foes = foes
-	page.foe_row.set_meta("key", [])
 	page.refresh()
 	var chooser: ItemChooser = page.open_console().open_events()
 	await runner._frames(1)

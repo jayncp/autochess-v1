@@ -23,6 +23,8 @@ var disabled := false:
 ## 点击范围往上、往下多伸出的距离（手机上由页面给；PC 是 0）
 var hit_up := 0.0
 var hit_down := 0.0
+## 现在摆的是哪一回合、选了哪个、哪几个对手（变了才重新摆）
+var _key := ""
 var _pressing := false
 var _hover := false
 
@@ -80,7 +82,12 @@ func _draw() -> void:
 	draw_style_box(box, Rect2(rect.position.x - 6, rect.position.y + hit_up - 4, rect.size.x + 12, rect.size.y - hit_up - hit_down + 8))
 
 
+## 按这一回合的对手摆（回合、选了哪个、对手都没变就不动）
 func show_run(run: AdventureRun) -> void:
+	var key := var_to_str([run.player.turn, run.picked, run.foes])
+	if key == _key:
+		return
+	_key = key
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()

@@ -29,7 +29,8 @@ const HOVER_LIFT := 6.0
 const GAIN_STAGGER := 0.1
 const GAIN_FLY := 0.25
 
-var page
+## 冒险的备战页面：每个操作的结果交给它（apply）
+var page: AdventureBuild
 var state: RunState:
 	get:
 		return page.state

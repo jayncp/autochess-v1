@@ -26,6 +26,12 @@ const GAP_ROW := 20.0
 const WAIT_NOTES := {"pending_talent": "ui.adventure.talent_first", "pending_event": "ui.adventure.event_first",
 	"pending_cards": "ui.adventure.cards_first"}
 
+## 左边信息那一列的行距、"选这个"的高、两边留的空、我方那一行往下压多少（PC、手机）
+const INFO_GAP := {false: 12, true: 14}
+const PICK_H := {false: 76.0, true: HitButton.PHONE_BUTTON}
+const SIDE := {false: 24.0, true: 8.0}
+const OWN_INSET := {false: 18.0, true: 12.0}
+
 var run: AdventureRun
 var view := false
 var peek: CardPeek
@@ -113,7 +119,7 @@ func _build_row(i: int) -> Dictionary:
 	var info := VBoxContainer.new()
 	info.mouse_filter = MOUSE_FILTER_IGNORE
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	info.add_theme_constant_override("separation", 14 if touch else 12)
+	info.add_theme_constant_override("separation", INFO_GAP[touch])
 	var elite: String = foe.get("elite", "")
 	info.add_child(TierBadge.make(strong, 26, true, elite != ""))
 	var reward := HBoxContainer.new()
@@ -137,7 +143,7 @@ func _build_row(i: int) -> Dictionary:
 	if view:
 		info.add_child(_picked_tag())
 	else:
-		var button := UiButton.make("ui.adventure.pick_this", &"PrimaryButton", Vector2(INFO[touch], HitButton.PHONE_BUTTON if touch else 76.0))
+		var button := UiButton.make("ui.adventure.pick_this", &"PrimaryButton", Vector2(INFO[touch], PICK_H[touch]))
 		button.name = "Pick%d" % i
 		button.touch_hit = true
 		var why := run.can_pick(i)
@@ -180,7 +186,7 @@ func _layout() -> void:
 	var x0: float = safe.left
 	var x1: float = size.x - safe.right
 	var bottom: float = size.y - maxf(14.0, safe.bottom)
-	var side := 8.0 if touch else 24.0
+	var side: float = SIDE[touch]
 	var left := x0 + side
 	var right := x1 - side
 	_head.position = Vector2(x0 + GameMenu.GEAR_INSET.x, HitButton.top_inset() + safe.top)
@@ -222,8 +228,8 @@ func _layout() -> void:
 		row.panel.set_meta("empty", empty)
 		row.panel.queue_redraw()
 		y += row_h + GAP_ROW
-	_own.position = Vector2(left + PAD.x, bottom - own_h + (12.0 if touch else 18.0))
-	_own.size = Vector2(right - left - PAD.x, own_h - (12.0 if touch else 18.0))
+	_own.position = Vector2(left + PAD.x, bottom - own_h + OWN_INSET[touch])
+	_own.size = Vector2(right - left - PAD.x, own_h - OWN_INSET[touch])
 
 
 ## 查看对手时按钮的位置："已选定"（绿色的框）

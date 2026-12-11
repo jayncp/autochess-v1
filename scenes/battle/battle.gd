@@ -17,6 +17,9 @@ const RESULT_COLORS := {2: [Color.WHITE, Color(1, 0.914, 0.69), Color(0.851, 0.6
 	1: [Color("fff0ec"), Color("ffb4a4"), Color("d9483a")], 3: [Color.WHITE, Color("dfe4ee"), Color("8e96a8")]}
 const HEART := preload("res://assets/ui/adventure/life_full.png")
 
+## 结束时的按钮的高（PC、手机）
+const BUTTON_H := {false: 86.0, true: HitButton.PHONE_PRIMARY}
+
 ## 开战的一方给的选项（SceneManager 在加进场景树之前设好）：
 ## - sim：算好的结算（BattleSim.simulate 的结果，对手是第 1 方），不给就按 global_var 的阵容现算；
 ## - ending：Callable(winner) -> 结束时放什么 {mark: 结果上面的图标（assets/ui/adventure/ 的名字）, reward: 原因后面的卡包,
@@ -230,7 +233,7 @@ func _fill_buttons(specs: Array) -> void:
 	_buttons.add_theme_constant_override("separation", 48 if specs.size() < 3 else 28)
 	for spec in specs:
 		var style: StringName = {"primary": &"PrimaryButton", "danger": &"DangerButton"}.get(spec.get("style", "plain"), &"")
-		var button := UiButton.make("", style, Vector2(300, HitButton.PHONE_PRIMARY if touch else 86.0))
+		var button := UiButton.make("", style, Vector2(300, BUTTON_H[touch]))
 		button.name = String(spec.get("name", spec.text.get_slice(".", 2).capitalize().replace(" ", "")))
 		button.touch_hit = true
 		button.focus_mode = FOCUS_NONE

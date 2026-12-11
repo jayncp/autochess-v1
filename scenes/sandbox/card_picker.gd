@@ -26,6 +26,11 @@ const PHONE_SEARCH_MIN := 150.0
 const GAP := 18.0
 const DRAG_DISTANCE := 16.0
 
+## 上面那一排之间的空、勾选块的高、搜索框最窄多宽（PC、手机）
+const HEAD_SEP := {false: HEAD_GAP, true: 0}
+const CHIP_H := {false: 44.0, true: PHONE_CHIP.y}
+const SEARCH_MIN := {false: 260.0, true: PHONE_SEARCH_MIN}
+
 var tab := "character"
 var stars := []
 var races := []
@@ -68,9 +73,9 @@ func _ready() -> void:
 	add_child(column)
 	var touch := global_var.touch
 	_head.custom_minimum_size.y = HEAD_HEIGHT[touch] - 16
-	_head.add_theme_constant_override("separation", 0 if touch else HEAD_GAP)
+	_head.add_theme_constant_override("separation", HEAD_SEP[touch])
 	column.add_child(_head)
-	var chip_height := PHONE_CHIP.y if touch else 44.0
+	var chip_height: float = CHIP_H[touch]
 
 	var group := ButtonGroup.new()
 	for type in ["character", "equipment"]:
@@ -87,7 +92,7 @@ func _ready() -> void:
 		_head.add_child(_cell(filter_button))
 	# 星级、种族的勾选块不画勾选框（星级到 5★ 以后一行放不下），勾上时是金框
 	for row in [_star_row, _race_row]:
-		row.add_theme_constant_override("separation", 0 if touch else HEAD_GAP)
+		row.add_theme_constant_override("separation", HEAD_SEP[touch])
 	var all := FilterOption.new({"text": tr("ui.sandbox.all_stars")}, chip_height, false)
 	all.pressed.connect(_clear_stars)
 	_star_row.add_child(_cell(all))
@@ -106,7 +111,7 @@ func _ready() -> void:
 		option.pressed.connect(_toggle_race.bind(race))
 		_race_row.add_child(_cell(option))
 		_races[race] = option
-	var search_box := SearchBox.make("ui.sandbox.search_hint", PHONE_SEARCH_MIN if touch else 260.0)
+	var search_box := SearchBox.make("ui.sandbox.search_hint", SEARCH_MIN[touch])
 	search_box.text_changed.connect(_on_search_changed)
 	if touch:
 		# 手机：勾选块排在顶栏里，搜索框占剩下的宽；放不下时收进"筛选"按钮（fit_head）

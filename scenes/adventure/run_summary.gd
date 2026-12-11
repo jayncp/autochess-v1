@@ -22,6 +22,10 @@ const LOOKS := {
 	"clear": {"title": "ui.adventure.clear", "icon": "round_final", "colors": [Color.WHITE, Color(1, 0.914, 0.69), Color(0.851, 0.659, 0.29)], "line": UiStyle.GOLD},
 }
 
+## 阵容码、底下的大按钮的高（PC、手机）
+const CODE_H := {false: 66.0, true: HitButton.PHONE_BUTTON}
+const BUTTON_H := {false: 84.0, true: HitButton.PHONE_PRIMARY}
+
 var run: AdventureRun
 var info := {}
 ## 这一局的对局记录文件；没有（没写文件）是 ""，不放"对局记录"
@@ -173,7 +177,7 @@ func _lineup_row(line: Color) -> PanelContainer:
 		row.add_child(portrait)
 	var code := _button("ui.adventure.lineup_code", CODE, false)
 	code.name = "LineupCode"
-	code.custom_minimum_size = Vector2(220, HitButton.PHONE_BUTTON if global_var.touch else 66.0)
+	code.custom_minimum_size = Vector2(220, CODE_H[global_var.touch])
 	code.add_theme_font_size_override("font_size", 26)
 	code.size_flags_vertical = SIZE_SHRINK_CENTER
 	code.pressed.connect(func(): LineupCodePanel.open(self, {2: info.lineup}, 2, false))
@@ -202,7 +206,7 @@ func _block(line: Color) -> PanelContainer:
 
 
 func _button(key: String, icon: Texture2D, primary: bool) -> UiButton:
-	var button := UiButton.make(key, &"PrimaryButton" if primary else &"", Vector2(300, HitButton.PHONE_PRIMARY if global_var.touch else 84.0), 34)
+	var button := UiButton.make(key, &"PrimaryButton" if primary else &"", Vector2(300, BUTTON_H[global_var.touch]), 34)
 	button.icon = icon
 	button.touch_hit = true
 	button.focus_mode = FOCUS_NONE
