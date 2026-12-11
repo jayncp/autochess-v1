@@ -460,11 +460,6 @@ impl Prices {
         let economy = &self.economy;
         py.detach(|| lineups.par_iter().map(|(wants, units)| economy.cost(wants, *units)).collect())
     }
-
-    /// 记住了多少种算过的结果
-    fn cached(&self) -> usize {
-        self.economy.cached()
-    }
 }
 
 #[pymodule]

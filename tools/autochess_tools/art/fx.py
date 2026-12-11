@@ -152,7 +152,6 @@ SKILLS = {
         + sparkle(42, 5, 3),
     },
 }
-ROTATED = ["rage"]
 
 # 词条：图标（48 网格）和所属种族的颜色
 KEYWORDS = {

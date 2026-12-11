@@ -149,6 +149,3 @@ class Prices:
 
     def costs(self, lineups: Sequence[tuple[Sequence[tuple[int, int, int]], int]]) -> list[float]:
         """一批阵容的期望花费（含买卡）。每套是（要的卡 [(类型 0 角色 / 1 装备, 星级, 张数), ...]，上阵人数）；凑不齐是 inf。"""
-
-    def cached(self) -> int:
-        """记住了多少种算过的结果。"""

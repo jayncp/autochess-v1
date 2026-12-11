@@ -170,7 +170,6 @@ ICONS64 = {
 W, H, R = 300, 420, 18
 MARGIN = 32  # 和角色卡的边框图一样四周留空（cards 的 ornaments.MARGIN）
 ZOOM = 2
-ART_CENTER = (150, 139)  # 卡图（228 见方）的中心
 BANNER = (7, 253, 286, 54)  # 名字的横幅
 SCROLL = (19, 317, 262, 84)  # 说明的羊皮纸框
 

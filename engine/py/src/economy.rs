@@ -64,10 +64,6 @@ impl Economy {
         value
     }
 
-    pub fn cached(&self) -> usize {
-        self.cache.read().expect("没有线程会在持锁时出错").len()
-    }
-
     /// 状态是（等级，每种卡还缺几张），缺的张数写成混合进制数；一次刷新按格子一个一个结算
     fn plan(&self, wants: &[Want], need_level: usize) -> f64 {
         let n = wants.len();
