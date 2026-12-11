@@ -659,11 +659,8 @@ func _run_replay_checks() -> void:
 				if mark not in seen:
 					_failures.append("[replay-%s] 阵容里没有出现 %s，换一个阵容" % [c[0], mark])
 	for c in cases:
-		global_var.battle_card_list_1 = c[1].map(func(u): return u[0])
-		global_var.battle_equip_list_1 = c[1].map(func(u): return u[1])
-		global_var.battle_card_list_2 = c[2].map(func(u): return u[0])
-		global_var.battle_equip_list_2 = c[2].map(func(u): return u[1])
 		var scene: Node = load("res://scenes/battle/battle.tscn").instantiate()
+		scene.options = {"lineups": {1: c[1], 2: c[2]}}
 		root.add_child(scene)
 		var battle_manager: Node = scene.get_node("battle_manager")
 		battle_manager.battle_speed = 1000.0
@@ -765,11 +762,8 @@ func _remove_test_files() -> void:
 
 ## 测回放时长（cli/replay_time.gd）：不真的等，一次播完，记下时长和每个时点；最后的局面照样和 BattleSim 一致
 func _check_measuring(c: Array) -> void:
-	global_var.battle_card_list_1 = c[1].map(func(u): return u[0])
-	global_var.battle_equip_list_1 = c[1].map(func(u): return u[1])
-	global_var.battle_card_list_2 = c[2].map(func(u): return u[0])
-	global_var.battle_equip_list_2 = c[2].map(func(u): return u[1])
 	var scene: Node = load("res://scenes/battle/battle.tscn").instantiate()
+	scene.options = {"lineups": {1: c[1], 2: c[2]}}
 	root.add_child(scene)
 	var battle_manager: Node = scene.get_node("battle_manager")
 	battle_manager.battle_speed = 1.0
@@ -789,11 +783,8 @@ func _check_measuring(c: Array) -> void:
 ## 播放途中跳过：已经播放过的庇护消耗不能在最终局面里重复扣。
 ## 淤泥怪的腐蚀和交战各消耗一层，庇护3 最后剩 1
 func _check_skip_keeps_shelter() -> void:
-	global_var.battle_card_list_1 = ["t_sludge"]
-	global_var.battle_equip_list_1 = [""]
-	global_var.battle_card_list_2 = ["t_shelter_3"]
-	global_var.battle_equip_list_2 = [""]
 	var scene: Node = load("res://scenes/battle/battle.tscn").instantiate()
+	scene.options = {"lineups": {1: [["t_sludge", ""]], 2: [["t_shelter_3", ""]]}}
 	root.add_child(scene)
 	var battle_manager: Node = scene.get_node("battle_manager")
 	for e in battle_manager._result.events:
@@ -811,12 +802,7 @@ func _check_skip_keeps_shelter() -> void:
 
 ## 场景里显示的胜负和双方幸存单位的战力，应与 BattleSim 的结果一致
 func _check_replay(battle_manager: Node, label: String) -> void:
-	var lineups := {1: [], 2: []}
-	for side in [1, 2]:
-		var cards: Array = global_var.battle_card_list_1 if side == 1 else global_var.battle_card_list_2
-		var equips: Array = global_var.battle_equip_list_1 if side == 1 else global_var.battle_equip_list_2
-		for n in cards.size():
-			lineups[side].append([cards[n], equips[n]])
+	var lineups: Dictionary = battle_manager.get_parent().options.lineups
 	var expected := Harness.run(lineups[1], lineups[2])
 	var shown := {"winner": battle_manager.winner}
 	for side in [1, 2]:
@@ -2183,7 +2169,7 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 	run.pick_opponent(1)
 	run.battle()
 	var battle: Control = load("res://scenes/battle/battle.tscn").instantiate()
-	battle.options = {"sim": run.fight.sim, "ending": build.battle_ending}
+	battle.options = {"sim": run.fight.sim, "lineups": {1: run.foe_lineup(1), 2: state.lineup()}, "ending": build.battle_ending}
 	view.add_child(battle)
 	await _frames(2)
 	battle.show_result(run.fight.sim.winner, "")

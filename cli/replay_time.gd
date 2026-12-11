@@ -39,11 +39,8 @@ func _initialize() -> void:
 				team.append([chars[rng.randi() % chars.size()], equips[rng.randi() % equips.size()] if rng.randf() < EQUIP_RATE else ""])
 			lineups.append(team)
 		battles.append(lineups)
-		global_var.battle_card_list_1 = lineups[0].map(func(u): return u[0])
-		global_var.battle_equip_list_1 = lineups[0].map(func(u): return u[1])
-		global_var.battle_card_list_2 = lineups[1].map(func(u): return u[0])
-		global_var.battle_equip_list_2 = lineups[1].map(func(u): return u[1])
 		var scene: Node = load("res://scenes/battle/battle.tscn").instantiate()
+		scene.options = {"lineups": {1: lineups[0], 2: lineups[1]}}
 		root.add_child(scene)
 		var manager: Node = scene.get_node("battle_manager")
 		manager.battle_speed = 1.0

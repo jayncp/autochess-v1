@@ -21,7 +21,9 @@ const HEART := preload("res://assets/ui/adventure/life_full.png")
 const BUTTON_H := {false: 86.0, true: HitButton.PHONE_PRIMARY}
 
 ## 开战的一方给的选项（SceneManager 在加进场景树之前设好）：
-## - sim：算好的结算（BattleSim.simulate 的结果，对手是第 1 方），不给就按 global_var 的阵容现算；
+## - lineups：双方的阵容 {1: 对手, 2: 我方}（BattleSim 的格式，可以带加成的标签），一定要给；
+## - level：来自哪个关卡（闯关，我方打赢了记通关），不给是别的模式；
+## - sim：算好的结算（BattleSim.simulate 的结果，对手是第 1 方），不给就按 lineups 现算；
 ## - ending：Callable(winner) -> 结束时放什么 {mark: 结果上面的图标（assets/ui/adventure/ 的名字）, reward: 原因后面的卡包,
 ##   reward_art: 卡包以外的奖励的图（精英的奖励：事件的图标；有它时不用卡包的卡图）,
 ##   reward_lost: 卡包灰掉、划掉（平局）, buttons: [{text, icon, style（primary 金色、plain、danger 红色）, note: 按钮里的一句说明,

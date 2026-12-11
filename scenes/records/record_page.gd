@@ -110,11 +110,6 @@ func watch(round: Dictionary) -> void:
 	if not RunRecord.same_fight(fight, sim):
 		Dialog.notice(self, tr("ui.dialog.hint"), tr("ui.records.changed"))
 		return
-	global_var.battle_card_list_1 = enemy.map(func(u): return u[0])
-	global_var.battle_equip_list_1 = enemy.map(func(u): return u[1])
-	global_var.battle_card_list_2 = mine.map(func(u): return u[0])
-	global_var.battle_equip_list_2 = mine.map(func(u): return u[1])
-	global_var.battle_level = ""
 	start_battle.emit({"sim": sim, "lineups": {1: enemy, 2: mine}})
 
 
