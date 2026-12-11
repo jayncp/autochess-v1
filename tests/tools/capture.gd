@@ -1758,7 +1758,7 @@ func _polish_record_shots(manager: Node) -> void:
 	var event_row: Variant = record.rounds.filter(func(r): return r.get("event", {}).get("event", "") != "").front()
 	if talent_row:
 		var badge: Control = page.find_child("Round%d" % talent_row.turn, true, false).find_child("Talents", true, false).get_child(0)
-		page.open_popup(badge, RunPlaque.talent_tip([talent_row.talents[0]]))
+		page.open_popup(badge, TalentTip.make([talent_row.talents[0]]))
 		await _frames(3)
 		await _shot("polish_record_talent")
 	if event_row:

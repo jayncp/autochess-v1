@@ -61,7 +61,7 @@ func _build() -> void:
 		var item := HBoxContainer.new()
 		item.add_theme_constant_override("separation", 6)
 		var icon := TextureRect.new()
-		icon.texture = RunPlaque.icon_of(entry[0])
+		icon.texture = RunLook.icon_of(entry[0])
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.custom_minimum_size = Vector2(30, 30)
 		icon.size_flags_vertical = SIZE_SHRINK_CENTER

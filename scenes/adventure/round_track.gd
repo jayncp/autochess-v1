@@ -76,7 +76,7 @@ func _draw() -> void:
 			draw_circle(center, icon * 0.62, Color(1, 0.84, 0.47, 0.25), true, -1, true)
 			draw_arc(center, icon * 0.6, 0, TAU, 40, UiStyle.GOLD, 3, true)
 		var alpha := 0.45 if current == 0 and not past else 1.0
-		draw_texture_rect(RunPlaque.icon_of(name), Rect2(center - Vector2.ONE * s / 2, Vector2.ONE * s), false, Color(1, 1, 1, alpha))
+		draw_texture_rect(RunLook.icon_of(name), Rect2(center - Vector2.ONE * s / 2, Vector2.ONE * s), false, Color(1, 1, 1, alpha))
 		var text := str(r)
 		var font_size := 22 if now else 19
 		var width := UiStyle.SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x

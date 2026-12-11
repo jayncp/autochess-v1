@@ -20,10 +20,6 @@ const TAG_COLORS := {"event": Color("4fd1c5"), "elite": Color("ff8a72"), "final"
 const PRISM: Array[Color] = [Color("ff9ad8"), Color("ffd56e"), Color("8af5c6"), Color("7ab8ff")]
 ## 只剩 1 点生命时心跳的周期
 const BEAT := 1.1
-## PC 悬停的小牌子：宽、离牌子多远、徽章多大
-const TIP_WIDTH := 430.0
-const TIP_GAP := 16.0
-const TIP_BADGE := 64.0
 ## "+N" 的小标签（PC、手机）：大小，压进牌子右边框多少
 const EXTRA := {false: Vector2(34, 24), true: Vector2(40, 28)}
 const EXTRA_INSET := 6.0
@@ -196,14 +192,14 @@ func _draw_track(turn: int, top: float) -> void:
 			if now:
 				draw_texture_rect(_glow, Rect2(center - Vector2.ONE * m, Vector2.ONE * m * 2), false, Color(1, 0.85, 0.5, 0.9))
 			var size_ := m * 1.15
-			draw_texture_rect(icon_of("round_" + mark), Rect2(center - Vector2.ONE * size_ / 2, Vector2.ONE * size_), false)
+			draw_texture_rect(RunLook.icon_of("round_" + mark), Rect2(center - Vector2.ONE * size_ / 2, Vector2.ONE * size_), false)
 		x += m + gap
 
 
 ## 生命：两排（3 + 2），满的、空的、被扣掉的；只剩 1 点时那颗心一跳一跳、发红光
 func _draw_lives(top: float) -> void:
 	var h: float = HEART[global_var.touch]
-	var kinds := hearts_of(run)
+	var kinds := RunLook.hearts_of(run)
 	var rows := [kinds.slice(0, 3), kinds.slice(3)]
 	var beat := 0.0
 	if run.player.life == 1:
@@ -217,7 +213,7 @@ func _draw_lives(top: float) -> void:
 			if kind == "life_full" and run.player.life == 1:
 				draw_texture_rect(_glow, rect.grow(h * 0.45), false, Color(1, 1, 1, 0.75 + 0.25 * beat))
 				rect = rect.grow(h * 0.06 * beat)
-			draw_texture_rect(icon_of(kind), rect, false)
+			draw_texture_rect(RunLook.icon_of(kind), rect, false)
 			x += h + 3
 
 
@@ -307,87 +303,13 @@ func _hover_talent(talent: String) -> void:
 	if talent == "" or open:
 		return
 	var seat: Rect2 = _extra if talent == EXTRAS else _seats.filter(func(x): return x[1] == talent)[0][0]
-	_tip = talent_tip(run.extra_talents().map(func(e): return e.id) if talent == EXTRAS else [talent])
+	_tip = TalentTip.make(run.extra_talents().map(func(e): return e.id) if talent == EXTRAS else [talent])
 	add_child(_tip)
 	_tip.reset_size()
 	var center_y := seat.get_center().y
 	var left := maxf(size.x, _extra.end.x) if _extra_shown else size.x
-	_tip.position = Vector2(left + TIP_GAP, minf(center_y - _tip.size.y / 2, size.y - _tip.size.y))
-	point_left(_tip, center_y - _tip.position.y)
-
-
-## 天赋的小牌子（牌子上悬停的、对局记录里一局的页面上的）：深色的底、淡金的边，一条一行（徽章和说明）；不接收输入，盖在上面（z_index）
-static func talent_tip(ids: Array) -> PanelContainer:
-	var tip := PanelContainer.new()
-	tip.name = "TalentTip"
-	tip.mouse_filter = MOUSE_FILTER_IGNORE
-	tip.z_index = 100
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.07, 0.09, 0.21, 0.97)
-	box.set_corner_radius_all(8)
-	box.border_color = Color(UiStyle.GOLD, 0.6)
-	box.set_border_width_all(2)
-	box.shadow_color = Color(0, 0, 0, 0.7)
-	box.shadow_size = 18
-	box.content_margin_left = 16
-	box.content_margin_right = 20
-	box.content_margin_top = 16
-	box.content_margin_bottom = 18
-	tip.add_theme_stylebox_override("panel", box)
-	var rows := VBoxContainer.new()
-	rows.mouse_filter = MOUSE_FILTER_IGNORE
-	rows.add_theme_constant_override("separation", 12)
-	for id in ids:
-		var row := HBoxContainer.new()
-		row.mouse_filter = MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 14)
-		row.add_child(TalentBadge.make(id, TIP_BADGE))
-		var desc := UiLabel.make(TalentDB.desc(id), UiStyle.SANS_MEDIUM, 19, Color(1, 1, 1, 0.9))
-		desc.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
-		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		desc.custom_minimum_size.x = TIP_WIDTH - TIP_BADGE - 50
-		desc.size_flags_vertical = SIZE_SHRINK_CENTER
-		row.add_child(desc)
-		rows.add_child(row)
-	tip.add_child(rows)
-	return tip
-
-
-## 小牌子左边的尖角，指着 y（小牌子自己的坐标）
-static func point_left(tip: PanelContainer, y: float) -> void:
-	var box: StyleBoxFlat = tip.get_theme_stylebox("panel")
-	tip.draw.connect(func():
-		var c := Vector2(0, y)
-		tip.draw_colored_polygon(PackedVector2Array([c + Vector2(-9, 0), c + Vector2(1, -9), c + Vector2(1, 9)]), box.bg_color)
-		tip.draw_polyline(PackedVector2Array([c + Vector2(1, -9), c + Vector2(-9, 0), c + Vector2(1, 9)]), box.border_color, 2, true))
-
-
-## 一颗颗心（生命的上限一开始有几颗就几颗）：满的 life_full、空的 life_empty、上限被扣掉的 life_sealed（排在最后）
-static func hearts_of(run_: AdventureRun) -> Array:
-	return hearts(run_.player.life, run_.player.max_life, run_.life_cap())
-
-
-## 同上，按生命、现在的上限、一开始的上限（AdventureRun.summary 的 life、max_life、life_cap）
-static func hearts(life: int, max_life: int, cap: int) -> Array:
-	var list := []
-	for i in cap:
-		list.append("life_full" if i < life else ("life_empty" if i < max_life else "life_sealed"))
-	return list
-
-
-## "6/20"：这一回合是大字，"/一共几回合"字号减半、贴底（结算页、入口的对话框）
-static func round_value(turn: int, rounds: int, font_size: int) -> HBoxContainer:
-	var box := HBoxContainer.new()
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_child(UiLabel.make(str(turn), UiStyle.SANS_BOLD, font_size, Color.WHITE))
-	var total := UiLabel.make("/%d" % rounds, UiStyle.SANS_BOLD, roundi(font_size / 2.0), Color(1, 1, 1, 0.55))
-	total.size_flags_vertical = SIZE_SHRINK_END
-	box.add_child(total)
-	return box
-
-
-static func icon_of(name: String) -> Texture2D:
-	return CardFace.cached_texture("res://assets/ui/adventure/%s.png" % name)
+	_tip.position = Vector2(left + TalentTip.GAP, minf(center_y - _tip.size.y / 2, size.y - _tip.size.y))
+	TalentTip.point_left(_tip, center_y - _tip.position.y)
 
 
 func _separator(y: float) -> void:

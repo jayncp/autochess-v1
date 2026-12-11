@@ -67,7 +67,7 @@ func _ready() -> void:
 	_column.sort_children.connect(_rays.queue_redraw)
 	add_child(_column)
 	var icon := TextureRect.new()
-	icon.texture = RunPlaque.icon_of(look.icon)
+	icon.texture = RunLook.icon_of(look.icon)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.custom_minimum_size = Vector2(96, 96)
 	icon.size_flags_horizontal = SIZE_SHRINK_CENTER
@@ -120,14 +120,14 @@ func _stats(line: Color) -> HBoxContainer:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 20)
 	row.mouse_filter = MOUSE_FILTER_IGNORE
-	row.add_child(_stat("ui.adventure.round", RunPlaque.round_value(info.turn, info.rounds, 52), line))
+	row.add_child(_stat("ui.adventure.round", RunLook.round_value(info.turn, info.rounds, 52), line))
 	row.add_child(_stat("ui.adventure.wins", UiLabel.make(str(info.wins), UiStyle.SANS_BOLD, 52, Color.WHITE), line))
 	var hearts := HBoxContainer.new()
 	hearts.alignment = BoxContainer.ALIGNMENT_CENTER
 	hearts.add_theme_constant_override("separation", 4)
-	for kind in RunPlaque.hearts_of(run):
+	for kind in RunLook.hearts_of(run):
 		var heart := TextureRect.new()
-		heart.texture = RunPlaque.icon_of(kind)
+		heart.texture = RunLook.icon_of(kind)
 		heart.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		heart.custom_minimum_size = Vector2(32, 32)
 		hearts.add_child(heart)

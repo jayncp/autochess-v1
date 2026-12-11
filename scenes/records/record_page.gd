@@ -211,9 +211,9 @@ func _build_summary() -> TilePanel:
 	top.mouse_filter = MOUSE_FILTER_IGNORE
 	top.add_theme_constant_override("separation", 30)
 	var look: Array = RecordList.ENDS.get(info.end, RecordList.ENDS.abandon)
-	top.add_child(_icon(RunPlaque.icon_of(look[0]), 72))
+	top.add_child(_icon(RunLook.icon_of(look[0]), 72))
 	var total: int = RunConfig.load_adventure(info.difficulty).rounds.size() if RunConfig.has_difficulty(info.difficulty) else info.turn
-	top.add_child(_stat("ui.adventure.round", RunPlaque.round_value(info.turn, total, 44)))
+	top.add_child(_stat("ui.adventure.round", RunLook.round_value(info.turn, total, 44)))
 	top.add_child(_stat("ui.adventure.wins", UiLabel.make(str(info.wins), UiStyle.SANS_BOLD, 44, Color.WHITE)))
 	var track := RoundTrack.new()
 	track.name = "Track"
@@ -318,7 +318,7 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 		mine.add_child(tag)
 		mine.add_child(_units(RunRecord.lineup_of(round.lineup)))
 	line.add_child(mine)
-	var result := _icon(RunPlaque.icon_of("round_" + round.result) if round.result else null, 48)
+	var result := _icon(RunLook.icon_of("round_" + round.result) if round.result else null, 48)
 	result.name = "Result"
 	if round.debug:
 		var mark := _icon(DEBUG, 24)
@@ -352,7 +352,7 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 		var badge := TalentBadge.make(id, 44)
 		badge.size_flags_vertical = SIZE_SHRINK_CENTER
 		if TalentDB.has(id):
-			_watch_popup(badge, RunPlaque.talent_tip.bind([id]))
+			_watch_popup(badge, TalentTip.make.bind([id]))
 		talents.add_child(badge)
 	line.add_child(talents)
 	# 这一回合的事件（选了的那个；放弃了的淡）
@@ -456,16 +456,7 @@ func open_popup(source: Control, popup: Control) -> void:
 	_popup_source = source
 	popup.z_index = 100
 	add_child(popup)
-	popup.reset_size()
-	var safe := SafeArea.rect(get_viewport())
-	var rect := source.get_global_rect()
-	var x := rect.end.x + RunPlaque.TIP_GAP
-	if x + popup.size.x > safe.end.x - 8:
-		x = maxf(safe.position.x + 8, rect.position.x - RunPlaque.TIP_GAP - popup.size.x)
-	var y := clampf(rect.get_center().y - popup.size.y / 2, safe.position.y + 8, safe.end.y - 8 - popup.size.y)
-	popup.global_position = Vector2(x, y)
-	if popup is PanelContainer and x > rect.position.x:
-		RunPlaque.point_left(popup, rect.get_center().y - y)
+	TalentTip.beside(popup, source.get_global_rect(), SafeArea.rect(get_viewport()))
 
 
 func close_popup() -> void:
@@ -505,7 +496,7 @@ func _stats(stats: Dictionary) -> Control:
 		var level := "%d %s" % [stats.level, tr("ui.records.level")]
 		box.draw_string(UiStyle.SANS_BOLD, Vector2(x, y + 9), level, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
 		x += UiStyle.SANS_BOLD.get_string_size(level, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 24
-		box.draw_texture_rect(RunPlaque.icon_of("life_full"), Rect2(x, y - 14, 28, 28), false)
+		box.draw_texture_rect(RunLook.icon_of("life_full"), Rect2(x, y - 14, 28, 28), false)
 		box.draw_string(UiStyle.SANS_BOLD, Vector2(x + 34, y + 9), str(stats.life), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE))
 	return box
 

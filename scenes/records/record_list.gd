@@ -217,7 +217,7 @@ func _row(name: String) -> TilePanel:
 		var look: Array = ENDS.get(info.end, ENDS.abandon)
 		var icon := TextureRect.new()
 		icon.mouse_filter = MOUSE_FILTER_IGNORE
-		icon.texture = RunPlaque.icon_of(look[0])
+		icon.texture = RunLook.icon_of(look[0])
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.custom_minimum_size = Vector2(56, 56)
 		icon.size_flags_vertical = SIZE_SHRINK_CENTER

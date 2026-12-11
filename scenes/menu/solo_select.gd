@@ -188,14 +188,14 @@ func _glance() -> VBoxContainer:
 	var caption := UiLabel.make(tr("ui.adventure.round"), UiStyle.SERIF, 18, Color(0.95, 0.9, 0.77, 0.75))
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	round_box.add_child(caption)
-	round_box.add_child(RunPlaque.round_value(info.turn, info.rounds, 46))
+	round_box.add_child(RunLook.round_value(info.turn, info.rounds, 46))
 	row.add_child(round_box)
 	row.add_child(_separator())
 	var hearts := VBoxContainer.new()
 	hearts.mouse_filter = MOUSE_FILTER_IGNORE
 	hearts.alignment = BoxContainer.ALIGNMENT_CENTER
 	hearts.add_theme_constant_override("separation", 0)
-	var kinds := RunPlaque.hearts(info.life, info.max_life, info.life_cap)
+	var kinds := RunLook.hearts(info.life, info.max_life, info.life_cap)
 	for part in [kinds.slice(0, 3), kinds.slice(3)]:
 		var line := HBoxContainer.new()
 		line.mouse_filter = MOUSE_FILTER_IGNORE
@@ -204,7 +204,7 @@ func _glance() -> VBoxContainer:
 		for kind in part:
 			var heart := TextureRect.new()
 			heart.mouse_filter = MOUSE_FILTER_IGNORE
-			heart.texture = RunPlaque.icon_of(kind)
+			heart.texture = RunLook.icon_of(kind)
 			heart.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			heart.custom_minimum_size = Vector2(38, 38)
 			line.add_child(heart)
