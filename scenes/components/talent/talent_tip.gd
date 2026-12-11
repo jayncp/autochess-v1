@@ -34,9 +34,7 @@ static func make(ids: Array) -> PanelContainer:
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_theme_constant_override("separation", 14)
 		row.add_child(TalentBadge.make(id, BADGE))
-		var desc := UiLabel.make(TalentDB.desc(id), UiStyle.SANS_MEDIUM, 19, Color(1, 1, 1, 0.9))
-		desc.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var desc := desc_label(id, 19)
 		desc.custom_minimum_size.x = WIDTH - BADGE - 50
 		desc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(desc)
@@ -52,6 +50,14 @@ static func point_left(tip: PanelContainer, y: float) -> void:
 		var c := Vector2(0, y)
 		tip.draw_colored_polygon(PackedVector2Array([c + Vector2(-9, 0), c + Vector2(1, -9), c + Vector2(1, 9)]), box.bg_color)
 		tip.draw_polyline(PackedVector2Array([c + Vector2(1, -9), c + Vector2(-9, 0), c + Vector2(1, 9)]), box.border_color, 2, true))
+
+
+## 天赋的说明（填好数的一句，不再翻译，自动折行；认不得的天赋写 id）：小牌子、概况、对局记录共用
+static func desc_label(id: String, font_size: int, alpha := 0.9) -> Label:
+	var desc := UiLabel.make(TalentDB.desc(id) if TalentDB.has(id) else id, UiStyle.SANS_MEDIUM, font_size, Color(1, 1, 1, alpha))
+	desc.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return desc
 
 
 ## 弹出来的（小牌子、事件卡，已经加进场景树）摆在 rect（画布上的范围）旁边：右边放不下就放左边，上下不出安全区 safe；

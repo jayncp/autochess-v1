@@ -156,15 +156,7 @@ func _stats(line: Color) -> HBoxContainer:
 func _stat(key: String, value: Control, line: Color) -> PanelContainer:
 	var block := _block(line)
 	block.custom_minimum_size = Vector2(180, 116)
-	var column := VBoxContainer.new()
-	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", 2)
-	var caption := UiLabel.make(tr(key), UiStyle.SERIF_HEAVY, 20, Color(1, 0.94, 0.84, 0.75))
-	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(caption)
-	value.size_flags_horizontal = SIZE_SHRINK_CENTER
-	column.add_child(value)
-	block.add_child(column)
+	block.add_child(UiLabel.stat(key, value, 2))
 	return block
 
 

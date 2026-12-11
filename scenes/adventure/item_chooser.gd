@@ -80,13 +80,13 @@ static func cards() -> Array:
 
 ## 卡牌的筛选：类型（角色、装备、衍生卡）、星级
 static func card_filters() -> Array:
-	var stars := [["", {"text": TranslationServer.translate("ui.debug.all")}]]
+	var stars := [["", {"text": UiLabel.translate("ui.debug.all")}]]
 	for star in range(1, 6):
 		stars.append([star, {"stars": star}])
 	return [
-		{"key": "kind", "values": [["character", {"text": TranslationServer.translate("ui.debug.kind_character")}],
-			["equipment", {"text": TranslationServer.translate("ui.debug.kind_equipment")}],
-			["derived", {"text": TranslationServer.translate("ui.debug.kind_derived")}]]},
+		{"key": "kind", "values": [["character", {"text": UiLabel.translate("ui.debug.kind_character")}],
+			["equipment", {"text": UiLabel.translate("ui.debug.kind_equipment")}],
+			["derived", {"text": UiLabel.translate("ui.debug.kind_derived")}]]},
 		{"key": "star", "values": stars},
 	]
 
@@ -101,9 +101,9 @@ static func talents(can_take: Callable) -> Array:
 
 ## 天赋的筛选：品质（银、金、彩）
 static func talent_filters() -> Array:
-	var values := [["", {"text": TranslationServer.translate("ui.debug.all")}]]
+	var values := [["", {"text": UiLabel.translate("ui.debug.all")}]]
 	for quality in [1, 2, 3]:
-		values.append([quality, {"text": TranslationServer.translate("ui.debug.quality_%d" % quality)}])
+		values.append([quality, {"text": UiLabel.translate("ui.debug.quality_%d" % quality)}])
 	return [{"key": "quality", "values": values}]
 
 

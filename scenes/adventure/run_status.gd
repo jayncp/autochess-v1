@@ -121,9 +121,7 @@ func _talents() -> VBoxContainer:
 		var text: Label
 		if seats[i]:
 			item.add_child(TalentBadge.make(seats[i], 72))
-			text = UiLabel.make(TalentDB.desc(seats[i]), UiStyle.SANS_MEDIUM, 21, Color(1, 1, 1, 0.9))
-			text.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
-			text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			text = TalentTip.desc_label(seats[i], 21)
 			text.size_flags_horizontal = SIZE_EXPAND_FILL
 		else:
 			item.add_child(TalentBadge.make("", 64, rounds[i], rounds[i] == run.player.turn))
@@ -165,9 +163,7 @@ func _extras(extras: Array, columns: int) -> VBoxContainer:
 		text.size_flags_horizontal = SIZE_EXPAND_FILL
 		text.size_flags_vertical = SIZE_SHRINK_CENTER
 		text.add_theme_constant_override("separation", 4)
-		var desc := UiLabel.make(TalentDB.desc(entry.id), UiStyle.SANS_MEDIUM, 21, Color(1, 1, 1, 0.9))
-		desc.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
-		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var desc := TalentTip.desc_label(entry.id, 21)
 		text.add_child(desc)
 		text.add_child(_source(entry))
 		item.add_child(text)

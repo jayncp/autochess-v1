@@ -68,11 +68,11 @@ static func lines(def: Dictionary) -> Array:
 		out.append([" · ".join(names), Color(1, 0.94, 0.84, 0.8)])
 	var price = def.get("price")
 	if price is Array:
-		out.append([TranslationServer.translate("ui.event.price_star") % _range(price.min(), price.max()), UiStyle.GOLD])
+		out.append([UiLabel.translate("ui.event.price_star") % _range(price.min(), price.max()), UiStyle.GOLD])
 	elif price != null:
-		out.append([TranslationServer.translate("ui.event.price") % price, UiStyle.GOLD])
+		out.append([UiLabel.translate("ui.event.price") % price, UiStyle.GOLD])
 	elif def.get("steps", 0) > 0 and def.has("act"):
-		out.append([TranslationServer.translate("ui.event.free"), Color(1, 0.94, 0.84, 0.7)])
+		out.append([UiLabel.translate("ui.event.free"), Color(1, 0.94, 0.84, 0.7)])
 	var costs := []
 	var gains := []
 	for e in def.get("effects", []):
@@ -80,13 +80,13 @@ static func lines(def: Dictionary) -> Array:
 		if text != "":
 			(costs if e.do == "life" and e.amount < 0 else gains).append(text)
 	if def.get("elite", false):
-		costs.append(TranslationServer.translate("ui.event.fx.elite"))
+		costs.append(UiLabel.translate("ui.event.fx.elite"))
 	if costs:
-		out.append([TranslationServer.translate("ui.event.cost") % "、".join(costs), RED])
+		out.append([UiLabel.translate("ui.event.cost") % "、".join(costs), RED])
 	if gains:
-		out.append([TranslationServer.translate("ui.event.reward") % "、".join(gains), UiStyle.GOLD])
+		out.append([UiLabel.translate("ui.event.reward") % "、".join(gains), UiStyle.GOLD])
 	if def.get("elite", false):
-		out.append([TranslationServer.translate("ui.event.win_reward") % reward_text(def), UiStyle.GOLD])
+		out.append([UiLabel.translate("ui.event.win_reward") % reward_text(def), UiStyle.GOLD])
 	return out
 
 
@@ -98,32 +98,31 @@ static func reward_text(def: Dictionary) -> String:
 ## 一个选项在卡上列的名字：有短名字（event_option_short.<事件>.<选项>）用短的，没有用选项的名字（event_option）
 static func option_short(event_id: String, option_id: String) -> String:
 	var short := "event_option_short.%s.%s" % [event_id, option_id]
-	var text := String(TranslationServer.translate(short))
-	return text if text != short else String(TranslationServer.translate("event_option.%s.%s" % [event_id, option_id]))
+	var text := UiLabel.translate(short)
+	return text if text != short else UiLabel.translate("event_option.%s.%s" % [event_id, option_id])
 
 
 ## 一条效果（随回合的数已经换好）的短文字："4★ 角色"、"高级种族包 ×2"、"15 经验"……；做了没有东西的（0 金币）、不认得的是 ""
 static func effect_text(e: Dictionary) -> String:
-	var tr_ := func(key: String) -> String: return String(TranslationServer.translate(key))
 	var count: int = e.get("count", 1)
 	var text := ""
 	match e.do:
 		"card":
 			var star = e.get("star", e.get("filter", {}).get("star", 0))
 			var stars: String = _range(star[0], star[1]) if star is Array else str(star)
-			text = tr_.call("ui.event.fx.card") % [stars, tr_.call("ui.event.fx." + e.filter.get("type", "character"))]
+			text = UiLabel.translate("ui.event.fx.card") % [stars, UiLabel.translate("ui.event.fx." + e.filter.get("type", "character"))]
 		"pack":
-			var names: Array = e.packs.map(func(p): return ItemDB.item_name(p) if ItemDB.has(p) else tr_.call("ui.event.group." + p))
-			text = tr_.call("ui.event.fx.or").join(names)
+			var names: Array = e.packs.map(func(p): return ItemDB.item_name(p) if ItemDB.has(p) else UiLabel.translate("ui.event.group." + p))
+			text = UiLabel.translate("ui.event.fx.or").join(names)
 		"gold":
-			text = tr_.call("ui.event.fx.gold") % e.amount if e.amount else ""
+			text = UiLabel.translate("ui.event.fx.gold") % e.amount if e.amount else ""
 		"xp":
-			text = tr_.call("ui.event.fx.xp") % e.amount
+			text = UiLabel.translate("ui.event.fx.xp") % e.amount
 		"free_refreshes":
-			text = tr_.call("ui.event.fx.refresh") % e.amount
+			text = UiLabel.translate("ui.event.fx.refresh") % e.amount
 		"life":
-			text = tr_.call("ui.event.fx.life") % e.amount if e.amount > 0 else tr_.call("ui.event.fx.life_cost") % -e.amount
-	return tr_.call("ui.event.fx.times") % [text, count] if text != "" and count > 1 else text
+			text = UiLabel.translate("ui.event.fx.life") % e.amount if e.amount > 0 else UiLabel.translate("ui.event.fx.life_cost") % -e.amount
+	return UiLabel.translate("ui.event.fx.times") % [text, count] if text != "" and count > 1 else text
 
 
 static func _range(low: int, high: int) -> String:

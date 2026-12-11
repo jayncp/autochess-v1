@@ -46,7 +46,7 @@ func _init(spec_: Dictionary, height := 48.0, box := true) -> void:
 
 ## "觉醒"勾选块（图鉴、科研模式的选卡区共用）：亮着时角色显示觉醒版
 static func awakening(height := 48.0, box := true) -> FilterOption:
-	return FilterOption.new({"text": String(TranslationServer.translate("ui.book.awakened"))}, height, box)
+	return FilterOption.new({"text": UiLabel.translate("ui.book.awakened")}, height, box)
 
 
 func _has_point(point: Vector2) -> bool:

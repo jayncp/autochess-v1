@@ -155,7 +155,7 @@ static func _share_android(file_path: String) -> bool:
 	intent.setType("application/gzip")
 	intent.putExtra(intent_class.EXTRA_STREAM, uri)
 	intent.addFlags(intent_class.FLAG_GRANT_READ_URI_PERMISSION)
-	activity.startActivity(intent_class.createChooser(intent, TranslationServer.translate("ui.records.share")))
+	activity.startActivity(intent_class.createChooser(intent, UiLabel.translate("ui.records.share")))
 	return true
 
 
@@ -241,8 +241,7 @@ func _build_summary() -> TilePanel:
 		item.mouse_filter = MOUSE_FILTER_IGNORE
 		item.add_theme_constant_override("separation", 10)
 		item.add_child(TalentBadge.make(id, 48))
-		var desc := UiLabel.make(TalentDB.desc(id) if TalentDB.has(id) else id, UiStyle.SANS_MEDIUM, 20, Color(1, 1, 1, 0.85))
-		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var desc := TalentTip.desc_label(id, 20, 0.85)
 		desc.custom_minimum_size.x = 380
 		desc.size_flags_vertical = SIZE_SHRINK_CENTER
 		item.add_child(desc)
@@ -260,15 +259,8 @@ func _build_summary() -> TilePanel:
 
 
 func _stat(key: String, value: Control) -> VBoxContainer:
-	var box := VBoxContainer.new()
+	var box := UiLabel.stat(key, value)
 	box.mouse_filter = MOUSE_FILTER_IGNORE
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 0)
-	var caption := UiLabel.make(tr(key), UiStyle.SERIF_HEAVY, 20, Color(1, 0.94, 0.84, 0.75))
-	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(caption)
-	value.size_flags_horizontal = SIZE_SHRINK_CENTER
-	box.add_child(value)
 	return box
 
 

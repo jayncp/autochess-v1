@@ -126,14 +126,14 @@ static func origin(header: Dictionary) -> String:
 	if header.built != "":
 		return header.built
 	if header.from:
-		return TranslationServer.translate("ui.records.from") % [file_time(header.from.file), int(header.from.turn)]
+		return UiLabel.translate("ui.records.from") % [file_time(header.from.file), int(header.from.turn)]
 	return ""
 
 
 ## 难度的名字（认不得的写原样）
 static func difficulty_name(id: String) -> String:
 	var key := "ui.records.difficulty_" + id
-	var text := TranslationServer.translate(key)
+	var text := UiLabel.translate(key)
 	return id if text == key else text
 
 

@@ -59,7 +59,7 @@ var _anchor := Vector2.ZERO
 static func skill(skill_id: String, n: Variant = null, count := false) -> FloatBadge:
 	var badge := FloatBadge.new()
 	badge.id = skill_id
-	badge.text = TranslationServer.translate("keyword." + skill_id)
+	badge.text = UiLabel.translate("keyword." + skill_id)
 	badge._set_number(n, Color.WHITE if count else COIN if skill_id == "wealth" else Color())
 	return badge
 
@@ -69,7 +69,7 @@ static func keyword(keyword_id: String, n: Variant = null, count := false) -> Fl
 	var badge := FloatBadge.new()
 	badge.kind = Kind.KEYWORD
 	badge.id = keyword_id
-	badge.text = TranslationServer.translate("keyword." + keyword_id)
+	badge.text = UiLabel.translate("keyword." + keyword_id)
 	badge._set_number(n, Color.WHITE if count else Color())
 	return badge
 

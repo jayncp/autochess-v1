@@ -41,10 +41,10 @@ static func matches_search(data: Dictionary, text: String) -> bool:
 		return true
 	var names := [CardDB.card_name(data.id)]
 	for race in data.get("races", []):
-		names.append(_t("race." + race))
+		names.append(UiLabel.translate("race." + race))
 	for slot in CardDB.TIMING_SLOTS:
 		if data.get(slot) is Array:
-			names.append_array(data[slot].map(func(t): return _t("timing." + t)))
+			names.append_array(data[slot].map(func(t): return UiLabel.translate("timing." + t)))
 	var texts := CardDB.SKILL_SLOTS.map(func(slot): return base_skill_text(data.get(slot)))
 	texts.append(special_skill_text(data.get("special_skills")))
 	names.append_array(texts.filter(func(t): return t != null))
@@ -56,18 +56,18 @@ static func timing_name(timings):
 	if timings == null:
 		return null
 	if timings is String:
-		return _t("ui.card.clear") if timings == CardDB.CLEAR else _t("timing." + timings)
-	return _t("ui.card.separator").join(timings.map(func(t): return _t("timing." + t)))
+		return UiLabel.translate("ui.card.clear") if timings == CardDB.CLEAR else UiLabel.translate("timing." + timings)
+	return UiLabel.translate("ui.card.separator").join(timings.map(func(t): return UiLabel.translate("timing." + t)))
 
 
 ## 基础技能的显示文字，如"狂暴3、腐蚀2"
 static func base_skill_text(skills):
-	return _skill_text(skills, _t("ui.card.separator"))
+	return _skill_text(skills, UiLabel.translate("ui.card.separator"))
 
 
 ## 特殊技能的显示文字，如"坚固4；致命"；带时机的写成"战前：唤醒"，描述型的写整句
 static func special_skill_text(skills):
-	return _skill_text(skills, _t("ui.card.special_separator"))
+	return _skill_text(skills, UiLabel.translate("ui.card.special_separator"))
 
 
 ## 按 CardDB 的顺序排列；null 表示没有该栏，"clear" 显示"空"，战斗中技能被清空显示"无"
@@ -75,9 +75,9 @@ static func _skill_text(skills, separator: String):
 	if skills == null:
 		return null
 	if skills is String:
-		return _t("ui.card.clear")
+		return UiLabel.translate("ui.card.clear")
 	if skills.is_empty():
-		return _t("ui.common.none")
+		return UiLabel.translate("ui.common.none")
 	var parts := []
 	for skill in CardDB.sorted_skills(skills):
 		parts.append(one_skill_text(skill, skills[skill]))
@@ -88,12 +88,12 @@ static func _skill_text(skills, separator: String):
 static func one_skill_text(skill: String, value) -> String:
 	var text: String
 	if skill in CardDB.DESCRIPTIVE_SPECIALS:
-		text = _t("effect." + skill).format(_effect_params(skill, value))
+		text = UiLabel.translate("effect." + skill).format(_effect_params(skill, value))
 	else:
 		var amount = value.get("amount") if value is Dictionary else value
-		text = _t("keyword." + skill) + (str(amount) if amount != null else "")
+		text = UiLabel.translate("keyword." + skill) + (str(amount) if amount != null else "")
 	if value is Dictionary and value.has("timings"):
-		return _t("ui.card.timed_special") % [timing_name(value.timings), text]
+		return UiLabel.translate("ui.card.timed_special") % [timing_name(value.timings), text]
 	return text
 
 
@@ -103,11 +103,11 @@ static func _effect_params(skill: String, value) -> Dictionary:
 	for key in value if value is Dictionary else {}:
 		match key:
 			"skill":
-				params[key] = _t("keyword." + value[key])
+				params[key] = UiLabel.translate("keyword." + value[key])
 				# "〈技能〉值"：任意基础技能写"基础技能数值"
-				params.skill_value = _t("keyword.any_value") if value[key] == CardDB.ANY else _t("ui.card.skill_value") % params[key]
+				params.skill_value = UiLabel.translate("keyword.any_value") if value[key] == CardDB.ANY else UiLabel.translate("ui.card.skill_value") % params[key]
 			"scope", "timing", "target":
-				params[key] = _t("%s.%s" % [key, value[key]])
+				params[key] = UiLabel.translate("%s.%s" % [key, value[key]])
 			_:
 				params[key] = value[key] if value[key] != null else ""
 	if skill in CardDB.COUNTED_SPECIALS:
@@ -116,7 +116,7 @@ static func _effect_params(skill: String, value) -> Dictionary:
 
 
 static func _times(skill: String, value) -> String:
-	return _t("times.%s.%d" % [skill, value.get("times", 1)])
+	return UiLabel.translate("times.%s.%d" % [skill, value.get("times", 1)])
 
 
 ## 觉醒后变了什么（细看面板，以后商店的细看也用）：给角色的 id（原卡、觉醒牌都行），返回几行文字，只写数值的变化，按卡面的顺序：
@@ -130,14 +130,14 @@ static func awakening_changes(id: String) -> Array:
 	var after := CardDB.card(awakened)
 	var lines := []
 	if before.strength != after.strength:
-		lines.append(_t("ui.detail.change") % [_t("ui.detail.strength"), before.strength, after.strength])
+		lines.append(UiLabel.translate("ui.detail.change") % [UiLabel.translate("ui.detail.strength"), before.strength, after.strength])
 	for slot in CardDB.SKILL_SLOTS:
 		var old = before.get(slot)
 		var new = after.get(slot)
 		if old is Dictionary and new is Dictionary:
 			for skill in CardDB.sorted_skills(new):
 				if old.get(skill) != new[skill]:
-					lines.append(_t("ui.detail.change") % [_t("keyword." + skill), old.get(skill), new[skill]])
+					lines.append(UiLabel.translate("ui.detail.change") % [UiLabel.translate("keyword." + skill), old.get(skill), new[skill]])
 	var old_specials = before.get("special_skills")
 	var new_specials = after.get("special_skills")
 	if old_specials is Dictionary and new_specials is Dictionary:
@@ -150,7 +150,7 @@ static func awakening_changes(id: String) -> Array:
 ## 一个特殊技能觉醒后的变化（见 awakening_changes）
 static func _special_changes(skill: String, old, new) -> Array:
 	if not new is Dictionary:
-		return [_t("ui.detail.change") % [_t("keyword." + skill), old, new]]
+		return [UiLabel.translate("ui.detail.change") % [UiLabel.translate("keyword." + skill), old, new]]
 	var lines := []
 	for key in new:
 		var before = old.get(key, 1 if key == "times" else null)
@@ -158,18 +158,18 @@ static func _special_changes(skill: String, old, new) -> Array:
 			continue
 		if key == "amount" and skill not in CardDB.DESCRIPTIVE_SPECIALS:
 			# 神佑、财富：词条加数值
-			lines.append(_t("ui.detail.change") % [_t("keyword." + skill), before, new[key]])
+			lines.append(UiLabel.translate("ui.detail.change") % [UiLabel.translate("keyword." + skill), before, new[key]])
 		elif key == "target":
-			lines.append(_t("ui.detail.arrow") % [_t("target." + before), _t("target." + new[key])])
+			lines.append(UiLabel.translate("ui.detail.arrow") % [UiLabel.translate("target." + before), UiLabel.translate("target." + new[key])])
 		else:
-			var template := _t("effect." + skill)
+			var template := UiLabel.translate("effect." + skill)
 			var params := _effect_params(skill, new)
 			if key == "times":
-				params.times = _t("ui.detail.arrow") % [_times(skill, old), params.times]
+				params.times = UiLabel.translate("ui.detail.arrow") % [_times(skill, old), params.times]
 			elif "+{amount}" in template:
-				params.amount = _t("ui.detail.arrow") % [before, "+%s" % new[key]]
+				params.amount = UiLabel.translate("ui.detail.arrow") % [before, "+%s" % new[key]]
 			else:
-				params.amount = _t("ui.detail.arrow") % [before, new[key]]
+				params.amount = UiLabel.translate("ui.detail.arrow") % [before, new[key]]
 			# 只留数值所在的那一小句
 			var text := template.format(params)
 			for clause in text.split("，"):
@@ -177,7 +177,3 @@ static func _special_changes(skill: String, old, new) -> Array:
 					text = clause
 			lines.append(text)
 	return lines
-
-
-static func _t(key: String) -> String:
-	return String(TranslationServer.translate(key))

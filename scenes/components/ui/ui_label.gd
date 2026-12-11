@@ -1,7 +1,7 @@
 class_name UiLabel
 extends Label
 ## 代码里搭界面时的一行字：给定字体、字号、颜色，不接收点击（冒险模式的选对手、对手那一行、结算页、入口的对话框共用）；
-## 金色的标题（title：页面、弹窗、对话框、细看面板的标题）。
+## 金色的标题（title：页面、弹窗、对话框、细看面板的标题）；一个数（stat：小标题和数）；静态函数里的翻译（translate）。
 
 const GOLD_TEXT_SHADER := preload("res://scenes/components/ui/gold_text.gdshader")
 
@@ -29,6 +29,24 @@ static func title(text_: String, font_size := 0, height := 64.0) -> Label:
 	gold.set_shader_parameter("height", height)
 	label.material = gold
 	return label
+
+
+## 一个数：上面一行淡色的小标题（翻译 key），下面是数（value，居中）；对局记录一局的页面、结算页
+static func stat(key: String, value: Control, separation := 0) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", separation)
+	var caption := make(translate(key), UiStyle.SERIF_HEAVY, 20, Color(1, 0.94, 0.84, 0.75))
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(caption)
+	value.size_flags_horizontal = SIZE_SHRINK_CENTER
+	box.add_child(value)
+	return box
+
+
+## 静态函数里取翻译（没有节点可以调 tr()）
+static func translate(key: String) -> String:
+	return String(TranslationServer.translate(key))
 
 
 ## 蓝底的小牌子：选对手那一层的"我方"、结算页的"阵容"（蓝同科研模式我方的阵营标签）

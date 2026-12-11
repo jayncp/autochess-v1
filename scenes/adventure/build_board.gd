@@ -756,16 +756,12 @@ static func tag_badge(tag: Dictionary) -> FloatBadge:
 	var n: int = tag.get("amount", 0) * tag.get("count", 1) if tag.get("amount") is int else 0
 	match tag.kind:
 		"strength":
-			return FloatBadge.phrase(tr_static("ui.detail.strength"), n)
+			return FloatBadge.phrase(UiLabel.translate("ui.detail.strength"), n)
 		"skills":
-			return FloatBadge.skill(tag.skill, n, true) if tag.has("skill") else FloatBadge.phrase(tr_static("keyword.any"), n, true)
+			return FloatBadge.skill(tag.skill, n, true) if tag.has("skill") else FloatBadge.phrase(UiLabel.translate("keyword.any"), n, true)
 		"keyword":
 			return FloatBadge.keyword(tag.keyword, n if tag.amount != null else null, true)
 	return FloatBadge.phrase(CardTags.text(tag))
-
-
-static func tr_static(key: String) -> String:
-	return String(TranslationServer.translate(key))
 
 
 ## 松在手牌区：排在指针左边的几张后面（不算拖着的这张）
