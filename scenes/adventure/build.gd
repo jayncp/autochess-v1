@@ -47,6 +47,8 @@ const FOLD_GAP := {false: 12.0, true: 44.0}
 ## 战斗区：图标按钮的图形边长、开始战斗的高
 const ICON_BUTTON := {false: 66.0, true: 96.0}
 const START_HEIGHT := {false: 84.0, true: 104.0}
+## 主按钮在等什么时写什么（_waiting）
+const START_TEXT := {"talent": "ui.adventure.choose_talent", "event": "ui.event.handle", "pick": "ui.adventure.pick", "battle": "ui.battle.start"}
 ## 拿到额外的天赋时飞的徽章多大（落到"+N"时缩到它的高）
 const EXTRA_FLY := 96.0
 const TOAST_TIME := 1.2
@@ -152,7 +154,7 @@ func _ready() -> void:
 	visibility_changed.connect(_on_visibility_changed)
 	_layout()
 	refresh()
-	_auto_open_talent.call_deferred()
+	_auto_open.call_deferred()
 
 
 ## 齿轮菜单：继续、设置、保存并退出（不再确认：存档已经是最近的存档点那一刻的，不另存）。
@@ -212,7 +214,7 @@ func apply(out: RunState.Outcome, source: CanvasItem = null) -> bool:
 
 
 ## 按状态重画整页。待选的牌（打开的卡包、天赋给的）来了而商店收着时自动展开，没选完时收起商店灰着；
-## 来了天赋时打开选天赋的弹窗，弹窗开着时跟着重画（删除的动画），选完了关掉；事件的弹窗同样（来了事件、天赋的弹窗没开着时打开）
+## 选天赋、事件的弹窗开着时跟着重画（删除的动画），选完了、办完了关掉；来了天赋、事件时打开在等的那一层（_waiting）
 func refresh(events: Array = []) -> void:
 	var cards := not state.card_offer().is_empty()
 	if collapsed and cards:
@@ -224,15 +226,13 @@ func refresh(events: Array = []) -> void:
 			talent_layer.close()
 		else:
 			talent_layer.show_state(state, events)
-	elif events.any(func(e): return e.type == "offer" and e.kind == "talent"):
-		open_talent()
 	if event_open():
 		if state.event_offer().is_empty():
 			event_layer.close()
 		else:
 			event_layer.show_state(state)
-	elif events.any(func(e): return e.type == "offer" and e.kind == "event" and e.has("events")) and not talent_open():
-		open_event()
+	if events.any(func(e): return e.type == "offer" and (e.kind == "talent" or e.kind == "event" and e.has("events"))):
+		_open_waiting()
 	var open := state.slots()
 	for i in slots.size():
 		slots[i].locked = i >= open
@@ -281,21 +281,39 @@ func _fly_extras(events: Array) -> void:
 				plaque.landing -= 1)
 
 
+## 现在在等什么，按先后：talent 有天赋没选、event 有事件没处理完、pick 还没选对手、battle 能开战。
+## 主按钮写什么、点了做什么、进这一页时自动打开哪一层都从这里分；以后再加一种待处理的东西只改这里和 START_TEXT
+func _waiting() -> String:
+	if state.talent_offer():
+		return "talent"
+	if state.event_offer():
+		return "event"
+	return "pick" if run.picked < 0 else "battle"
+
+
+## 打开在等的那一层（选天赋、事件的弹窗，已经开着就是它）；等的是别的时不打开
+func _open_waiting() -> void:
+	match _waiting():
+		"talent":
+			open_talent()
+		"event":
+			open_event()
+
+
 ## 战斗区的按钮按状态重画
 func _show_buttons() -> void:
-	# 主按钮按先后：有天赋没选是"选择天赋"、有事件没处理完是"处理事件"（都一直能点），没选对手是"选对手"，选了是"开始战斗"；
-	# 灰不灰问 AdventureRun。对手那一行一直能点（没选对手时打开选对手的那一层，有东西没选完时那一层只能看）
-	var picked := run.picked >= 0
-	if state.talent_offer():
-		start_button.text = "ui.adventure.choose_talent"
-		start_button.disabled = false
-	elif state.event_offer():
-		start_button.text = "ui.event.handle"
-		start_button.disabled = false
-	else:
-		start_button.text = "ui.battle.start" if picked else "ui.adventure.pick"
-		start_button.disabled = run.can_battle() != "" if picked else run.can_pick(0) != ""
-	view_button.disabled = not picked
+	# 主按钮按在等什么：选择天赋、处理事件（都一直能点），选对手、开始战斗（灰不灰问 AdventureRun）。
+	# 对手那一行一直能点（没选对手时打开选对手的那一层，有东西没选完时那一层只能看）
+	var waiting := _waiting()
+	start_button.text = START_TEXT[waiting]
+	match waiting:
+		"pick":
+			start_button.disabled = run.can_pick(0) != ""
+		"battle":
+			start_button.disabled = run.can_battle() != ""
+		_:
+			start_button.disabled = false
+	view_button.disabled = run.picked < 0
 	event_button.disabled = state.event_offer().is_empty()
 	foe_row.disabled = run.end != ""
 
@@ -468,18 +486,19 @@ func set_dragging(on: bool) -> void:
 
 # ---------- 开战 ----------
 
-## 主按钮：有天赋没选是"选择天赋"（打开选天赋的弹窗），有事件没处理完是"处理事件"（打开事件的弹窗），
-## 还没选对手是"选对手"（打开选对手的一层），选了是"开始战斗"
+## 主按钮：按在等什么打开选天赋的弹窗、事件的弹窗、选对手的一层，或者开始战斗
 func _on_start_pressed() -> void:
-	if state.talent_offer():
-		open_talent()
-		return
-	if state.event_offer():
-		open_event()
-		return
-	if run.picked < 0:
-		open_pick()
-		return
+	match _waiting():
+		"talent", "event":
+			_open_waiting()
+		"pick":
+			open_pick()
+		"battle":
+			_start_battle()
+
+
+## 开战：双方的阵容和算好的结算交给战斗页面
+func _start_battle() -> void:
 	var out := run.battle()
 	if not out.ok():
 		UiDraw.shake(start_button)
@@ -568,17 +587,19 @@ func _choose_talent(i: int) -> void:
 
 
 func talent_open() -> bool:
-	return is_instance_valid(talent_layer) and not talent_layer.is_queued_for_deletion()
+	return _is_open(talent_layer)
 
 
-## 进这一页（读档回来）、打完回来时天赋还没选：自动打开选天赋的弹窗；天赋选了、事件没处理完时打开事件的弹窗
-func _auto_open_talent() -> void:
-	if Modal.top(get_tree()) != null:
+## 进这一页（读档回来）、打完回来时天赋还没选、事件没处理完：自动打开在等的那一层（点选目标时不打开事件的）
+func _auto_open() -> void:
+	if Modal.top(get_tree()) != null or _waiting() == "event" and board.picking != null:
 		return
-	if state.talent_offer():
-		open_talent()
-	elif state.event_offer() and board.picking == null:
-		open_event()
+	_open_waiting()
+
+
+## 弹窗开着（不是 null、没有在关；可能已经释放了，所以参数不标类型）
+func _is_open(layer) -> bool:
+	return is_instance_valid(layer) and not layer.is_queued_for_deletion()
 
 
 # ---------- 特殊事件（docs/plans/events.md 第 6 节）----------
@@ -598,7 +619,7 @@ func open_event() -> EventLayer:
 
 
 func event_open() -> bool:
-	return is_instance_valid(event_layer) and not event_layer.is_queued_for_deletion()
+	return _is_open(event_layer)
 
 
 ## 选摆出来的第 i 个事件：主动选的风险（选了就成交：魔鬼交易、精英）先确认一次，红色的确定
@@ -697,7 +718,7 @@ func _on_visibility_changed() -> void:
 		refresh()
 	else:
 		apply(out)
-	_auto_open_talent()
+	_auto_open()
 
 
 # ---------- 布局 ----------
