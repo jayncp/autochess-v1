@@ -9,6 +9,10 @@ const TIGER := {"id": "x_tiger", "strength": 10, "timing_1": ["on_enter"], "skil
 const BANNER := {"id": "x_banner", "strength": 4, "timing_2": ["pre_battle"], "skills_2": {"inspire": 2}}
 
 
+func _init(prefix := "[card-tags] ") -> void:
+	super(prefix)
+
+
 func run() -> Array[String]:
 	_test_each_kind()
 	_test_multipliers()
@@ -33,30 +37,26 @@ static func _tag(kind: String, params := {}, source := "s") -> Dictionary:
 	return tag
 
 
-func _combined(c: Dictionary, e: Dictionary, tags: Array, equip_tags := []) -> Dictionary:
-	return CardTags.combine(c, e, tags, equip_tags)
-
-
 ## 每种标签单独、几种叠加、角色和装备各带、次数
 func _test_each_kind() -> void:
 	_groups += 1
 	var plus5 := _tag("strength", {"amount": 5})
-	_same(_combined(TIGER, {}, [plus5]).strength, 15, "战斗力 +5")
-	_same(_combined(TIGER, BANNER, [plus5], [_tag("strength", {"amount": 2})]).strength, 21, "角色、装备各带：10 + 5 + 4 + 2")
+	_same(CardTags.combine(TIGER, {}, [plus5], []).strength, 15, "战斗力 +5")
+	_same(CardTags.combine(TIGER, BANNER, [plus5], [_tag("strength", {"amount": 2})]).strength, 21, "角色、装备各带：10 + 5 + 4 + 2")
 	var twice := plus5.duplicate()
 	twice["count"] = 2
-	_same(_combined(TIGER, {}, [twice]).strength, 20, "次数乘在数值上")
-	_same(_combined(TIGER, {}, [_tag("skills", {"amount": 1})]).base_skills, {"rage": 4, "rally": 2}, "每个基础技能 +1")
-	_same(_combined(TIGER, {}, [_tag("skills", {"amount": 2, "skill": "rage"})]).base_skills, {"rage": 5, "rally": 1}, "指定狂暴 +2")
-	_same(_combined(TIGER, {}, [_tag("skills", {"amount": 2, "skill": "corrode"})]).base_skills, {"rage": 3, "rally": 1}, "指定的技能卡上没有就不加")
-	_same(_combined(TIGER, BANNER, [_tag("skills", {"amount": 1})]).base_skills, {"rage": 4, "rally": 2, "inspire": 2},
+	_same(CardTags.combine(TIGER, {}, [twice], []).strength, 20, "次数乘在数值上")
+	_same(CardTags.combine(TIGER, {}, [_tag("skills", {"amount": 1})], []).base_skills, {"rage": 4, "rally": 2}, "每个基础技能 +1")
+	_same(CardTags.combine(TIGER, {}, [_tag("skills", {"amount": 2, "skill": "rage"})], []).base_skills, {"rage": 5, "rally": 1}, "指定狂暴 +2")
+	_same(CardTags.combine(TIGER, {}, [_tag("skills", {"amount": 2, "skill": "corrode"})], []).base_skills, {"rage": 3, "rally": 1}, "指定的技能卡上没有就不加")
+	_same(CardTags.combine(TIGER, BANNER, [_tag("skills", {"amount": 1})], []).base_skills, {"rage": 4, "rally": 2, "inspire": 2},
 		"角色的标签只加角色自己的技能，装备的不加")
-	_same(_combined(TIGER, BANNER, [], [_tag("skills", {"amount": 3})]).base_skills, {"rage": 3, "rally": 1, "inspire": 5}, "装备的标签加装备的技能")
-	_same(_combined(TIGER, {"skills_2": {"rage": 2}}, [_tag("skills", {"amount": 1, "skill": "rage"})]).base_skills, {"rage": 6, "rally": 1},
+	_same(CardTags.combine(TIGER, BANNER, [], [_tag("skills", {"amount": 3})]).base_skills, {"rage": 3, "rally": 1, "inspire": 5}, "装备的标签加装备的技能")
+	_same(CardTags.combine(TIGER, {"skills_2": {"rage": 2}}, [_tag("skills", {"amount": 1, "skill": "rage"})], []).base_skills, {"rage": 6, "rally": 1},
 		"同名的照原来的规则相加：角色的 3 + 1，装备的 2")
-	_same(_combined(TIGER, {"skills_1": {"corrode": 4}}, [_tag("skills", {"amount": 1})]).base_skills, {"corrode": 4},
+	_same(CardTags.combine(TIGER, {"skills_1": {"corrode": 4}}, [_tag("skills", {"amount": 1})], []).base_skills, {"corrode": 4},
 		"装备盖住了基础技能-1：角色的标签跟着那一格被盖掉")
-	var stacked := _combined(TIGER, {}, [plus5, _tag("skills", {"amount": 1}), _tag("strength", {"amount": -3}), _tag("timing", {"timing": "on_engage"})])
+	var stacked := CardTags.combine(TIGER, {}, [plus5, _tag("skills", {"amount": 1}), _tag("strength", {"amount": -3}), _tag("timing", {"timing": "on_engage"})], [])
 	_same([stacked.strength, stacked.base_skills, stacked.timings], [12, {"rage": 4, "rally": 2}, ["on_enter", "on_engage"]], "几种叠加")
 	_same(TIGER.strength, 10, "牌本身的数不改")
 
@@ -65,11 +65,11 @@ func _test_each_kind() -> void:
 func _test_multipliers() -> void:
 	_groups += 1
 	var box := CardDB.card("clockwork_box")
-	var doubled := _combined(TIGER, box, [_tag("strength", {"amount": 5}), _tag("skills", {"amount": 1})])
+	var doubled := CardTags.combine(TIGER, box, [_tag("strength", {"amount": 5}), _tag("skills", {"amount": 1})], [])
 	_same([doubled.strength, doubled.base_skills], [30, {"rage": 8, "rally": 4}], "千机之匣：(10 + 5) × 2，(3 + 1) × 2、(1 + 1) × 2")
 	var witch := CardDB.card("clockwork_witch")
 	var staff := CardDB.card("ruyi_staff")
-	var tripled := _combined(witch, staff, [_tag("strength", {"amount": 5})], [_tag("strength", {"amount": 2}), _tag("skills", {"amount": 1})])
+	var tripled := CardTags.combine(witch, staff, [_tag("strength", {"amount": 5})], [_tag("strength", {"amount": 2}), _tag("skills", {"amount": 1})])
 	_same([tripled.strength, tripled.base_skills], [15 + 5 + (15 + 2) * 3, {"rage": (13 + 1) * 3}], "千机魔女：装备的标签跟着乘 3，角色的不乘")
 	var printed := CardTags.combine(witch, staff, [], [_tag("strength", {"amount": 2})], true)
 	_same(printed.strength, 15 + 15 + 2, "印的数（printed）带标签、不乘")
@@ -79,21 +79,21 @@ func _test_multipliers() -> void:
 func _test_merged_kinds() -> void:
 	_groups += 1
 	var axe := CardDB.card("berserker_axe")
-	_same(_combined(TIGER, {}, [_tag("timing", {"timing": "pre_battle"})]).timings, ["pre_battle", "on_enter"], "附加的时机，按显示顺序")
-	_same(_combined(TIGER, axe, [_tag("timing", {"timing": "pre_battle"})]).timings, ["pre_battle", "on_engage"],
+	_same(CardTags.combine(TIGER, {}, [_tag("timing", {"timing": "pre_battle"})], []).timings, ["pre_battle", "on_enter"], "附加的时机，按显示顺序")
+	_same(CardTags.combine(TIGER, axe, [_tag("timing", {"timing": "pre_battle"})], []).timings, ["pre_battle", "on_engage"],
 		"装备换了时机-1（狂战斧）：角色原来的被换掉，标签给的还在")
-	_same(_combined(TIGER, {}, [_tag("timing", {"timing": "on_enter"})]).timings, ["on_enter"], "已经有这个时机不重复")
+	_same(CardTags.combine(TIGER, {}, [_tag("timing", {"timing": "on_enter"})], []).timings, ["on_enter"], "已经有这个时机不重复")
 	var paladin := CardDB.card("paladin")
 	var shelter := _tag("keyword", {"keyword": "shelter", "amount": 1})
-	_same(_combined(paladin, {}, [shelter]).special_skills, {"shelter": 2}, "庇护 1 + 1")
-	_same(_combined(TIGER, {}, [shelter]).special_skills, {"shelter": 1}, "没有庇护的得到 1 层")
-	_same(_combined(paladin, {"special_skills": {"lethal": null}}, [shelter]).special_skills, {"lethal": null, "shelter": 1},
+	_same(CardTags.combine(paladin, {}, [shelter], []).special_skills, {"shelter": 2}, "庇护 1 + 1")
+	_same(CardTags.combine(TIGER, {}, [shelter], []).special_skills, {"shelter": 1}, "没有庇护的得到 1 层")
+	_same(CardTags.combine(paladin, {"special_skills": {"lethal": null}}, [shelter], []).special_skills, {"lethal": null, "shelter": 1},
 		"装备的特殊技能盖掉了角色的庇护，标签给的还在")
-	_same(_combined(TIGER, {}, [_tag("keyword", {"keyword": "lethal", "amount": null})]).special_skills, {"lethal": null}, "没有数值的词条")
+	_same(CardTags.combine(TIGER, {}, [_tag("keyword", {"keyword": "lethal", "amount": null})], []).special_skills, {"lethal": null}, "没有数值的词条")
 	var awaken := _tag("awaken", {"timing": "pre_battle"})
-	_same(_combined(TIGER, {}, [awaken]).special_skills, {"awaken": {"timings": ["pre_battle"]}}, "战前：唤醒")
-	_same(_combined(CardDB.card("wisp"), {}, [awaken]).special_skills, {"awaken": {"timings": ["pre_battle", "on_enter"]}}, "已经有入场唤醒的，时机并在一起")
-	_same(_combined(TIGER, {"special_skills": "clear"}, [awaken]).special_skills, {"awaken": {"timings": ["pre_battle"]}}, "装备清空特殊技能也盖不掉")
+	_same(CardTags.combine(TIGER, {}, [awaken], []).special_skills, {"awaken": {"timings": ["pre_battle"]}}, "战前：唤醒")
+	_same(CardTags.combine(CardDB.card("wisp"), {}, [awaken], []).special_skills, {"awaken": {"timings": ["pre_battle", "on_enter"]}}, "已经有入场唤醒的，时机并在一起")
+	_same(CardTags.combine(TIGER, {"special_skills": "clear"}, [awaken], []).special_skills, {"awaken": {"timings": ["pre_battle"]}}, "装备清空特殊技能也盖不掉")
 
 
 ## 不带标签时和原来逐项相同：每张角色带每件装备（含觉醒牌）

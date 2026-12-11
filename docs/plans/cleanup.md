@@ -368,3 +368,101 @@ PR 4 的分工：`design/adventure.md` 和总纲里冒险的设计理念是设�
 - `run-demo` 三份逐字相同；`just tools-check`、`just rs-check` 通过；退出时的泄漏还是 2 个对象加 1 个 CanvasItem 的 RID；`RunState.VERSION`、`RunRecord.FORMAT`、`RunSave.VERSION`、`BattleSim.VERSION` 都没动（`scripts/core/` 没有改）。
 - 窗口里用真的指针（挪系统的指针，按下、松开走视口的输入）走了一遍，24 项都做成：从商店拖牌上场、效果牌拖到场上的目标、点效果牌打开细看面板点"使用"进点选目标、点叉 / Esc / 右键取消、点场上的牌用掉；双击卡包打开、待选的牌拖到空卡位；特训的点选目标、熔炼的两张（选了第一张是青色框、再点它重新选、点空白处取消回到弹窗、两张都选办完）；冒险选对手开战、跳过、继续回来；科研模式开战；闯关用指针把手牌拖上场再开战（战斗页面拿到的是这一关）。对局记录里的看战斗由冒烟流程测（`records_page_tests.gd`）。
 - 冒险的页面测试偶尔失败（开局用 `randi()`，有几条检查默认了某种局面）：这一轮在分支上见到三种（复制事件时场上第 1 格是空的、天赋给的一次拿 2 张时候选的牌不够 3 张、"天赋没选时商店照常能买"那一条），原样再跑都过；`main` 上连跑十次也失败过一次（额外的天赋那一条）。记进 `PROCESS.md`"留着的问题"，PR 3 整理测试时定下来。
+
+## 执行记录 · PR 3（测试和工具，分支 `cleanup-tests`）
+
+范围：3.3 全部，`just experiment` 整套删，`tests/` 里只为转发留着的函数，冒险的页面测试偶尔失败。一类一个提交（拆 `run_tests.gd` 分了四个），每个提交之后 `just test` 通过、所有脚本都能加载（截图、命令行这些测试不跑的也编译一遍）。
+
+### 做了什么
+
+| 提交 | 内容 |
+|---|---|
+| 小处 | `art/adventure.py` 的 `ART_CENTER`、`art/fx.py` 的 `ROTATED`；Rust 绑定里没人调的 `Prices.cached()`（连同 `Economy.cached` 和 `.pyi` 里的一行） |
+| `just experiment` | 命令、`tools/autochess_tools/experiments/`（唯一的 `star_totals.py`）、三处说明（`AGENTS.md` 的命令、`tools/README.md` 的"实验"一节和用法、`engine/README.md` 里举的例子） |
+| `run_harness.gd` | `run_state_tests` 最底下那一层（记失败、小经济规则和小卡池、`_state`、`_item`、`_deal`、`_stock_shop`、张数守恒、经过一次 JSON）抽出来，继承链留着；两条分支各抄一遍的并掉：`_values`（天赋、事件）、`_clean` 和换记录目录再换回（对局记录、事件、调试工具，改成 `_use_records`、`_restore_records`）、摆场上 `_field`（冒险、调试工具）、三份 `TestFiles` 的 preload；失败信息的前缀按文件（`[run-state]`、`[adventure]`、`[run-record]`、`[talent]`、`[card-tags]`、`[target-items]`、`[event]`、`[debug-tools]`，原来全是 `[run]`） |
+| `page_harness.gd` | 四份 `_fail`（前缀由各自的 `_init` 给）、等帧、鼠标的点击（`_left`、`_tap`、`_click_tile`）、拖动和亮着的区域、换记录目录；挂在入口上被借用的 `solo_box`、`press_adventure`、`units_in`、`tap_unit`、`unit_detail_ok`、`_finish_battle` 搬进来；页面测试的入口统一叫 `run_all`，失败记在入口的那一份里 |
+| 拆 `run_tests.gd`（一）–（四） | 数据检查、阵容码；战斗用例和规则的单元测试、卡面文字；存档（`_write` 改成 `TestFiles.write`，`_remove_test_files` 去掉）；回放检查和冒烟流程（科研模式、闯关、图鉴、安全区各一个文件，几个页面共用的搬进 `page_harness.gd`，安全区的闭包改成成员函数，手搓的鼠标点击改用 `_left`）。入口只留调度 |
+| 拆 `capture.gd` | 入口加六个文件，`SHOTS` 改成一张表；`SHOTS=polish` 并进常规的组、其余删掉；截图文件继承 `page_harness.gd`，商店摆牌用基类的 `_stock_shop`（商店的页面测试的 `_stock` 也改用它） |
+| 定开局 | 冒险的页面测试（和商店那一组）设好开局的种子，几处默认了某种局面的检查把局面摆好（见下面"定开局"） |
+| 只转发的函数 | `card_tags_tests` 的 `_combined`（原样转给 `CardTags.combine`）；同一处顺手：冒险的页面测试里错位的两行注释（`_badges` 上面两行说的是同一件事）并成一行 |
+| 文档 | `tests/README.md` 按新的文件重写"测试文件"一节、`just shots` 的说明；`AGENTS.md` 的 `tests/` 那一条、截图的命令；`justfile` 里 `test`、`shots` 的说明 |
+
+### 拆成的文件和检查的处数
+
+检查的处数按"记一条失败的地方"数（`_check`、`_same`、`_fail`、`fail.call`、`failures.append`，不算这几个工具自己的函数体和闭包定义那一行）。全部测试文件合计清理之前、之后都是 1441 处。原来 `run_tests.gd` 的 245 处：
+
+| 原来的 | 去处 | 处数 |
+|---|---|---|
+| `_check_data`、`_check_card_names`、`_check_awakened`、`_check_font_coverage` | `data_tests.gd` | 14 |
+| `_run_lineup_codes` | `lineup_code_tests.gd` | 5 |
+| `_run_battle_cases`、`_check_case`；单元测试的前一半（相邻两个单位同时阵亡、湮灭、格子模型、结算加成、事件细节） | `battle_tests.gd` | 27 |
+| 单元测试的后一半（卡面文字、觉醒牌的文字、觉醒后变了什么、战斗中的特殊技能栏、卡牌数据的校验、飘字的位置） | `card_text_tests.gd` | 9 |
+| `_run_save_tests` | `save_tests.gd` | 10 |
+| `_run_replay_checks`、`_check_measuring`、`_check_skip_keeps_shelter` | `replay_tests.gd` | 5 |
+| `_run_smoke` 的 15 处 | `smoke_tests.gd` 7、`sandbox_page_tests.gd` 2、`level_page_tests.gd` 5、`book_page_tests.gd` 1 | 15 |
+| `_check_sandbox`、`_check_picker_awakened`、`_check_lineup_code`、`_check_menu`、`_check_battle_menu` | `sandbox_page_tests.gd` | 49 |
+| `_check_level_select`、`_check_lineup_rules`、`_check_setup_detail`、`_check_hand`、`_check_hover`、`_check_cleared_tiles` | `level_page_tests.gd` | 35 |
+| `_check_book`、`_check_peek`、`_check_detail` | `book_page_tests.gd` | 41 |
+| `_check_safe_area`、`_check_adventure_safe`（闭包里的 6 处在 `_inside`、`_check_hits`） | `safe_area_tests.gd` | 23 |
+| `_expect_zones`、`_expect_compact`、`_toggle_compact`、`_play_battle_and_return`、`_check_replay` | `page_harness.gd` | 11 |
+| `_finish`（运行错误也算失败） | `run_tests.gd` | 1 |
+
+别的文件：`run_state_tests.gd` 208 → 207，少的那一处是张数守恒（`_conserved`），挪到 `run_harness.gd`；其余各文件的处数不变。
+
+### 截图（`capture.gd`）
+
+- 入口只管准备（临时目录、视口、安全区）、一张组的表、截一张（`shot`、`safe_shot`）。组和先后：`pages` 主菜单、`pages` 主题控件和对话框、`cards`、`pages` 各页面（图鉴、闯关、科研模式、战斗）、`shop`、`adventure`、`events`、`records`（对局记录和调试工具）、`pages` 设置。`SHOTS` 给了组名时只截那一组（原来只有 `events`、`debug`、`polish` 三个，`debug` 现在是 `records` 组的一部分）。
+- `SHOTS=polish`（#83 专用的 12 张）：并进常规的组 4 张，`polish_debug_button`、`polish_debug_button_collapsed` 改叫 `debug_build`、`debug_build_collapsed`（开发模式开着时收起商店下面的"调试"，展开、收起，别的截图里没有；和原来的两张逐像素相同），`polish_record_talent`、`polish_record_event` 改叫 `record_talent`、`record_event`（一局的页面里弹出天赋的小牌子、事件卡，别的截图里没有；画在常规的 `record` 那一局上）。删掉 8 张：`polish_search_cards`、`polish_search_talents`（选的面板搜出来的还是同一个网格，搜索的行为在 `debug_page_tests` 里查）、`polish_pending_drag`、`polish_pending_drag_equip`（拖待选的牌亮的区域和从商店拖是同一套，`shop_drag_*` 有）、`polish_pick_detail`、`polish_records_detail`、`polish_record_detail`（点头像打开的细看面板和别处的一样）、`polish_records`（觉醒头像的流金，常规的 `records` 里已经有）。
+
+### 自己定的
+
+- 新文件的名字照计划的表；两个基类 `run_harness.gd`、`page_harness.gd`。逻辑测试的前缀用文件名（去掉 `_tests`，下划线换成连字符），由各文件的 `_init(prefix := "[...] ")` 给；页面测试的 `_init` 给前缀，没有固定前缀的（冒烟流程、科研模式、闯关、图鉴、回放检查，原来就按检查各写各的）不写 `_init`。
+- 失败怎么汇总：逻辑测试和数据、阵容码、战斗、卡面文字、存档几组照旧返回自己的一份，入口接上；页面测试（含回放检查、冒烟流程）直接记在入口的那一份里，和拆之前一样按发生的先后排。
+- 单元测试原来是一组（汇总行"单元测试：9 组"），拆成两个文件后按原来的先后调用：`battle_tests.gd` 的规则的那几项在前，`card_text_tests.gd`（卡面文字、觉醒牌的文字、觉醒后变了什么、特殊技能栏、卡牌数据的校验、飘字）接着；卡牌数据的校验和飘字原来就排在卡面文字后面，跟着放进 `card_text_tests.gd`，汇总行留在入口打。`_event_marks`、`_unit_info` 只有回放检查用，放在 `replay_tests.gd`。
+- 冒烟流程：计划写的是 `smoke_tests.gd` 留着整段流程（约 170 行）、页面的检查分出去；做的时候让科研模式、闯关、图鉴的 `run_all` 各管冒烟流程里自己那一段（进页面、检查、离开，代码原样、先后不变），`smoke_tests.gd` 只串这几段（78 行），这样页面测试的入口都叫 `run_all`。设置里清除闯关记录、关卡选择不再显示已通关那一段跟着闯关走。
+- 三处直接改了调用的写法（行为不变）：写文件的 `_write` 改成 `TestFiles.write`（存档测试和冒烟流程共用）；闯关的 `_drag(setup, card, slot)` 和基类的 `_drag(board, card, at)` 同名，改叫 `_place`；`hit_rect_of` 和安全区里的 `hit` 是同一个，并成 `_hit`。
+- 截图：用一个场景管理器截完全部（原来截完主菜单关掉、截各页面时再开一个）；`events` 组挪到 `adventure` 组的结算页和选择框之后、`records` 组之前（原来夹在冒险的中间）；`cards_items`、`cards_growth` 两张卡面挪进 `cards` 组。这几处挪动之后的截图和清理之前逐像素相同（会动的图以外）。`mockup_run`（摆成样稿的那一局）在 `capture_adventure.gd`，事件、调试的截图用它。截图文件继承 `page_harness.gd`，基类在入口没有失败那一份时不接（截图不检查）。
+- 商店的页面测试也设了开局的种子：前 20 个种子都过（它要的牌都直接摆进状态），文件头本来就写着"开局的牌库和商店由固定种子定"，之前其实是 `randi()`。
+
+### 定开局：改了哪几条
+
+先用不固定的种子单独跑冒险一局的页面测试 80 次（每次一个种子），失败 3 次（种子 38、58、80），原因都是开局随机、几条检查默认了某种局面：
+
+- 种子 58：第 3 回合选中的天赋是随机的那一张，这次是 t067（把所有的角色和装备卖掉），场上空了，复制事件"点场上第 1 格"拿不到牌，后面连锁失败。
+- 种子 38、80：`_check_out` 里 `_field(["soldier"])` 是先拿一张再从手牌拖上场，手里已经有两张士兵时拿第三张直接合成了觉醒，拖上场的不是它，场上没人，"选了对手、场上有角色时'开始战斗'应能按"失败（#85 开工前 main 上见过的那一条）。种子 38 另外是天赋给的"一次拿 2 张"从固定的六张里挑手里没有的，只挑出两张，选第三张失败。
+
+改了的前提（检查的内容和失败信息都没动）：
+
+1. 开局的种子：冒险一局的页面测试点"开始"、"再来一局"之前 `seed(SEED)`（`SEED := 1`），商店那一组点"开始"之前也设；这一局的商店、天赋、事件、卡包每次一样。"调试拿的、t132 给的是两条额外的天赋"（main 上见过）是 t132 随机给的那一条又是给天赋的天赋时才会多一条，没有另外摆局面，种子定了就不变。
+2. `_field`（场上只放这几个角色）：从牌库拿出来直接摆上去，不经过手牌，手里有同样的两张也不会合成掉。用到它的是第 1 回合摆二郎神、出局前摆士兵、通关前摆二郎神，和下面的第 5 条。
+3. "天赋没选时商店照常能买"：买一张不会凑够三张的（原来买商店第一张，凑够三张会合成，张数就不是 +1）。
+4. "天赋给的一次拿 2 张"：候选的三张是手里、场上都没有、牌库里还有的三种角色（按序号，`_unowned`），原来从固定的六张里挑。
+5. 复制事件：选了复制之后、点"选择目标"之前，在场上第 1 格摆一张手里、场上都没有的角色（选中的天赋可能把场上卖光；复制的那张也不会凑够三张合成）。
+
+改完再用不固定的种子跑同样的 80 次（去掉 `seed(SEED)` 的副本），全部通过。
+
+### 没做的和原因
+
+- 计划列的"两条分支各抄一遍"里，摆待选的牌、商店摆牌、机器人打一局在逻辑测试里其实没有跨分支重复：摆待选的牌只在 `adventure_tests` 里、商店摆牌本来就在链底，机器人打一局几处的停法和重来不一样（`run_record_tests._play` 输了先调整阵容再重来，别处是 `play_round`），没有硬并。和页面测试之间相似的（`_offer`、页面的 `_field`、`_stock_shop`）各自的语义不同（页面的要设 `shop_stock`、要重画；页面的 `_field` 留着手牌），逻辑测试和页面测试两个基类之间不互相借，没有并。
+- "开一局进备战页面的四种写法"没有收成一个：商店和一局是点"开始"（一局还要先查选择框），调试是用种子直接开（只有它一处，留在 `debug_page_tests` 的 `_open_run`），安全区画在自己的视口里，截图要先摆成样稿再开页面，各有各的前提。
+- 截图出错时照旧要等到 `timeout 600` 才退出（截图没有测试那样的看门狗），这一轮没加。
+
+### 行数
+
+| 文件 | 之前 | 之后 |
+|---|---|---|
+| `run_tests.gd` | 2454 | 94 |
+| `capture.gd` | 1768 | 94（`capture_pages.gd` 393、`capture_cards.gd` 217、`capture_shop.gd` 159、`capture_adventure.gd` 501、`capture_events.gd` 187、`capture_records.gd` 149） |
+| 拆出来的测试 | — | `data_tests.gd` 138、`lineup_code_tests.gd` 73、`battle_tests.gd` 194、`card_text_tests.gd` 135、`save_tests.gd` 73、`replay_tests.gd` 157、`smoke_tests.gd` 78、`sandbox_page_tests.gd` 412、`level_page_tests.gd` 410、`book_page_tests.gd` 234、`safe_area_tests.gd` 355 |
+| 基类 | — | `run_harness.gd` 160、`page_harness.gd` 250 |
+| `run_state_tests.gd` | 1022 | 920 |
+| `tests/` 合计（含 `tools/`） | 11452 | 11499 |
+
+### 验证
+
+- 基准在仓库外（`../基准/issue-85-pr3/`）：`just test` 的全部输出、每个测试文件和每个函数里检查的处数、PC（1920 × 1080，170 张）和手机（2376 × 1080，189 张）的全量截图各两遍、`SHOTS=polish` 两边各一遍；数处数、比对截图的两个脚本也在那里。
+- `just test` 通过，汇总行每一组的组数、条数和清理之前一样；退出时的泄漏还是 2 个对象加 1 个 CanvasItem 的 RID。
+- 检查的处数：上面的表。
+- 全量截图：PC 174 张、手机 193 张，比基准各多 4 张（上面并进来的），没有少的。同名的图：两遍基准之间本来就会动的（PC 35 张、手机 38 张：觉醒的流金、战斗的动画、开卡包和烧散的帧、对局记录里的时间）以外逐像素相同；有差别的（PC 29 张、手机 35 张）全在会动的那一组里。
+- 定开局之后 `just test` 连跑二十遍：二十遍都通过，失败 0 次，二十份汇总行逐字相同，泄漏每遍都是 2 个对象加 1 个 CanvasItem 的 RID。`PROCESS.md`"留着的问题"里测试偶尔失败那一条删掉。
+- `just tools-check`、`just rs-check`、`just rs-test` 通过；`just diff-sim` 一百万场零差异（改了 Rust 绑定）。游戏的代码（`scenes/`、`scripts/`、`cli/`、`data/`）没有改，`RunState.VERSION`、`RunRecord.FORMAT`、`RunSave.VERSION`、`BattleSim.VERSION` 都没动。

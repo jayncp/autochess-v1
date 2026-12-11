@@ -5,17 +5,13 @@ extends "res://tests/run_state_tests.gd"
 ## 构造对局（RunBuild，tests/builds/ 的每份脚本都跑得成、哪一步做不成报得清楚）。
 ## 由 run_tests.gd 调用。用正式数据；存档、记录用测试专用的文件和目录，结束时清掉。
 
-const TestFiles := preload("res://tests/test_files.gd")
 
-## 记录写在这个进程的临时目录里
-var records_dir := TestFiles.path("records/debug")
-
-var _dir_before := ""
+func _init(prefix := "[debug-tools] ") -> void:
+	super(prefix)
 
 
 func run() -> Array[String]:
-	_dir_before = RunRecord.dir
-	RunRecord.dir = records_dir
+	_use_records("records/debug")
 	RunSave.path = TestFiles.path("debug_run.json")
 	_clean()
 	_test_resources()
@@ -29,16 +25,9 @@ func run() -> Array[String]:
 	_test_builds()
 	_test_build_errors()
 	_clean()
-	RunRecord.dir = _dir_before
+	_restore_records()
 	print("调试工具：%d 组" % _groups)
 	return failures
-
-
-func _clean() -> void:
-	RunSave.clear()
-	if DirAccess.dir_exists_absolute(records_dir):
-		for name in DirAccess.get_files_at(records_dir):
-			DirAccess.remove_absolute(records_dir.path_join(name))
 
 
 ## 开一局（正式数据）并接上只在内存里的记录
@@ -144,13 +133,6 @@ func _test_win_lose_rules() -> void:
 	var life := run.player.life
 	run.debug_lose()
 	_same([run.end, run.player.life], ["stop", life], "最后一个回合输了是止步，不扣生命")
-
-
-## 把场上换成 ids（从牌库拿）
-func _field(state: RunState, ids: Array) -> void:
-	for id in ids:
-		state.gain(id)
-		state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, state.first_empty_slot()])
 
 
 ## 拿一张牌：牌库里有从牌库拿（觉醒的 3 张），没有就凭空给、牌库不变成负的；衍生卡不动牌库；凑够三张照常合成；认不得的不给；

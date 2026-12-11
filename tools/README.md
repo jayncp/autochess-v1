@@ -7,8 +7,7 @@
 - 环境：用 uv 管理。第一次运行 `just` 命令时会自动创建 `tools/.venv`，并编译 Rust 版的 Python 绑定（要先装 Rust，见 `engine/README.md`；Rust 源码变了会自动重新编译）。
   要手动同步环境时用 `uv sync --all-groups`（只写 `uv sync` 会删掉美术素材用的依赖组）。
 - Godot 路径默认是 `/Applications/Godot.app/Contents/MacOS/Godot`，可用环境变量 `GODOT` 覆盖。
-- 想用 Godot 版跑某个实验（比如核对结果），设环境变量 `AUTOCHESS_BACKEND=godot`：`AUTOCHESS_BACKEND=godot just experiment star_totals`。
-- `just experiment <名字>`：运行 `autochess_tools/experiments/<名字>.py`，结果打印到终端。
+- 想用 Godot 版跑批量模拟（比如核对结果），设环境变量 `AUTOCHESS_BACKEND=godot`（`sim.py` 的 `simulate` 不指定后端时看它）。
 - `just tools-check`：ruff 检查和格式、ty 类型检查、pytest。提交前在本地运行（CI 目前停用）。
 
 ## 模块
@@ -24,14 +23,6 @@
 | `economy/` | 经济系统的估算：一套阵容的期望花费、第几回合凑齐（见下面"经济系统的估算"） |
 | `awaken.py` | 卡牌觉醒：按方案从原卡生成觉醒的卡（见下面"卡牌觉醒和按金币约束的搜索"） |
 | `art/` | 美术素材生成（依赖组 `art`：fonttools、resvg-py）：`fonts.py` 字体子集，`icons.py` 图标，`ornaments.py` 卡牌边框和法阵，`ui.py` 控件和卡面面板贴图，`fx.py` 战斗飘字的饰板，`adventure.py` 冒险模式的图标（生命、回合进度、王冠）、效果牌的卡面和不是卡包的效果牌的卡图，`talents.py` 天赋的图标（13 个类别 × 3 种品质）和天赋卡的正面、背面。用 `just fonts`、`just art` 运行，规范见 `docs/design/art-direction.md` |
-
-## 实验
-
-| 名字 | 内容 |
-|---|---|
-| `star_totals` | 同总星级的多个低星对少量高星的随机摆位平均分（方法同星级报告第 1 节） |
-
-实验结果写成 `docs/design/balance-report-<日期>.md`（带时效的快照）。
 
 ## 经济系统的估算
 

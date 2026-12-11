@@ -1,32 +1,16 @@
-extends RefCounted
+extends "res://tests/run_harness.gd"
 ## 对局状态的测试（docs/plans/run-state.md 第 4 节）：牌库和抽取、数值的算法、对局状态的规则和操作、存和读，
 ## 随机的操作序列查张数守恒、不能做的操作什么都不改、中途存读之后结果一样。
-## 由 run_tests.gd 调用，只用正式卡（要有觉醒版）。规则的测试用一套小的经济规则和小卡池（ECONOMY、CARDS），数好数；
+## 由 run_tests.gd 调用，只用正式卡（要有觉醒版）。规则的测试用 run_harness.gd 的小经济规则和小卡池（ECONOMY、CARDS），数好数；
 ## 和正式数据对得上的只查开局。带随机的都用固定种子，比例的检查给了足够的余量，结果是确定的。
 
-## 小的经济规则：1 级只出 1★，2 级 1★、2★ 各半，3 级只出 3★；商店 2 个角色格、1 个装备格
-const ECONOMY := {
-	"odds": [[1, 0, 0, 0, 0], [0.5, 0.5, 0, 0, 0], [0, 0, 1, 0, 0], [0, 0, 0, 1, 0], [0, 0, 0, 0, 1], [0.2, 0.2, 0.2, 0.2, 0.2], [0.2, 0.2, 0.2, 0.2, 0.2]],
-	"slots": [2, 3, 3, 4, 5, 6, 7],
-	"xp": [2, 4, 6, 8, 10, 12],
-	"copies": {"character": [3, 2, 2, 2, 1], "equipment": [3, 2, 2, 2, 1]},
-	"shop": {"character": 2, "equipment": 1},
-	"start_gold": 5,
-	"round_gold": 4,
-	"round_xp": 2,
-	"refresh": 1,
-	"sell": 1,
-	"interest_step": 10,
-	"interest_cap": 2,
-}
-## 小卡池：1★ 角色两种、2★、3★ 角色各一种，1★、2★ 装备各一种
-const CARDS := ["tiger", "soldier", "tiger_man", "minotaur", "lionheart", "venom_sac"]
 ## 随机操作里给牌、换牌用的：卡池里的、觉醒的、卡池外的，和不是卡牌的
 const GIVE := ["tiger", "soldier", "tiger_man", "minotaur", "lionheart", "venom_sac", "tiger_awakened", "minotaur_awakened",
 	"erlang", "thorns", "nothing"]
 
-var failures: Array[String] = []
-var _groups := 0
+
+func _init(prefix := "[run-state] ") -> void:
+	super(prefix)
 
 
 func run() -> Array[String]:
@@ -55,16 +39,6 @@ func run() -> Array[String]:
 	_test_page_queries()
 	print("对局状态：%d 组" % _groups)
 	return failures
-
-
-func _check(ok: bool, label: String) -> void:
-	if not ok:
-		failures.append("[run] " + label)
-
-
-func _same(actual: Variant, expected: Variant, label: String) -> void:
-	if var_to_str(actual) != var_to_str(expected):
-		failures.append("[run] %s：%s，应为 %s" % [label, var_to_str(actual), var_to_str(expected)])
 
 
 ## 抽很多次，各种的次数
@@ -118,7 +92,7 @@ func _test_pool_weights() -> void:
 		for id in three:
 			unique[id] = true
 		if three.size() != 3 or unique.size() != 3 or "lionheart" in three:
-			failures.append("[run] 抽 3 种不同的角色：%s" % [three])
+			failures.append(_prefix + "抽 3 种不同的角色：%s" % [three])
 			break
 	_same(big.draw_distinct(3, CardPool.card_filter({"type": "equipment"})), ["lionheart"], "抽 3 种不同的、只有 1 种时少出")
 
@@ -186,53 +160,6 @@ func _test_pool_save() -> void:
 	_same(next_saved, next_a, "读回来接着抽")
 
 
-func _state(seed_value := 1, economy := ECONOMY, cards := CARDS) -> RunState:
-	var state := RunState.new(RunConfig.new(seed_value, economy.duplicate(true), cards))
-	state.start_round()
-	return state
-
-
-## 一张牌（RunState 里的一项），equip 是带的装备的 id
-func _item(card: String, equip := "") -> Dictionary:
-	var item := RunState.new_item(card)
-	if equip != "":
-		item.equip = RunState.new_item(equip)
-	return item
-
-
-## 张数守恒：牌库（含负数）+ 这一局移除的 + 商店 + 摆出来等着选的 + 手里的（觉醒算 3 张，带的装备也算）等于开局的总数；
-## 效果牌、衍生卡（成长装备）不在牌库里，不算
-func _conserved(state: RunState, label: String) -> void:
-	var count := {}
-	for id in state.pool.counts:
-		count[id] = count.get(id, 0) + state.pool.counts[id]
-	for id in state.pool.removed:
-		count[id] = count.get(id, 0) + state.pool.removed[id]
-	for id in state.shop:
-		if id != "":
-			count[id] = count.get(id, 0) + 1
-	for entry in state.pending_cards:
-		for id in entry.cards:
-			var base := CardDB.base_id(id)
-			count[base] = count.get(base, 0) + (3 if CardDB.is_awakened(id) else 1)
-	for item in state.hand + state.lineup_slots:
-		if CardDB.has(item.get("card", "")) and not CardDB.is_derived(item.card):
-			var base := CardDB.base_id(item.card)
-			count[base] = count.get(base, 0) + (3 if CardDB.is_awakened(item.card) else 1)
-		var equip := RunState.equip_id(item)
-		if equip and not CardDB.is_derived(equip):
-			count[equip] = count.get(equip, 0) + 1
-	var full := state.config.full_pool()
-	for id in count.keys() + full.keys():
-		if count.get(id, 0) != full.get(id, 0):
-			failures.append("[run] %s：%s 一共 %d 张，应为 %d" % [label, id, count.get(id, 0), full.get(id, 0)])
-			return
-
-
-func _types(events: Array) -> Array:
-	return events.map(func(e): return e.type)
-
-
 ## 数值的算法：先加减、后乘除、取整一次（半数进一）、花费不低于 0、固定值最后盖掉（几个时花费取小的、收入取大的）、和先后无关
 func _test_stats() -> void:
 	_groups += 1
@@ -279,7 +206,7 @@ func _test_first_round() -> void:
 		var c := CardDB.card(state.shop[i])
 		var type := "character" if i < int(economy.shop.character) else "equipment"
 		if c.type != type or c.star != 1 or CardDB.is_awakened(state.shop[i]):
-			failures.append("[run] 开局商店第 %d 格应是 1★ %s：%s" % [i, type, state.shop[i]])
+			failures.append(_prefix + "开局商店第 %d 格应是 1★ %s：%s" % [i, type, state.shop[i]])
 	_same(state.pool.counts.size(), CardDB.all().size(), "牌库是全部原卡")
 	_same(state.pool.counts.tiger + state.shop.count("tiger"), int(economy.copies.character[0]), "1★ 角色每种的张数")
 	_same(state.pool.counts.erlang, int(economy.copies.character[4]), "5★ 角色每种的张数")
@@ -337,7 +264,7 @@ func _test_refresh() -> void:
 		state.free_refreshes = 1
 		state.refresh()
 		if state.shop.slice(0, 2).any(func(id): return CardDB.card(id).star != 1) or CardDB.card(state.shop[2]).type != "equipment":
-			failures.append("[run] 1 级只出 1★：%s" % [state.shop])
+			failures.append(_prefix + "1 级只出 1★：%s" % [state.shop])
 			break
 	# 1 级的 1★ 角色只有 tiger、soldier 各 3 张：两格摆着 2 张，每次都先放回再抽，不会越抽越少
 	_conserved(state, "刷新 30 次之后")
@@ -352,7 +279,7 @@ func _test_refresh() -> void:
 		state.free_refreshes = 1
 		state.refresh()
 		if not state.shop.slice(0, 2).all(func(id): return id == "" or CardDB.card(id).star == 2):
-			failures.append("[run] 1★ 角色抽空后应全出 2★：%s" % [state.shop])
+			failures.append(_prefix + "1★ 角色抽空后应全出 2★：%s" % [state.shop])
 			break
 	# tiger_man 只有 2 张：两格都出 2★ 时两格都是它；1★ 没牌了不会让格子空着
 	_same(state.shop.slice(0, 2), ["tiger_man", "tiger_man"], "1★ 抽空后角色格按其余星级出")
@@ -370,7 +297,7 @@ func _test_refresh() -> void:
 		a.refresh()
 		b.refresh()
 		if a.shop != b.shop:
-			failures.append("[run] 同一个种子刷新的结果应一样：%s、%s" % [a.shop, b.shop])
+			failures.append(_prefix + "同一个种子刷新的结果应一样：%s、%s" % [a.shop, b.shop])
 			break
 
 	state = _state(3)
@@ -492,30 +419,6 @@ func _test_sell() -> void:
 	state.blocked = ["sell"]
 	_same(state.sell([RunState.HAND, 0]).reason, "blocked", "不能卖出的回合")
 	_conserved(state, "卖了之后")
-
-
-## 商店摆上指定的牌（先把原来的放回牌库，再从牌库拿出），张数守恒
-func _stock_shop(state: RunState, ids: Array) -> void:
-	for id in state.shop:
-		if id != "":
-			state.pool.put(id)
-	for id in ids:
-		if id != "":
-			state.pool.take(id)
-	state.shop = ids.duplicate()
-
-
-## 手里放上指定的牌（从牌库拿出），张数守恒
-func _deal(state: RunState, hand: Array, lineup := {}) -> void:
-	for item in hand + lineup.values():
-		if not CardDB.has(item.get("card", "")):
-			continue
-		state.pool.take(CardDB.base_id(item.card), 3 if CardDB.is_awakened(item.card) else 1)
-		if RunState.equip_id(item):
-			state.pool.take(RunState.equip_id(item))
-	state.hand = hand.duplicate(true)
-	for k in lineup:
-		state.lineup_slots[k] = lineup[k].duplicate()
 
 
 ## 摆阵表的每一行（手牌、场上之间），没解锁的卡位，第一个空卡位
@@ -823,11 +726,6 @@ func _test_event_kinds() -> void:
 	_same(seen.keys().filter(func(k): return not k in kinds), [], "文档里没写的事")
 
 
-## 经过一次 JSON（数都变成浮点），比较存档的内容用
-func _json(data: Variant) -> Variant:
-	return JSON.parse_string(JSON.stringify(data))
-
-
 ## 存和读：全部状态（含随机数、按玩家存的数、认不出的手牌）往返不变；读回来再做同样的一串操作（含刷新），结果逐项相同。
 ## 天赋一直生效的不存档、读的时候现算，在 talent_tests.gd 里查
 func _test_save() -> void:
@@ -860,7 +758,7 @@ func _test_save() -> void:
 		var a: RunState.Outcome = step.call(state)
 		var b: RunState.Outcome = step.call(saved)
 		if _json(a.events) != _json(b.events) or a.reason != b.reason:
-			failures.append("[run] 读回来接着操作的结果不同：%s、%s" % [a.events, b.events])
+			failures.append(_prefix + "读回来接着操作的结果不同：%s、%s" % [a.events, b.events])
 			break
 	_same(_json(RunStateCodec.to_dict(saved)), _json(RunStateCodec.to_dict(state)), "读回来接着操作之后的状态")
 	_same([saved.rng.randi(), saved.pool.rng.randi()], [state.rng.randi(), state.pool.rng.randi()], "两个随机数序列都接得上")
@@ -938,7 +836,7 @@ func _test_random_ops() -> void:
 		if saved:
 			var again := _random_op(saved, pick_saved)
 			if out and _json(out.events) != _json(again.events):
-				failures.append("[run] 随机操作第 %d 步：读回来的结果不同：%s、%s" % [step, out.events, again.events])
+				failures.append(_prefix + "随机操作第 %d 步：读回来的结果不同：%s、%s" % [step, out.events, again.events])
 				return
 		if out == null:
 			continue
@@ -946,13 +844,13 @@ func _test_random_ops() -> void:
 		for e in out.events:
 			done[e.type] = true
 		if not out.ok() and _json(RunStateCodec.to_dict(state)) != before:
-			failures.append("[run] 随机操作第 %d 步：没做成（%s）却改了状态" % [step, out.reason])
+			failures.append(_prefix + "随机操作第 %d 步：没做成（%s）却改了状态" % [step, out.reason])
 			return
 		if out.ok() and out.events.is_empty():
-			failures.append("[run] 随机操作第 %d 步：改了状态却没有记录" % step)
+			failures.append(_prefix + "随机操作第 %d 步：改了状态却没有记录" % step)
 			return
 		if not state._triple().is_empty():
-			failures.append("[run] 随机操作第 %d 步：有三张相同的没合成：%s" % [step, state._triple()])
+			failures.append(_prefix + "随机操作第 %d 步：有三张相同的没合成：%s" % [step, state._triple()])
 			return
 		var count := failures.size()
 		_conserved(state, "随机操作第 %d 步" % step)

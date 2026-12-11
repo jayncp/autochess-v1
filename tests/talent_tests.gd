@@ -1,11 +1,15 @@
 extends "res://tests/adventure_tests.gd"
 ## 天赋的测试（docs/plans/adventure-logic.md 第 5 节）：正式数据、品质的顺序、摆 6 张和删除、对手的补偿、
 ## 每种时机和计数、每种效果、效果牌和改数、存和读，正式的每条天赋拿到之后打几个回合不出错。
-## 由 run_tests.gd 调用。规则的检查用 run_state_tests.gd 的小经济规则和小卡池，加几条测试用的天赋（数得清）；
+## 由 run_tests.gd 调用。规则的检查用 run_harness.gd 的小经济规则和小卡池，加几条测试用的天赋（数得清）；
 ## 正式数据只查"读得进来、写法认得、每一次都摆得出 6 张"，再每条跑一遍。
 
 ## 品质的六种顺序（彩彩银、彩金金各三种）
 const ORDERS := [[1, 3, 3], [2, 2, 3], [2, 3, 2], [3, 1, 3], [3, 2, 2], [3, 3, 1]]
+
+
+func _init(prefix := "[talent] ") -> void:
+	super(prefix)
 
 
 func run() -> Array[String]:
@@ -49,11 +53,6 @@ func _take(state: RunState, id: String, stage := 1) -> RunState.Outcome:
 	state.talent_pool.take(id)
 	state.pending_talents.push_front({"stage": stage, "quality": state.config.talents[id].quality, "slots": [[id], [], []]})
 	return state.choose_talent(0)
-
-
-## events 里某种事的数（按 key 取）
-func _values(events: Array, type: String, key: String) -> Array:
-	return events.filter(func(e): return e.type == type).map(func(e): return e[key])
 
 
 ## 正式数据：每条写法都认得、有说明、草稿编号不重复；品质的顺序是那六种（总星数 7）；天赋在第 3、7、11 回合；

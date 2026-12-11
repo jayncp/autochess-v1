@@ -11,6 +11,10 @@ const H := RunState.HAND
 const E := RunState.EQUIP
 
 
+func _init(prefix := "[target-items] ") -> void:
+	super(prefix)
+
+
 func run() -> Array[String]:
 	_test_target_data()
 	_test_targets()

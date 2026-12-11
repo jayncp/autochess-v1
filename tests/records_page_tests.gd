@@ -1,5 +1,5 @@
-extends RefCounted
-## 主菜单和对局记录的页面的冒烟检查（docs/plans/run-record.md 第 7 节），由 run_tests.gd 的冒烟流程调用：
+extends "res://tests/page_harness.gd"
+## 主菜单和对局记录的页面的冒烟检查（docs/plans/run-record.md 第 7 节），由 smoke_tests.gd 的冒烟流程调用：
 ## 主菜单五项；单人模式的选择框（三种情况：没有、能继续、不能继续；闯关、对局记录的数）；
 ## 对局记录的列表（新的在上面、几局、点头像是细看而不进这一局、留着是改文件名、删除先确认、点框外不删、删完空着写一句、返回回到选择框）；
 ## 一局的页面（点列表的一行进去：标题是怎么结束的、回合进度、每个回合一行、点头像是细看、天赋和事件弹出小牌子和事件卡；看战斗：重算的结果和记录的一样、播完只有返回、回到这一页；
@@ -7,22 +7,16 @@ extends RefCounted
 ## 有认不得的卡的那个回合灰着、写一句"灰着的战斗不能重看"；返回回到列表）。
 ## 记录用机器人打出来（这个进程的临时目录里单独一个子目录），存档也用自己的文件。
 
-const TestFiles := preload("res://tests/test_files.gd")
-
-var runner
-var failures: Array[String] = []
 var manager: Node
-var _dir_before := ""
 
 
 func _init(test_runner) -> void:
-	runner = test_runner
+	super(test_runner, "[smoke-records] ")
 
 
-func run_all(manager_: Node) -> Array[String]:
+func run_all(manager_: Node) -> void:
 	manager = manager_
-	_dir_before = RunRecord.dir
-	RunRecord.dir = TestFiles.path("records/pages")
+	_use_records("records/pages")
 	RunSave.path = TestFiles.path("pages_run.json")
 	RunSave.clear()
 	_check_menu()
@@ -33,12 +27,7 @@ func run_all(manager_: Node) -> Array[String]:
 	await _check_outdated()
 	await _check_list()
 	RunSave.clear()
-	RunRecord.dir = _dir_before
-	return failures
-
-
-func _fail(text: String) -> void:
-	failures.append("[smoke-records] " + text)
+	_restore_records()
 
 
 ## 主菜单五项：单人模式、多人模式（灰着）、科研模式、图鉴、设置
@@ -51,7 +40,7 @@ func _check_menu() -> void:
 
 ## 选择框的三种情况（冒险那一块的内容和按钮），闯关、对局记录的数
 func _check_solo_states() -> void:
-	var box: SoloSelect = runner.solo_box(manager)
+	var box: SoloSelect = _solo_box(manager)
 	var buttons := func(b: SoloSelect) -> Array:
 		return ["Start", "Continue", "NewRun"].filter(func(n): return b.find_child(n, true, false) != null)
 	if buttons.call(box) != ["Start"]:
@@ -66,18 +55,18 @@ func _check_solo_states() -> void:
 	var run := AdventureRun.new(RunConfig.for_adventure(31))
 	run.persist = true
 	run.begin()
-	box = runner.solo_box(manager)
+	box = _solo_box(manager)
 	if buttons.call(box) != ["Continue", "NewRun"] or box.find_child("Talents", true, false) == null:
 		_fail("能继续：继续、新的一局和这一局的样子，实际 %s" % [buttons.call(box)])
 	# 新的一局要确认：点框外是取消，这一局还在
 	box.find_child("NewRun", true, false).pressed.emit()
-	await runner._frames(1)
+	await _frames(1)
 	var dialogs := box.find_children("*", "Dialog", true, false)
 	if dialogs.size() != 1:
 		_fail("能继续时点“新的一局”应先确认一次")
 	for dialog in dialogs:
 		dialog.close()
-	await runner._frames(1)
+	await _frames(1)
 	if RunSave.check() != "" or manager.current_scene != null:
 		_fail("取消之后这一局还在、还在主菜单")
 	box.close()
@@ -85,13 +74,13 @@ func _check_solo_states() -> void:
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(RunSave.path))
 	saved.run.player.version = RunState.VERSION - 1
 	FileAccess.open(RunSave.path, FileAccess.WRITE).store_string(JSON.stringify(saved))
-	box = runner.solo_box(manager)
+	box = _solo_box(manager)
 	var note: Array = box.find_children("Note", "Label", true, false).map(func(l): return l.text)
 	if buttons.call(box) != ["NewRun"] or note != [tr("ui.adventure.cannot_old")]:
 		_fail("不能继续：只有“新的一局”和说明，实际 %s %s" % [buttons.call(box), note])
 	box.close()
 	RunSave.clear()
-	await runner._frames(1)
+	await _frames(1)
 
 
 ## 机器人打三局（出局两局，一局第 4 回合放弃），记录写进这一组测试的目录
@@ -115,15 +104,15 @@ func _check_record_page() -> void:
 	var old := RunRecord.read(RunRecord.dir.path_join(RunRecord.files()[-1]))
 	old.header.battle_version = BattleSim.VERSION - 1
 	JsonIO.write(old_path, JSON.stringify(old).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
-	runner.click_tile(runner.solo_box(manager).find_child("Records", true, false))
-	await runner._frames(2)
+	_click_tile(_solo_box(manager).find_child("Records", true, false))
+	await _frames(2)
 	var list = manager.current_scene
 	while list.loading():
-		await runner._frames(1)
+		await _frames(1)
 	var rows: Array = list._rows.get_children()
 	var path: String = rows[1].get_meta("path")
 	rows[1].pressed.emit()
-	await runner._frames(2)
+	await _frames(2)
 	var page = manager.current_scene
 	var record := RunRecord.read(path)
 	if not page is RecordPage or page.path != path:
@@ -141,12 +130,12 @@ func _check_record_page() -> void:
 	if page.find_child("OldNote", true, false) != null:
 		_fail("版本一样的记录不写“来自旧版本”")
 	# 头像：点一下是这个单位（角色带着装备、带着当时的加成）的细看；没有快看（悬停不接）
-	var units: Array = runner.units_in(round_rows[0])
+	var units: Array = _units_in(round_rows[0])
 	if units.is_empty() or not units.all(func(u): return u.mouse_filter == Control.MOUSE_FILTER_PASS and u.mouse_entered.get_connections().is_empty()):
 		_fail("一局的页面：每个回合一行里的头像能点（PASS，滚动照常），悬停没有快看")
 	else:
-		var detail: CardDetail = runner.tap_unit(units[-1], page)
-		if not runner.unit_detail_ok(detail, units[-1].get_meta("unit")):
+		var detail: CardDetail = _tap_unit(units[-1], page)
+		if not _unit_detail_ok(detail, units[-1].get_meta("unit")):
 			_fail("一局的页面：点头像应打开这个单位的细看 %s" % [units[-1].get_meta("unit")])
 		if detail:
 			detail.free()
@@ -161,15 +150,15 @@ func _check_record_page() -> void:
 		_fail("觉醒牌的小头像应盖着流金蒙版，原版的没有")
 	await _check_watch(page, record)
 	page.find_child("Back", true, false).pressed.emit()
-	await runner._frames(2)
+	await _frames(2)
 	list = manager.current_scene
 	if not list is RecordList:
 		_fail("一局的页面的返回应回到列表")
 		return
 	while list.loading():
-		await runner._frames(1)
+		await _frames(1)
 	list._rows.get_children()[-1].pressed.emit()
-	await runner._frames(2)
+	await _frames(2)
 	page = manager.current_scene
 	var old_note: Label = page.find_child("OldNote", true, false) if page is RecordPage else null
 	if not page is RecordPage or page.path != old_path or old_note == null or old_note.text != tr("ui.records.old"):
@@ -178,7 +167,7 @@ func _check_record_page() -> void:
 		_fail("旧版本的记录：看战斗都灰着")
 	DirAccess.remove_absolute(old_path)
 	manager.load_menu_scene()
-	await runner._frames(2)
+	await _frames(2)
 
 
 ## 一局的页面每一行里的天赋、事件：PC 悬停弹出天赋的小牌子（徽章和说明）、事件卡（这个事件），移开关掉；
@@ -191,13 +180,6 @@ func _check_popups(page: RecordPage, record: Dictionary) -> void:
 		return
 	var badge: Control = page.find_child("Round%d" % talent_row.turn, true, false).find_child("Talents", true, false).get_child(0)
 	var icon: Control = page.find_child("Round%d" % event_row.turn, true, false).find_child("Event", true, false)
-	var tap := func(control: Control) -> void:
-		for pressed in [true, false]:
-			var click := InputEventMouseButton.new()
-			click.button_index = MOUSE_BUTTON_LEFT
-			click.pressed = pressed
-			click.global_position = control.get_global_rect().get_center()
-			control.gui_input.emit(click)
 	badge.mouse_entered.emit()
 	var tip: Control = page.find_child("TalentTip", true, false)
 	if tip == null or not tip.find_children("*", "Label", true, false).any(func(l): return l.text == TalentDB.desc(talent_row.talents[0])):
@@ -211,26 +193,22 @@ func _check_popups(page: RecordPage, record: Dictionary) -> void:
 		_fail("一局的页面：PC 悬停事件应弹出它的事件卡")
 	icon.mouse_exited.emit()
 	global_var.touch = true
-	tap.call(badge)
+	_tap(badge)
 	var opened: bool = page._popup is PanelContainer and page._popup_source == badge
-	tap.call(badge)
+	_tap(badge)
 	if not opened or page._popup != null:
 		_fail("一局的页面：手机上点一下天赋弹出小牌子、再点一下关掉")
-	tap.call(icon)
+	_tap(icon)
 	opened = page._popup is EventCard
-	var elsewhere := InputEventMouseButton.new()
-	elsewhere.button_index = MOUSE_BUTTON_LEFT
-	elsewhere.pressed = true
-	elsewhere.global_position = Vector2(5, page.size.y - 5)
-	page._input(elsewhere)
+	page._input(_left(true, Vector2(5, page.size.y - 5)))
 	if not opened or page._popup != null:
 		_fail("一局的页面：手机上点一下事件弹出事件卡、点别处关掉")
-	tap.call(icon)
+	_tap(icon)
 	page._scroll.get_v_scroll_bar().value_changed.emit(10.0)
 	if page._popup != null:
 		_fail("一局的页面：滚动时关掉弹出的")
 	global_var.touch = false
-	await runner._frames(1)
+	await _frames(1)
 
 
 ## 看战斗放宽的规则（RunRecord.watchable）：数据的指纹变了照样能看；重算的结果和记录的不一样时提示、不播；
@@ -246,35 +224,35 @@ func _check_watch_rules() -> void:
 	var path := RunRecord.dir.path_join("20000102-0000-out.json.gz")
 	JsonIO.write(path, JSON.stringify(changed).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
 	manager._show_record(path, manager.load_menu_scene)
-	await runner._frames(2)
+	await _frames(2)
 	var page: RecordPage = manager.current_scene
 	var buttons: Array = page.find_children("Watch", "Button", true, false)
 	if page.find_child("OldNote", true, false) != null or buttons.filter(func(b): return not b.disabled).size() != fought.size():
 		_fail("只是数据变了：不写“来自旧版本”，开战过的回合都能看")
 	page.find_child("Round%d" % tampered.turn, true, false).find_child("Watch", true, false).pressed.emit()
-	await runner._frames(2)
+	await _frames(2)
 	var notices: Array = page.find_children("*", "Dialog", true, false)
 	if manager.has_node("main") or notices.size() != 1:
 		_fail("重算的结果和记录的不一样：提示一句、不播")
 	for notice in notices:
 		notice.close()
-	await runner._frames(1)
+	await _frames(1)
 	var other: Dictionary = fought[-1] if fought.size() > 1 else fought[0]
 	if other.turn != tampered.turn:
 		page.find_child("Round%d" % other.turn, true, false).find_child("Watch", true, false).pressed.emit()
-		await runner._frames(2)
+		await _frames(2)
 		if not manager.has_node("main"):
 			_fail("只是数据变了、重算的结果一样的：照样播")
 		else:
 			manager._on_back_to_last_scene()
-			await runner._frames(2)
+			await _frames(2)
 	# 有认不得的卡：那个回合灰着，别的照样能看，写一句"灰着的战斗不能重看"
 	var unknown := source.duplicate(true)
 	var ghost: Dictionary = unknown.rounds.filter(func(r): return not r.battles.is_empty())[0]
 	ghost.battles[-1].mine[0].card = "ghost"
 	JsonIO.write(path, JSON.stringify(unknown).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
 	manager._show_record(path, manager.load_menu_scene)
-	await runner._frames(2)
+	await _frames(2)
 	page = manager.current_scene
 	var note: Label = page.find_child("OldNote", true, false)
 	var disabled: Array = page.find_children("Watch", "Button", true, false).filter(func(b): return b.disabled)
@@ -284,7 +262,7 @@ func _check_watch_rules() -> void:
 		_fail("有认不得的卡：那个回合灰着、别的能看，写一句“灰着的战斗不能重看”")
 	DirAccess.remove_absolute(path)
 	manager.load_menu_scene()
-	await runner._frames(2)
+	await _frames(2)
 
 
 ## 看战斗：最后一个开战过的回合，播的是记录里最后一次开战（重算的胜负和记录的一样），播完只有"返回"，回到这一页
@@ -297,23 +275,23 @@ func _check_watch(page: RecordPage, record: Dictionary) -> void:
 		_fail("开战过的回合，看战斗能点")
 		return
 	button.pressed.emit()
-	await runner._frames(3)
+	await _frames(3)
 	if not manager.has_node("main") or page.visible:
 		_fail("看战斗应盖上战斗页面")
 		return
 	var battle_manager: Node = manager.get_node("main/battle_manager")
 	battle_manager._on_start_battle_pressed_battle()
-	await runner._frames(2)
+	await _frames(2)
 	battle_manager._on_skip_button_pressed()
 	while battle_manager.winner == 0:
-		await runner._frames(1)
+		await _frames(1)
 	if AdventureRun.RESULTS[battle_manager.winner] != round.battles[-1].result:
 		_fail("看战斗重算的结果应和记录的一样：%s，记录是 %s" % [AdventureRun.RESULTS[battle_manager.winner], round.battles[-1].result])
 	var ui: Node = manager.get_node("main")
 	if not ui.find_child("BackButton", true, false).visible or ui._buttons.visible:
 		_fail("看战斗播完只有“返回”")
 	ui.find_child("BackButton", true, false).pressed.emit()
-	await runner._frames(3)
+	await _frames(3)
 	if manager.has_node("main") or manager.current_scene != page or not page.visible:
 		_fail("看战斗的返回应回到这一局的页面")
 
@@ -326,11 +304,11 @@ func _check_outdated() -> void:
 	JsonIO.write(path, JSON.stringify(old).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
 	if not RunRecord.read(path).is_empty() or RunRecord.format_of(path) != RunRecord.FORMAT - 1:
 		_fail("别的格式的记录：读不出来，认得出是哪个格式")
-	runner.click_tile(runner.solo_box(manager).find_child("Records", true, false))
-	await runner._frames(2)
+	_click_tile(_solo_box(manager).find_child("Records", true, false))
+	await _frames(2)
 	var list = manager.current_scene
 	while list.loading():
-		await runner._frames(1)
+		await _frames(1)
 	var rows: Array = list._rows.get_children().filter(func(r): return r.get_meta("path") == path)
 	if rows.size() != 1:
 		_fail("别的格式的记录在列表里有一行")
@@ -341,27 +319,27 @@ func _check_outdated() -> void:
 				or row.find_child("Keep", true, false) != null or row.find_child("Delete", true, false) == null:
 			_fail("别的格式的记录：只写时间和“来自旧版本”，不能点开、没有书签，能删：%s" % [texts])
 		row.find_child("Delete", true, false).pressed.emit()
-		await runner._frames(1)
+		await _frames(1)
 		list.find_children("*", "Dialog", true, false)[0]._close(true)
-		await runner._frames(2)
+		await _frames(2)
 		if FileAccess.file_exists(path):
 			_fail("别的格式的记录：确认删除之后文件没了")
 	DirAccess.remove_absolute(path)
 	manager.load_menu_scene()
-	await runner._frames(2)
+	await _frames(2)
 
 
 ## 列表：从选择框进；几局、每一行；留着、删除；返回回到选择框
 func _check_list() -> void:
 	var files := RunRecord.files()
-	runner.click_tile(runner.solo_box(manager).find_child("Records", true, false))
-	await runner._frames(2)
+	_click_tile(_solo_box(manager).find_child("Records", true, false))
+	await _frames(2)
 	var page = manager.current_scene
 	if not page is RecordList:
 		_fail("点对局记录应进对局记录的列表")
 		return
 	while page.loading():
-		await runner._frames(1)
+		await _frames(1)
 	var rows: Array = page._rows.get_children()
 	if rows.map(func(r): return r.get_meta("path").get_file()) != files or files.size() != 3:
 		_fail("列表应是打完的每一局、新的在上面：%s" % [rows.map(func(r): return r.get_meta("path").get_file())])
@@ -372,17 +350,13 @@ func _check_list() -> void:
 	if results[0] != tr("ui.records.abandon") or results.slice(1).any(func(t): return t != tr("ui.adventure.out")):
 		_fail("怎么结束的：放弃的写未完成、出局的写出局，实际 %s" % [results])
 	# 头像：点一下是这张牌的细看，这一行不跟着进这一局（盖着细看面板时松开不算点这一行）
-	var portrait: Control = runner.units_in(rows[1])[0]
+	var portrait: Control = _units_in(rows[1])[0]
 	var opened := []
 	rows[1].pressed.connect(func(): opened.append(true))
-	var detail: CardDetail = runner.tap_unit(portrait, page)
+	var detail: CardDetail = _tap_unit(portrait, page)
 	for pressed in [true, false]:
-		var click := InputEventMouseButton.new()
-		click.button_index = MOUSE_BUTTON_LEFT
-		click.pressed = pressed
-		click.global_position = portrait.get_global_rect().get_center()
-		rows[1]._gui_input(click)
-	if not runner.unit_detail_ok(detail, portrait.get_meta("unit")) or opened or manager.current_scene != page:
+		rows[1]._gui_input(_left(pressed, portrait.get_global_rect().get_center()))
+	if not _unit_detail_ok(detail, portrait.get_meta("unit")) or opened or manager.current_scene != page:
 		_fail("列表里点头像应打开这张牌的细看，不进这一局")
 	if detail:
 		detail.free()
@@ -397,29 +371,29 @@ func _check_list() -> void:
 		_fail("再点一下取消留着（改回来）")
 	# 删除：先确认，点框外不删；确认了删掉文件和这一行
 	row.find_child("Delete", true, false).pressed.emit()
-	await runner._frames(1)
+	await _frames(1)
 	var dialogs: Array = page.find_children("*", "Dialog", true, false)
 	if dialogs.size() != 1:
 		_fail("删除应先确认一次")
 		return
 	dialogs[0].close()
-	await runner._frames(1)
+	await _frames(1)
 	if not FileAccess.file_exists(path) or page._rows.get_child_count() != 3:
 		_fail("取消删除：文件和这一行都还在")
 	row.find_child("Delete", true, false).pressed.emit()
-	await runner._frames(1)
+	await _frames(1)
 	page.find_children("*", "Dialog", true, false)[0]._close(true)
-	await runner._frames(2)
+	await _frames(2)
 	if FileAccess.file_exists(path) or page._rows.get_child_count() != 2 or page.find_child("Count", true, false).text != tr("ui.solo.records") % 2:
 		_fail("确认删除：文件、这一行都没了，几局跟着变")
 	if page.find_child("Empty", true, false).visible:
 		_fail("还有记录时不写“还没有对局记录”")
 	# 返回：主菜单，单人模式的选择框开着
 	page.find_child("Back", true, false).pressed.emit()
-	await runner._frames(2)
+	await _frames(2)
 	var boxes := manager.find_children("*", "SoloSelect", true, false)
 	if manager.current_scene != null or boxes.size() != 1:
 		_fail("列表的返回应回到主菜单、单人模式的选择框开着")
 	for box in boxes:
 		box.close()
-	await runner._frames(1)
+	await _frames(1)
