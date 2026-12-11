@@ -24,7 +24,6 @@ const HEAD_GAP := 14.0
 const PHONE_CHIP := Vector2(72, 48)
 const PHONE_SEARCH_MIN := 150.0
 const GAP := 18.0
-const DRAG_DISTANCE := 16.0
 
 ## 上面那一排之间的空、勾选块的高、搜索框最窄多宽（PC、手机）
 const HEAD_SEP := {false: HEAD_GAP, true: 0}
@@ -432,7 +431,7 @@ func _on_cell_input(event: InputEvent, id: String) -> void:
 			return
 		var delta: Vector2 = event.global_position - _press.position
 		# 往上拖（和水平方向夹角大于约 22°）才算拿卡；横着拖是在滚动
-		var upward := delta.y < -DRAG_DISTANCE and -delta.y > absf(delta.x) * 0.4
+		var upward := delta.y < -CardPeek.TAP_DISTANCE and -delta.y > absf(delta.x) * 0.4
 		var after_peek: bool = _peek != null and _peek.long_pressed and delta.length() > CardPeek.TAP_DISTANCE
 		if upward or after_peek:
 			_press.dragged = true

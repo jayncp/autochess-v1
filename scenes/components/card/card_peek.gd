@@ -13,7 +13,7 @@ extends Control
 
 const HOVER_DELAY := 0.15
 const LONG_PRESS := 0.4
-## 按下后移动超过这么多就不算点一下、也不算长按（在拖动或滚动）
+## 按下后移动超过这么多就不算点一下、也不算长按（在拖动或滚动）；拖动卡牌、选卡区往上拿卡、整块能点的底板都按它
 const TAP_DISTANCE := 12.0
 const MIN_SCALE := 1.15
 const MAX_SCALE := 1.3

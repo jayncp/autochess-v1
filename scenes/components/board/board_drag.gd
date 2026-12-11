@@ -1,7 +1,7 @@
 class_name BoardDrag
 extends Node2D
 ## 布阵界面的拖放（构筑阶段、科研模式共用；以后商店页面接着用），卡牌是这个节点的子节点：
-## - 按下卡牌：先不动（PC 悬停、手机长按快看）；移动超过 TAP_DISTANCE 开始拖动：原卡留在原处变成半透明的影子
+## - 按下卡牌：先不动（PC 悬停、手机长按快看）；移动超过 CardPeek.TAP_DISTANCE 开始拖动：原卡留在原处变成半透明的影子
 ##   （科研模式从选卡区拖出的卡没有影子），页面上盖一层拖动层（DragLayer）：跟手的小卡、这张牌的大图、
 ##   这次能放的区域（drop_zones，带动作名），其余压暗；
 ## - 松开：指针在哪个区域上，就把那个区域的 target 交给子类按规则放下（drop_card）；不在任何区域上是 null；
@@ -20,7 +20,6 @@ signal lineup_changed
 const GROUP := &"board_drag"
 const COLLISION_MASK_CARD := 1
 const COLLISION_MASK_CARD_SLOT := 2
-const TAP_DISTANCE := CardPeek.TAP_DISTANCE
 ## 拖动中原位置的影子
 const GHOST := Color(0.75, 0.75, 0.8, 0.35)
 const MOVE_TIME := 0.12
@@ -33,7 +32,7 @@ var card_being_dragged = null
 var drag_origin_slot = null
 ## 快看，由场景设置
 var peek: CardPeek
-## 拖动层：移动超过 TAP_DISTANCE 之后才有
+## 拖动层：移动超过 CardPeek.TAP_DISTANCE 之后才有
 var layer: DragLayer
 
 var _press_position := Vector2.ZERO
@@ -80,7 +79,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		if card_being_dragged:
 			drag_to(get_global_mouse_position())
-		elif _held and get_global_mouse_position().distance_to(_press_position) > TAP_DISTANCE:
+		elif _held and get_global_mouse_position().distance_to(_press_position) > CardPeek.TAP_DISTANCE:
 			_held = null
 			if peek:
 				peek.cancel()
@@ -197,11 +196,11 @@ func start_drag(card, ghost := true) -> void:
 		card.card_slot_card_is_in = null
 
 
-## 指针移到 p：离按下的地方超过 TAP_DISTANCE 就开始拖动（打开拖动层），之后小卡跟着走
+## 指针移到 p：离按下的地方超过 CardPeek.TAP_DISTANCE 就开始拖动（打开拖动层），之后小卡跟着走
 func drag_to(p: Vector2) -> void:
 	_pointer = p
 	if layer == null:
-		if p.distance_to(_press_position) <= TAP_DISTANCE:
+		if p.distance_to(_press_position) <= CardPeek.TAP_DISTANCE:
 			return
 		begin_drag()
 	layer.point(p)
