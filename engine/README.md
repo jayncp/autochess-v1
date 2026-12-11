@@ -30,7 +30,7 @@ Cargo 工作区，目录里有 `.gdignore`，Godot 不扫描它。
 
 1. 装 rustup：<https://rustup.rs>（macOS、Linux 都是一行命令），装好后重开终端。
 2. 第一次运行 `just rs-test` 时，rustup 按 `rust-toolchain.toml` 自动安装指定版本，之后就不用管了。
-3. Python 绑定不用另外装什么：`tools/` 的 uv 环境把它当作本地路径依赖，第一次运行 `just tools-check`、`just experiment` 等命令时用 maturin 编译（约 1 分钟），之后 Rust 源码变了才重新编译。
+3. Python 绑定不用另外装什么：`tools/` 的 uv 环境把它当作本地路径依赖，第一次运行 `just tools-check`、`just balance` 等命令时用 maturin 编译（约 1 分钟），之后 Rust 源码变了才重新编译。
 
 macOS（Apple 芯片）和 Linux（x86-64）都能构建、通过测试，不写平台相关的代码。
 
