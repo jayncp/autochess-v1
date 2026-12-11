@@ -55,18 +55,6 @@ func _give(ids: Array) -> void:
 	page.refresh()
 
 
-func _stock(ids: Array) -> void:
-	for id in state.shop:
-		if id != "":
-			state.pool.put(id)
-	for id in ids:
-		if id != "":
-			state.pool.take(id)
-	state.shop = ids.duplicate()
-	state.shop_stock = ids.map(func(id): return state.stock(id) if id else 0)
-	page.refresh()
-
-
 func _hand_ids() -> Array:
 	return state.hand.map(func(item): return item.card)
 
@@ -99,7 +87,8 @@ func _check_start() -> void:
 
 ## 点商店的牌就买（进手牌，那一格空着）；买不起的拿不起来、点了不买
 func _check_buy() -> void:
-	_stock(["tiger", "soldier", "tiger_man", "pixie", "lionheart", "venom_sac"])
+	_stock_shop(state, ["tiger", "soldier", "tiger_man", "pixie", "lionheart", "venom_sac"])
+	page.refresh()
 	state.gold = 1
 	page.refresh()
 	var poor = board.shop_cards[2]
@@ -284,7 +273,8 @@ func _check_detail() -> void:
 func _check_merge() -> void:
 	var id: String = state.lineup_slots[0].card
 	_give([id])
-	_stock([id, "", "", "", "", ""])
+	_stock_shop(state, [id, "", "", "", "", ""])
+	page.refresh()
 	board.tap_card(board.shop_cards[0])
 	await _frames(1)
 	if state.lineup_slots[0].get("card") != CardDB.awakened_id(id) or state.owned(id) != 3 or state.hand.any(func(item): return item.card == id):
@@ -579,7 +569,8 @@ func _check_empty_battle(_manager: Node) -> void:
 
 ## 商店收起成细栏：商店牌的节点去掉，细栏里六张简写（买走的只留虚线框），点简写就买；经济区排成一行，刷新照常；展开回来
 func _check_collapsed() -> void:
-	_stock(["tiger", "soldier", "", "pixie", "lionheart", "venom_sac"])
+	_stock_shop(state, ["tiger", "soldier", "", "pixie", "lionheart", "venom_sac"])
+	page.refresh()
 	page.fold_button.pressed.emit()
 	await _frames(1)
 	if not page.shop_frame.collapsed or board.shop_cards.any(func(c): return c != null and is_instance_valid(c) and not c.is_queued_for_deletion()):
@@ -660,7 +651,8 @@ func _check_keys() -> void:
 		page._unhandled_key_input(_key(KEY_R))
 		if state.level != level + 1:
 			_fail("R 应升级")
-	_stock(["tiger", "soldier", "pixie", "angel", "lionheart", "venom_sac"])
+	_stock_shop(state, ["tiger", "soldier", "pixie", "angel", "lionheart", "venom_sac"])
+	page.refresh()
 	var shop_card = board.shop_cards[1]
 	board.hovered = shop_card
 	board.on_hovered_over_card(shop_card)

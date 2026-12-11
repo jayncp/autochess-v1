@@ -1,5 +1,5 @@
 extends RefCounted
-## 页面测试共用的：入口（run_tests.gd）给的 SceneTree，失败记在入口的那一份里（和别的页面测试的按发生的先后排），等帧，
+## 页面测试共用的（截图 tests/tools/capture*.gd 也用）：入口（run_tests.gd）给的 SceneTree，失败记在入口的那一份里（和别的页面测试的按发生的先后排），等帧，
 ## 鼠标的点击，拖动和亮着的区域，单人模式的选择框、开一局进备战页面、冒险的战斗打完，能点开细看的头像，换对局记录的目录。
 ## 各页面测试的入口叫 run_all。
 
@@ -17,7 +17,9 @@ var _dir_before := ""
 
 func _init(test_runner, prefix := "") -> void:
 	runner = test_runner
-	failures = test_runner.failures
+	# 截图（tests/tools/capture.gd）也用这些搭页面的写法，它没有失败要记
+	if "failures" in test_runner:
+		failures = test_runner.failures
 	_prefix = prefix
 
 
@@ -56,6 +58,18 @@ func _drag(board: BoardDrag, card: Node, at: Vector2) -> void:
 	board.start_drag(card)
 	board.drag_to(at)
 	board.finish_drag()
+
+
+## 商店摆上指定的牌（先把原来的放回牌库，再从牌库拿出），张数守恒；ids 里 "" 是空位
+func _stock_shop(state: RunState, ids: Array) -> void:
+	for id in state.shop:
+		if id != "":
+			state.pool.put(id)
+	for id in ids:
+		if id != "":
+			state.pool.take(id)
+	state.shop = ids.duplicate()
+	state.shop_stock = ids.map(func(id): return state.stock(id) if id else 0)
 
 
 ## 拖动层里亮着的区域和动作名：卡位按在 slots 里的序号，一排按 target（"hand"、"remove"、"sell"）；不画的区域（原来的卡位）不算

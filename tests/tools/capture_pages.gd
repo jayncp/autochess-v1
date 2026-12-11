@@ -1,0 +1,393 @@
+extends "res://tests/page_harness.gd"
+## 截图（capture.gd 调用）：主菜单（menu）、主题控件和对话框（ui_kit、dialog）；图鉴（book*、detail_*）、关卡选择（levels*）、
+## 闯关布阵（level*）、科研模式（sandbox*）、战斗（battle_*、settings_overlay）；设置（settings、settings_clear）。
+
+
+func menu(_manager: Node) -> void:
+	await runner.shot("menu")
+
+
+## 主题控件一览、对话框
+func kit(_manager: Node) -> void:
+	var kit := _ui_kit()
+	runner.view.add_child(kit)
+	await _frames(5)
+	await runner.shot("ui_kit")
+	Dialog.confirm(kit, "清空全部", "确定要清空双方的阵容吗？")
+	await _frames(5)
+	await runner.shot("dialog")
+	kit.free()
+
+
+## 各界面：图鉴（默认、筛选中、点卡放大、切到觉醒）、关卡选择（展开详情、关卡多阵容长）、闯关布阵（默认、拖动中、紧凑模式、手牌多）、
+## 科研模式（默认、切到觉醒和场上的觉醒牌、紧凑模式加装备页）、战斗开始前（带觉醒牌）、战斗中、点卡查看、战斗结束
+func screens(manager: Node) -> void:
+	manager.get_node("MenuScene")._on_book_mode_pressed()
+	await _frames(5)
+	await runner.shot("book")
+	var book: Node = manager.current_scene
+	# 滚动一段：看网格上边的截断和顶栏对不对齐
+	book.get_node("Scroll").scroll_vertical = 200
+	await _frames(3)
+	await runner.shot("book_scrolled")
+	book.get_node("Scroll").scroll_vertical = 0
+	book.toggle_filter("stars", 2)
+	book.toggle_filter("special", "shelter")
+	book.toggle_filter("special", "lethal")
+	book._open_special_menu()
+	await _frames(5)
+	await runner.shot("book_filter")
+	book._special_menu.hide()
+	book.reset_filters()
+	var detail: CardDetail = book.open_detail("porcupine")
+	await runner.create_timer(CardDetail.open_time() + 0.05).timeout
+	await runner.shot("book_detail")
+	detail.free()
+	# 切到觉醒：小卡都是觉醒版；点开是觉醒后，多"觉醒：变了什么"
+	book.set_awakened(true)
+	await _frames(5)
+	await runner.shot("book_awakened")
+	detail = book.open_detail("paladin")
+	await runner.create_timer(CardDetail.open_time() + 0.05).timeout
+	await runner.shot("detail_awakened")
+	detail.free()
+	book.set_awakened(false)
+	detail = CardDetail.open(book, "tiger_man", "war_banner")
+	detail.show_single("war_banner")
+	await runner.create_timer(CardDetail.open_time() + 0.05).timeout
+	await runner.shot("detail_single")
+	detail.free()
+	detail = CardDetail.open(book, "soldier", CardFace.UNKNOWN)
+	await runner.create_timer(CardDetail.open_time() + 0.05).timeout
+	await runner.shot("detail_unknown_equip")
+	detail.free()
+	book._on_back_button_pressed()
+	await _frames(3)
+
+	manager.get_node("MenuScene")._on_single_mode_pressed()
+	manager.find_child("Levels", true, false).pressed.emit()
+	await _frames(3)
+	var levels: Node = manager.current_scene
+	levels.toggle_level(LevelDB.all().keys()[0])
+	await _frames(5)
+	await runner.shot("levels")
+	await _demo_levels(levels)
+	# 布阵：第一关临时限制 5 个卡位，看"未解锁"的样子
+	var first: Dictionary = LevelDB.level(LevelDB.all().keys()[0])
+	first.slots = 5
+	levels.enter_level(first.id)
+	await runner.create_timer(0.6).timeout
+	await _build_stage(manager.current_scene)
+	first.erase("slots")
+	manager.current_scene._on_back_button_pressed()
+	await _frames(3)
+	manager.current_scene._on_back_button_pressed()
+	await _frames(3)
+
+	manager.get_node("MenuScene")._on_test_mode_pressed()
+	await _frames(3)
+	var sandbox: Node = manager.current_scene
+	var lineup := [[1, 0, "porcupine", "holy_shield"], [1, 1, "toad", ""], [1, 2, "maneater", "hollow"], [1, 3, "paladin", ""],
+		[2, 0, "tiger_man", "war_banner"], [2, 1, "fairy", "holy_water"], [2, 2, "wisp", ""]]
+	for slot in lineup:
+		sandbox.set_unit(slot[0], slot[1], slot[2], slot[3])
+	await _frames(5)
+	await runner.shot("sandbox")
+	await runner.safe_shot(sandbox, "sandbox_safe")
+	# 手机上屏幕窄时的筛选面板（星级、种族收进"筛选"按钮；这里直接切过去看样子）
+	var picker: CardPicker = sandbox.get_node("Picker")
+	if picker.filter_button:
+		var inline := picker.inline_filters
+		picker._set_inline(false)
+		picker._toggle_race("beast")
+		var filters := picker.open_filters()
+		await _frames(5)
+		await runner.shot("sandbox_filters")
+		filters.close()
+		picker._toggle_race("beast")
+		picker._set_inline(inline)
+		sandbox._layout()
+		await _frames(3)
+	var menu: GameMenu = sandbox.open_menu()
+	await _frames(5)
+	await runner.shot("menu")
+	menu.free()
+	var cell: Control = sandbox.get_node("Picker")._cells["soldier"]
+	sandbox._peek.show_card("soldier", "", cell.get_global_rect())
+	await _frames(3)
+	await runner.shot("sandbox_peek")
+	sandbox._peek.hide_card()
+	# 觉醒：选卡区切到觉醒，场上有几张觉醒牌（之后的阵容码、战斗都带着）；场上觉醒牌的面板（设为原版、卸下装备、移除）
+	sandbox.set_unit(1, 1, "toad_awakened")
+	sandbox.set_unit(2, 1, "fairy_awakened", "holy_water")
+	picker.set_awakened(true)
+	await _frames(5)
+	await runner.shot("sandbox_awakened")
+	# 右上角的"我方 / 对方"切到对方（红色）
+	picker.set_side(1)
+	await _frames(3)
+	await runner.shot("sandbox_side_enemy")
+	picker.set_side(2)
+	var awakened_detail: CardDetail = sandbox.get_node("board").open_detail(sandbox._slots[2][1].card_in_slot)
+	await runner.create_timer(CardDetail.open_time() + 0.05).timeout
+	await runner.shot("sandbox_detail_awakened")
+	awakened_detail.free()
+	picker.set_awakened(false)
+	# 拖动中：选卡区的角色停在我方第 5 位上；场上的卡停在选卡区（右半边，大图在左边）
+	var board: Node = sandbox.get_node("board")
+	board.start_drag_new("soldier")
+	board.drag_to(sandbox._slots[2][4].position - Vector2(0, sandbox._slots[2][4].size.y * 0.22))
+	await _frames(5)
+	await runner.shot("sandbox_drag")
+	board.cancel_drag()
+	board.start_drag(sandbox._slots[1][2].card_in_slot)
+	board.drag_to(picker.get_global_rect().position + picker.size * Vector2(0.7, 0.5))
+	await _frames(5)
+	await runner.shot("sandbox_drag_lineup")
+	board.cancel_drag()
+	await _frames(3)
+	await _lineup_code_shots(sandbox)
+	_set_compact(sandbox, true)
+	sandbox.get_node("Picker").set_tab("equipment")
+	await _frames(5)
+	await runner.shot("sandbox_compact")
+	var panel: LineupCodePanel = sandbox.open_lineup_code()
+	await _frames(3)
+	await runner.shot("sandbox_compact_lineup_code")
+	panel.close()
+	_set_compact(sandbox, false)
+	sandbox.get_node("Picker").set_tab("character")
+	await _frames(3)
+	sandbox._on_start_battle_pressed()
+	await _frames(5)
+	await runner.shot("battle_start")
+	_set_compact(manager.get_node("main"), true)
+	await _frames(3)
+	await runner.shot("battle_compact")
+	_set_compact(manager.get_node("main"), false)
+	var battle_manager: Node = manager.get_node("main/battle_manager")
+	battle_manager._on_start_battle_pressed_battle()
+	await runner.create_timer(2.2).timeout
+	await runner.shot("battle_mid")
+	# 战斗中：菜单 → 设置盖在上面（回放照常推进）
+	var battle_menu: GameMenu = manager.get_node("main").open_menu()
+	var settings_layer := battle_menu.open_settings()
+	await _frames(5)
+	await runner.shot("settings_overlay")
+	settings_layer.free()
+	battle_menu.free()
+	var front = battle_manager.player_battle_fields[2][0]
+	var live_detail: CardDetail = manager.get_node("main/cards").open_detail(front)
+	await _frames(5)
+	await runner.shot("battle_detail")
+	live_detail.free()
+	battle_manager._on_skip_button_pressed()
+	await _frames(5)
+	await runner.shot("battle_end")
+	battle_manager._on_start_battle_pressed_battle()
+	await _frames(3)
+	manager.current_scene._on_back_button_pressed()
+	await _frames(3)
+
+
+## 设置：第 1 关已通关
+func settings(manager: Node) -> void:
+	SaveData.mark_cleared(LevelDB.all().keys()[0])
+	manager.get_node("MenuScene")._on_settings_pressed()
+	await _frames(5)
+	await runner.shot("settings")
+	manager.current_scene.clear_records()
+	await _frames(5)
+	await runner.shot("settings_clear")
+
+
+## 主题控件一览
+func _ui_kit() -> Control:
+	var page := Control.new()
+	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var bg := TextureRect.new()
+	bg.texture = load("res://assets/backgrounds/menu.png")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page.add_child(bg)
+	var panel := PanelContainer.new()
+	panel.position = Vector2(80, 60)
+	panel.custom_minimum_size = Vector2(1100, 900)
+	page.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 26)
+	panel.add_child(column)
+	var title := Label.new()
+	title.theme_type_variation = &"TitleLabel"
+	title.text = "主题控件"
+	column.add_child(title)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 30)
+	column.add_child(buttons)
+	for spec in [["返回", ""], ["交换双方", ""], ["开始战斗", "PrimaryButton"], ["不可用", ""]]:
+		var b := UiButton.new()
+		b.text = spec[0]
+		b.custom_minimum_size = Vector2(0, 66)
+		b.theme_type_variation = spec[1]
+		b.disabled = spec[0] == "不可用"
+		buttons.add_child(b)
+	var icon := Button.new()
+	icon.theme_type_variation = &"IconButton"
+	icon.icon = load("res://assets/ui/icons/back.png")
+	icon.expand_icon = true
+	icon.custom_minimum_size = Vector2(66, 66)
+	buttons.add_child(icon)
+	var toggles := HBoxContainer.new()
+	toggles.add_theme_constant_override("separation", 30)
+	column.add_child(toggles)
+	for spec in [["紧凑模式", true], ["紧凑模式", false]]:
+		var t := CheckButton.new()
+		t.text = spec[0]
+		t.button_pressed = spec[1]
+		toggles.add_child(t)
+	for spec in [["角色", true], ["装备", false]]:
+		var c := CheckBox.new()
+		c.text = spec[0]
+		c.button_pressed = spec[1]
+		toggles.add_child(c)
+	var inputs := HBoxContainer.new()
+	inputs.add_theme_constant_override("separation", 30)
+	column.add_child(inputs)
+	var edit := LineEdit.new()
+	edit.placeholder_text = "卡名、种族、词条、效果"
+	edit.custom_minimum_size = Vector2(420, 62)
+	inputs.add_child(edit)
+	var option := OptionButton.new()
+	for item in ["排序：序号", "排序：星级", "排序：战斗力"]:
+		option.add_item(item)
+	option.custom_minimum_size = Vector2(260, 56)
+	inputs.add_child(option)
+	var tabs := HBoxContainer.new()
+	var group := ButtonGroup.new()
+	for spec in [["角色", "27"], ["装备", "19"], ["教学关", "即将开放"]]:
+		var tab := TabButton.new(spec[0], spec[1])
+		tab.button_group = group
+		tab.button_pressed = spec[0] == "角色"
+		tab.disabled = spec[0] == "教学关"
+		tabs.add_child(tab)
+	column.add_child(tabs)
+	var hint := Label.new()
+	hint.theme_type_variation = &"HintLabel"
+	hint.text = "长按卡牌查看详情"
+	column.add_child(hint)
+	var body := Label.new()
+	body.text = "正文：每次交战后，自身受到 4 点伤害。"
+	column.add_child(body)
+	return page
+
+
+## 闯关布阵：摆上几张卡；快看、细看面板；拖动中（手牌的角色、装备，场上的卡）；紧凑模式；
+## 手牌里带装备的角色和它的快看、8 张、12 张（也看紧凑模式下手牌不压住右列）
+func _build_stage(setup: Node) -> void:
+	var cards: Node = setup.get_node("advanced_card_manager")
+	var slots: Array = setup.get_node("player_card_slots").get_children()
+	var hand: Array = setup.get_node("player_hand").player_hand
+	var find := func(id: String): return hand.filter(func(c): return (c.card_id if c.card_id else c.equip_id) == id)[0]
+	for step in [["tiger_man", 0], ["war_banner", 0], ["half_elf", 1], ["vulture", 2]]:
+		cards.start_drag(find.call(step[0]))
+		cards.drop_card(slots[step[1]])
+	await runner.create_timer(0.3).timeout  # 等手牌归位的动画
+	await runner.shot("level")
+	await runner.safe_shot(setup, "level_safe")
+	# 快看：手牌的放大卡在上方；我方一排、对方一排的卡
+	for shot in [["level_peek_hand", hand[0]], ["level_peek_lineup", slots[1].card_in_slot], ["level_peek_enemy", cards.enemy_cards[1]]]:
+		cards.peek.show_card(shot[1].card_id, shot[1].equip_id, cards._rect(shot[1]))
+		await _frames(3)
+		await runner.shot(shot[0])
+	cards.peek.hide_card()
+	# 细看面板：手牌（上场）；场上带装备的卡（回手牌）
+	for shot in [["level_detail_hand", find.call("maneater")], ["level_detail_lineup", slots[0].card_in_slot]]:
+		var detail: CardDetail = cards.open_detail(shot[1])
+		await runner.create_timer(CardDetail.open_time() + 0.05).timeout
+		await runner.shot(shot[0])
+		detail.free()
+	# 拖动中：手牌的角色停在第 4 位上；手牌的装备停在第 1 位上；场上的卡停在第 2 位上（左半边，大图在右边）
+	for shot in [["level_drag", find.call("maneater"), slots[3]], ["level_drag_equip", find.call("spiked_gauntlet"), slots[0]],
+			["level_drag_lineup", slots[2].card_in_slot, slots[1]]]:
+		cards.start_drag(shot[1])
+		cards.drag_to(shot[2].position - Vector2(0, shot[2].size.y * 0.22))
+		await _frames(5)
+		await runner.shot(shot[0])
+		cards.cancel_drag()
+		await runner.create_timer(0.3).timeout
+	_set_compact(setup, true)
+	await runner.create_timer(0.3).timeout
+	await runner.shot("level_compact")
+	_set_compact(setup, false)
+	# 手牌：仙女占了第 1 位，带战旗的虎人整张回手（后面叠着战旗）；8 张整排缩小；12 张叠压
+	cards.add_card_to_hand_by_id("fairy")
+	cards.start_drag(find.call("fairy"))
+	cards.drop_card(slots[0])
+	for id in ["holy_water", "soldier", "necklace", "wisp", "toad"]:
+		cards.add_card_to_hand_by_id(id)
+	await runner.create_timer(0.4).timeout
+	await runner.shot("level_hand_8")
+	var combined = find.call("tiger_man")
+	cards.peek.show_card(combined.card_id, combined.equip_id, cards._rect(combined), null, true)
+	await _frames(3)
+	await runner.shot("level_peek_equip")
+	cards.peek.hide_card()
+	for id in ["iron_sword", "paladin", "porcupine", "holy_shield"]:
+		cards.add_card_to_hand_by_id(id)
+	await runner.create_timer(0.4).timeout
+	await runner.shot("level_many")
+	_set_compact(setup, true)
+	await runner.create_timer(0.4).timeout
+	await runner.shot("level_many_compact")
+	_set_compact(setup, false)
+
+
+## 关卡多、阵容长时的样子：临时加几个示例关卡（第 5 关是 7 人阵容），第 1、4 关标成已通关
+func _demo_levels(levels: Node) -> void:
+	var names := Translation.new()
+	names.locale = "zh_CN"
+	var lineup := [["tiger_man", "war_banner"], ["porcupine", "holy_shield"], ["toad", ""], ["paladin", "iron_sword"], ["maneater", "hollow"], ["fairy", "holy_water"], ["wisp", "necklace"]]
+	var ids := []
+	for i in range(3, 10):
+		var id := "demo_%d" % i
+		ids.append(id)
+		names.add_message("level." + id, "名字比较长的示例关卡，放不下时截断" if i == 3 else "示例关卡")
+		LevelDB.all()[id] = {"id": id, "enemy": lineup if i == 5 else [["tiger", ""]], "hand": []}
+	TranslationServer.add_translation(names)
+	SaveData.mark_cleared(LevelDB.all().keys()[0])
+	SaveData.mark_cleared("demo_4")
+	levels.toggle_level("demo_5")
+	await _frames(5)
+	await runner.shot("levels_long")
+	for id in ids:
+		LevelDB.all().erase(id)
+	TranslationServer.remove_translation(names)
+	SaveData.clear_levels()
+	levels.toggle_level("demo_5")
+
+
+## 阵容码面板：打开时是我方的阵容；导入前确认；导入后列出说明（位置最多、说明最长的情况）。截完恢复阵容
+func _lineup_code_shots(sandbox: Node) -> void:
+	var saved: Dictionary = sandbox.lineups.duplicate(true)
+	var panel: LineupCodePanel = sandbox.open_lineup_code()
+	await _frames(3)
+	await runner.shot("sandbox_lineup_code")
+	panel.code = "密林射手 / 萨满 / 幻梦菇+八咫镜 / 骑士王+锁子黄金甲 / 海德拉+师心 / 齐天大圣+如意金箍棒+铁剑 / 士宾 / 六翼天使 / 老虎"
+	panel.import_code()
+	await _frames(3)
+	await runner.shot("sandbox_lineup_code_confirm")
+	for dialog in panel.find_children("*", "Dialog", true, false):
+		dialog._close(true)
+	await _frames(3)
+	await runner.shot("sandbox_lineup_code_notes")
+	panel.close()
+	for side in saved:
+		sandbox.lineups[side] = saved[side]
+	sandbox.refresh()
+
+
+## 紧凑模式（齿轮菜单里的开关；截图用自己的设置文件）
+func _set_compact(page: Node, on: bool) -> void:
+	GameSettings.compact = on
+	page._layout()
