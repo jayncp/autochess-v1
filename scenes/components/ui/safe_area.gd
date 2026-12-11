@@ -41,7 +41,7 @@ static func overlay(page: Control) -> Control:
 		for x in 24:
 			image.set_pixel(x, y, Color(0.9, 0.2, 0.2, 0.5 if (x + y) % 24 < 12 else 0.22))
 	var stripes := ImageTexture.create_from_image(image)
-	var font: Font = preload("res://assets/fonts/sans_bold.tres")
+	var font: Font = UiStyle.SANS_BOLD
 	var layer := Control.new()
 	layer.name = "SafeOverlay"
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

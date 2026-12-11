@@ -320,7 +320,7 @@ class SearchBox extends LineEdit:
 		box.clear_button_enabled = true
 		var icon := TextureRect.new()
 		icon.texture = preload("res://assets/ui/icons/search.png")
-		icon.modulate = Color(1, 0.851, 0.541, 0.7)
+		icon.modulate = Color(UiStyle.GOLD, 0.7)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.position = Vector2(18, 11)
 		icon.size = Vector2(26, 26)

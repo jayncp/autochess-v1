@@ -7,7 +7,6 @@ extends PanelContainer
 
 signal pressed
 
-const GOLD := Color("ffd98a")
 ## 按下之后挪动超过这么多就不算点一下
 const DRAG := 14.0
 
@@ -21,7 +20,7 @@ var margins := Vector2(30, 24):
 		margins = value
 		_style()
 ## 边的颜色（不亮时的透明度另算）
-var line := GOLD:
+var line := UiStyle.GOLD:
 	set(value):
 		line = value
 		_style()

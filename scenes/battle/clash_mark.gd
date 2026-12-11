@@ -4,7 +4,6 @@ extends VBoxContainer
 const SIZE := 92.0
 const RED := Color("ff7a62")
 const ICON := preload("res://assets/ui/icons/on_engage.png")
-const SERIF := preload("res://assets/fonts/serif_title.tres")
 
 
 func _ready() -> void:
@@ -19,7 +18,7 @@ func _ready() -> void:
 	add_child(emblem)
 	var label := Label.new()
 	label.text = "ui.board.front"
-	label.add_theme_font_override("font", SERIF)
+	label.add_theme_font_override("font", UiStyle.SERIF_TITLE)
 	label.add_theme_font_size_override("font_size", 22)
 	label.add_theme_color_override("font_color", Color("ffb3a6"))
 	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))

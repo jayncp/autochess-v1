@@ -41,10 +41,6 @@ const PLAY := preload("res://assets/ui/icons/play.png")
 const DEBUG := preload("res://assets/ui/icons/debug.png")
 ## 调试的标记的颜色
 const DEBUG_TINT := Color("8fd3ff")
-const SERIF := preload("res://assets/fonts/serif.tres")
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 
 ## 记录文件的路径
 var path := ""
@@ -197,7 +193,7 @@ func _build_head() -> void:
 	title.name = "Title"
 	_head.add_child(title)
 	var sub := UiLabel.make("%s · %s" % [RecordList.short_time(info.ended), RecordList.difficulty_name(info.difficulty)],
-		SANS_MEDIUM, 26, Color(1, 0.94, 0.84, 0.75))
+		UiStyle.SANS_MEDIUM, 26, Color(1, 0.94, 0.84, 0.75))
 	sub.size_flags_vertical = SIZE_SHRINK_CENTER
 	_head.add_child(sub)
 	add_child(_head)
@@ -218,7 +214,7 @@ func _build_summary() -> TilePanel:
 	top.add_child(_icon(RunPlaque.icon_of(look[0]), 72))
 	var total: int = RunConfig.load_adventure(info.difficulty).rounds.size() if RunConfig.has_difficulty(info.difficulty) else info.turn
 	top.add_child(_stat("ui.adventure.round", RunPlaque.round_value(info.turn, total, 44)))
-	top.add_child(_stat("ui.adventure.wins", UiLabel.make(str(info.wins), SANS_BOLD, 44, Color.WHITE)))
+	top.add_child(_stat("ui.adventure.wins", UiLabel.make(str(info.wins), UiStyle.SANS_BOLD, 44, Color.WHITE)))
 	var track := RoundTrack.new()
 	track.name = "Track"
 	track.icon = 34.0
@@ -248,7 +244,7 @@ func _build_summary() -> TilePanel:
 		item.mouse_filter = MOUSE_FILTER_IGNORE
 		item.add_theme_constant_override("separation", 10)
 		item.add_child(TalentBadge.make(id, 48))
-		var desc := UiLabel.make(TalentDB.desc(id) if TalentDB.has(id) else id, SANS_MEDIUM, 20, Color(1, 1, 1, 0.85))
+		var desc := UiLabel.make(TalentDB.desc(id) if TalentDB.has(id) else id, UiStyle.SANS_MEDIUM, 20, Color(1, 1, 1, 0.85))
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc.custom_minimum_size.x = 380
 		desc.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -259,7 +255,7 @@ func _build_summary() -> TilePanel:
 	# 不能重看的战斗：战斗规则变了是全部，有认不得的卡是那几个回合
 	var reasons: Array = record.rounds.map(func(r): return RunRecord.watchable(record, r))
 	if "battle" in reasons or "cards" in reasons:
-		var note := UiLabel.make(tr("ui.records.old" if "battle" in reasons else "ui.records.old_some"), SERIF, 24, RED)
+		var note := UiLabel.make(tr("ui.records.old" if "battle" in reasons else "ui.records.old_some"), UiStyle.SERIF, 24, RED)
 		note.name = "OldNote"
 		column.add_child(note)
 	panel.add_child(column)
@@ -271,7 +267,7 @@ func _stat(key: String, value: Control) -> VBoxContainer:
 	box.mouse_filter = MOUSE_FILTER_IGNORE
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 0)
-	var caption := UiLabel.make(tr(key), SERIF_HEAVY, 20, Color(1, 0.94, 0.84, 0.75))
+	var caption := UiLabel.make(tr(key), UiStyle.SERIF_HEAVY, 20, Color(1, 0.94, 0.84, 0.75))
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(caption)
 	value.size_flags_horizontal = SIZE_SHRINK_CENTER
@@ -289,7 +285,7 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 	var line := HBoxContainer.new()
 	line.mouse_filter = MOUSE_FILTER_IGNORE
 	line.add_theme_constant_override("separation", GAP)
-	var turn := UiLabel.make(str(round.turn), SANS_BOLD, 34, Color.WHITE)
+	var turn := UiLabel.make(str(round.turn), UiStyle.SANS_BOLD, 34, Color.WHITE)
 	turn.custom_minimum_size.x = 50
 	turn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	turn.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -346,7 +342,7 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 			var icon := _icon(kind[0], 26)
 			icon.modulate = Color(1, 1, 1, 0.75)
 			again.add_child(icon)
-			var count := UiLabel.make(str(kind[1]), SANS_BOLD, 22, Color(1, 1, 1, 0.85))
+			var count := UiLabel.make(str(kind[1]), UiStyle.SANS_BOLD, 22, Color(1, 1, 1, 0.85))
 			count.size_flags_vertical = SIZE_SHRINK_CENTER
 			again.add_child(count)
 	line.add_child(again)
@@ -514,10 +510,10 @@ func _stats(stats: Dictionary) -> Control:
 		var x := 14.0
 		x += Coin.draw_amount(box, Vector2(x, y), 13, str(stats.gold), 24, Color.WHITE) + 24
 		var level := "%d %s" % [stats.level, tr("ui.records.level")]
-		box.draw_string(SANS_BOLD, Vector2(x, y + 9), level, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
-		x += SANS_BOLD.get_string_size(level, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 24
+		box.draw_string(UiStyle.SANS_BOLD, Vector2(x, y + 9), level, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+		x += UiStyle.SANS_BOLD.get_string_size(level, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 24
 		box.draw_texture_rect(RunPlaque.icon_of("life_full"), Rect2(x, y - 14, 28, 28), false)
-		box.draw_string(SANS_BOLD, Vector2(x + 34, y + 9), str(stats.life), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE))
+		box.draw_string(UiStyle.SANS_BOLD, Vector2(x + 34, y + 9), str(stats.life), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE))
 	return box
 
 

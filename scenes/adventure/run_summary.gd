@@ -12,9 +12,6 @@ signal again
 ## 进这一局的对局记录（record_path）
 signal to_record
 
-const GOLD := Color("ffd98a")
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 const HOME := preload("res://assets/ui/icons/home.png")
 const CODE := preload("res://assets/ui/icons/code.png")
 const RECORD := preload("res://assets/ui/icons/record.png")
@@ -22,7 +19,7 @@ const RECORD := preload("res://assets/ui/icons/record.png")
 const LOOKS := {
 	"out": {"title": "ui.adventure.out", "icon": "life_sealed", "colors": [Color.WHITE, Color("e6e2ee"), Color("9a94a8")], "line": Color(1, 1, 1, 0.35)},
 	"stop": {"title": "ui.adventure.stop", "icon": "crown_gray", "colors": [Color.WHITE, Color("dfe4ee"), Color("8e96a8")], "line": Color(1, 1, 1, 0.35)},
-	"clear": {"title": "ui.adventure.clear", "icon": "round_final", "colors": [Color.WHITE, Color(1, 0.914, 0.69), Color(0.851, 0.659, 0.29)], "line": GOLD},
+	"clear": {"title": "ui.adventure.clear", "icon": "round_final", "colors": [Color.WHITE, Color(1, 0.914, 0.69), Color(0.851, 0.659, 0.29)], "line": UiStyle.GOLD},
 }
 
 var run: AdventureRun
@@ -131,7 +128,7 @@ func _stats(line: Color) -> HBoxContainer:
 	row.add_theme_constant_override("separation", 20)
 	row.mouse_filter = MOUSE_FILTER_IGNORE
 	row.add_child(_stat("ui.adventure.round", RunPlaque.round_value(info.turn, info.rounds, 52), line))
-	row.add_child(_stat("ui.adventure.wins", UiLabel.make(str(info.wins), SANS_BOLD, 52, Color.WHITE), line))
+	row.add_child(_stat("ui.adventure.wins", UiLabel.make(str(info.wins), UiStyle.SANS_BOLD, 52, Color.WHITE), line))
 	var hearts := HBoxContainer.new()
 	hearts.alignment = BoxContainer.ALIGNMENT_CENTER
 	hearts.add_theme_constant_override("separation", 4)
@@ -151,7 +148,7 @@ func _stats(line: Color) -> HBoxContainer:
 	# 额外的天赋（不占座的）：一道竖线后面，小一点
 	if info.extras:
 		var bar := ColorRect.new()
-		bar.color = Color(GOLD, 0.35)
+		bar.color = Color(UiStyle.GOLD, 0.35)
 		bar.custom_minimum_size = Vector2(1, 34)
 		bar.size_flags_vertical = SIZE_SHRINK_CENTER
 		talents.add_child(bar)
@@ -169,7 +166,7 @@ func _stat(key: String, value: Control, line: Color) -> PanelContainer:
 	var column := VBoxContainer.new()
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.add_theme_constant_override("separation", 2)
-	var caption := UiLabel.make(tr(key), SERIF_HEAVY, 20, Color(1, 0.94, 0.84, 0.75))
+	var caption := UiLabel.make(tr(key), UiStyle.SERIF_HEAVY, 20, Color(1, 0.94, 0.84, 0.75))
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(caption)
 	value.size_flags_horizontal = SIZE_SHRINK_CENTER
@@ -207,12 +204,12 @@ func _block(line: Color) -> PanelContainer:
 	box.bg_color = Color(0.03, 0.04, 0.1, 0.85)
 	box.set_corner_radius_all(6)
 	box.border_color = line
-	box.set_border_width_all(2 if line == GOLD else 1)
+	box.set_border_width_all(2 if line == UiStyle.GOLD else 1)
 	box.content_margin_left = 22
 	box.content_margin_right = 22
 	box.content_margin_top = 14
 	box.content_margin_bottom = 14
-	if line == GOLD:
+	if line == UiStyle.GOLD:
 		box.shadow_color = Color(1, 0.84, 0.47, 0.25)
 		box.shadow_size = 14
 	block.add_theme_stylebox_override("panel", box)

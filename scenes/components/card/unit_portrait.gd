@@ -12,8 +12,6 @@ const SIZE := 120.0  ## 头像直径
 const EQUIP_SIZE := 62.0
 const WIDTH := 128.0
 const BADGE := 32.0  ## 位置号的圆
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
-const GOLD := Color("ffd98a")
 ## 流金蒙版按多大的卡画（着色器的 card，单位同卡面）：头像比卡小得多，按小一些的卡画，金光和光点才看得出
 const GILD_CARD := 150.0
 
@@ -43,7 +41,7 @@ func _init(card_id_: String, equip_id_: String, number: int) -> void:
 	var label := Label.new()
 	label.mouse_filter = MOUSE_FILTER_IGNORE
 	label.text = tr("ui.card.unknown") if card_id == CardFace.UNKNOWN else CardDB.card_name(card_id)
-	label.add_theme_font_override("font", SANS_BOLD)
+	label.add_theme_font_override("font", UiStyle.SANS_BOLD)
 	label.add_theme_font_size_override("font_size", 21)
 	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -163,7 +161,7 @@ static func circle(id: String, is_character: bool, at: Vector2, size: float, rin
 
 ## 未知的牌：圆里一个问号（带黑边）
 static func _draw_unknown(canvas: Control, size: float) -> void:
-	var font := CardFace.SERIF
+	var font := UiStyle.SERIF_HEAVY
 	var font_size := roundi(size * 0.62)
 	var width := font.get_string_size("?", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var at := Vector2(size / 2 - width / 2, size / 2 + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2)
@@ -176,9 +174,9 @@ func _draw_badge(canvas: Control, number: int) -> void:
 	var center := canvas.size / 2
 	var r := BADGE / 2
 	canvas.draw_circle(center, r + 3, Color.BLACK, true, -1, true)
-	canvas.draw_circle(center, r + 1.5, GOLD, true, -1, true)
+	canvas.draw_circle(center, r + 1.5, UiStyle.GOLD, true, -1, true)
 	canvas.draw_circle(center, r, Color("2a1d10"), true, -1, true)
 	var text := str(number)
-	var width := SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	var baseline := center.y + (SANS_BOLD.get_ascent(18) - SANS_BOLD.get_descent(18)) / 2
-	canvas.draw_string(SANS_BOLD, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+	var width := UiStyle.SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	var baseline := center.y + (UiStyle.SANS_BOLD.get_ascent(18) - UiStyle.SANS_BOLD.get_descent(18)) / 2
+	canvas.draw_string(UiStyle.SANS_BOLD, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)

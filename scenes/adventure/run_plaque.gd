@@ -15,10 +15,6 @@ const SEAT := {false: 33.0, true: 38.0}
 const MARK := {false: 20.0, true: 22.0}
 const PAD := Vector2(6, 12)
 const GAP := 9.0
-const GOLD := Color("ffd98a")
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
-const SERIF := preload("res://assets/fonts/serif.tres")
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 ## 小标签的底色：天赋是彩色的（画成一条渐变），事件青色，最终对手和收尾红色
 const TAG_COLORS := {"event": Color("4fd1c5"), "elite": Color("ff8a72"), "final": Color("ff8a72"), "finale": Color("ff8a72")}
 const PRISM: Array[Color] = [Color("ff9ad8"), Color("ffd56e"), Color("8af5c6"), Color("7ab8ff")]
@@ -33,7 +29,6 @@ const EXTRA := {false: Vector2(34, 24), true: Vector2(40, 28)}
 const EXTRA_INSET := 6.0
 ## 悬停在"+N"上时小牌子记的"天赋"
 const EXTRAS := "+"
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 
 var run: AdventureRun
 ## 概况开着：边框发亮
@@ -112,7 +107,7 @@ func _draw() -> void:
 	if is_hovered():
 		box.bg_color = box.bg_color.lightened(0.06)
 	box.set_corner_radius_all(10)
-	box.border_color = Color("ffe9a8") if open else (Color("ff9a86") if finale else Color(GOLD, 0.75))
+	box.border_color = Color("ffe9a8") if open else (Color("ff9a86") if finale else Color(UiStyle.GOLD, 0.75))
 	box.set_border_width_all(2 if open else 1)
 	box.shadow_color = Color(1, 0.84, 0.47, 0.6) if open else (Color(1, 0.35, 0.27, 0.3) if finale else Color(0, 0, 0, 0.6))
 	box.shadow_size = 20 if open else 16
@@ -123,7 +118,7 @@ func _draw() -> void:
 	inner.border_color = Color(0, 0, 0, 0.45)
 	inner.set_border_width_all(3)
 	draw_style_box(inner, rect.grow(-2))
-	_diamond(Vector2(size.x / 2, 0), 7, GOLD)
+	_diamond(Vector2(size.x / 2, 0), 7, UiStyle.GOLD)
 
 	var y := PAD.y
 	_draw_tag(run.round_mark(turn), finale, Vector2(size.x / 2, y + 12))
@@ -131,13 +126,13 @@ func _draw() -> void:
 	var number := str(turn)
 	var total := "/%d" % run.rounds()
 	var big := 40 if not touch else 46
-	var number_w := SANS_BOLD.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
-	var total_w := SANS_BOLD.get_string_size(total, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+	var number_w := UiStyle.SANS_BOLD.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
+	var total_w := UiStyle.SANS_BOLD.get_string_size(total, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 	var x := (size.x - number_w - total_w - 3) / 2
 	var baseline := y + 40
-	draw_string_outline(SANS_BOLD, Vector2(x, baseline), number, HORIZONTAL_ALIGNMENT_LEFT, -1, big, 6, Color.BLACK)
-	draw_string(SANS_BOLD, Vector2(x, baseline), number, HORIZONTAL_ALIGNMENT_LEFT, -1, big, Color.WHITE)
-	draw_string(SANS_BOLD, Vector2(x + number_w + 3, baseline), total, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.55))
+	draw_string_outline(UiStyle.SANS_BOLD, Vector2(x, baseline), number, HORIZONTAL_ALIGNMENT_LEFT, -1, big, 6, Color.BLACK)
+	draw_string(UiStyle.SANS_BOLD, Vector2(x, baseline), number, HORIZONTAL_ALIGNMENT_LEFT, -1, big, Color.WHITE)
+	draw_string(UiStyle.SANS_BOLD, Vector2(x + number_w + 3, baseline), total, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.55))
 	y += 46 + 5
 	_draw_track(turn, y)
 	y += MARK[touch] + GAP
@@ -158,10 +153,10 @@ func _draw_tag(mark: String, finale: bool, center: Vector2) -> void:
 		key = "ui.adventure.mark_finale"
 		mark = "finale"
 	if key == "":
-		EconPanel.centered(self, SERIF, tr("ui.adventure.round"), center, 18, Color(0.95, 0.9, 0.77, 0.7))
+		EconPanel.centered(self, UiStyle.SERIF, tr("ui.adventure.round"), center, 18, Color(0.95, 0.9, 0.77, 0.7))
 		return
 	var text := tr(key)
-	var width := SERIF_HEAVY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 14
+	var width := UiStyle.SERIF_HEAVY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 14
 	var tag := Rect2(center.x - width / 2, center.y - 11, width, 22)
 	if mark == "talent":
 		var colors := PackedColorArray(PRISM)
@@ -175,7 +170,7 @@ func _draw_tag(mark: String, finale: bool, center: Vector2) -> void:
 		box.bg_color = TAG_COLORS[mark]
 		box.set_corner_radius_all(4)
 		draw_style_box(box, tag)
-	EconPanel.centered(self, SERIF_HEAVY, text, tag.get_center(), 16, Color("1a0e00"))
+	EconPanel.centered(self, UiStyle.SERIF_HEAVY, text, tag.get_center(), 16, Color("1a0e00"))
 
 
 ## 接下来 5 个回合的小标记：普通的回合是一个小菱形（收尾的偏红），有东西的是图标；这一回合在最左，金色、发亮
@@ -193,8 +188,8 @@ func _draw_track(turn: int, top: float) -> void:
 			var d := 6.5 if now else 4.0
 			if now:
 				draw_texture_rect(_glow, Rect2(center - Vector2.ONE * 12, Vector2.ONE * 24), false, Color(1, 0.85, 0.5, 0.8))
-			var fill := GOLD if now else (Color("3a1018") if run.is_finale(r) else Color("141a3a"))
-			var line := Color.BLACK if now else (Color(1, 0.55, 0.47, 0.75) if run.is_finale(r) else Color(GOLD, 0.6))
+			var fill := UiStyle.GOLD if now else (Color("3a1018") if run.is_finale(r) else Color("141a3a"))
+			var line := Color.BLACK if now else (Color(1, 0.55, 0.47, 0.75) if run.is_finale(r) else Color(UiStyle.GOLD, 0.6))
 			_diamond(center, d + 1.5, line)
 			_diamond(center, d, fill)
 		else:
@@ -260,12 +255,12 @@ func _draw_extra(count: int) -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.09, 0.11, 0.25, 0.97).lightened(0.06) if _tip_talent == EXTRAS else Color(0.09, 0.11, 0.25, 0.97)
 	box.set_corner_radius_all(int(_extra.size.y / 2))
-	box.border_color = GOLD
+	box.border_color = UiStyle.GOLD
 	box.set_border_width_all(2)
 	box.shadow_color = Color(0, 0, 0, 0.5)
 	box.shadow_size = 6
 	draw_style_box(box, _extra)
-	EconPanel.centered(self, SANS_BOLD, "+%d" % count, _extra.get_center(), 17 if not global_var.touch else 19, GOLD)
+	EconPanel.centered(self, UiStyle.SANS_BOLD, "+%d" % count, _extra.get_center(), 17 if not global_var.touch else 19, UiStyle.GOLD)
 
 
 ## 点击和悬停的范围：牌子加上"+N"（它伸出牌子的右边）
@@ -330,7 +325,7 @@ static func talent_tip(ids: Array) -> PanelContainer:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.07, 0.09, 0.21, 0.97)
 	box.set_corner_radius_all(8)
-	box.border_color = Color(GOLD, 0.6)
+	box.border_color = Color(UiStyle.GOLD, 0.6)
 	box.set_border_width_all(2)
 	box.shadow_color = Color(0, 0, 0, 0.7)
 	box.shadow_size = 18
@@ -347,7 +342,7 @@ static func talent_tip(ids: Array) -> PanelContainer:
 		row.mouse_filter = MOUSE_FILTER_IGNORE
 		row.add_theme_constant_override("separation", 14)
 		row.add_child(TalentBadge.make(id, TIP_BADGE))
-		var desc := UiLabel.make(TalentDB.desc(id), SANS_MEDIUM, 19, Color(1, 1, 1, 0.9))
+		var desc := UiLabel.make(TalentDB.desc(id), UiStyle.SANS_MEDIUM, 19, Color(1, 1, 1, 0.9))
 		desc.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc.custom_minimum_size.x = TIP_WIDTH - TIP_BADGE - 50
@@ -384,8 +379,8 @@ static func hearts(life: int, max_life: int, cap: int) -> Array:
 static func round_value(turn: int, rounds: int, font_size: int) -> HBoxContainer:
 	var box := HBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_child(UiLabel.make(str(turn), SANS_BOLD, font_size, Color.WHITE))
-	var total := UiLabel.make("/%d" % rounds, SANS_BOLD, roundi(font_size / 2.0), Color(1, 1, 1, 0.55))
+	box.add_child(UiLabel.make(str(turn), UiStyle.SANS_BOLD, font_size, Color.WHITE))
+	var total := UiLabel.make("/%d" % rounds, UiStyle.SANS_BOLD, roundi(font_size / 2.0), Color(1, 1, 1, 0.55))
 	total.size_flags_vertical = SIZE_SHRINK_END
 	box.add_child(total)
 	return box
@@ -402,7 +397,7 @@ func _separator(y: float) -> void:
 	for i in steps:
 		var t := (i + 0.5) / steps
 		var alpha := 0.55 * (1 - absf(t - 0.5) * 2)
-		draw_line(Vector2(x + i * w / steps, y), Vector2(x + (i + 1) * w / steps, y), Color(GOLD, alpha), 1)
+		draw_line(Vector2(x + i * w / steps, y), Vector2(x + (i + 1) * w / steps, y), Color(UiStyle.GOLD, alpha), 1)
 
 
 func _diamond(center: Vector2, r: float, color: Color) -> void:

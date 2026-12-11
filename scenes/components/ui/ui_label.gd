@@ -2,7 +2,6 @@ class_name UiLabel
 extends Label
 ## 代码里搭界面时的一行字：给定字体、字号、颜色，不接收点击（冒险模式的选对手、对手那一行、结算页、入口的对话框共用）。
 
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 
 
 static func make(text_: String, font: Font, font_size: int, color: Color) -> Label:
@@ -17,7 +16,7 @@ static func make(text_: String, font: Font, font_size: int, color: Color) -> Lab
 
 ## 蓝底的小牌子：选对手那一层的"我方"、结算页的"阵容"（蓝同科研模式我方的阵营标签）
 static func ally_tag(text_: String) -> Label:
-	var label := make(text_, SERIF_HEAVY, 24, Color("e6f0ff"))
+	var label := make(text_, UiStyle.SERIF_HEAVY, 24, Color("e6f0ff"))
 	label.size_flags_vertical = SIZE_SHRINK_CENTER
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color("1d3d7a")

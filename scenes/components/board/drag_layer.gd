@@ -23,13 +23,12 @@ extends Control
 
 const Z := 1400
 const DIM_SHADER := preload("res://scenes/components/board/drag_dim.gdshader")
-const FONT := preload("res://assets/fonts/serif_title.tres")
 const MAX_HOLES := 32
 const RADIUS := 12.0
 ## 区域的颜色：虚线、发光、动作名的字和底；hot 是指针在上面时动作名的底和字
 const STYLES := {
-	"slot": {"line": Color(1, 0.851, 0.541, 0.8), "glow": Color(1, 0.8, 0.45), "fill": Color(1, 0.851, 0.541, 0.06),
-		"text": Color("ffe7a8"), "edge": Color(1, 0.851, 0.541, 0.7), "hot": Color("f2c86a"), "hot_text": Color("2a1800")},
+	"slot": {"line": Color(UiStyle.GOLD, 0.8), "glow": Color(1, 0.8, 0.45), "fill": Color(UiStyle.GOLD, 0.06),
+		"text": Color("ffe7a8"), "edge": Color(UiStyle.GOLD, 0.7), "hot": Color("f2c86a"), "hot_text": Color("2a1800")},
 	"hand": {"line": Color(0.784, 0.863, 1, 0.5), "glow": Color(0.7, 0.82, 1), "fill": Color(0.784, 0.863, 1, 0.04),
 		"text": Color("dbe8ff"), "edge": Color(0.784, 0.863, 1, 0.55), "hot": Color("c4d6f6"), "hot_text": Color("0d1830")},
 	"remove": {"line": Color(1, 0.52, 0.44, 0.8), "glow": Color(1, 0.4, 0.3), "fill": Color(1, 0.4, 0.3, 0.06),
@@ -243,7 +242,7 @@ func on_close(p: Vector2) -> bool:
 
 ## 提示的字条的大小
 func _pill_size() -> Vector2:
-	var width := FONT.get_string_size(tr(_hint), HORIZONTAL_ALIGNMENT_LEFT, -1, HOT_LABEL_SIZE).x
+	var width := UiStyle.SERIF_TITLE.get_string_size(tr(_hint), HORIZONTAL_ALIGNMENT_LEFT, -1, HOT_LABEL_SIZE).x
 	return Vector2(width + 60, HOT_LABEL_SIZE * 1.25 + 20)
 
 
@@ -255,7 +254,7 @@ func _hint_size() -> Vector2:
 func _draw_pick_hint() -> void:
 	var pill := _pill_size()
 	var at := Vector2(_hint_row.position.x + _hint_size().x + HINT_GAP, _hint_row.get_center().y - pill.y / 2)
-	_pill(_marks, Rect2(at, pill), tr(_hint), HOT_LABEL_SIZE, Color(0.03, 0.04, 0.094, 0.92), Color("ffe7a8"), Color(1, 0.851, 0.541, 0.7), false)
+	_pill(_marks, Rect2(at, pill), tr(_hint), HOT_LABEL_SIZE, Color(0.03, 0.04, 0.094, 0.92), Color("ffe7a8"), Color(UiStyle.GOLD, 0.7), false)
 
 
 ## 指针移到 p：小卡跟着走，大图在指针的另一侧，指针下的区域发光（点选目标时只有区域发光）
@@ -371,12 +370,12 @@ func _draw_zones() -> void:
 			continue
 		var font_size := HOT_LABEL_SIZE if on else LABEL_SIZE
 		var pad := Vector2(26, 8) if on else Vector2(18, 6)
-		var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var width := UiStyle.SERIF_TITLE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		# 卡位窄时字缩小，动作名不出卡位
 		var room := rect.size.x - 16 - pad.x * 2
 		if width > room:
 			font_size = maxi(14, floori(font_size * room / width))
-			width = FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+			width = UiStyle.SERIF_TITLE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var pill := Vector2(width + pad.x * 2, font_size * 1.25 + pad.y * 2)
 		var center := Vector2(rect.end.x - 26 - pill.x / 2, rect.get_center().y)
 		if zone["style"] == "slot":
@@ -422,10 +421,10 @@ func _draw_sell(zone: Dictionary, on: bool) -> void:
 	var font_size := 46 if on else 40
 	# 写在这一条的下半段（跟手的小卡多半在上半段）
 	var center := Vector2(rect.get_center().x, rect.position.y + rect.size.y * 0.66)
-	var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var baseline := center.y + (FONT.get_ascent(font_size) - FONT.get_descent(font_size)) / 2
-	_marks.draw_string_outline(FONT, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color(0.2, 0, 0, 0.8))
-	_marks.draw_string(FONT, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
+	var width := UiStyle.SERIF_TITLE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var baseline := center.y + (UiStyle.SERIF_TITLE.get_ascent(font_size) - UiStyle.SERIF_TITLE.get_descent(font_size)) / 2
+	_marks.draw_string_outline(UiStyle.SERIF_TITLE, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color(0.2, 0, 0, 0.8))
+	_marks.draw_string(UiStyle.SERIF_TITLE, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
 	var price := "+%d" % zone.get("price", 0)
 	var r := 18.0
 	var price_w := Coin.amount_width(r, price, 40)
@@ -438,7 +437,7 @@ func _draw_use(zone: Dictionary) -> void:
 	var style: Dictionary = STYLES[zone["style"]]
 	_marks.draw_rect(Rect2(Vector2.ZERO, size), style.fill)
 	var text := tr(zone.label)
-	var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, USE_LABEL_SIZE).x
+	var width := UiStyle.SERIF_TITLE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, USE_LABEL_SIZE).x
 	var pill := Vector2(width + 80, USE_LABEL_SIZE * 1.25 + 24)
 	var center: Vector2 = zone.get("label_at", size / 2)
 	_pill(_marks, Rect2(center - pill / 2, pill), text, USE_LABEL_SIZE, style.hot, style.hot_text, Color.BLACK if on else style.edge, on)
@@ -448,11 +447,11 @@ func _draw_use(zone: Dictionary) -> void:
 func _draw_caption() -> void:
 	var text := tr("ui.drop.current")
 	var font_size := 20
-	var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var width := UiStyle.SERIF_TITLE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var pill := Vector2(width + 36, font_size * 1.25 + 6)
 	var bottom := _big.position.y + _big.get_size().y / 2
 	_pill(_caption, Rect2(Vector2(_big.position.x - pill.x / 2, bottom + CAPTION_BELOW - pill.y), pill), text, font_size,
-		Color(0.03, 0.04, 0.094, 0.92), Color("ffe7a8"), Color(1, 0.851, 0.541, 0.7), false)
+		Color(0.03, 0.04, 0.094, 0.92), Color("ffe7a8"), Color(UiStyle.GOLD, 0.7), false)
 
 
 ## 圆角的字条：底色、字、边（发光的字条边是黑色描边加外发光）
@@ -466,8 +465,8 @@ func _pill(canvas: CanvasItem, rect: Rect2, text: String, font_size: int, fill: 
 	box.shadow_size = 18 if glow else 8
 	box.shadow_offset = Vector2.ZERO if glow else Vector2(0, 4)
 	canvas.draw_style_box(box, rect)
-	var baseline := rect.get_center().y + (FONT.get_ascent(font_size) - FONT.get_descent(font_size)) / 2
-	canvas.draw_string(FONT, Vector2(rect.position.x, baseline), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, text_color)
+	var baseline := rect.get_center().y + (UiStyle.SERIF_TITLE.get_ascent(font_size) - UiStyle.SERIF_TITLE.get_descent(font_size)) / 2
+	canvas.draw_string(UiStyle.SERIF_TITLE, Vector2(rect.position.x, baseline), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, text_color)
 
 
 ## 虚线圆角框：四条边画虚线，四个角画实线圆弧（卡位也用）

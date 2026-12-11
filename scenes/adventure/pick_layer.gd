@@ -13,8 +13,6 @@ extends Modal
 signal chose(index: int)
 
 const BACK_ICON := preload("res://assets/ui/icons/back.png")
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 ## 排法（样稿 pickLayout）：标题那一块的高、左边信息那一列的宽、我方那一行的高，PC、手机
 const HEAD := {false: 100.0, true: 112.0}
 const INFO := {false: 300.0, true: 330.0}
@@ -73,7 +71,7 @@ func _build() -> void:
 	_head.add_child(title)
 	var sub := Label.new()
 	sub.text = tr("ui.adventure.round_n") % run.player.turn
-	sub.add_theme_font_override("font", SANS_MEDIUM)
+	sub.add_theme_font_override("font", UiStyle.SANS_MEDIUM)
 	sub.add_theme_font_size_override("font_size", 24)
 	sub.add_theme_color_override("font_color", Color(1, 0.94, 0.84, 0.75))
 	sub.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -134,11 +132,11 @@ func _build_row(i: int) -> Dictionary:
 	text.mouse_filter = MOUSE_FILTER_IGNORE
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
 	text.add_theme_constant_override("separation", 2)
-	text.add_child(UiLabel.make(tr("ui.adventure.win_gives"), SANS_MEDIUM, 18, Color(1, 0.94, 0.84, 0.6)))
+	text.add_child(UiLabel.make(tr("ui.adventure.win_gives"), UiStyle.SANS_MEDIUM, 18, Color(1, 0.94, 0.84, 0.6)))
 	var title := tr("ui.adventure.elite_reward") if elite else ItemDB.item_name(foe.pack)
-	text.add_child(UiLabel.make(title, SERIF_HEAVY, 30, Color("ffcf6a")))
+	text.add_child(UiLabel.make(title, UiStyle.SERIF_HEAVY, 30, Color("ffcf6a")))
 	var about := EventCard.reward_text(run.player.event_def(elite)) if elite else tr("item_desc." + foe.pack)
-	var desc := UiLabel.make(about, SANS_MEDIUM, 19, Color(1, 0.94, 0.84, 0.8))
+	var desc := UiLabel.make(about, UiStyle.SANS_MEDIUM, 19, Color(1, 0.94, 0.84, 0.8))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size.x = INFO[touch] - PACK[touch] - 14
 	text.add_child(desc)
@@ -158,7 +156,7 @@ func _build_row(i: int) -> Dictionary:
 		button.pressed.connect(func(): chose.emit(i))
 		info.add_child(button)
 		if WAIT_NOTES.has(why):
-			var note := UiLabel.make(tr(WAIT_NOTES[why]), SANS_MEDIUM, 22, Color("ffcf6a"))
+			var note := UiLabel.make(tr(WAIT_NOTES[why]), UiStyle.SANS_MEDIUM, 22, Color("ffcf6a"))
 			note.name = "Wait%d" % i
 			note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			info.add_child(note)
@@ -241,7 +239,7 @@ func _layout() -> void:
 
 ## 查看对手时按钮的位置："已选定"（绿色的框）
 func _picked_tag() -> Label:
-	var label := UiLabel.make(tr("ui.adventure.picked"), SERIF_HEAVY, 26, Color("9cf08a"))
+	var label := UiLabel.make(tr("ui.adventure.picked"), UiStyle.SERIF_HEAVY, 26, Color("9cf08a"))
 	label.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.06, 0.16, 0.08, 0.8)

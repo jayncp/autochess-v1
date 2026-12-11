@@ -3,10 +3,7 @@ extends Node2D
 ## 卡位，原点在中心：可用的是金色虚线框加位置号；没解锁的是暗色斜纹加锁和"未解锁"；
 ## 拖动时的高亮和动作名在拖动层 DragLayer 里。大小由界面的布局设置（size），点击区域跟着变。
 
-const GOLD := Color("ffd98a")
 const RADIUS := 12.0
-const SERIF := preload("res://assets/fonts/serif_title.tres")
-const SANS := preload("res://assets/fonts/sans_medium.tres")
 const LOCK := preload("res://assets/ui/icons/lock.png")
 ## 位置号的字号（相对卡位的宽），画在卡位正中；拖动层把空卡位的动作名写在它下面
 const NUMBER_SIZE := 0.2
@@ -59,12 +56,12 @@ func _draw() -> void:
 		draw_texture_rect(_stripes, rect.grow(-2), true)
 		var icon := size.x * 0.18
 		draw_texture_rect(LOCK, Rect2(-icon / 2, -icon / 2 - size.y * 0.04, icon, icon), false, Color(1, 1, 1, 0.3))
-		_centered(SANS, lock_text if lock_text else tr("ui.board.locked"), Vector2(0, size.y / 2 - size.y * 0.1), maxi(12, roundi(size.x * 0.085)), Color(1, 1, 1, 0.35))
+		_centered(UiStyle.SANS_MEDIUM, lock_text if lock_text else tr("ui.board.locked"), Vector2(0, size.y / 2 - size.y * 0.1), maxi(12, roundi(size.x * 0.085)), Color(1, 1, 1, 0.35))
 		return
 	draw_style_box(_box(Color(0.04, 0.055, 0.13, 0.35), Color.TRANSPARENT, 0), rect)
-	DragLayer.dashed_rect(self, rect.grow(-1), Color(GOLD, 0.5), 1.5, RADIUS)
+	DragLayer.dashed_rect(self, rect.grow(-1), Color(UiStyle.GOLD, 0.5), 1.5, RADIUS)
 	if number > 0:
-		_centered(SERIF, str(number), Vector2.ZERO, roundi(size.x * NUMBER_SIZE), Color(GOLD, 0.45))
+		_centered(UiStyle.SERIF_TITLE, str(number), Vector2.ZERO, roundi(size.x * NUMBER_SIZE), Color(UiStyle.GOLD, 0.45))
 
 
 func _box(fill: Color, border: Color, width: int) -> StyleBoxFlat:

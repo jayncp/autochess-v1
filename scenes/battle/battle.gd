@@ -248,7 +248,7 @@ func _fill_buttons(specs: Array) -> void:
 			line.add_child(_icon(spec.icon, 30, button))
 		var label := Label.new()
 		label.text = spec.text
-		label.add_theme_font_override("font", preload("res://assets/fonts/serif_heavy.tres"))
+		label.add_theme_font_override("font", UiStyle.SERIF_HEAVY)
 		label.add_theme_font_size_override("font_size", 34)
 		label.add_theme_color_override("font_color", button.get_theme_color("font_color"))
 		label.mouse_filter = MOUSE_FILTER_IGNORE
@@ -257,7 +257,7 @@ func _fill_buttons(specs: Array) -> void:
 			line.add_child(_icon(HEART, 34, null))
 			var change := Label.new()
 			change.text = "−%d" % -spec.life if spec.life < 0 else "+%d" % spec.life
-			change.add_theme_font_override("font", preload("res://assets/fonts/sans_bold.tres"))
+			change.add_theme_font_override("font", UiStyle.SANS_BOLD)
 			change.add_theme_font_size_override("font_size", 30)
 			change.add_theme_color_override("font_color", Color("ff6a6a"))
 			change.mouse_filter = MOUSE_FILTER_IGNORE
@@ -266,7 +266,7 @@ func _fill_buttons(specs: Array) -> void:
 		if spec.get("note", ""):
 			var note := Label.new()
 			note.text = spec.note
-			note.add_theme_font_override("font", preload("res://assets/fonts/sans_medium.tres"))
+			note.add_theme_font_override("font", UiStyle.SANS_MEDIUM)
 			note.add_theme_font_size_override("font_size", 18)
 			note.add_theme_color_override("font_color", Color(1, 0.94, 0.84, 0.75))
 			note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

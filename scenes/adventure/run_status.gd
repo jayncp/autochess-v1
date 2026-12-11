@@ -8,9 +8,6 @@ extends Modal
 
 const WIDTH_MARGIN := 12.0
 const GAP := 22.0
-const GOLD := Color("ffd98a")
-const SERIF := preload("res://assets/fonts/serif_heavy.tres")
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 ## 图例：图标、文字
 const LEGEND := [["round_talent", "ui.adventure.mark_talent"], ["round_event", "ui.adventure.mark_event"],
 	["round_elite", "ui.adventure.mark_elite"], ["round_final", "ui.adventure.mark_final"], ["round_win", "ui.adventure.win"],
@@ -42,7 +39,7 @@ func _build() -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.04, 0.05, 0.13, 0.97)
 	box.set_corner_radius_all(8)
-	box.border_color = Color(GOLD, 0.8)
+	box.border_color = Color(UiStyle.GOLD, 0.8)
 	box.set_border_width_all(2)
 	box.shadow_color = Color(0, 0, 0, 0.6)
 	box.shadow_size = 24
@@ -70,7 +67,7 @@ func _build() -> void:
 		item.add_child(icon)
 		var label := Label.new()
 		label.text = entry[1]
-		label.add_theme_font_override("font", SANS_MEDIUM)
+		label.add_theme_font_override("font", UiStyle.SANS_MEDIUM)
 		label.add_theme_font_size_override("font_size", 20)
 		label.add_theme_color_override("font_color", Color(1, 0.94, 0.84, 0.85))
 		item.add_child(label)
@@ -92,7 +89,7 @@ func _build() -> void:
 	_tip.draw.connect(func():
 		var c := _tip.size / 2
 		_tip.draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(_tip.size.x, 0), Vector2(c.x, _tip.size.y)]), Color(0.04, 0.05, 0.13, 0.97))
-		_tip.draw_polyline(PackedVector2Array([Vector2(0, 0), Vector2(c.x, _tip.size.y), Vector2(_tip.size.x, 0)]), Color(GOLD, 0.8), 2, true))
+		_tip.draw_polyline(PackedVector2Array([Vector2(0, 0), Vector2(c.x, _tip.size.y), Vector2(_tip.size.x, 0)]), Color(UiStyle.GOLD, 0.8), 2, true))
 	add_child(_tip)
 	resized.connect(_layout)
 
@@ -122,7 +119,7 @@ func _talents() -> VBoxContainer:
 	block.add_theme_constant_override("separation", 16)
 	block.add_child(_title("ui.adventure.mark_talent"))
 	var line := ColorRect.new()
-	line.color = Color(GOLD, 0.2)
+	line.color = Color(UiStyle.GOLD, 0.2)
 	line.custom_minimum_size.y = 1
 	block.add_child(line)
 	var row := HBoxContainer.new()
@@ -136,13 +133,13 @@ func _talents() -> VBoxContainer:
 		var text: Label
 		if seats[i]:
 			item.add_child(TalentBadge.make(seats[i], 72))
-			text = UiLabel.make(TalentDB.desc(seats[i]), SANS_MEDIUM, 21, Color(1, 1, 1, 0.9))
+			text = UiLabel.make(TalentDB.desc(seats[i]), UiStyle.SANS_MEDIUM, 21, Color(1, 1, 1, 0.9))
 			text.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
 			text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			text.size_flags_horizontal = SIZE_EXPAND_FILL
 		else:
 			item.add_child(TalentBadge.make("", 64, rounds[i], rounds[i] == run.player.turn))
-			text = UiLabel.make(tr("ui.adventure.round_n") % rounds[i], SANS_MEDIUM, 21, Color(1, 0.94, 0.84, 0.45))
+			text = UiLabel.make(tr("ui.adventure.round_n") % rounds[i], UiStyle.SANS_MEDIUM, 21, Color(1, 0.94, 0.84, 0.45))
 		text.size_flags_vertical = SIZE_SHRINK_CENTER
 		item.add_child(text)
 		row.add_child(item)
@@ -158,7 +155,7 @@ func _extras(extras: Array, columns: int) -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.name = "Extras"
 	box.add_theme_constant_override("separation", 12)
-	box.add_child(UiLabel.make(tr("ui.adventure.extra"), SERIF, 24, Color(GOLD, 0.85)))
+	box.add_child(UiLabel.make(tr("ui.adventure.extra"), UiStyle.SERIF_HEAVY, 24, Color(UiStyle.GOLD, 0.85)))
 	var row: HBoxContainer
 	for k in extras.size() + posmod(-extras.size(), columns):
 		if k % columns == 0:
@@ -180,7 +177,7 @@ func _extras(extras: Array, columns: int) -> VBoxContainer:
 		text.size_flags_horizontal = SIZE_EXPAND_FILL
 		text.size_flags_vertical = SIZE_SHRINK_CENTER
 		text.add_theme_constant_override("separation", 4)
-		var desc := UiLabel.make(TalentDB.desc(entry.id), SANS_MEDIUM, 21, Color(1, 1, 1, 0.9))
+		var desc := UiLabel.make(TalentDB.desc(entry.id), UiStyle.SANS_MEDIUM, 21, Color(1, 1, 1, 0.9))
 		desc.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		text.add_child(desc)
@@ -195,7 +192,7 @@ func _source(entry: Dictionary) -> HBoxContainer:
 	line.name = "Source"
 	line.add_theme_constant_override("separation", 6)
 	var dim := Color(1, 0.94, 0.84, 0.6)
-	line.add_child(UiLabel.make(tr("ui.adventure.extra_from"), SANS_MEDIUM, 17, dim))
+	line.add_child(UiLabel.make(tr("ui.adventure.extra_from"), UiStyle.SANS_MEDIUM, 17, dim))
 	var source: Dictionary = entry.source
 	var caption := ""
 	match source.kind:
@@ -215,7 +212,7 @@ func _source(entry: Dictionary) -> HBoxContainer:
 			caption = EventDB.event_name(source.id)
 		"debug":
 			caption = tr("ui.adventure.extra_from_debug")
-	var label := UiLabel.make(caption, SANS_MEDIUM, 17, dim)
+	var label := UiLabel.make(caption, UiStyle.SANS_MEDIUM, 17, dim)
 	label.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
 	line.add_child(label)
 	return line
@@ -228,7 +225,7 @@ func _events() -> VBoxContainer:
 	block.add_theme_constant_override("separation", 16)
 	block.add_child(_title("ui.event.chosen"))
 	var line := ColorRect.new()
-	line.color = Color(GOLD, 0.2)
+	line.color = Color(UiStyle.GOLD, 0.2)
 	line.custom_minimum_size.y = 1
 	block.add_child(line)
 	var row := HFlowContainer.new()
@@ -245,8 +242,8 @@ func _events() -> VBoxContainer:
 		var skipped: bool = entry.end == "skip"
 		var text := VBoxContainer.new()
 		text.alignment = BoxContainer.ALIGNMENT_CENTER
-		text.add_child(UiLabel.make(EventDB.event_name(entry.event) + (tr("ui.event.skipped") if skipped else ""), SERIF, 24, Color("ffcf6a")))
-		text.add_child(UiLabel.make(tr("ui.adventure.round_n") % entry.turn, SANS_MEDIUM, 19, Color(1, 0.94, 0.84, 0.6)))
+		text.add_child(UiLabel.make(EventDB.event_name(entry.event) + (tr("ui.event.skipped") if skipped else ""), UiStyle.SERIF_HEAVY, 24, Color("ffcf6a")))
+		text.add_child(UiLabel.make(tr("ui.adventure.round_n") % entry.turn, UiStyle.SANS_MEDIUM, 19, Color(1, 0.94, 0.84, 0.6)))
 		item.add_child(text)
 		item.modulate.a = 0.5 if skipped else 1.0
 		row.add_child(item)

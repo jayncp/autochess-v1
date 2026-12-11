@@ -18,11 +18,7 @@ const ROW := {false: 84.0, true: 110.0}
 const GAP := 12.0
 ## 利息金币一行最多几枚（上限更高时排两行）
 const INTEREST_ROW := 3
-const GOLD := Color("ffd98a")
 const GOLD_TEXT := Color("ffe08a")
-const SANS := preload("res://assets/fonts/sans_bold.tres")
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
-const SERIF := preload("res://assets/fonts/serif_heavy.tres")
 const ICONS := {
 	"level_up": preload("res://assets/ui/icons/level_up.png"),
 	"refresh": preload("res://assets/ui/icons/refresh.png"),
@@ -75,14 +71,14 @@ class PlateButton extends Button:
 
 	func _draw() -> void:
 		var colors: Array = {
-			"gold": [Color(0.3, 0.21, 0.06, 0.96), GOLD, 2, Color(1, 0.78, 0.43, 0.35)],
+			"gold": [Color(0.3, 0.21, 0.06, 0.96), UiStyle.GOLD, 2, Color(1, 0.78, 0.43, 0.35)],
 			"off": [Color(0.12, 0.13, 0.18, 0.96), Color(1, 1, 1, 0.22), 1, Color(0, 0, 0, 0)],
-			"max": [Color(0.16, 0.12, 0.05, 0.92), Color(1, 0.851, 0.541, 0.45), 1, Color(0, 0, 0, 0)],
-			"blue": [Color(0.11, 0.14, 0.3, 0.96), Color(1, 0.851, 0.541, 0.75), 2, Color(0, 0, 0, 0)],
-			"plate": [Color(0.07, 0.09, 0.2, 0.95), Color(1, 0.851, 0.541, 0.55), 1, Color(0, 0, 0, 0)],
+			"max": [Color(0.16, 0.12, 0.05, 0.92), Color(UiStyle.GOLD, 0.45), 1, Color(0, 0, 0, 0)],
+			"blue": [Color(0.11, 0.14, 0.3, 0.96), Color(UiStyle.GOLD, 0.75), 2, Color(0, 0, 0, 0)],
+			"plate": [Color(0.07, 0.09, 0.2, 0.95), Color(UiStyle.GOLD, 0.55), 1, Color(0, 0, 0, 0)],
 			"lock_on": [Color(0.15, 0.29, 0.55, 1), Color("bfe0ff"), 2, Color(0.47, 0.7, 1, 0.6)],
-			"block": [Color(0.016, 0.024, 0.063, 0.6), Color(1, 0.851, 0.541, 0.45), 1, Color(0, 0, 0, 0)],
-			"block_hot": [Color(0.06, 0.06, 0.08, 0.9), GOLD, 2, Color(1, 0.84, 0.47, 0.6)],
+			"block": [Color(0.016, 0.024, 0.063, 0.6), Color(UiStyle.GOLD, 0.45), 1, Color(0, 0, 0, 0)],
+			"block_hot": [Color(0.06, 0.06, 0.08, 0.9), UiStyle.GOLD, 2, Color(1, 0.84, 0.47, 0.6)],
 		}[style]
 		var box := StyleBoxFlat.new()
 		box.bg_color = colors[0].lightened(0.08) if is_hovered() and not disabled else colors[0]
@@ -196,7 +192,7 @@ func _draw() -> void:
 		return
 	var plate := StyleBoxFlat.new()
 	plate.bg_color = Color(0.05, 0.065, 0.16, 0.86)
-	plate.border_color = Color(1, 0.851, 0.541, 0.5)
+	plate.border_color = Color(UiStyle.GOLD, 0.5)
 	plate.set_border_width_all(1)
 	plate.set_corner_radius_all(8)
 	plate.shadow_color = Color(0, 0, 0, 0.55)
@@ -212,16 +208,16 @@ func _draw() -> void:
 	var r := 26.0
 	Coin.draw(self, Vector2(PAD.x + r, center_y), r)
 	var amount := gold_text(state.gold)
-	var baseline := center_y + (SANS.get_ascent(56) - SANS.get_descent(56)) / 2
-	draw_string_outline(SANS, Vector2(PAD.x + 2 * r + 14, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 56, 6, Color.BLACK)
-	draw_string(SANS, Vector2(PAD.x + 2 * r + 14, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 56, Color.WHITE)
+	var baseline := center_y + (UiStyle.SANS_BOLD.get_ascent(56) - UiStyle.SANS_BOLD.get_descent(56)) / 2
+	draw_string_outline(UiStyle.SANS_BOLD, Vector2(PAD.x + 2 * r + 14, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 56, 6, Color.BLACK)
+	draw_string(UiStyle.SANS_BOLD, Vector2(PAD.x + 2 * r + 14, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 56, Color.WHITE)
 	_draw_interest(Vector2(size.x - PAD.x, center_y), 17.0, 19 if global_var.touch else 17, line)
 
 
 ## 细栏里：两道竖线，中间金币和利息（小一号）
 func _draw_bar() -> void:
 	for x in _separators:
-		draw_line(Vector2(x, 16), Vector2(x, size.y - 16), Color(1, 0.851, 0.541, 0.3), 1.5)
+		draw_line(Vector2(x, 16), Vector2(x, size.y - 16), Color(UiStyle.GOLD, 0.3), 1.5)
 	if state == null or _separators.size() < 2:
 		return
 	var left: float = _separators[0] + BAR_GAP[global_var.touch]
@@ -229,9 +225,9 @@ func _draw_bar() -> void:
 	var r := 21.0
 	Coin.draw(self, Vector2(left + r, center_y), r)
 	var amount := gold_text(state.gold)
-	var baseline := center_y + (SANS.get_ascent(46) - SANS.get_descent(46)) / 2
-	draw_string_outline(SANS, Vector2(left + 2 * r + 10, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, 5, Color.BLACK)
-	draw_string(SANS, Vector2(left + 2 * r + 10, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, Color.WHITE)
+	var baseline := center_y + (UiStyle.SANS_BOLD.get_ascent(46) - UiStyle.SANS_BOLD.get_descent(46)) / 2
+	draw_string_outline(UiStyle.SANS_BOLD, Vector2(left + 2 * r + 10, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, 5, Color.BLACK)
+	draw_string(UiStyle.SANS_BOLD, Vector2(left + 2 * r + 10, baseline), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, Color.WHITE)
 	_draw_interest(Vector2(_separators[1] - BAR_GAP[global_var.touch], center_y), 14.0, 16, size.y - 16)
 
 
@@ -247,7 +243,7 @@ func _draw_interest(right_center: Vector2, r: float, small: int, room: float) ->
 	var count := state.interest_cap()
 	var rows := 1 if count <= INTEREST_ROW else 2
 	var per_row := ceili(count / float(rows))
-	var label_h := SANS.get_ascent(small) + SANS.get_descent(small)
+	var label_h := UiStyle.SANS_BOLD.get_ascent(small) + UiStyle.SANS_BOLD.get_descent(small)
 	var below := true
 	if rows > 1:
 		r *= 0.8
@@ -262,9 +258,9 @@ func _draw_interest(right_center: Vector2, r: float, small: int, room: float) ->
 	var bonus := state.interest()
 	var label := tr("ui.shop.interest") + " "
 	var number := "+%d" % bonus if bonus else "0"
-	var label_w := SANS_MEDIUM.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
-	var total := label_w + SANS.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
-	var text_w := SANS_MEDIUM.get_string_size(tr("ui.shop.interest") + " +0", HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
+	var label_w := UiStyle.SANS_MEDIUM.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
+	var total := label_w + UiStyle.SANS_BOLD.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
+	var text_w := UiStyle.SANS_MEDIUM.get_string_size(tr("ui.shop.interest") + " +0", HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
 	var center_x := right_center.x - (maxf(width, text_w) if below else width) / 2
 	var row_h := 2 * r + 4
 	var block := rows * row_h - 4 + (6 + label_h if below else 0.0)
@@ -282,12 +278,12 @@ func _draw_interest(right_center: Vector2, r: float, small: int, room: float) ->
 			else:
 				Coin.draw(self, center, r, true)
 	var x := center_x - total / 2
-	var y := first_y + (rows - 1) * row_h + r + 6 + SANS.get_ascent(small)
+	var y := first_y + (rows - 1) * row_h + r + 6 + UiStyle.SANS_BOLD.get_ascent(small)
 	if not below:
 		x = center_x - width / 2 - 12 - total
-		y = right_center.y + (SANS.get_ascent(small) - SANS.get_descent(small)) / 2
-	draw_string(SANS_MEDIUM, Vector2(x, y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, small, Color(1, 1, 1, 0.6))
-	draw_string(SANS, Vector2(x + label_w, y), number, HORIZONTAL_ALIGNMENT_LEFT, -1, small, GOLD_TEXT)
+		y = right_center.y + (UiStyle.SANS_BOLD.get_ascent(small) - UiStyle.SANS_BOLD.get_descent(small)) / 2
+	draw_string(UiStyle.SANS_MEDIUM, Vector2(x, y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, small, Color(1, 1, 1, 0.6))
+	draw_string(UiStyle.SANS_BOLD, Vector2(x + label_w, y), number, HORIZONTAL_ALIGNMENT_LEFT, -1, small, GOLD_TEXT)
 
 
 ## 等级那一块：菱形里写等级、下面小牌子"级"，右边经验条
@@ -302,23 +298,23 @@ func _paint_level(button: Control) -> void:
 	button.draw_colored_polygon(diamond, Color("4a3410"))
 	diamond.append(diamond[0])
 	button.draw_polyline(diamond, Color.BLACK, 4, true)
-	button.draw_polyline(diamond, GOLD, 2, true)
-	centered(button, SERIF, str(state.level), c + Vector2(0, -4), 32, Color("fff3d0"))
+	button.draw_polyline(diamond, UiStyle.GOLD, 2, true)
+	centered(button, UiStyle.SERIF_HEAVY, str(state.level), c + Vector2(0, -4), 32, Color("fff3d0"))
 	var tag := Rect2(c.x - 14, c.y + d - 10, 28, 20)
 	var tag_box := StyleBoxFlat.new()
 	tag_box.bg_color = Color("2a1b04")
-	tag_box.border_color = Color(1, 0.851, 0.541, 0.6)
+	tag_box.border_color = Color(UiStyle.GOLD, 0.6)
 	tag_box.set_border_width_all(1)
 	tag_box.set_corner_radius_all(3)
 	button.draw_style_box(tag_box, tag)
-	centered(button, SERIF, tr("ui.shop.level"), tag.get_center(), 14, Color("fff3d0"))
+	centered(button, UiStyle.SERIF_HEAVY, tr("ui.shop.level"), tag.get_center(), 14, Color("fff3d0"))
 	# 经验条
 	var bar := Rect2(6 + badge + 10, h / 2 - 16, button.size.x - badge - 32, 32)
 	var back := StyleBoxFlat.new()
 	back.bg_color = Color(0.016, 0.024, 0.063, 0.85)
 	back.set_corner_radius_all(6)
 	var full := state.level >= RunState.MAX_LEVEL
-	back.border_color = Color(1, 0.851, 0.541, 0.6) if full else Color(0.55, 0.75, 1, 0.5)
+	back.border_color = Color(UiStyle.GOLD, 0.6) if full else Color(0.55, 0.75, 1, 0.5)
 	back.set_border_width_all(1)
 	button.draw_style_box(back, bar)
 	var need := state.xp_needed()
@@ -333,7 +329,7 @@ func _paint_level(button: Control) -> void:
 	if full:
 		return
 	var text := "%d/%d" % [state.xp, need]
-	centered(button, SANS, text, bar.get_center(), 19, Color.WHITE, Color("061430"))
+	centered(button, UiStyle.SANS_BOLD, text, bar.get_center(), 19, Color.WHITE, Color("061430"))
 
 
 ## 升级：箭头在上、价格在下；满级写"满级"
@@ -342,7 +338,7 @@ func _paint_upgrade(button: Control) -> void:
 		return
 	var center := button.size / 2
 	if state.level >= RunState.MAX_LEVEL:
-		centered(button, SERIF, tr("ui.shop.max_level"), center, 24, Color(1, 0.91, 0.67, 0.8))
+		centered(button, UiStyle.SERIF_HEAVY, tr("ui.shop.max_level"), center, 24, Color(1, 0.91, 0.67, 0.8))
 		return
 	var off := state.can_buy_level() != ""
 	var icon := 32.0
@@ -359,13 +355,13 @@ func _paint_refresh(button: Control) -> void:
 	var text := tr("ui.shop.free")
 	var cost := state.refresh_cost()
 	var poor := state.can_refresh() != ""
-	var content := icon + 12 + (SERIF.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x if free else Coin.amount_width(15, str(cost), 30))
+	var content := icon + 12 + (UiStyle.SERIF_HEAVY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x if free else Coin.amount_width(15, str(cost), 30))
 	var x := (button.size.x - content) / 2
 	var cy := button.size.y / 2
-	button.draw_texture_rect(ICONS.refresh, Rect2(x, cy - icon / 2, icon, icon), false, Color(GOLD, 0.4) if poor else GOLD)
+	button.draw_texture_rect(ICONS.refresh, Rect2(x, cy - icon / 2, icon, icon), false, Color(UiStyle.GOLD, 0.4) if poor else UiStyle.GOLD)
 	x += icon + 12
 	if free:
-		button.draw_string(SERIF, Vector2(x, cy + (SERIF.get_ascent(28) - SERIF.get_descent(28)) / 2), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("9cf08a"))
+		button.draw_string(UiStyle.SERIF_HEAVY, Vector2(x, cy + (UiStyle.SERIF_HEAVY.get_ascent(28) - UiStyle.SERIF_HEAVY.get_descent(28)) / 2), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("9cf08a"))
 		_free_badge(button, state.free_refreshes)
 	else:
 		Coin.draw_amount(button, Vector2(x, cy), 15, str(cost), 30, Coin.POOR_TEXT if poor else GOLD_TEXT, poor)
@@ -379,7 +375,7 @@ static func _free_badge(button: Button, count: int) -> void:
 	button.draw_circle(c, r + 2, Color(0, 0, 0, 0.6 * alpha), true, -1, true)
 	button.draw_circle(c, r, Color(Color("9cf08a"), alpha), true, -1, true)
 	button.draw_circle(c, r - 2, Color(Color("1f5a2a"), alpha), true, -1, true)
-	centered(button, SANS, str(count), c, roundi(r * 1.25), Color(Color("eaffe0"), alpha))
+	centered(button, UiStyle.SANS_BOLD, str(count), c, roundi(r * 1.25), Color(Color("eaffe0"), alpha))
 
 
 func _paint_lock(button: Control) -> void:

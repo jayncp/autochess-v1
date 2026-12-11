@@ -19,9 +19,6 @@ const LINE_FONT := 22
 const RADIUS := 16.0
 const TEAL := Color("4fd1c5")
 const RED := Color("ff7a62")
-const GOLD := Color("ffd98a")
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 
 ## 事件的 id
 var event := ""
@@ -43,7 +40,7 @@ static func make(def: Dictionary) -> EventCard:
 	card._name.text = EventDB.event_name(def.id)
 	card._desc.text = card.tr("event_desc." + def.id)
 	for line in lines(def):
-		var label := UiLabel.make(line[0], SANS_MEDIUM, LINE_FONT, line[1])
+		var label := UiLabel.make(line[0], UiStyle.SANS_MEDIUM, LINE_FONT, line[1])
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
@@ -71,9 +68,9 @@ static func lines(def: Dictionary) -> Array:
 		out.append([" · ".join(names), Color(1, 0.94, 0.84, 0.8)])
 	var price = def.get("price")
 	if price is Array:
-		out.append([TranslationServer.translate("ui.event.price_star") % _range(price.min(), price.max()), GOLD])
+		out.append([TranslationServer.translate("ui.event.price_star") % _range(price.min(), price.max()), UiStyle.GOLD])
 	elif price != null:
-		out.append([TranslationServer.translate("ui.event.price") % price, GOLD])
+		out.append([TranslationServer.translate("ui.event.price") % price, UiStyle.GOLD])
 	elif def.get("steps", 0) > 0 and def.has("act"):
 		out.append([TranslationServer.translate("ui.event.free"), Color(1, 0.94, 0.84, 0.7)])
 	var costs := []
@@ -87,9 +84,9 @@ static func lines(def: Dictionary) -> Array:
 	if costs:
 		out.append([TranslationServer.translate("ui.event.cost") % "、".join(costs), RED])
 	if gains:
-		out.append([TranslationServer.translate("ui.event.reward") % "、".join(gains), GOLD])
+		out.append([TranslationServer.translate("ui.event.reward") % "、".join(gains), UiStyle.GOLD])
 	if def.get("elite", false):
-		out.append([TranslationServer.translate("ui.event.win_reward") % reward_text(def), GOLD])
+		out.append([TranslationServer.translate("ui.event.win_reward") % reward_text(def), UiStyle.GOLD])
 	return out
 
 
@@ -146,13 +143,13 @@ func _init() -> void:
 		label.mouse_filter = MOUSE_FILTER_IGNORE
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_child(label)
-	_name.add_theme_font_override("font", SERIF_HEAVY)
-	_name.add_theme_color_override("font_color", GOLD)
+	_name.add_theme_font_override("font", UiStyle.SERIF_HEAVY)
+	_name.add_theme_color_override("font_color", UiStyle.GOLD)
 	_name.add_theme_constant_override("outline_size", 6)
 	_name.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	_desc.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_desc.add_theme_font_override("font", SANS_MEDIUM)
+	_desc.add_theme_font_override("font", UiStyle.SANS_MEDIUM)
 	_desc.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
 	_lines.mouse_filter = MOUSE_FILTER_IGNORE
 	_lines.alignment = BoxContainer.ALIGNMENT_END

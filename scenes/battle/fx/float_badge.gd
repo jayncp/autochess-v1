@@ -34,8 +34,6 @@ const UP := Color("6dff8a")
 const DOWN := Color("ff5f52")
 const COIN := Color("ffd56e")
 const ZERO := Color("cfcfcf")
-const SERIF := preload("res://assets/fonts/serif_heavy.tres")
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
 
 var kind := Kind.SKILL
 ## 基础技能或词条的 id（决定饰板）
@@ -162,14 +160,14 @@ func _draw() -> void:
 		Kind.KEYWORD:
 			_draw_keyword()
 		Kind.NAME:
-			var name_width := _width(text, SERIF, 31)
-			var total := name_width + (GAP + _width(number, SANS_BOLD, 35) if number else 0.0)
+			var name_width := _width(text, UiStyle.SERIF_HEAVY, 31)
+			var total := name_width + (GAP + _width(number, UiStyle.SANS_BOLD, 35) if number else 0.0)
 			var glow := Color(1, 1, 1, 0.3)
-			_text(text, SERIF, -total / 2, 31, Color.WHITE, 6, glow)
+			_text(text, UiStyle.SERIF_HEAVY, -total / 2, 31, Color.WHITE, 6, glow)
 			if number:
-				_text(number, SANS_BOLD, -total / 2 + name_width + GAP, 35, number_color, 6, glow)
+				_text(number, UiStyle.SANS_BOLD, -total / 2 + name_width + GAP, 35, number_color, 6, glow)
 		Kind.CLASH:
-			_text(number, SANS_BOLD, -_width(number, SANS_BOLD, 62) / 2, 62, number_color, 8, Color(1, 0.31, 0.24, 0.35))
+			_text(number, UiStyle.SANS_BOLD, -_width(number, UiStyle.SANS_BOLD, 62) / 2, 62, number_color, 8, Color(1, 0.31, 0.24, 0.35))
 
 
 ## 基础技能：左端饰、拉伸的中段、右端饰（镜像，狂暴旋转 180°）；振奋加顶部光芒，腐蚀加底边水滴
@@ -190,9 +188,9 @@ func _draw_skill() -> void:
 	draw_set_transform_matrix(Transform2D(0, Vector2.ONE * display_scale, 0, Vector2.ZERO) * flip)
 	draw_texture_rect(cap, cap_rect, false)
 	var x := left + CAP + 2
-	_text(text, SERIF, x, 27, SKILL_COLORS[id], 5)
+	_text(text, UiStyle.SERIF_HEAVY, x, 27, SKILL_COLORS[id], 5)
 	if number:
-		_text(number, SANS_BOLD, x + _width(text, SERIF, 27) + GAP, 35, number_color, 5)
+		_text(number, UiStyle.SANS_BOLD, x + _width(text, UiStyle.SERIF_HEAVY, 27) + GAP, 35, number_color, 5)
 
 
 ## 词条：左边圆章、拉伸的中段、右边尖头
@@ -204,16 +202,16 @@ func _draw_keyword() -> void:
 	draw_texture_rect(_texture("kmid_" + id), Rect2(left + MEDAL, -32 - PAD, middle, 64 + 2 * PAD), false)
 	draw_texture_rect(_texture("ktip_" + id), Rect2(left + MEDAL + middle, -32 - PAD, TIP + PAD, 64 + 2 * PAD), false)
 	var x := left + MEDAL + 2
-	_text(text, SERIF, x, 26, Color.WHITE, 5)
+	_text(text, UiStyle.SERIF_HEAVY, x, 26, Color.WHITE, 5)
 	if number:
-		_text(number, SANS_BOLD, x + _width(text, SERIF, 26) + GAP, 35, number_color, 5)
+		_text(number, UiStyle.SANS_BOLD, x + _width(text, UiStyle.SERIF_HEAVY, 26) + GAP, 35, number_color, 5)
 
 
 ## 中段的宽度：名称、数值和两边的留白
 func _middle(name_size: float) -> float:
-	var width := 2 + _width(text, SERIF, name_size) + 2
+	var width := 2 + _width(text, UiStyle.SERIF_HEAVY, name_size) + 2
 	if number:
-		width += GAP + _width(number, SANS_BOLD, 35)
+		width += GAP + _width(number, UiStyle.SANS_BOLD, 35)
 	return width
 
 

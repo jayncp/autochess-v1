@@ -14,7 +14,6 @@ const STYLES := {
 }
 const ICONS := {false: preload("res://assets/ui/icons/tier_normal.png"), true: preload("res://assets/ui/icons/tier_strong.png")}
 const ELITE_ICON := preload("res://assets/ui/icons/tier_elite.png")
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 
 
 static func make(strong: bool, font_size: int, with_icon: bool, elite := false) -> TierBadge:
@@ -49,6 +48,6 @@ static func make(strong: bool, font_size: int, with_icon: bool, elite := false) 
 		icon.mouse_filter = MOUSE_FILTER_IGNORE
 		row.add_child(icon)
 	var key := "ui.adventure.tier_elite" if elite else "ui.adventure.tier_strong" if strong else "ui.adventure.tier_normal"
-	row.add_child(UiLabel.make(key, SERIF_HEAVY, font_size, style.text))
+	row.add_child(UiLabel.make(key, UiStyle.SERIF_HEAVY, font_size, style.text))
 	badge.add_child(row)
 	return badge

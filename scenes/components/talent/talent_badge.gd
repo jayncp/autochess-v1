@@ -8,8 +8,6 @@ extends Control
 
 ## 素材里八角占的比例（64 网格四周各留 8）
 const ART_SCALE := 80.0 / 64.0
-const GOLD := Color("ffd98a")
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
 
 ## 天赋的 id；空的是座
 var talent := ""
@@ -70,16 +68,16 @@ static func draw_seat(canvas: CanvasItem, center: Vector2, size_: float, round__
 		canvas.draw_texture_rect(_glow, Rect2(center - Vector2.ONE * size_, Vector2.ONE * size_ * 2), false, Color(1, 0.85, 0.5, 0.55))
 		canvas.draw_colored_polygon(points, Color(0.3, 0.21, 0.06, 0.95))
 		points.append(points[0])
-		canvas.draw_polyline(points, GOLD, 2, true)
+		canvas.draw_polyline(points, UiStyle.GOLD, 2, true)
 	else:
 		canvas.draw_colored_polygon(points, Color(0.02, 0.03, 0.08, 0.5))
 		for i in 8:
-			canvas.draw_dashed_line(points[i], points[(i + 1) % 8], Color(GOLD, 0.55), 1.5, 3)
+			canvas.draw_dashed_line(points[i], points[(i + 1) % 8], Color(UiStyle.GOLD, 0.55), 1.5, 3)
 	var text := str(round__)
 	var font_size := roundi(size_ * 0.42)
-	var width := SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var width := UiStyle.SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var color := Color("ffe7a8") if now_ else Color(1, 1, 1, 0.75)
-	canvas.draw_string(SANS_BOLD, Vector2(center.x - width / 2, center.y + (SANS_BOLD.get_ascent(font_size) - SANS_BOLD.get_descent(font_size)) / 2),
+	canvas.draw_string(UiStyle.SANS_BOLD, Vector2(center.x - width / 2, center.y + (UiStyle.SANS_BOLD.get_ascent(font_size) - UiStyle.SANS_BOLD.get_descent(font_size)) / 2),
 		text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 

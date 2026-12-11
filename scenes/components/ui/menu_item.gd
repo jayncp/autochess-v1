@@ -3,7 +3,6 @@ class_name MenuItem
 extends Button
 ## 主菜单的文字按钮：左边一枚菱形，悬停或聚焦时菱形填满并加下划线；不可用时灰显并标注 note。
 
-const GOLD := Color("ffd98a")
 
 ## 不可用时文字后面的小标签，如"未开放"
 @export var note := "":
@@ -25,7 +24,7 @@ func _draw() -> void:
 	var c := Vector2(14, size.y / 2)
 	var points := PackedVector2Array([c + Vector2(0, -7), c + Vector2(7, 0), c + Vector2(0, 7), c + Vector2(-7, 0)])
 	if active:
-		draw_colored_polygon(points, GOLD)
+		draw_colored_polygon(points, UiStyle.GOLD)
 		var line := Rect2(Vector2(34, size.y - 14), Vector2(420, 2))
 		draw_texture_rect(_fade(), line, false)
 	else:
@@ -49,8 +48,8 @@ var _fade_texture: GradientTexture1D
 func _fade() -> GradientTexture1D:
 	if _fade_texture == null:
 		var gradient := Gradient.new()
-		gradient.set_color(0, Color(GOLD, 0.9))
-		gradient.set_color(1, Color(GOLD, 0))
+		gradient.set_color(0, Color(UiStyle.GOLD, 0.9))
+		gradient.set_color(1, Color(UiStyle.GOLD, 0))
 		_fade_texture = GradientTexture1D.new()
 		_fade_texture.gradient = gradient
 	return _fade_texture

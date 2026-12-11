@@ -10,7 +10,6 @@ extends Modal
 signal closed(confirmed: bool)
 
 const WIDTH := 760.0
-const GOLD := Color("ffd98a")
 const GOLD_TEXT_SHADER := preload("res://scenes/components/ui/gold_text.gdshader")
 const CLOSE_ICON := preload("res://assets/ui/icons/close.png")
 ## 右上角的叉：边长、离框的上边和右边
@@ -170,7 +169,7 @@ static func gap(height: int) -> Control:
 static func _rule_texture() -> GradientTexture2D:
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0, 0.5, 1])
-	gradient.colors = PackedColorArray([Color(GOLD, 0), GOLD, Color(GOLD, 0)])
+	gradient.colors = PackedColorArray([Color(UiStyle.GOLD, 0), UiStyle.GOLD, Color(UiStyle.GOLD, 0)])
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.width = 320
@@ -181,7 +180,6 @@ static func _rule_texture() -> GradientTexture2D:
 
 ## 对话框的框：两侧中间各一枚菱形，顶部中间一枚徽记（emblem 为假时没有，比如细看面板；emblem_icon 是徽记里的图标，比如菜单的齿轮）
 class Box extends PanelContainer:
-	const GOLD := Color("ffd98a")
 
 	var emblem := true
 	var emblem_icon: Texture2D
@@ -192,13 +190,13 @@ class Box extends PanelContainer:
 		var y := size.y / 2
 		for x in [0.0, size.x]:
 			_diamond(Vector2(x, y), 16, Color.BLACK)
-			_diamond(Vector2(x, y), 14, GOLD)
+			_diamond(Vector2(x, y), 14, UiStyle.GOLD)
 		if not emblem:
 			return
 		var top := Vector2(size.x / 2, 0)
 		var d := 62.0 if emblem_icon else 46.0
 		_diamond(top, d, Color.BLACK)
-		_diamond(top, d - 4, GOLD)
+		_diamond(top, d - 4, UiStyle.GOLD)
 		_diamond(top, d - 8, Color("3d2a0b"))
 		if emblem_icon:
 			draw_texture_rect(emblem_icon, Rect2(top - Vector2(13, 13), Vector2(26, 26)), false, emblem_tint)

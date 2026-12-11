@@ -194,7 +194,7 @@ func _draw_pointer(panel: PanelContainer, tile: LevelTile) -> void:
 	var r := 15.0
 	var fill := (panel.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
 	panel.draw_colored_polygon(PackedVector2Array([Vector2(x - r, 1), Vector2(x, 1 - r), Vector2(x + r, 1)]), fill)
-	panel.draw_polyline(PackedVector2Array([Vector2(x - r, 0), Vector2(x, -r), Vector2(x + r, 0)]), LevelTile.GOLD, 2, true)
+	panel.draw_polyline(PackedVector2Array([Vector2(x - r, 0), Vector2(x, -r), Vector2(x + r, 0)]), UiStyle.GOLD, 2, true)
 
 
 func _text(text: String, font_size: int, color: Color) -> Label:
@@ -212,7 +212,7 @@ func _count(n: int) -> HBoxContainer:
 	var parts := tr("ui.level_select.enemy_count").split("%s")
 	box.add_child(_text(parts[0].strip_edges(), 22, HINT))
 	var number := _text(str(n), 26, Color.WHITE)
-	number.add_theme_font_override("font", preload("res://assets/fonts/sans_bold.tres"))
+	number.add_theme_font_override("font", UiStyle.SANS_BOLD)
 	box.add_child(number)
 	box.add_child(_text(parts[1].strip_edges(), 22, HINT))
 	return box

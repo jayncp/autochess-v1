@@ -7,13 +7,9 @@ extends Control
 
 ## 快捷键：功能 -> 键
 const KEYS := {"buy": KEY_F, "sell": KEY_E, "refresh": KEY_D, "level": KEY_R, "lock": KEY_Q}
-const SANS := preload("res://assets/fonts/sans_bold.tres")
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
-const SERIF := preload("res://assets/fonts/serif_heavy.tres")
 const KEY_COLOR := Color("f4f1e8")
 const MOUSE_COLOR := Color("cfe6ff")
 const KEY_TEXT := Color("1a1206")
-const GOLD := Color("ffd98a")
 const Z := 1450
 
 ## 要贴键帽的按钮：[按钮, 键名]
@@ -90,7 +86,7 @@ func _draw_over() -> void:
 ## 键帽：右上角对着 anchor（right 为真时 anchor 是键帽的右上角，否则是左边中点）；返回宽
 func _keycap(anchor: Vector2, text: String, color: Color, right := false, font_size := 22) -> float:
 	var canvas: CanvasItem = _canvas
-	var width := maxf(40.0, SANS.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 22)
+	var width := maxf(40.0, UiStyle.SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 22)
 	var height := font_size + 18.0
 	var pos := Vector2(anchor.x - width + 14, anchor.y - 14) if right else Vector2(anchor.x, anchor.y - height / 2)
 	var box := StyleBoxFlat.new()
@@ -102,8 +98,8 @@ func _keycap(anchor: Vector2, text: String, color: Color, right := false, font_s
 	box.shadow_color = Color(0, 0, 0, 0.5)
 	box.shadow_size = 6
 	canvas.draw_style_box(box, Rect2(pos, Vector2(width, height)))
-	var baseline := pos.y + height / 2 + (SANS.get_ascent(font_size) - SANS.get_descent(font_size)) / 2 - 1
-	canvas.draw_string(SANS, Vector2(pos.x, baseline), text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, KEY_TEXT)
+	var baseline := pos.y + height / 2 + (UiStyle.SANS_BOLD.get_ascent(font_size) - UiStyle.SANS_BOLD.get_descent(font_size)) / 2 - 1
+	canvas.draw_string(UiStyle.SANS_BOLD, Vector2(pos.x, baseline), text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, KEY_TEXT)
 	return width
 
 
@@ -129,13 +125,13 @@ func _card_hints() -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.03, 0.04, 0.094, 0.9)
 	box.set_corner_radius_all(8)
-	box.border_color = Color(GOLD, 0.5)
+	box.border_color = Color(UiStyle.GOLD, 0.5)
 	box.set_border_width_all(1)
 	_over.draw_style_box(box, panel)
 	var glow := StyleBoxFlat.new()
 	glow.draw_center = false
 	glow.set_corner_radius_all(12)
-	glow.border_color = GOLD
+	glow.border_color = UiStyle.GOLD
 	glow.set_border_width_all(3)
 	glow.shadow_color = Color(1, 0.84, 0.47, 0.5)
 	glow.shadow_size = 20
@@ -144,7 +140,7 @@ func _card_hints() -> void:
 		var y := panel.position.y + 10 + line_h * (i + 0.5)
 		var x := panel.position.x + 12
 		var width := _keycap(Vector2(x, y), lines[i][0], lines[i][2], false, 18)
-		_text(Vector2(x + width + 10, y), lines[i][1], SERIF, 22, Color("fff3d0"))
+		_text(Vector2(x + width + 10, y), lines[i][1], UiStyle.SERIF_HEAVY, 22, Color("fff3d0"))
 
 
 ## 队列中间的总表：标题一行，三列（悬停在牌上、按钮、鼠标），最下面一行小字
@@ -164,7 +160,7 @@ func _table() -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.05, 0.065, 0.16, 0.96)
 	box.set_corner_radius_all(8)
-	box.border_color = Color(GOLD, 0.6)
+	box.border_color = Color(UiStyle.GOLD, 0.6)
 	box.set_border_width_all(2)
 	box.shadow_color = Color(0, 0, 0, 0.6)
 	box.shadow_size = 24
@@ -172,23 +168,23 @@ func _table() -> void:
 	var x := panel.position.x + 30
 	var y := panel.position.y + 40
 	var width := _keycap(Vector2(x, y), "Tab", Color("e9c46a"), false, 20)
-	_text(Vector2(x + width + 14, y), tr("ui.keys.title"), SERIF, 24, Color("ffe7a8"))
-	draw_line(Vector2(x, y + 32), Vector2(panel.end.x - 30, y + 32), Color(GOLD, 0.25), 1)
+	_text(Vector2(x + width + 14, y), tr("ui.keys.title"), UiStyle.SERIF_HEAVY, 24, Color("ffe7a8"))
+	draw_line(Vector2(x, y + 32), Vector2(panel.end.x - 30, y + 32), Color(UiStyle.GOLD, 0.25), 1)
 	for c in columns.size():
 		var cy := y + 66
-		_text(Vector2(x, cy), columns[c][0], SANS_MEDIUM, 18, Color(1, 0.94, 0.84, 0.6))
+		_text(Vector2(x, cy), columns[c][0], UiStyle.SANS_MEDIUM, 18, Color(1, 0.94, 0.84, 0.6))
 		for row in columns[c][1]:
 			cy += 52
 			var w := _keycap(Vector2(x, cy), row[0], row[3], false, 18)
 			var label := tr(row[1])
-			_text(Vector2(x + w + 12, cy), label, SERIF, 24, Color.WHITE)
+			_text(Vector2(x + w + 12, cy), label, UiStyle.SERIF_HEAVY, 24, Color.WHITE)
 			if row[2]:
-				var lw := SERIF.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
-				_text(Vector2(x + w + 12 + lw + 10, cy + 2), tr(row[2]), SANS_MEDIUM, 17, Color(1, 1, 1, 0.55))
+				var lw := UiStyle.SERIF_HEAVY.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+				_text(Vector2(x + w + 12 + lw + 10, cy + 2), tr(row[2]), UiStyle.SANS_MEDIUM, 17, Color(1, 1, 1, 0.55))
 		x += widths[c] + gap
 	var note := tr("ui.keys.later")
-	var note_w := SANS_MEDIUM.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
-	_text(Vector2(panel.end.x - 30 - note_w, panel.end.y - 26), note, SANS_MEDIUM, 17, Color(1, 1, 1, 0.45))
+	var note_w := UiStyle.SANS_MEDIUM.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+	_text(Vector2(panel.end.x - 30 - note_w, panel.end.y - 26), note, UiStyle.SANS_MEDIUM, 17, Color(1, 1, 1, 0.45))
 
 
 ## 一段字，左边中点在 left_center

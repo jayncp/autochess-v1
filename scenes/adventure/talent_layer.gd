@@ -15,10 +15,8 @@ extends Modal
 signal chose(index: int)
 signal discarded(index: int)
 
-const GOLD := Color("ffd98a")
 ## 压暗的底色
 const DIM := Color(0.016, 0.024, 0.063, 0.9)
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 const CLOSE_ICON := preload("res://assets/ui/icons/close.png")
 ## 天赋卡的高是屏幕的几成；两边至少留的空、牌之间的空（叉的点击范围在牌外，手机上留够 110）
 const CARD_HEIGHT := 0.5
@@ -85,7 +83,7 @@ func _build() -> void:
 	title.material = gold
 	_head.add_child(title)
 	_stage.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
-	_stage.add_theme_font_override("font", SANS_MEDIUM)
+	_stage.add_theme_font_override("font", UiStyle.SANS_MEDIUM)
 	_stage.add_theme_font_size_override("font_size", 28)
 	_stage.add_theme_color_override("font_color", Color(1, 0.94, 0.84, 0.75))
 	_stage.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -196,7 +194,7 @@ func _draw() -> void:
 	var geometry := _geometry()
 	for i in slots.size():
 		if not slots[i].has("card"):
-			DragLayer.dashed_rect(self, Rect2(geometry.xs[i], geometry.top, geometry.w, geometry.h), Color(GOLD, 0.3), 1.5, 16)
+			DragLayer.dashed_rect(self, Rect2(geometry.xs[i], geometry.top, geometry.w, geometry.h), Color(UiStyle.GOLD, 0.3), 1.5, 16)
 
 
 func _build_slots(offer: Dictionary) -> void:

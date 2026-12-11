@@ -4,9 +4,6 @@ extends Modal
 ## 挂在那一块下面、尖角指着它，那一块留在暗层上面发亮。每行一个等级：上场人数、1–5★ 的概率、升到下一级要的经验（7 级写满级）；
 ## 当前级金色底、下一级蓝色底，各带一个小标签；0% 淡掉。右上角叉、点框外关闭。数都问 RunState（概率按权重放大到 100%）。
 
-const SANS := preload("res://assets/fonts/sans_bold.tres")
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
-const SERIF := preload("res://assets/fonts/serif_heavy.tres")
 const STAR_COLORS: Array[Color] = [Color("c4cbd4"), Color("e8b878"), Color("f4f8ff"), Color("ffd84a"), Color("c58aff")]
 const TIP := 11.0
 ## 字号、行高、每列的宽：PC、手机
@@ -37,7 +34,7 @@ func _build(state: RunState) -> void:
 	add_child(dim)
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.07, 0.09, 0.2, 0.98)
-	box.border_color = Color(1, 0.851, 0.541, 0.6)
+	box.border_color = Color(UiStyle.GOLD, 0.6)
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(8)
 	box.shadow_color = Color(0, 0, 0, 0.6)
@@ -54,8 +51,8 @@ func _build(state: RunState) -> void:
 	_panel.add_child(column)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 20)
-	head.add_child(_text(tr("ui.shop.odds_title"), SERIF, 30, Color("ffe7a8")))
-	head.add_child(_text(tr("ui.shop.odds_hint"), SANS_MEDIUM, 20, Color(1, 0.94, 0.84, 0.6)))
+	head.add_child(_text(tr("ui.shop.odds_title"), UiStyle.SERIF_HEAVY, 30, Color("ffe7a8")))
+	head.add_child(_text(tr("ui.shop.odds_hint"), UiStyle.SANS_MEDIUM, 20, Color(1, 0.94, 0.84, 0.6)))
 	# 标题这一行高一些，右上角的叉在这一行里、不压住表头
 	head.custom_minimum_size.y = Dialog.CLOSE_SIZE + 8
 	column.add_child(head)
@@ -70,7 +67,7 @@ func _build(state: RunState) -> void:
 	header_row.add_theme_constant_override("separation", 0)
 	for i in header.size():
 		var color := STAR_COLORS[i - 2] if i >= 2 and i < 7 else Color(1, 0.94, 0.84, 0.6)
-		header_row.add_child(_cell(header[i], widths[i], SANS, 20 if i < 2 or i == 7 else 22, color, i == 0))
+		header_row.add_child(_cell(header[i], widths[i], UiStyle.SANS_BOLD, 20 if i < 2 or i == 7 else 22, color, i == 0))
 	column.add_child(header_row)
 	for lv in range(1, RunState.MAX_LEVEL + 1):
 		column.add_child(_row(state, lv, widths))
@@ -107,18 +104,18 @@ func _row(state: RunState, lv: int, widths: Array) -> PanelContainer:
 	var spacer := Control.new()
 	spacer.custom_minimum_size.x = 12
 	first.add_child(spacer)
-	first.add_child(_text(str(lv), SERIF, FONT[touch] + 6, Color("fff3d0")))
+	first.add_child(_text(str(lv), UiStyle.SERIF_HEAVY, FONT[touch] + 6, Color("fff3d0")))
 	if tag:
 		first.add_child(_tag(tag))
 	cells.add_child(first)
 	var font: int = FONT[touch]
-	cells.add_child(_cell(str(state.slots_at(lv)), widths[1], SANS, font, Color.WHITE))
+	cells.add_child(_cell(str(state.slots_at(lv)), widths[1], UiStyle.SANS_BOLD, font, Color.WHITE))
 	var odds := state.odds_percent(lv)
 	for star in 5:
 		var p: float = odds[star]
-		cells.add_child(_cell("%d%%" % roundi(p * 100), widths[2 + star], SANS, font, Color(1, 1, 1, 0.22) if p <= 0 else Color.WHITE))
+		cells.add_child(_cell("%d%%" % roundi(p * 100), widths[2 + star], UiStyle.SANS_BOLD, font, Color(1, 1, 1, 0.22) if p <= 0 else Color.WHITE))
 	var xp := state.xp_to_next(lv)
-	cells.add_child(_cell(str(xp) if xp else tr("ui.shop.max_level"), widths[7], SANS_MEDIUM, font, Color(0.67, 0.8, 1, 0.85)))
+	cells.add_child(_cell(str(xp) if xp else tr("ui.shop.max_level"), widths[7], UiStyle.SANS_MEDIUM, font, Color(0.67, 0.8, 1, 0.85)))
 	return row
 
 
@@ -138,7 +135,7 @@ func _tag(kind: String) -> PanelContainer:
 		box.border_color = Color("9fd0ff")
 		box.set_border_width_all(1)
 	tag.add_theme_stylebox_override("panel", box)
-	tag.add_child(_text(tr("ui.shop.odds_current" if current else "ui.shop.odds_next"), SANS, 17, Color("2a1800") if current else Color("e6f3ff")))
+	tag.add_child(_text(tr("ui.shop.odds_current" if current else "ui.shop.odds_next"), UiStyle.SANS_BOLD, 17, Color("2a1800") if current else Color("e6f3ff")))
 	return tag
 
 
@@ -187,7 +184,7 @@ func _place() -> void:
 func _draw_tip() -> void:
 	var c := Vector2(_tip_x, 0)
 	_panel.draw_colored_polygon(PackedVector2Array([c + Vector2(-TIP, 1), c + Vector2(0, -TIP), c + Vector2(TIP, 1)]), Color(0.07, 0.09, 0.2, 0.98))
-	_panel.draw_polyline(PackedVector2Array([c + Vector2(-TIP, 0), c + Vector2(0, -TIP), c + Vector2(TIP, 0)]), Color(1, 0.851, 0.541, 0.6), 2, true)
+	_panel.draw_polyline(PackedVector2Array([c + Vector2(-TIP, 0), c + Vector2(0, -TIP), c + Vector2(TIP, 0)]), Color(UiStyle.GOLD, 0.6), 2, true)
 
 
 ## 点框外关闭

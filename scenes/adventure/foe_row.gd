@@ -12,7 +12,6 @@ signal pressed
 ## 卡包的图、头像的直径（PC、手机）
 const PACK := {false: 60.0, true: 72.0}
 const PORTRAIT := {false: 34.0, true: 40.0}
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 
 ## 一共能占多宽（头像多时叠得紧一点）
 var room := 340.0
@@ -136,7 +135,7 @@ func show_run(run: AdventureRun) -> void:
 	arrow.mouse_filter = MOUSE_FILTER_IGNORE
 	arrow.custom_minimum_size = Vector2(14, 20)
 	arrow.size_flags_vertical = SIZE_SHRINK_CENTER
-	arrow.draw.connect(func(): arrow.draw_colored_polygon(PackedVector2Array([Vector2(1, 1), Vector2(13, 10), Vector2(1, 19)]), Color("ffd98a")))
+	arrow.draw.connect(func(): arrow.draw_colored_polygon(PackedVector2Array([Vector2(1, 1), Vector2(13, 10), Vector2(1, 19)]), UiStyle.GOLD))
 	add_child(arrow)
 	add_child(reward_image(foe, PACK[touch]))
 
@@ -166,6 +165,6 @@ static func pack_image(id: String, size: float) -> TextureRect:
 
 
 func _text(key: String) -> Label:
-	var label := UiLabel.make(key, SANS_MEDIUM, 20, Color(1, 0.94, 0.84, 0.7))
+	var label := UiLabel.make(key, UiStyle.SANS_MEDIUM, 20, Color(1, 0.94, 0.84, 0.7))
 	label.size_flags_vertical = SIZE_SHRINK_CENTER
 	return label

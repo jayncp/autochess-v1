@@ -39,12 +39,7 @@ const SOFT_FADE := 0.14
 const POP_SCALE := 0.94
 ## 双击：第二下离打开面板的那一下不超过这么多秒
 const DOUBLE_TAP := 0.3
-const GOLD := Color("ffd98a")
 const GOLD_TEXT := Color("f3e6c4")
-const SANS := preload("res://assets/fonts/sans.tres")
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
-const SERIF := preload("res://assets/fonts/serif.tres")
 const DIAMOND := preload("res://assets/ui/theme/diamond.png")
 const BACK_ICON := preload("res://assets/ui/icons/back.png")
 
@@ -317,7 +312,7 @@ func _render_item() -> void:
 	name_label.material = gold
 	head.add_child(name_label)
 	var kind := "ui.detail.meta_pack" if ItemDB.item(card_id).kind == "pack" else "ui.detail.meta_item"
-	var meta_label := _label(tr(kind), SANS_MEDIUM, 22, Color(1, 0.94, 0.84, 0.65))
+	var meta_label := _label(tr(kind), UiStyle.SANS_MEDIUM, 22, Color(1, 0.94, 0.84, 0.65))
 	meta_label.size_flags_vertical = SIZE_SHRINK_END
 	var lift := StyleBoxEmpty.new()
 	lift.content_margin_bottom = 10
@@ -328,7 +323,7 @@ func _render_item() -> void:
 	spacer.size_flags_horizontal = SIZE_EXPAND_FILL
 	head.add_child(spacer)
 	_right.add_child(head)
-	var text := _label(tr("item_desc." + card_id), SANS, 30, Color(1, 1, 1, 0.92))
+	var text := _label(tr("item_desc." + card_id), UiStyle.SANS, 30, Color(1, 1, 1, 0.92))
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.custom_minimum_size.x = _right_width()
 	_right.add_child(Dialog.gap(12))
@@ -411,7 +406,7 @@ func _head(main: Dictionary) -> HBoxContainer:
 		meta = tr("ui.detail.meta_character") % [tr("ui.card.separator").join(races), main.star]
 	else:
 		meta = tr("ui.detail.meta_equipment") % main.star
-	var meta_label := _label(meta, SANS_MEDIUM, 22, Color(1, 0.94, 0.84, 0.65))
+	var meta_label := _label(meta, UiStyle.SANS_MEDIUM, 22, Color(1, 0.94, 0.84, 0.65))
 	meta_label.size_flags_vertical = SIZE_SHRINK_END
 	var lift := StyleBoxEmpty.new()
 	lift.content_margin_bottom = 10  # 和卡名的基线大致对齐
@@ -429,12 +424,12 @@ func _head(main: Dictionary) -> HBoxContainer:
 func _composition() -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)
-	var title := _label(tr("ui.detail.composition"), SERIF, 24, GOLD_TEXT)
+	var title := _label(tr("ui.detail.composition"), UiStyle.SERIF, 24, GOLD_TEXT)
 	title.custom_minimum_size.x = 76
 	row.add_child(title)
 	row.add_child(_part(shown_character(), "", tr("ui.book.character"), {"card": tags.get("card", [])}))
 	if equip_id:
-		row.add_child(_label("+", SANS_BOLD, 34, Color(1, 1, 1, 0.55)))
+		row.add_child(_label("+", UiStyle.SANS_BOLD, 34, Color(1, 1, 1, 0.55)))
 		row.add_child(_part("", equip_id, tr("ui.book.equipment" if equip_id != CardFace.UNKNOWN else "ui.card.unknown"), {"equip": tags.get("equip", [])}))
 	var hint := Label.new()
 	hint.theme_type_variation = &"HintLabel"
@@ -462,7 +457,7 @@ func _part(part_card: String, part_equip: String, caption: String, part_tags: Di
 			else:
 				show_single(part_card if part_card else part_equip))
 	box.add_child(holder)
-	var label := _label(caption, SANS_MEDIUM, 20, Color(1, 1, 1, 0.7))
+	var label := _label(caption, UiStyle.SANS_MEDIUM, 20, Color(1, 1, 1, 0.7))
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(label)
 	return box
@@ -476,8 +471,8 @@ func _fill_status(id: String) -> void:
 	status.add_theme_constant_override("separation", 10)
 	var info: Dictionary = status_for.call(id)
 	var hint := Color(1, 1, 1, 0.7)
-	status.add_child(_label(tr("ui.shop.owned"), SANS_MEDIUM, 22, hint))
-	status.add_child(_label(str(info.owned), SANS_BOLD, 26, Color.WHITE))
+	status.add_child(_label(tr("ui.shop.owned"), UiStyle.SANS_MEDIUM, 22, hint))
+	status.add_child(_label(str(info.owned), UiStyle.SANS_BOLD, 26, Color.WHITE))
 	status.add_child(Dialog.gap(0))
 	status.get_child(-1).custom_minimum_size.x = 18
 	var icon := TextureRect.new()
@@ -487,9 +482,9 @@ func _fill_status(id: String) -> void:
 	icon.size_flags_vertical = SIZE_SHRINK_CENTER
 	icon.modulate = Color(1, 1, 1, 0.5)
 	status.add_child(icon)
-	status.add_child(_label(tr("ui.shop.pool"), SANS_MEDIUM, 22, hint))
-	status.add_child(_label(str(info.stock), SANS_BOLD, 26, Color.WHITE))
-	status.add_child(_label("/%d" % info.total, SANS_MEDIUM, 22, hint))
+	status.add_child(_label(tr("ui.shop.pool"), UiStyle.SANS_MEDIUM, 22, hint))
+	status.add_child(_label(str(info.stock), UiStyle.SANS_BOLD, 26, Color.WHITE))
+	status.add_child(_label("/%d" % info.total, UiStyle.SANS_MEDIUM, 22, hint))
 
 
 func _fill_change() -> void:
@@ -497,14 +492,14 @@ func _fill_change() -> void:
 		change.remove_child(child)
 		child.queue_free()
 	change.add_theme_constant_override("separation", 22)
-	var title := _label(tr("ui.detail.awakening"), SERIF, 24, CardFace.GILD_NAME)
+	var title := _label(tr("ui.detail.awakening"), UiStyle.SERIF, 24, CardFace.GILD_NAME)
 	title.custom_minimum_size.x = 76
 	title.size_flags_vertical = SIZE_SHRINK_BEGIN
 	change.add_child(title)
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override("separation", 2)
 	for line in load_card.awakening_changes(card_id):
-		lines.add_child(_label(line, SANS_MEDIUM, 25, Color(1, 1, 1, 0.92)))
+		lines.add_child(_label(line, UiStyle.SANS_MEDIUM, 25, Color(1, 1, 1, 0.92)))
 	change.add_child(lines)
 
 
@@ -529,12 +524,12 @@ func _section_head(key: String) -> HBoxContainer:
 	head.add_theme_constant_override("separation", 12)
 	var diamond := TextureRect.new()
 	diamond.texture = DIAMOND
-	diamond.modulate = GOLD
+	diamond.modulate = UiStyle.GOLD
 	diamond.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	diamond.custom_minimum_size = Vector2(12, 12)
 	diamond.size_flags_vertical = SIZE_SHRINK_CENTER
 	head.add_child(diamond)
-	head.add_child(_label(tr(key), SERIF, 22, GOLD_TEXT))
+	head.add_child(_label(tr(key), UiStyle.SERIF, 22, GOLD_TEXT))
 	return head
 
 
@@ -550,12 +545,12 @@ func _bonus(reasons: Array, shown_equip: String, character: bool) -> VBoxContain
 	var captioned := false
 	for reason in reasons:
 		if reason.group == "equip" and not captioned and character:
-			column.add_child(_label(tr("ui.detail.bonus_equip") % CardDB.card_name(shown_equip), SANS_MEDIUM, 22, Color(1, 1, 1, 0.6)))
+			column.add_child(_label(tr("ui.detail.bonus_equip") % CardDB.card_name(shown_equip), UiStyle.SANS_MEDIUM, 22, Color(1, 1, 1, 0.6)))
 			captioned = true
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 18)
 		var active: bool = reason.parts.any(func(part): return part.active)
-		var name_label := _label(reason.name + ("  ×%d" % reason.times if reason.times else ""), SANS_MEDIUM, 25, Color(1, 1, 1, 0.92) if active else dim)
+		var name_label := _label(reason.name + ("  ×%d" % reason.times if reason.times else ""), UiStyle.SANS_MEDIUM, 25, Color(1, 1, 1, 0.92) if active else dim)
 		name_label.custom_minimum_size.x = KEY_WIDTH * 2.2
 		name_label.size_flags_vertical = SIZE_SHRINK_BEGIN
 		row.add_child(name_label)
@@ -564,7 +559,7 @@ func _bonus(reasons: Array, shown_equip: String, character: bool) -> VBoxContain
 		parts.custom_minimum_size.x = _right_width() - 18 - KEY_WIDTH * 2.2
 		var desc: Label = null
 		if reason.parts.any(func(part): return part.attach):
-			desc = _label(tr("ui.detail.term") % [tr("keyword." + CardTags.ATTACH), tr("keyword_desc." + CardTags.ATTACH)], SANS, 22, Color(1, 1, 1, 0.72))
+			desc = _label(tr("ui.detail.term") % [tr("keyword." + CardTags.ATTACH), tr("keyword_desc." + CardTags.ATTACH)], UiStyle.SANS, 22, Color(1, 1, 1, 0.72))
 			desc.name = "AttachDesc"
 			desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			desc.custom_minimum_size.x = _right_width() - 18 - KEY_WIDTH * 2.2
@@ -576,10 +571,10 @@ func _bonus(reasons: Array, shown_equip: String, character: bool) -> VBoxContain
 			if part.attach:
 				parts.add_child(_attach_button(text, color, desc))
 			else:
-				parts.add_child(_label(text, SANS_BOLD, 25, color))
+				parts.add_child(_label(text, UiStyle.SANS_BOLD, 25, color))
 			if not part.active:
 				var note := _label(" " + tr("ui.detail.bonus_inactive") + (tr("ui.card.separator") if i < reason.parts.size() - 1 else ""),
-					SANS_MEDIUM, 21, dim)
+					UiStyle.SANS_MEDIUM, 21, dim)
 				note.name = "Inactive"
 				parts.add_child(note)
 		row.add_child(parts)
@@ -598,7 +593,7 @@ func _attach_button(text: String, color: Color, desc: Label) -> Button:
 	button.name = "Attach"
 	button.theme_type_variation = &"PlainButton"
 	button.text = text
-	button.add_theme_font_override("font", SANS_BOLD)
+	button.add_theme_font_override("font", UiStyle.SANS_BOLD)
 	button.add_theme_font_size_override("font_size", 25)
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 		button.add_theme_color_override(state, color.lightened(0.25) if state == "font_hover_color" else color)
@@ -618,7 +613,7 @@ func _term(term: Array) -> Control:
 	box.add_child(row)
 	box.add_child(Dialog.gap(14))
 	var line := ColorRect.new()
-	line.color = Color(GOLD, 0.18)
+	line.color = Color(UiStyle.GOLD, 0.18)
 	line.custom_minimum_size.y = 1
 	box.add_child(line)
 
@@ -638,18 +633,18 @@ func _term(term: Array) -> Control:
 			icon.custom_minimum_size = Vector2(28, 28)
 			icon.size_flags_vertical = SIZE_SHRINK_CENTER
 			key.add_child(icon)
-			key.add_child(_label(tr("timing." + term[1]), SANS_BOLD, 26, color))
+			key.add_child(_label(tr("timing." + term[1]), UiStyle.SANS_BOLD, 26, color))
 			description = tr("timing_desc." + term[1])
 		"base":
 			key.add_child(Chip.new([tr("keyword." + term[1]), str(term[2]), CardFace.CHIP_COLORS[term[1]], false], 24))
 			description = tr("keyword_desc." + term[1]).replace("N", str(amount))
 		"special":
-			key.add_child(_label(load_card.one_skill_text(term[1], term[2]), SANS_BOLD, 26, Color.WHITE))
+			key.add_child(_label(load_card.one_skill_text(term[1], term[2]), UiStyle.SANS_BOLD, 26, Color.WHITE))
 			description = tr("keyword_desc." + term[1])
 			if amount != null:
 				description = description.replace("N", str(amount))
 	row.add_child(key)
-	var text := _label(description, SANS, 27, Color(1, 1, 1, 0.92))
+	var text := _label(description, UiStyle.SANS, 27, Color(1, 1, 1, 0.92))
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	# 自动换行的字要先定宽，第一帧的高度才对

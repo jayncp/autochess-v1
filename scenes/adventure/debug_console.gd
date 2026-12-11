@@ -15,8 +15,6 @@ extends Modal
 const WIDTH := {false: 1180.0, true: 1500.0}
 const LABEL_W := {false: 180.0, true: 230.0}
 const BUTTON_H := {false: 64.0, true: 96.0}
-const GOLD := Color("ffd98a")
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
 
 ## 冒险的备战页面（build.gd）：做完操作交给它的 apply 重新摆
 var page: Control
@@ -162,7 +160,7 @@ func _group(key: String, buttons: Array) -> HBoxContainer:
 	var touch: bool = global_var.touch
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 24 if touch else 16)
-	var label := UiLabel.make(tr(key), SERIF_HEAVY, 28 if touch else 24, GOLD)
+	var label := UiLabel.make(tr(key), UiStyle.SERIF_HEAVY, 28 if touch else 24, UiStyle.GOLD)
 	label.custom_minimum_size.x = LABEL_W[touch]
 	label.size_flags_vertical = SIZE_SHRINK_CENTER
 	row.add_child(label)

@@ -12,7 +12,6 @@ extends Control
 signal back
 signal open_record(path: String)
 
-const GOLD := Color("ffd98a")
 const RED := Color("ff8a72")
 const MAX_WIDTH := 1640.0
 const PER_FRAME := 4
@@ -20,7 +19,7 @@ const ROW := {false: 104.0, true: 124.0}
 const PORTRAIT := {false: 64.0, true: 72.0}
 ## 怎么结束的：图标（assets/ui/adventure/ 的名字）、字、字的颜色
 const ENDS := {
-	"clear": ["round_final", "ui.adventure.clear", GOLD],
+	"clear": ["round_final", "ui.adventure.clear", UiStyle.GOLD],
 	"out": ["life_sealed", "ui.adventure.out", RED],
 	"stop": ["crown_gray", "ui.adventure.stop", Color("dfe4ee")],
 	"abandon": ["round_normal", "ui.records.abandon", Color(1, 1, 1, 0.6)],
@@ -33,9 +32,6 @@ const FOLDER := preload("res://assets/ui/icons/folder.png")
 const DEBUG := preload("res://assets/ui/icons/debug.png")
 ## 调试的标记和"接自"的小字的颜色
 const DEBUG_TINT := Color("8fd3ff")
-const SERIF_HEAVY := preload("res://assets/fonts/serif_heavy.tres")
-const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 
 ## 还没读的文件名（新的在前）
 var _pending: Array = []
@@ -56,7 +52,7 @@ func _ready() -> void:
 	_rows.size_flags_horizontal = SIZE_EXPAND_FILL
 	_rows.add_theme_constant_override("separation", 14)
 	_scroll.add_child(_rows)
-	_empty = UiLabel.make(tr("ui.records.empty"), SANS_MEDIUM, 30, Color(1, 1, 1, 0.6))
+	_empty = UiLabel.make(tr("ui.records.empty"), UiStyle.SANS_MEDIUM, 30, Color(1, 1, 1, 0.6))
 	_empty.name = "Empty"
 	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_empty)
@@ -167,7 +163,7 @@ func _build_head() -> void:
 	back_button.pressed.connect(func(): back.emit())
 	_head.add_child(back_button)
 	_head.add_child(title_label("ui.records.title"))
-	_count = UiLabel.make("", SANS_MEDIUM, 26, Color(1, 0.94, 0.84, 0.75))
+	_count = UiLabel.make("", UiStyle.SANS_MEDIUM, 26, Color(1, 0.94, 0.84, 0.75))
 	_count.name = "Count"
 	_count.size_flags_vertical = SIZE_SHRINK_CENTER
 	_head.add_child(_count)
@@ -216,22 +212,22 @@ func _row(name: String) -> TilePanel:
 	line.mouse_filter = MOUSE_FILTER_IGNORE
 	line.add_theme_constant_override("separation", 30)
 	if record.is_empty() and RunRecord.format_of(path) > 0:
-		var time := UiLabel.make(file_time(name), SANS_BOLD, 26, Color(1, 1, 1, 0.6))
+		var time := UiLabel.make(file_time(name), UiStyle.SANS_BOLD, 26, Color(1, 1, 1, 0.6))
 		time.custom_minimum_size.x = 170
 		line.add_child(time)
-		var outdated := UiLabel.make(tr("ui.records.outdated"), SANS_MEDIUM, 24, Color(1, 1, 1, 0.5))
+		var outdated := UiLabel.make(tr("ui.records.outdated"), UiStyle.SANS_MEDIUM, 24, Color(1, 1, 1, 0.5))
 		outdated.name = "Outdated"
 		outdated.size_flags_horizontal = SIZE_EXPAND_FILL
 		line.add_child(outdated)
 	elif record.is_empty():
-		var broken := UiLabel.make("%s  %s" % [tr("ui.records.broken"), name], SANS_MEDIUM, 24, Color(1, 1, 1, 0.5))
+		var broken := UiLabel.make("%s  %s" % [tr("ui.records.broken"), name], UiStyle.SANS_MEDIUM, 24, Color(1, 1, 1, 0.5))
 		broken.size_flags_horizontal = SIZE_EXPAND_FILL
 		line.add_child(broken)
 	else:
 		row.clickable = true
 		row.pressed.connect(func(): open_record.emit(row.get_meta("path")))
 		var info := RunRecord.overview(record)
-		var time := UiLabel.make(short_time(info.ended), SANS_BOLD, 26, Color(1, 1, 1, 0.8))
+		var time := UiLabel.make(short_time(info.ended), UiStyle.SANS_BOLD, 26, Color(1, 1, 1, 0.8))
 		time.custom_minimum_size.x = 170
 		line.add_child(time)
 		var look: Array = ENDS.get(info.end, ENDS.abandon)
@@ -250,7 +246,7 @@ func _row(name: String) -> TilePanel:
 		var head := HBoxContainer.new()
 		head.mouse_filter = MOUSE_FILTER_IGNORE
 		head.add_theme_constant_override("separation", 10)
-		var result := UiLabel.make(tr(look[1]), SERIF_HEAVY, 30, look[2])
+		var result := UiLabel.make(tr(look[1]), UiStyle.SERIF_HEAVY, 30, look[2])
 		result.name = "Result"
 		head.add_child(result)
 		if record.header.debug:
@@ -265,10 +261,10 @@ func _row(name: String) -> TilePanel:
 			head.add_child(mark)
 		words.add_child(head)
 		words.add_child(UiLabel.make("%s · %s" % [tr("ui.adventure.round_n") % info.turn, difficulty_name(info.difficulty)],
-			SANS_MEDIUM, 22, Color(1, 1, 1, 0.65)))
+			UiStyle.SANS_MEDIUM, 22, Color(1, 1, 1, 0.65)))
 		var note := origin(record.header)
 		if note:
-			var origin_label := UiLabel.make(note, SANS_MEDIUM, 18, DEBUG_TINT)
+			var origin_label := UiLabel.make(note, UiStyle.SANS_MEDIUM, 18, DEBUG_TINT)
 			origin_label.name = "Origin"
 			words.add_child(origin_label)
 		line.add_child(words)
@@ -302,7 +298,7 @@ func _row(name: String) -> TilePanel:
 ## 书签：留着的是实心的金色，没留着的是空心的
 func _show_keep(button: HitButton, on: bool) -> void:
 	button.icon = KEEP if on else KEEP_OFF
-	button.modulate = GOLD if on else Color(1, 1, 1, 0.7)
+	button.modulate = UiStyle.GOLD if on else Color(1, 1, 1, 0.7)
 
 
 func _layout() -> void:

@@ -6,7 +6,6 @@ extends Button
 
 signal side_changed(side: int)
 
-const FONT := preload("res://assets/fonts/sans_bold.tres")
 const FONT_SIZE := 22
 const PAD := 14.0
 const ARROWS := Vector2(16, 12)
@@ -29,7 +28,7 @@ func _init(height := 48.0) -> void:
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	var text_width := 0.0
 	for key in ["ui.board.ally", "ui.board.enemy"]:
-		text_width = maxf(text_width, FONT.get_string_size(tr(key), HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x)
+		text_width = maxf(text_width, UiStyle.SANS_BOLD.get_string_size(tr(key), HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x)
 	natural_width = ceilf(PAD + text_width + GAP + ARROWS.x + PAD)
 	custom_minimum_size = Vector2(natural_width, height)
 	pressed.connect(func():
@@ -54,10 +53,10 @@ func _draw() -> void:
 	box.shadow_size = 4
 	draw_style_box(box, Rect2(Vector2.ZERO, size))
 	var label := tr("ui.board.enemy" if side == 1 else "ui.board.ally")
-	var width := FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
+	var width := UiStyle.SANS_BOLD.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
 	var left := (size.x - (width + GAP + ARROWS.x)) / 2
-	var baseline := size.y / 2 + (FONT.get_ascent(FONT_SIZE) - FONT.get_descent(FONT_SIZE)) / 2
-	draw_string(FONT, Vector2(left, baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, Color.WHITE)
+	var baseline := size.y / 2 + (UiStyle.SANS_BOLD.get_ascent(FONT_SIZE) - UiStyle.SANS_BOLD.get_descent(FONT_SIZE)) / 2
+	draw_string(UiStyle.SANS_BOLD, Vector2(left, baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, Color.WHITE)
 	# ⇄：上面一支往右、下面一支往左
 	var at := Vector2(left + width + GAP, size.y / 2 - ARROWS.y / 2)
 	var color := Color(1, 1, 1, 0.75)

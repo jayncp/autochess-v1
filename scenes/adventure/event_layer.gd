@@ -14,9 +14,7 @@ signal chose(index: int)
 signal stepped(option: int)
 signal finished
 
-const GOLD := Color("ffd98a")
 const DIM := TalentLayer.DIM
-const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 ## 两张卡之间、卡和内容之间的空；内容那一列的宽是卡宽的几倍、按钮占这一列的几成；选项按钮的高、行间距（PC、手机：手机上点击范围 110 不重叠）
 const GAP := {false: 90.0, true: 110.0}
 const PANEL_W := 1.3
@@ -64,7 +62,7 @@ func _build() -> void:
 	title.material = gold
 	_head.add_child(title)
 	_round.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
-	_round.add_theme_font_override("font", SANS_MEDIUM)
+	_round.add_theme_font_override("font", UiStyle.SANS_MEDIUM)
 	_round.add_theme_font_size_override("font_size", 28)
 	_round.add_theme_color_override("font_color", Color(1, 0.94, 0.84, 0.75))
 	_round.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -172,7 +170,7 @@ func _build_panel(offer: Dictionary) -> void:
 		row.add_child(button)
 		options.append(button)
 		var note := _note(def, option, why, offer)
-		var label := UiLabel.make(note[0], SANS_MEDIUM, 22, note[1])
+		var label := UiLabel.make(note[0], UiStyle.SANS_MEDIUM, 22, note[1])
 		label.name = "Note%d" % k
 		label.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -189,7 +187,7 @@ func _note(def: Dictionary, option: Dictionary, why: String, offer: Dictionary) 
 	if option.has("effects"):
 		return ["、".join(option.effects.map(EventCard.effect_text).filter(func(t): return t != "")), Color(1, 0.94, 0.84, 0.75)]
 	if def.steps > 1:
-		return [tr("ui.event.left") % (def.steps - offer.steps), GOLD]
+		return [tr("ui.event.left") % (def.steps - offer.steps), UiStyle.GOLD]
 	return ["", Color.WHITE]
 
 

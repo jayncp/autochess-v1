@@ -819,7 +819,7 @@ func _draw_shop_frame() -> void:
 	box.bg_color = Color(0.05, 0.065, 0.16, 0.84)
 	box.set_corner_radius_all(8)
 	var locked := state.locked
-	box.border_color = Color("9fd0ff") if locked else Color(1, 0.851, 0.541, 0.5)
+	box.border_color = Color("9fd0ff") if locked else Color(UiStyle.GOLD, 0.5)
 	box.set_border_width_all(2 if locked else 1)
 	box.shadow_color = Color(0.47, 0.7, 1, 0.35) if locked else Color(0, 0, 0, 0.55)
 	box.shadow_size = 22 if locked else 18
@@ -827,7 +827,7 @@ func _draw_shop_frame() -> void:
 	shop_frame.draw_style_box(box, rect)
 	var inner := StyleBoxFlat.new()
 	inner.draw_center = false
-	inner.border_color = Color(0.62, 0.82, 1, 0.25) if locked else Color(1, 0.851, 0.541, 0.14)
+	inner.border_color = Color(0.62, 0.82, 1, 0.25) if locked else Color(UiStyle.GOLD, 0.14)
 	inner.set_border_width_all(1)
 	inner.set_corner_radius_all(6)
 	shop_frame.draw_style_box(inner, rect.grow(-5))
@@ -840,13 +840,13 @@ func _draw_shop_frame() -> void:
 			fill.bg_color = Color(0.04, 0.055, 0.13, 0.35)
 			fill.set_corner_radius_all(12)
 			shop_frame.draw_style_box(fill, sold)
-			DragLayer.dashed_rect(shop_frame, sold.grow(-1), Color(1, 0.851, 0.541, 0.3), 1.5, 12)
+			DragLayer.dashed_rect(shop_frame, sold.grow(-1), Color(UiStyle.GOLD, 0.3), 1.5, 12)
 	var x := _separator_x - shop_frame.position.x
-	var gold := Color(1, 0.851, 0.541, 0.55)
+	var gold := Color(UiStyle.GOLD, 0.55)
 	shop_frame.draw_line(Vector2(x, 24), Vector2(x, rect.size.y - 24), gold, 2)
 	var c := Vector2(x, rect.size.y / 2)
 	var d := 5.0
-	shop_frame.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)]), Color("ffd98a"))
+	shop_frame.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)]), UiStyle.GOLD)
 
 
 ## 收起后的细栏（样稿 collapsed_*.png）：左边这批牌的简写（点一下就买，角色和装备之间一道分隔），右边经济区排成一行
@@ -878,16 +878,16 @@ func _draw_bar() -> void:
 	box.bg_color = Color(0.05, 0.065, 0.16, 0.9)
 	box.set_corner_radius_all(8)
 	var locked := state.locked
-	box.border_color = Color("9fd0ff") if locked else Color(1, 0.851, 0.541, 0.5)
+	box.border_color = Color("9fd0ff") if locked else Color(UiStyle.GOLD, 0.5)
 	box.set_border_width_all(2 if locked else 1)
 	box.shadow_color = Color(0.47, 0.7, 1, 0.35) if locked else Color(0, 0, 0, 0.55)
 	box.shadow_size = 22 if locked else 16
 	shop_bar.draw_style_box(box, Rect2(Vector2.ZERO, shop_bar.size))
 	var x := _bar_separator_x - shop_bar.position.x
 	var c := Vector2(x, shop_bar.size.y / 2)
-	shop_bar.draw_line(c - Vector2(0, 28), c + Vector2(0, 28), Color(1, 0.851, 0.541, 0.6), 2)
+	shop_bar.draw_line(c - Vector2(0, 28), c + Vector2(0, 28), Color(UiStyle.GOLD, 0.6), 2)
 	var d := 4.0
-	shop_bar.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)]), Color("ffd98a"))
+	shop_bar.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)]), UiStyle.GOLD)
 
 
 # ---------- 搭界面 ----------
