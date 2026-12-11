@@ -601,18 +601,18 @@ func _check_collapsed() -> void:
 	_stock(["tiger", "soldier", "", "pixie", "lionheart", "venom_sac"])
 	page.fold_button.pressed.emit()
 	await runner._frames(1)
-	if not page.collapsed or board.shop_cards.any(func(c): return c != null and is_instance_valid(c) and not c.is_queued_for_deletion()):
+	if not page.shop_frame.collapsed or board.shop_cards.any(func(c): return c != null and is_instance_valid(c) and not c.is_queued_for_deletion()):
 		_fail("收起后商店的牌应去掉")
-	if not page.econ.bar or page.minis.filter(func(m): return m.visible).size() != 6 or page.minis[2].id != "":
+	if not page.econ.bar or page.shop_frame.minis.filter(func(m): return m.visible).size() != 6 or page.shop_frame.minis[2].id != "":
 		_fail("收起后细栏里应有六张简写（第 3 格买走了）、经济区排成一行")
 	var gold := state.gold
-	page.minis[0].pressed.emit()
+	page.shop_frame.minis[0].pressed.emit()
 	await runner._frames(1)
-	if state.shop[0] != "" or state.gold != gold - 1 or page.minis[0].id != "":
+	if state.shop[0] != "" or state.gold != gold - 1 or page.shop_frame.minis[0].id != "":
 		_fail("点细栏里的简写应买下")
 	page.econ.refresh_pressed.emit()
 	await runner._frames(1)
-	if page.minis.any(func(m): return m.id == "") and state.shop.all(func(id): return id != ""):
+	if page.shop_frame.minis.any(func(m): return m.id == "") and state.shop.all(func(id): return id != ""):
 		_fail("细栏里刷新后简写应跟着换")
 	# 收起时手牌那一排更高，拖动时的大图会压到手牌区和卖出那一条：指针在左半边（大图在右边）、右半边各拖一次，不报错
 	_give(["pixie"])
@@ -625,7 +625,7 @@ func _check_collapsed() -> void:
 	page.econ.lock_pressed.emit()  # 刷新会解锁；后面开战要检查锁着的商店不换
 	page.fold_button.pressed.emit()
 	await runner._frames(1)
-	if page.collapsed or page.econ.bar or board.shop_cards.filter(func(c): return c != null).size() != state.shop.filter(func(id): return id != "").size():
+	if page.shop_frame.collapsed or page.econ.bar or board.shop_cards.filter(func(c): return c != null).size() != state.shop.filter(func(id): return id != "").size():
 		_fail("展开后商店的牌应回来")
 
 

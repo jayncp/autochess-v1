@@ -28,20 +28,9 @@ const GAP_AH := 24.0
 const GEAR_STRIP := {false: GameMenu.GEAR_INSET.x + GameMenu.GEAR_SIZE + 12, true: GameMenu.GEAR_INSET.x + (GameMenu.GEAR_SIZE + HitButton.HIT) / 2 + 8}
 ## 经济区、战斗区的宽：PC、手机
 const RIGHT_W := {false: 352.0, true: 420.0}
-## 商店：上下左右的空、角色和装备之间多出来的空、相邻两张最少空多少；经济区最矮多少
-const SHOP_PAD := {"top": 12.0, "bottom": 10.0, "x": 22.0}
-const SHOP_SEP := 40.0
-const SHOP_MIN_GAP := 30.0
-const SHOP_MAX_GAP := {false: 40.0, true: 56.0}
-const SHOP_SCALE := 0.68
-const ECON_MIN := 316.0
 ## 卖出那一条的宽（安全区里面）、和手牌区之间的空带
 const CORNER_W := {false: 140.0, true: 150.0}
 const BAND := 60.0
-## 收起后的细栏：高（手机上点击范围 110，PC 100）、里面的边距和简写之间的空
-const BAR_HEIGHT := {false: 100.0, true: 110.0}
-const BAR_PAD := 14.0
-const MINI_GAP := 10.0
 ## 齿轮下面的收起 / 展开按钮离齿轮多远、调试离收起多远（手机上点击范围各 110、不重叠）
 const FOLD_GAP := {false: 12.0, true: 44.0}
 ## 战斗区：图标按钮的图形边长、开始战斗的高
@@ -62,7 +51,6 @@ const BROKEN_HEART := preload("res://assets/ui/adventure/life_sealed.png")
 
 ## 队列、手牌离两边多远；商店、细栏离左边多远；牌子比卖出那一条窄多少（PC、手机）
 const SIDE := {false: 40.0, true: 20.0}
-const SHOP_INSET := {false: 16.0, true: 8.0}
 const PLAQUE_INSET := {false: 20.0, true: 16.0}
 ## 战斗区：图标按钮之间的空、开始战斗的宽和字号
 const ICON_GAP := {false: 18, true: 24}
@@ -77,7 +65,8 @@ var state: RunState:
 @onready var board: BuildBoard = $cards
 @onready var hand = $hand
 var econ := EconPanel.new()
-var shop_frame := Control.new()
+## 商店的底板和收起后的细栏
+var shop_frame := ShopFrame.new()
 var battle := VBoxContainer.new()
 ## 这一回合的对手（战斗区上面一行）、查看对手
 var foe_row := FoeRow.new()
@@ -96,13 +85,9 @@ var event_layer: EventLayer
 var event_button: HitButton
 var front_mark := HBoxContainer.new()
 var peek := CardPeek.new()
-## 商店收起成细栏（这一页里记着，不存档）
-var collapsed := false
 var fold_button: HitButton
 ## 收起下面的"调试"（开发模式开着时才有，打开调试控制台）
 var debug_button: HitButton
-var shop_bar := Control.new()
-var minis: Array[ShopMini] = []
 ## 按住 Tab 显示的快捷键（PC）
 var keys := KeyHints.new()
 var slots: Array[CardSlot] = []
@@ -110,16 +95,9 @@ var slots: Array[CardSlot] = []
 var _in_battle := false
 ## 战斗页面里点了结束的按钮之后（结算、重来）发生了什么：回到这一页时按它重新摆
 var _after_battle: RunState.Outcome
-## 商店那一块的范围；角色和装备之间的分隔线的 x（商店、收起后的细栏）
-var _shop_rect := Rect2()
-var _separator_x := 0.0
-var _bar_separator_x := 0.0
-
-
 func _ready() -> void:
 	run = AdventureRun.current
-	shop_frame.mouse_filter = MOUSE_FILTER_IGNORE
-	shop_frame.draw.connect(_draw_shop_frame)
+	shop_frame.setup(run, board, econ)
 	add_child(shop_frame)
 	move_child(shop_frame, $Shade.get_index() + 1)
 	add_child(econ)
@@ -129,7 +107,6 @@ func _ready() -> void:
 	econ.buy_level_pressed.connect(func(): apply(state.buy_level(), econ.upgrade))
 	econ.refresh_pressed.connect(func(): apply(state.refresh(), econ.refresh_button))
 	econ.lock_pressed.connect(func(): apply(state.set_locked(not state.locked), econ.lock_button))
-	econ.draw.connect(func(): shop_bar.queue_redraw())
 	econ.level_pressed.connect(open_odds)
 	_build_front_mark()
 	_build_battle()
@@ -217,7 +194,7 @@ func apply(out: RunState.Outcome, source: CanvasItem = null) -> bool:
 ## 选天赋、事件的弹窗开着时跟着重画（删除的动画），选完了、办完了关掉；来了天赋、事件时打开在等的那一层（_waiting）
 func refresh(events: Array = []) -> void:
 	var cards := not state.card_offer().is_empty()
-	if collapsed and cards:
+	if shop_frame.collapsed and cards:
 		_set_fold(false)
 	fold_button.disabled = cards
 	_show_pending()
@@ -241,11 +218,7 @@ func refresh(events: Array = []) -> void:
 	board.sync(events)
 	board.play_effects(events)
 	econ.show_state(state)
-	shop_frame.queue_redraw()
-	for i in minis.size():
-		minis[i].visible = collapsed and i < state.shop.size()
-		if minis[i].visible:
-			minis[i].show_offer(state, i)
+	shop_frame.show_state()
 	plaque.show_run(run)
 	_fly_extras(events)
 	foe_row.show_run(run)
@@ -382,7 +355,7 @@ func set_collapsed(on: bool) -> void:
 
 
 func _set_fold(on: bool) -> void:
-	collapsed = on
+	shop_frame.collapsed = on
 	fold_button.icon = load("res://assets/ui/icons/%s.png" % ("fold_down" if on else "fold_up"))
 	_layout()
 
@@ -390,13 +363,12 @@ func _set_fold(on: bool) -> void:
 ## 待选的牌占着商店的位置：商店的牌藏起来，换成待选的那一块；牌按张数在这一块里居中
 func _show_pending() -> void:
 	var head := state.card_offer()
-	board.show_shop = not collapsed and head.is_empty()
-	shop_frame.visible = not collapsed and head.is_empty()
+	board.show_shop = not shop_frame.collapsed and head.is_empty()
+	shop_frame.show_frame()
 	pending_panel.show_state(state)
 	var count: int = head.get("cards", []).size()
 	var card_w := CardFace.WIDTH * board.shop_scale
-	var y := _shop_rect.position.y + SHOP_PAD.top + (_shop_rect.size.y - SHOP_PAD.top - SHOP_PAD.bottom - ShopOffer.height(board.shop_scale)) / 2 \
-		+ BoardLayout.card_height(board.shop_scale, false) / 2
+	var y := shop_frame.card_y()
 	board.pending_centers = pending_panel.card_xs(count, card_w).map(func(x): return Vector2(x, y))
 
 
@@ -457,7 +429,7 @@ func _pack_opened(leaving: Array, cards: Array) -> void:
 		if is_instance_valid(c):
 			c.queue_free()
 	shop_frame.modulate.a = 1.0
-	shop_frame.visible = not collapsed and state.card_offer().is_empty()
+	shop_frame.show_frame()
 	for c in cards:
 		if is_instance_valid(c):
 			c.get_meta("offer").create_tween().tween_property(c.get_meta("offer"), "modulate:a", 1.0, PackFx.END)
@@ -740,50 +712,20 @@ func _layout() -> void:
 	fold_button.size = Vector2.ONE * GameMenu.GEAR_SIZE
 	debug_button.position = fold_button.position + Vector2(0, GameMenu.GEAR_SIZE + FOLD_GAP[touch])
 	debug_button.size = fold_button.size
-	shop_frame.visible = not collapsed and state.card_offer().is_empty()
-	shop_bar.visible = collapsed
+	var collapsed := shop_frame.collapsed
+	shop_frame.show_frame()
 	board.show_shop = not collapsed and state.card_offer().is_empty()
 	econ.bar = collapsed
 	if collapsed:
-		_layout_bar(x0, x1, safe)
+		shop_frame.layout_bar(x0, x1 - float(GEAR_STRIP[touch]), MARGIN + safe.top, touch)
 
 	# 商店和经济区
-	var econ_rect := Rect2(x1 - float(GEAR_STRIP[touch]) - right_w + 10, MARGIN + safe.top, right_w - 10, 0)
-	var shop_left: float = x0 + SHOP_INSET[touch]
-	var shop_w := econ_rect.position.x - 22 - shop_left
-	var room := shop_w - 2 * SHOP_PAD.x - SHOP_SEP
-	var count := state.shop.size()
-	var card_w := minf(CardFace.WIDTH * SHOP_SCALE, (room - (count - 1) * SHOP_MIN_GAP) / count)
-	var card_scale := card_w / CardFace.WIDTH
-	var card_h := BoardLayout.card_height(card_scale, false)
-	var offer_h := ShopOffer.height(card_scale)
-	var shop_h := maxf(SHOP_PAD.top + offer_h + SHOP_PAD.bottom, ECON_MIN)
-	shop_h = maxf(shop_h, 2 * econ.row_height() + 2 * EconPanel.PAD.y + 2 * EconPanel.GAP + 70)
-	var gap := minf(SHOP_MAX_GAP[touch], (room - count * card_w) / (count - 1))
-	_shop_rect = Rect2(shop_left, econ_rect.position.y, shop_w, shop_h)
-	econ_rect.size.y = shop_h
-	if not collapsed:
-		econ.position = econ_rect.position
-		econ.size = econ_rect.size
-	var x := shop_left + SHOP_PAD.x + (room - count * card_w - (count - 1) * gap) / 2
-	var top := _shop_rect.position.y + SHOP_PAD.top + (shop_h - SHOP_PAD.top - SHOP_PAD.bottom - offer_h) / 2
-	var centers := []
-	var characters := int(state.economy.shop.character)
-	for i in count:
-		if i == characters:
-			_separator_x = x - gap + (SHOP_SEP + gap) / 2
-			x += SHOP_SEP
-		centers.append(Vector2(x + card_w / 2, top + card_h / 2))
-		x += card_w + gap
-	board.shop_centers = centers
-	board.shop_scale = card_scale
-	shop_frame.position = _shop_rect.position
-	shop_frame.size = _shop_rect.size
-	pending_panel.position = _shop_rect.position
-	pending_panel.size = _shop_rect.size
+	shop_frame.layout(x0, Rect2(x1 - float(GEAR_STRIP[touch]) - right_w + 10, MARGIN + safe.top, right_w - 10, 0), touch)
+	pending_panel.position = shop_frame.shop_rect.position
+	pending_panel.size = shop_frame.shop_rect.size
 
 	# 队列和手牌（收起时队列让开齿轮那一竖条）
-	var queue_top := (shop_bar.get_rect().end.y if collapsed else _shop_rect.end.y) + GAP_ROW
+	var queue_top := (shop_frame.bar.get_rect().end.y if collapsed else shop_frame.shop_rect.end.y) + GAP_ROW
 	var room_y := bottom - queue_top - GAP_AH
 	var queue_right: float = x1 - GEAR_STRIP[touch] if collapsed else x1 - side
 	var columns := BoardLayout.columns(x0 + side, queue_right, minf(1.0, room_y / 2 / BoardLayout.card_height(1, false)))
@@ -837,109 +779,25 @@ func _layout() -> void:
 		board.sync([], 0)
 
 
-## 商店的底板：金边（锁定后蓝边），角色和装备之间一道竖的分隔线
-func _draw_shop_frame() -> void:
-	var rect := Rect2(Vector2.ZERO, shop_frame.size)
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.05, 0.065, 0.16, 0.84)
-	box.set_corner_radius_all(8)
-	var locked := state.locked
-	box.border_color = Color("9fd0ff") if locked else Color(UiStyle.GOLD, 0.5)
-	box.set_border_width_all(2 if locked else 1)
-	box.shadow_color = Color(0.47, 0.7, 1, 0.35) if locked else Color(0, 0, 0, 0.55)
-	box.shadow_size = 22 if locked else 18
-	box.shadow_offset = Vector2.ZERO if locked else Vector2(0, 8)
-	shop_frame.draw_style_box(box, rect)
-	var inner := StyleBoxFlat.new()
-	inner.draw_center = false
-	inner.border_color = Color(0.62, 0.82, 1, 0.25) if locked else Color(UiStyle.GOLD, 0.14)
-	inner.set_border_width_all(1)
-	inner.set_corner_radius_all(6)
-	shop_frame.draw_style_box(inner, rect.grow(-5))
-	# 买走的格子：只留虚线框（不写字），到下次刷新
-	var card_size := Vector2(CardFace.WIDTH, BoardLayout.card_height(1, false)) * board.shop_scale
-	for i in state.shop.size():
-		if state.shop[i] == "" and i < board.shop_centers.size():
-			var sold := Rect2(board.shop_centers[i] - card_size / 2 - shop_frame.position, card_size)
-			var fill := StyleBoxFlat.new()
-			fill.bg_color = Color(0.04, 0.055, 0.13, 0.35)
-			fill.set_corner_radius_all(12)
-			shop_frame.draw_style_box(fill, sold)
-			UiDraw.dashed_rect(shop_frame, sold.grow(-1), Color(UiStyle.GOLD, 0.3), 1.5, 12)
-	var x := _separator_x - shop_frame.position.x
-	var gold := Color(UiStyle.GOLD, 0.55)
-	shop_frame.draw_line(Vector2(x, 24), Vector2(x, rect.size.y - 24), gold, 2)
-	var c := Vector2(x, rect.size.y / 2)
-	var d := 5.0
-	UiDraw.diamond(shop_frame, c, d, UiStyle.GOLD)
-
-
-## 收起后的细栏（样稿 collapsed_*.png）：左边这批牌的简写（点一下就买，角色和装备之间一道分隔），右边经济区排成一行
-func _layout_bar(x0: float, x1: float, safe: Dictionary) -> void:
-	var touch: bool = global_var.touch
-	var left: float = x0 + SHOP_INSET[touch]
-	shop_bar.position = Vector2(left, MARGIN + safe.top)
-	shop_bar.size = Vector2(x1 - float(GEAR_STRIP[touch]) - left, BAR_HEIGHT[touch])
-	var econ_w := EconPanel.bar_width()
-	econ.size = Vector2(econ_w, shop_bar.size.y)
-	econ.position = Vector2(shop_bar.get_rect().end.x - BAR_PAD - econ_w, shop_bar.position.y)
-	var count := minis.size()
-	var characters := int(state.economy.shop.character)
-	var room := econ.position.x - MINI_GAP - shop_bar.position.x - BAR_PAD - (count - 1) * MINI_GAP - ShopMini.SEPARATOR
-	var width := room / count
-	var height: float = EconPanel.BAR_BUTTON[touch]
-	var x := shop_bar.position.x + BAR_PAD
-	for i in count:
-		if i == characters:
-			_bar_separator_x = x + ShopMini.SEPARATOR / 2 - MINI_GAP / 2
-			x += ShopMini.SEPARATOR
-		minis[i].position = Vector2(x, shop_bar.position.y + (shop_bar.size.y - height) / 2)
-		minis[i].size = Vector2(width, height)
-		x += width + MINI_GAP
-
-
-func _draw_bar() -> void:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.05, 0.065, 0.16, 0.9)
-	box.set_corner_radius_all(8)
-	var locked := state.locked
-	box.border_color = Color("9fd0ff") if locked else Color(UiStyle.GOLD, 0.5)
-	box.set_border_width_all(2 if locked else 1)
-	box.shadow_color = Color(0.47, 0.7, 1, 0.35) if locked else Color(0, 0, 0, 0.55)
-	box.shadow_size = 22 if locked else 16
-	shop_bar.draw_style_box(box, Rect2(Vector2.ZERO, shop_bar.size))
-	var x := _bar_separator_x - shop_bar.position.x
-	var c := Vector2(x, shop_bar.size.y / 2)
-	shop_bar.draw_line(c - Vector2(0, 28), c + Vector2(0, 28), Color(UiStyle.GOLD, 0.6), 2)
-	var d := 4.0
-	UiDraw.diamond(shop_bar, c, d, UiStyle.GOLD)
-
-
 # ---------- 搭界面 ----------
 
 ## 齿轮下面的收起 / 展开按钮、开发模式的调试和收起后的细栏（简写按钮；经济区在细栏里时由 econ 自己排）
 func _build_bar() -> void:
 	fold_button = HitButton.make(load("res://assets/ui/icons/fold_up.png"), GameMenu.GEAR_SIZE)
 	fold_button.name = "Fold"
-	fold_button.pressed.connect(func(): set_collapsed(not collapsed))
+	fold_button.pressed.connect(func(): set_collapsed(not shop_frame.collapsed))
 	add_child(fold_button)
 	debug_button = HitButton.make(DEBUG_ICON, GameMenu.GEAR_SIZE)
 	debug_button.name = "Debug"
 	debug_button.visible = GameSettings.dev_mode
 	debug_button.pressed.connect(open_console)
 	add_child(debug_button)
-	shop_bar.mouse_filter = MOUSE_FILTER_IGNORE
-	shop_bar.draw.connect(_draw_bar)
-	shop_bar.visible = false
-	add_child(shop_bar)
-	move_child(shop_bar, econ.get_index())
-	for i in state.shop.size():
-		var mini := ShopMini.new()
-		mini.name = "Mini%d" % i
-		mini.visible = false
+	add_child(shop_frame.bar)
+	move_child(shop_frame.bar, econ.get_index())
+	for i in shop_frame.minis.size():
+		var mini := shop_frame.minis[i]
 		mini.pressed.connect(func(): apply(state.buy(i), mini))
 		add_child(mini)
-		minis.append(mini)
 
 
 func _build_front_mark() -> void:

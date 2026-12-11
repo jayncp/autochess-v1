@@ -2085,7 +2085,7 @@ func _check_safe_area() -> void:
 	# 收起成细栏：细栏里的简写和经济区的按钮、齿轮、收起按钮，点击范围不小于 110、不重叠，都在安全区里面；队列让开齿轮那一竖条
 	build.set_collapsed(true)
 	await _frames(2)
-	var bar_buttons: Array = build.minis + [econ.refresh_button, econ.lock_button, econ.level_block, econ.upgrade, build.get_node("Gear"), build.fold_button,
+	var bar_buttons: Array = build.shop_frame.minis + [econ.refresh_button, econ.lock_button, econ.level_block, econ.upgrade, build.get_node("Gear"), build.fold_button,
 		build.debug_button]
 	check_hits.call("备战页面收起后的细栏", bar_buttons)
 	for control in bar_buttons:
