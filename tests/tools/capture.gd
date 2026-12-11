@@ -1083,7 +1083,7 @@ func _adventure_shots(manager: Node) -> void:
 	run.player.talent_order = [2, 2, 2]
 	run.player.offer_talents(2)
 	page.refresh()
-	page.open_talent()
+	page.flow.open_talent()
 	await _frames(4)
 	await _shot("adv_talent_six")
 	if global_var.touch:
@@ -1102,7 +1102,7 @@ func _adventure_shots(manager: Node) -> void:
 			page.apply(run.player.discard_talent(i))
 	await create_timer(TalentLayer.BURN + 0.1).timeout
 	await _shot("adv_talent_last")
-	page.talent_layer.fold_button.pressed.emit()
+	page.flow.talent_layer.fold_button.pressed.emit()
 	await _frames(4)
 	await _shot("adv_talent_folded")
 	if global_var.touch:
@@ -1111,9 +1111,9 @@ func _adventure_shots(manager: Node) -> void:
 	await _frames(4)
 	await _shot("adv_pick_wait")
 	waiting.free()
-	var talents: TalentLayer = page.open_talent()
+	var talents: TalentLayer = page.flow.open_talent()
 	await _frames(4)
-	page._choose_talent(talents.slots.find_custom(func(slot): return slot.has("card")))
+	page.flow._choose_talent(talents.slots.find_custom(func(slot): return slot.has("card")))
 	talents._tween.pause()
 	talents._tween.custom_step(TalentLayer.CHOSEN * 0.55)
 	await _frames(2)
@@ -1351,7 +1351,7 @@ func _event_shots(manager: Node) -> void:
 	await _shot("adv_event_two")
 	if global_var.touch:
 		await _safe_shot(page, "adv_safe_event_two")
-	page.event_layer.chose.emit(1)
+	page.flow.event_layer.chose.emit(1)
 	await _frames(5)
 	await _shot("adv_event_confirm")
 	for dialog in page.find_children("*", "Dialog", true, false):
@@ -1359,12 +1359,12 @@ func _event_shots(manager: Node) -> void:
 	await _frames(2)
 	state.life = 5
 	state.max_life = 5
-	page.event_layer.chose.emit(0)
+	page.flow.event_layer.chose.emit(0)
 	await _frames(5)
 	await _shot("adv_event_supply")
 	if global_var.touch:
 		await _safe_shot(page, "adv_safe_event_supply")
-	page.event_layer.close()
+	page.flow.event_layer.close()
 	await _frames(3)
 	await _shot("adv_event_folded")
 	page.open_pick()
@@ -1373,38 +1373,38 @@ func _event_shots(manager: Node) -> void:
 	for layer in page.find_children("*", "PickLayer", true, false):
 		layer.free()
 	await _offer_events(page, ["training", "copy"])
-	page.event_layer.chose.emit(0)
+	page.flow.event_layer.chose.emit(0)
 	await _frames(5)
 	await _shot("adv_event_training")
 	await _offer_events(page, ["copy", "elite"])
-	page.event_layer.chose.emit(0)
+	page.flow.event_layer.chose.emit(0)
 	await _frames(3)
-	page.event_layer.stepped.emit(0)
+	page.flow.event_layer.stepped.emit(0)
 	await _frames(3)
 	page.board.layer.point(page.board.slots[0].position + Vector2(-60, 20))
 	await _frames(4)
 	await _shot("adv_event_pick")
 	page.board.end_pick(false)
 	await _offer_events(page, ["smelt", "supply"])
-	page.event_layer.chose.emit(0)
+	page.flow.event_layer.chose.emit(0)
 	await _frames(3)
-	page.event_layer.stepped.emit(0)
+	page.flow.event_layer.stepped.emit(0)
 	await _frames(3)
 	page.board.pick_at(page.board.slots[1].position)
 	await _frames(4)
 	await _shot("adv_event_pick_second")
 	page.board.end_pick(false)
 	await _offer_events(page, ["change", "supply"])
-	page.event_layer.chose.emit(0)
+	page.flow.event_layer.chose.emit(0)
 	await _frames(3)
-	page.event_layer.close()
-	page._do_event_step(0, [[RunState.LINEUP, 3]])
+	page.flow.event_layer.close()
+	page.flow._do_event_step(0, [[RunState.LINEUP, 3]])
 	await _frames(6)
 	await _shot("adv_event_change_cards")
 	page.choose_pending(0)
 	await create_timer(0.4).timeout
 	await _shot("adv_event_change_again")
-	page.event_layer.finished.emit()
+	page.flow.event_layer.finished.emit()
 	await _frames(3)
 	page.open_status()
 	await _frames(5)
@@ -1481,12 +1481,12 @@ func _extra_shots(manager: Node) -> void:
 
 ## 截图用：直接摆出这两个事件（换掉待处理的），打开事件的弹窗
 func _offer_events(page: Control, pair: Array) -> void:
-	if page.event_open():
-		page.event_layer.free()
+	if page.flow.event_open():
+		page.flow.event_layer.free()
 	page.state.pending_events = []
 	page.state.offer_events(pair)
 	page.refresh()
-	page.open_event()
+	page.flow.open_event()
 	await _frames(5)
 
 

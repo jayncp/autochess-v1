@@ -2154,7 +2154,7 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 	# 选天赋的弹窗：叉、收起、齿轮的点击范围不小于 110、不重叠，都在安全区里面；叉不压住旁边的牌，牌在安全区里面
 	state.offer_talents(1)
 	build.refresh()
-	var layer: TalentLayer = build.open_talent()
+	var layer: TalentLayer = build.flow.open_talent()
 	await _frames(3)
 	var slots: Array = layer.slots
 	var closes: Array = slots.filter(func(s): return s.has("close")).map(func(s): return s.close)

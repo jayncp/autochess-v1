@@ -364,10 +364,10 @@ func _check_talent_shown() -> void:
 func _check_event_pick() -> void:
 	page.refresh(state.offer_events(["smelt", "supply"]).events)
 	await runner._frames(2)
-	page.event_layer.chose.emit(0)
+	page.flow.event_layer.chose.emit(0)
 	await runner._frames(1)
 	var before := run.to_dict()
-	page.event_layer.stepped.emit(0)
+	page.flow.event_layer.stepped.emit(0)
 	await runner._frames(1)
 	var board: BuildBoard = page.board
 	if board.picking == null:
@@ -393,7 +393,7 @@ func _check_event_pick() -> void:
 	await runner._frames(2)
 	board.layer.close_button.pressed.emit()
 	await runner._frames(1)
-	if board.picking != null or not page.event_open():
+	if board.picking != null or not page.flow.event_open():
 		_fail("点提示上的叉应取消点选、回到事件的弹窗")
 	if run.to_dict() != before:
 		_fail("取消点选之后，状态应和点“选两张牌”之前逐项相同")
@@ -499,7 +499,7 @@ func _check_view_only(note: String) -> void:
 
 ## 选天赋的弹窗（开着时），没开是 null
 func _talent_layer() -> TalentLayer:
-	return page.talent_layer if page.talent_open() else null
+	return page.flow.talent_layer if page.flow.talent_open() else null
 
 
 ## 第 3 回合是天赋的回合（docs/plans/talent-popup.md 4.1）：进入回合时自动打开选天赋的弹窗，3 个位置，每个位置一张天赋卡（徽章、
@@ -604,7 +604,7 @@ func _check_talent() -> void:
 	if state.talents.is_empty() or state.talents[0].id != chosen or page.battle.start_button.text != "ui.adventure.pick":
 		_fail("点一张明的天赋就是选它，主按钮跟着变成“选对手”")
 	layer.close()
-	if not page.talent_open():
+	if not page.flow.talent_open():
 		_fail("选中的动画在播时不应收起")
 	layer._tween.pause()
 	layer._tween.custom_step(TalentLayer.CHOSEN - 0.0001)
@@ -614,7 +614,7 @@ func _check_talent() -> void:
 		_fail("选中的那张，徽章应落在牌子上的座：%s，座 %s" % [landed, seat])
 	layer._tween.custom_step(0.01)
 	await runner._frames(1)
-	if page.talent_open() or page.plaque._seats[0][1] != chosen:
+	if page.flow.talent_open() or page.plaque._seats[0][1] != chosen:
 		_fail("选中的动画播完：弹窗去掉，牌子上第 1 个座是徽章")
 	if page.board.hand_node.player_hand.size() != state.hand.size():
 		_fail("播完按发生了什么重新摆：手牌 %d 张，状态里 %d 张" % [page.board.hand_node.player_hand.size(), state.hand.size()])
@@ -675,23 +675,23 @@ func _check_event() -> void:
 		page.refresh(state.offer_events(pair).events)
 		await runner._frames(2)
 	await offer.call(["copy", "devil"])
-	var layer: EventLayer = page.event_layer if page.event_open() else null
+	var layer: EventLayer = page.flow.event_layer if page.flow.event_open() else null
 	if layer == null or layer.cards.size() != 2 or layer.cards.map(func(c): return c.event) != ["copy", "devil"]:
 		_fail("摆出事件时应自动打开事件的弹窗，两张事件卡")
 		return
 	layer.fold_button.pressed.emit()
 	await runner._frames(1)
-	if page.event_open() or page.battle.start_button.text != "ui.event.handle" or page.battle.start_button.disabled or page.battle.event_button.disabled:
+	if page.flow.event_open() or page.battle.start_button.text != "ui.event.handle" or page.battle.start_button.disabled or page.battle.event_button.disabled:
 		_fail("收起之后主按钮应是“处理事件”（能按），指南针亮")
 	await _check_view_only("ui.adventure.event_first")
 	page.battle.event_button.pressed.emit()
 	await runner._frames(1)
-	if not page.event_open():
+	if not page.flow.event_open():
 		_fail("点指南针应再打开事件的弹窗")
 		return
-	page.event_layer.chose.emit(0)
+	page.flow.event_layer.chose.emit(0)
 	await runner._frames(1)
-	layer = page.event_layer
+	layer = page.flow.event_layer
 	if layer.cards.size() != 1 or layer.options.size() != 1 or layer.options[0].text != "ui.event.pick_target" or layer.end_button.text != "ui.event.skip":
 		_fail("选了复制：一张卡、一个“选择目标”、右上角“放弃”")
 		return
@@ -700,7 +700,7 @@ func _check_event() -> void:
 	var hand := state.hand.size()
 	layer.stepped.emit(0)
 	await runner._frames(1)
-	if page.event_open() or page.board.picking == null:
+	if page.flow.event_open() or page.board.picking == null:
 		_fail("点“选择目标”应收起弹窗、进入点选目标")
 		return
 	page.board.pick_at(page.board.slots[0].global_position)
@@ -710,7 +710,7 @@ func _check_event() -> void:
 		_fail("点场上第 1 格应复制它、事件办完：主按钮回到“选对手”、指南针灰")
 	await offer.call(["supply", "devil"])
 	var life := state.life
-	page.event_layer.chose.emit(1)
+	page.flow.event_layer.chose.emit(1)
 	await runner._frames(2)
 	var dialogs := page.find_children("*", "Dialog", true, false)
 	if dialogs.size() != 1:
@@ -718,12 +718,12 @@ func _check_event() -> void:
 		return
 	dialogs[0].find_children("*", "UiButton", true, false)[-1].pressed.emit()
 	await runner._frames(2)
-	if state.life != life - 1 or state.max_life != run.life_cap() - 1 or page.event_open():
+	if state.life != life - 1 or state.max_life != run.life_cap() - 1 or page.flow.event_open():
 		_fail("魔鬼交易成交：生命和上限各少 1，弹窗关掉；实际 %d/%d" % [state.life, state.max_life])
 	await offer.call(["training", "change"])
-	page.event_layer.chose.emit(0)
+	page.flow.event_layer.chose.emit(0)
 	await runner._frames(1)
-	page.event_layer.finished.emit()
+	page.flow.event_layer.finished.emit()
 	await runner._frames(2)
 	dialogs = page.find_children("*", "Dialog", true, false)
 	if dialogs.size() != 1:

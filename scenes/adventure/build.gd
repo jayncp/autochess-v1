@@ -63,10 +63,8 @@ var battle := BattleColumn.new()
 var plaque := RunPlaque.new()
 ## 待选的牌（打开的卡包、天赋给的几张里选 1 张）占着商店的位置
 var pending_panel := PendingPanel.new()
-## 选天赋的弹窗（开着时；收起了是 null 或已经关掉的）
-var talent_layer: TalentLayer
-## 特殊事件的弹窗（同上）
-var event_layer: EventLayer
+## 选天赋、特殊事件的两个弹窗和它们的流程
+var flow: TalentEventFlow
 var front_mark := HBoxContainer.new()
 var peek := CardPeek.new()
 var fold_button: HitButton
@@ -79,8 +77,11 @@ var slots: Array[CardSlot] = []
 var _in_battle := false
 ## 战斗页面里点了结束的按钮之后（结算、重来）发生了什么：回到这一页时按它重新摆
 var _after_battle: RunState.Outcome
+
+
 func _ready() -> void:
 	run = AdventureRun.current
+	flow = TalentEventFlow.new(self)
 	shop_frame.setup(run, board, econ)
 	add_child(shop_frame)
 	move_child(shop_frame, $Shade.get_index() + 1)
@@ -96,7 +97,7 @@ func _ready() -> void:
 	battle.build(RIGHT_W[global_var.touch] - 10)
 	battle.foe_row.pressed.connect(func(): open_view() if run.picked >= 0 else open_pick())
 	battle.view_button.pressed.connect(open_view)
-	battle.event_button.pressed.connect(open_event)
+	battle.event_button.pressed.connect(flow.open_event)
 	battle.sort_button.pressed.connect(func(): apply(state.sort_hand()))
 	battle.start_button.pressed.connect(_on_start_pressed)
 	add_child(battle)
@@ -188,16 +189,7 @@ func refresh(events: Array = []) -> void:
 		_set_fold(false)
 	fold_button.disabled = cards
 	_show_pending()
-	if talent_open():
-		if state.talent_offer().is_empty():
-			talent_layer.close()
-		else:
-			talent_layer.show_state(state, events)
-	if event_open():
-		if state.event_offer().is_empty():
-			event_layer.close()
-		else:
-			event_layer.show_state(state)
+	flow.sync(events)
 	if events.any(func(e): return e.type == "offer" and (e.kind == "talent" or e.kind == "event" and e.has("events"))):
 		_open_waiting()
 	var open := state.slots()
@@ -212,7 +204,7 @@ func refresh(events: Array = []) -> void:
 	plaque.show_run(run)
 	_fly_extras(events)
 	battle.foe_row.show_run(run)
-	battle.show_state(run, _waiting())
+	show_buttons()
 
 
 ## 拿到额外的天赋（有来源的）：徽章从给它的天赋的座（不是天赋给的就是屏幕中间）冒出来，飞到牌子的"+N"，落下时"+N"才加上
@@ -258,9 +250,14 @@ func _waiting() -> String:
 func _open_waiting() -> void:
 	match _waiting():
 		"talent":
-			open_talent()
+			flow.open_talent()
 		"event":
-			open_event()
+			flow.open_event()
+
+
+## 战斗区的按钮按在等什么重画（选了天赋之后，飞到牌子上的动画播着时就先变）
+func show_buttons() -> void:
+	battle.show_state(run, _waiting())
 
 
 # ---------- 快捷键（PC，docs/plans/shop-build-ui.md 4.6）----------
@@ -418,8 +415,8 @@ func choose_pending(i: int, to := []) -> bool:
 	board.gain_origin = board.pending_cards[i].position
 	var done := apply(state.choose_card(i, to))
 	board.gain_origin = size / 2
-	if from_event and state.event_in_progress() and not event_open() and Modal.top(get_tree()) == null:
-		open_event()
+	if from_event and state.event_in_progress() and not flow.event_open() and Modal.top(get_tree()) == null:
+		flow.open_event()
 	return done
 
 
@@ -506,34 +503,6 @@ func _rewind() -> void:
 	_after_battle = run.rewind()
 
 
-## 选天赋的弹窗（已经开着就是它）：点一张就是选它，叉是删掉；收起就是关掉这一层。没有天赋要选时是 null
-func open_talent() -> TalentLayer:
-	if talent_open():
-		return talent_layer
-	if state.talent_offer().is_empty():
-		return null
-	talent_layer = TalentLayer.open(self, state, battle.start_button, open_menu)
-	talent_layer.chose.connect(_choose_talent)
-	talent_layer.discarded.connect(func(i: int): apply(state.discard_talent(i)))
-	return talent_layer
-
-
-## 选第 i 个位置的天赋：逻辑立刻生效、主按钮跟着变；那张飞到左下角牌子上这一次的座，弹窗退掉，播完再按发生了什么重新摆
-## （天赋给的牌飞进手牌、金币变了）
-func _choose_talent(i: int) -> void:
-	var stage := int(state.talent_offer().get("stage", 0))
-	var out := state.choose_talent(i)
-	if not out.ok():
-		apply(out)
-		return
-	battle.show_state(run, _waiting())
-	talent_layer.play_chosen(i, plaque.seat_rect(stage), apply.bind(out))
-
-
-func talent_open() -> bool:
-	return _is_open(talent_layer)
-
-
 ## 进这一页（读档回来）、打完回来时天赋还没选、事件没处理完：自动打开在等的那一层（点选目标时不打开事件的）
 func _auto_open() -> void:
 	if Modal.top(get_tree()) != null or _waiting() == "event" and board.picking != null:
@@ -541,90 +510,7 @@ func _auto_open() -> void:
 	_open_waiting()
 
 
-## 弹窗开着（不是 null、没有在关；可能已经释放了，所以参数不标类型）
-func _is_open(layer) -> bool:
-	return is_instance_valid(layer) and not layer.is_queued_for_deletion()
-
-
-# ---------- 特殊事件（docs/plans/events.md 第 6 节）----------
-
-## 事件的弹窗（已经开着就是它）：还没选时点一张就是选它（魔鬼交易、精英先确认一次），选了之后点选项办一步（对着牌做的先选目标），
-## 右上角放弃（确认一次）或完成；收起就是关掉这一层。没有事件时是 null
-func open_event() -> EventLayer:
-	if event_open():
-		return event_layer
-	if state.event_offer().is_empty():
-		return null
-	event_layer = EventLayer.open(self, state, battle.start_button, open_menu)
-	event_layer.chose.connect(_choose_event)
-	event_layer.stepped.connect(_event_step)
-	event_layer.finished.connect(_finish_event)
-	return event_layer
-
-
-func event_open() -> bool:
-	return _is_open(event_layer)
-
-
-## 选摆出来的第 i 个事件：主动选的风险（选了就成交：魔鬼交易、精英）先确认一次，红色的确定
-func _choose_event(i: int) -> void:
-	var id: String = state.event_offer().offer[i]
-	var def := state.event_def(id)
-	if EventCard.is_risky(def):
-		var text := "\n".join(EventCard.lines(def).map(func(line): return line[0]))
-		var ok: bool = await Dialog.confirm(self, "%s：%s" % [EventDB.event_name(id), tr("ui.event.deal_title")], text, "ui.dialog.confirm", true,
-			EventCard.icon(id)).closed
-		if not ok:
-			return
-	apply(state.choose_event(i))
-
-
-## 办选了的事件的第 option 个选项：不对着牌做的直接办；对着牌做的收起弹窗、进入点选目标的状态（熔炼选两张）
-func _event_step(option: int) -> void:
-	var opt: Dictionary = state.event_options()[option]
-	if not opt.has("act"):
-		apply(state.event_step(option), event_layer.options[option] if event_open() else null)
-		return
-	event_layer.close()
-	_pick_event_target(option, [])
-
-
-## 点选事件的目标（能选的写"选这张"）：已经选了 chosen（青色的框包着）；够了（熔炼两张，别的一张）就办。再点已选的那张是不要它、重新选第一张；
-## 取消（提示上的叉、空白处、右键、Esc）是整个不办：回到事件的弹窗，选了的清掉，状态没动过（选够了才办这一步、付钱）
-func _pick_event_target(option: int, chosen: Array) -> void:
-	var id: String = state.event_offer().event
-	var zones := board.chosen_zones(chosen) + board.zones_for(state.event_targets(option, chosen), "ui.pick.choose")
-	var need := 2 if state.event_def().get("pair", false) else 1
-	var on_pick := func(at: Array) -> void:
-		if at in chosen:
-			_pick_event_target.call_deferred(option, [])
-			return
-		var picked := chosen + [at]
-		if picked.size() < need:
-			_pick_event_target.call_deferred(option, picked)
-		else:
-			_do_event_step(option, picked)
-	board.start_event_pick(id, zones, "ui.pick.second" if chosen else "ui.pick.target", on_pick, open_event)
-
-
-## 对着选好的目标办一步：复制出来的牌从目标那里飞进手牌（同 use_target）
-func _do_event_step(option: int, targets: Array) -> void:
-	var node = board.card_at(targets[0].slice(0, 2))
-	board.gain_origin = node.position if node else size / 2
-	var out := state.event_step(option, targets)
-	board.gain_origin = size / 2
-	if not apply(out):
-		open_event()
-
-
-## 放弃（一步都没办，确认一次：这一次就没了）或完成（办过一步之后）
-func _finish_event() -> void:
-	if state.event_offer().get("steps", 0) == 0:
-		var ok: bool = await Dialog.confirm(self, tr("ui.event.skip_title"), tr("ui.event.skip_text"), "ui.event.skip", true).closed
-		if not ok:
-			return
-	apply(state.skip_event())
-
+# ---------- 选对手、打完回来 ----------
 
 ## 选对手：盖在这一页上的整屏的一层；点"选这个"就是选定，回到这一页
 func open_pick() -> PickLayer:
