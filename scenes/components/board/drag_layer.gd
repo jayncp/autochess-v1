@@ -81,7 +81,7 @@ var picking := false
 ## 点选目标时提示里的效果牌小图（_build_pick 里建；事件的是图标）和提示的翻译 key
 var _hint_card
 var _hint := "ui.pick.target"
-## 点选目标时提示右边的叉（点了是 cancelled；BoardDrag 在 _input 里先问 on_close）
+## 点选目标时提示右边的叉（点了是 cancelled；BuildBoard 在 _input 里先问 on_close）
 var close_button: HitButton
 ## 提示那一行（小图、字条、叉）的范围
 var _hint_row := Rect2()

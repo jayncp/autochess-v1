@@ -14,7 +14,7 @@ static func hearts(life: int, max_life: int, cap: int) -> Array:
 	return list
 
 
-## "6/20"：这一回合是大字，"/一共几回合"字号减半、贴底（结算页、入口的对话框）
+## "6/20"：这一回合是大字，"/一共几回合"字号减半、贴底（结算页、单人模式的选择框）
 static func round_value(turn: int, rounds: int, font_size: int) -> HBoxContainer:
 	var box := HBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER

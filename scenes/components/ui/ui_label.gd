@@ -1,6 +1,6 @@
 class_name UiLabel
 extends Label
-## 代码里搭界面时的一行字：给定字体、字号、颜色，不接收点击（冒险模式的选对手、对手那一行、结算页、入口的对话框共用）；
+## 代码里搭界面时的一行字：给定字体、字号、颜色，不接收点击（冒险模式的选对手、对手那一行、结算页、单人模式的选择框共用）；
 ## 金色的标题（title：页面、弹窗、对话框、细看面板的标题）；一个数（stat：小标题和数）；静态函数里的翻译（translate）。
 
 const GOLD_TEXT_SHADER := preload("res://scenes/components/ui/gold_text.gdshader")

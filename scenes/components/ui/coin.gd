@@ -1,6 +1,6 @@
 class_name Coin
 ## 金币（样稿 mockups/shop.js 的 coin）：金色圆币，浅色的内环，中间一枚菱形。价格、金币数、利息、卖出都用它。
-## 直接画在给的 CanvasItem 上（draw）；price_label 是"金币 + 数字"的一个小控件。
+## 直接画在给的 CanvasItem 上：一枚金币（draw）、压着价格的金币（draw_price）、金币后面一串字（draw_amount，amount_width 是它多宽）。
 
 const LIGHT := Color("fff6c8")
 const MID := Color("ffd257")

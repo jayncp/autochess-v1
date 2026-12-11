@@ -108,7 +108,7 @@ var slots: Array[CardSlot] = []
 var _in_battle := false
 ## 战斗页面里点了结束的按钮之后（结算、重来）发生了什么：回到这一页时按它重新摆
 var _after_battle: RunState.Outcome
-## 商店每一格的中心（布局给出）、商店那一块的范围、分隔线的 x
+## 商店那一块的范围；角色和装备之间的分隔线的 x（商店、收起后的细栏）
 var _shop_rect := Rect2()
 var _separator_x := 0.0
 var _bar_separator_x := 0.0
