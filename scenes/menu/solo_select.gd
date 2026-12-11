@@ -34,6 +34,7 @@ var info := {}
 
 static func open(parent: Node) -> SoloSelect:
 	var box := SoloSelect.new()
+	box.close_on_outside = true
 	box.reason = RunSave.check()
 	box.info = RunSave.summary() if box.reason == "" else {}
 	box._build()
@@ -276,10 +277,3 @@ func _button(key: String, primary: bool) -> UiButton:
 	if primary:
 		button.theme_type_variation = &"PrimaryButton"
 	return button
-
-
-## 点框外关闭
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		close()
-

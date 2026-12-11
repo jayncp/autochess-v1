@@ -19,6 +19,7 @@ var _tip_x := 0.0
 ## 打开：state 给数，block 是被点的"等级 + 经验条"那一块（挂在它下面）
 static func open(parent: Control, state: RunState, block: Control) -> OddsTable:
 	var table := OddsTable.new()
+	table.close_on_outside = true
 	table._block = block
 	table._build(state)
 	parent.add_child(table)
@@ -185,9 +186,3 @@ func _draw_tip() -> void:
 	var c := Vector2(_tip_x, 0)
 	_panel.draw_colored_polygon(PackedVector2Array([c + Vector2(-TIP, 1), c + Vector2(0, -TIP), c + Vector2(TIP, 1)]), Color(0.07, 0.09, 0.2, 0.98))
 	_panel.draw_polyline(PackedVector2Array([c + Vector2(-TIP, 0), c + Vector2(0, -TIP), c + Vector2(TIP, 0)]), Color(UiStyle.GOLD, 0.6), 2, true)
-
-
-## 点框外关闭
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		close()

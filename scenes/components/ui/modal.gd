@@ -11,6 +11,8 @@ const Z := 1500
 var pause_below := false
 ## 这一层上面的卡能出快看（整屏的一层，比如冒险模式的选对手）：快看只在最上面一层允许时出现
 var allow_peek := false
+## 点框外（这一层自己接到的左键松开：框和上面的控件先接走了点击）就关掉
+var close_on_outside := false
 
 
 func _init() -> void:
@@ -36,6 +38,11 @@ static func blocks_peek(tree: SceneTree) -> bool:
 ## 关掉这一层（叉、点框外、Esc）；子类可以改成带结果的关闭
 func close() -> void:
 	queue_free()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if close_on_outside and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		close()
 
 
 func _enter_tree() -> void:

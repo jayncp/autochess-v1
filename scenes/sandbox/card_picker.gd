@@ -282,6 +282,7 @@ class FilterPanel extends Modal:
 
 	func _init(picker: CardPicker) -> void:
 		super()  # 带参数的 _init 不会自动调 Modal 的：整屏、图层、"modal" 组都在那里
+		close_on_outside = true
 		_picker = picker
 		var column := Dialog.frame(self, tr("ui.sandbox.filter"), WIDTH)
 		Dialog.add_close_button(column.get_parent().get_parent(), close)  # 框：column 在框的边距容器里
@@ -295,10 +296,6 @@ class FilterPanel extends Modal:
 			row.visible = label.visible
 			column.add_child(label)
 			row.reparent(column)
-
-	func _gui_input(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-			close()
 
 	## 勾选块放回选卡区里藏起来的地方
 	func close() -> void:

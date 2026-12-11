@@ -39,6 +39,7 @@ var _filter_rows: Array[Control] = []
 ## options：filters（几排筛选）、toggle（开关的名字）、search（搜索框的提示，给了才有搜索框）、columns（一行几个，默认 4）
 static func open(parent: Node, on_pick: Callable, title: String, entries: Array, options := {}) -> ItemChooser:
 	var chooser := ItemChooser.new()
+	chooser.close_on_outside = true
 	chooser._on_pick = on_pick
 	chooser._title = title
 	chooser._entries = entries
@@ -244,9 +245,3 @@ func _pick(button: UiButton) -> void:
 	var id := current_id(button.get_meta("entry"))
 	close()
 	_on_pick.call(id)
-
-
-## 点框外关闭
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		close()

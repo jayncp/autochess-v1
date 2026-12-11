@@ -23,6 +23,7 @@ var _tip := Control.new()
 
 static func open(parent: Control, run_: AdventureRun, anchor_: Rect2) -> RunStatus:
 	var status := RunStatus.new()
+	status.close_on_outside = true
 	status.run = run_
 	status.anchor = anchor_
 	status._build()
@@ -261,9 +262,3 @@ func _layout() -> void:
 	_panel.position = Vector2(left, anchor.position.y - GAP - _panel.size.y)
 	_tip.size = Vector2(26, 14)
 	_tip.position = Vector2(anchor.get_center().x - 13, _panel.get_rect().end.y - 2)
-
-
-## 点框外关闭
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		close()

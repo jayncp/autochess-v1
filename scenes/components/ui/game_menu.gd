@@ -28,6 +28,7 @@ const GEAR_INSET := Vector2(25, 16)
 ## back_key、back_icon 是"返回"那一项写什么、用什么图标
 static func open(parent: Node, compact_item := false, pause_below_ := false, back_key := "ui.common.back", back_icon: Texture2D = BACK) -> GameMenu:
 	var menu := GameMenu.new()
+	menu.close_on_outside = true
 	menu.pause_below = pause_below_
 	menu._build(compact_item, back_key, back_icon)
 	parent.add_child(menu)
@@ -110,9 +111,3 @@ func _item(key: String, icon: Texture2D, action: Callable, primary := false) -> 
 		button.theme_type_variation = &"PrimaryButton"
 	button.pressed.connect(action)
 	return button
-
-
-## 点框外关闭
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		close()

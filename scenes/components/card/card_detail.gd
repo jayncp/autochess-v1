@@ -96,6 +96,7 @@ static func open(parent: Node, card_id_: String, equip_id_: String, options := {
 	if not can_open(card_id_, equip_id_):
 		return null
 	var detail := CardDetail.new()
+	detail.close_on_outside = true
 	detail.card_id = card_id_
 	detail.equip_id = equip_id_
 	detail.tags = options.get("tags", {})
@@ -372,12 +373,6 @@ func _fit() -> void:
 ## 右边一列的宽
 func _right_width() -> float:
 	return WIDTH[global_var.touch] - PADDING.left - PADDING.right - GAP - CardFace.WIDTH * BIG[global_var.touch]
-
-
-## 点框外关闭
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		close()
 
 
 # ---------- 右边 ----------

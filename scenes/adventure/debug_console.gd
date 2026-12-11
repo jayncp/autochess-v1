@@ -33,6 +33,7 @@ var _more: UiButton
 
 static func open(page_: Control) -> DebugConsole:
 	var console := DebugConsole.new()
+	console.close_on_outside = true
 	console.page = page_
 	console.run = page_.run
 	console._build()
@@ -194,9 +195,3 @@ func _show_state() -> void:
 		_bot_to.disabled = target <= state.turn
 		_less.disabled = target <= state.turn + 1
 		_more.disabled = target >= run.rounds()
-
-
-## 点框外关闭
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		close()

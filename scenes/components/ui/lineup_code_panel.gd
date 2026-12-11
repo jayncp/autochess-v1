@@ -35,6 +35,7 @@ var code: String:
 
 static func open(parent: Node, lineups: Dictionary, side_: int, importable_: bool) -> LineupCodePanel:
 	var panel := LineupCodePanel.new()
+	panel.close_on_outside = true
 	panel._lineups = lineups
 	panel.importable = importable_
 	panel._build()
@@ -132,12 +133,6 @@ func import_code() -> void:
 		close()
 	else:
 		_show_notes(notes)
-
-
-## 点框外关闭
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		close()
 
 
 func _problem_text(problem: Dictionary) -> String:

@@ -29,6 +29,7 @@ static func confirm(parent: Node, title: String, text: String, ok_key := "ui.dia
 static func _open(parent: Node, title: String, text: String, ask: bool, ok_key := "ui.dialog.confirm", danger := false,
 		emblem: Texture2D = null) -> Dialog:
 	var dialog := Dialog.new()
+	dialog.close_on_outside = true
 	dialog._build(title, text, ask, ok_key, danger, emblem)
 	parent.add_child(dialog)
 	return dialog
@@ -127,12 +128,6 @@ func _close(confirmed: bool) -> void:
 
 func close() -> void:
 	_close(false)
-
-
-## 点框外是取消（确认框不放叉）
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		close()
 
 
 ## 右上角的叉：盖在框上的一层（不挡点击），叉离框的上边、右边各 CLOSE_INSET；手机上点击范围扩到 HitButton.HIT
