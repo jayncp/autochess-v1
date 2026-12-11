@@ -20,6 +20,11 @@ static func reset(prefix := "test") -> void:
 	DirAccess.make_dir_recursive_absolute(dir(prefix))
 
 
+## 写一个文件（测试里造坏的存档、设置）
+static func write(path: String, text: String) -> void:
+	FileAccess.open(path, FileAccess.WRITE).store_string(text)
+
+
 ## 整个删掉
 static func remove(prefix := "test") -> void:
 	if DirAccess.dir_exists_absolute(dir(prefix)):

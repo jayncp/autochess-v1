@@ -9,6 +9,7 @@ const DataTests := preload("res://tests/data_tests.gd")
 const LineupCodeTests := preload("res://tests/lineup_code_tests.gd")
 const BattleTests := preload("res://tests/battle_tests.gd")
 const CardTextTests := preload("res://tests/card_text_tests.gd")
+const SaveTests := preload("res://tests/save_tests.gd")
 const RunStateTests := preload("res://tests/run_state_tests.gd")
 const AdventureTests := preload("res://tests/adventure_tests.gd")
 const RunRecordTests := preload("res://tests/run_record_tests.gd")
@@ -48,7 +49,7 @@ func _initialize() -> void:
 	GameSettings.path = TestFiles.path("settings.cfg")
 	SaveData.path = TestFiles.path("save.json")
 	RunRecord.dir = TestFiles.path("records/adventure")
-	_remove_test_files()
+	TestFiles.reset()
 	await process_frame
 	failures.append_array(DataTests.new().run())
 	failures.append_array(LineupCodeTests.new().run())
@@ -65,7 +66,7 @@ func _initialize() -> void:
 	failures.append_array(BattleTests.new().run())
 	failures.append_array(CardTextTests.new().run(root))
 	print("单元测试：9 组")
-	_run_save_tests()
+	failures.append_array(SaveTests.new().run())
 	await _run_replay_checks()
 	Harness.remove_test_cards()
 	await _run_smoke()
@@ -185,81 +186,6 @@ func _run_replay_checks() -> void:
 	print("回放检查：%d 条" % (cases.size() + 2))
 
 
-## 设置和进度存档：读写往返、不合法的值、备份恢复、新版本只读
-func _run_save_tests() -> void:
-	var fail := func(label: String, message: String) -> void: failures.append("[save-%s] %s" % [label, message])
-	GameSettings.speed = 0.5
-	GameSettings.compact = true
-	GameSettings.dev_mode = true
-	GameSettings.save()
-	GameSettings.load()
-	if GameSettings.speed != 0.5 or not GameSettings.compact or not GameSettings.dev_mode:
-		fail.call("settings", "读写往返应是 0.5×、打开、打开，实际 %s×、%s、%s" % [GameSettings.speed, GameSettings.compact, GameSettings.dev_mode])
-	_write(GameSettings.path, "[battle]\nspeed=3\n[board]\ncompact=\"yes\"\n[dev]\ndev_mode=1\n")
-	GameSettings.load()
-	if GameSettings.speed != 1.0 or GameSettings.compact or GameSettings.dev_mode:
-		fail.call("settings", "不合法的值应该用默认值，实际 %s×、%s、%s" % [GameSettings.speed, GameSettings.compact, GameSettings.dev_mode])
-
-	var path := SaveData.path
-	SaveData.load()
-	if SaveData.notice or SaveData.is_cleared("boar_rush"):
-		fail.call("empty", "没有存档时应是空进度、没有通知")
-	SaveData.mark_cleared("boar_rush")
-	var first: String = _read_json(path).levels.boar_rush.first_cleared
-	SaveData.load()
-	SaveData.mark_cleared("boar_rush")
-	if not SaveData.is_cleared("boar_rush") or SaveData.is_cleared("tiger_gale") or _read_json(path).levels.boar_rush.first_cleared != first:
-		fail.call("round-trip", "读写往返后应只有 boar_rush 通关，第一次通关的时间不变")
-	SaveData.mark_cleared("tiger_gale")  # 备份是写入前的：只有 boar_rush
-
-	# 正式文件坏了：用备份恢复，坏文件改名为 .broken；之后再写入，备份不被坏文件覆盖
-	_write(path, "{\"version\": 1, \"levels\": ")
-	SaveData.load()
-	if SaveData.notice != "ui.save.restored" or not SaveData.is_cleared("boar_rush") or SaveData.is_cleared("tiger_gale"):
-		fail.call("restore", "应该用备份恢复（只有 boar_rush），通知 %s" % SaveData.notice)
-	if FileAccess.file_exists(path) or not FileAccess.file_exists(path + ".broken"):
-		fail.call("restore", "坏的存档应改名为 .broken")
-	SaveData.mark_cleared("tiger_gale")
-	if _read_json(path + ".bak").levels.keys() != ["boar_rush"] or _read_json(path).levels.size() != 2:
-		fail.call("restore", "恢复后再写入，备份应保持原样")
-
-	# 备份也坏了：从空进度开始
-	_write(path, "not json")
-	_write(path + ".bak", "[]")
-	SaveData.load()
-	if SaveData.notice != "ui.save.reset" or SaveData.is_cleared("boar_rush"):
-		fail.call("reset", "备份也坏了应从空进度开始，通知 %s" % SaveData.notice)
-
-	# 比游戏新的版本：能读，但只读不写
-	var newer := "{\"version\": 2, \"levels\": {\"boar_rush\": {\"cleared\": true}}, \"coins\": 5}"
-	_write(path, newer)
-	SaveData.load()
-	if SaveData.notice != "ui.save.newer" or not SaveData.read_only or not SaveData.is_cleared("boar_rush"):
-		fail.call("newer", "新版本的存档应该能读、只读，通知 %s" % SaveData.notice)
-	SaveData.mark_cleared("tiger_gale")
-	SaveData.clear_levels()
-	if FileAccess.get_file_as_string(path) != newer:
-		fail.call("newer", "新版本的存档不应被改写")
-
-	_remove_test_files()
-	GameSettings.load()
-	SaveData.load()
-	print("存档测试：6 组")
-
-
-func _write(path: String, text: String) -> void:
-	FileAccess.open(path, FileAccess.WRITE).store_string(text)
-
-
-func _read_json(path: String) -> Dictionary:
-	return JSON.parse_string(FileAccess.get_file_as_string(path))
-
-
-## 清空这个进程的临时目录（设置、进度、一局的存档、对局记录）
-func _remove_test_files() -> void:
-	TestFiles.reset()
-
-
 ## 测回放时长（cli/replay_time.gd）：不真的等，一次播完，记下时长和每个时点；最后的局面照样和 BattleSim 一致
 func _check_measuring(c: Array) -> void:
 	var scene: Node = load("res://scenes/battle/battle.tscn").instantiate()
@@ -337,8 +263,8 @@ func _check_replay(battle_manager: Node, label: String) -> void:
 
 func _run_smoke() -> void:
 	# 启动时存档坏了：用备份恢复，主菜单弹一次通知
-	_write(SaveData.path, "{")
-	_write(SaveData.path + ".bak", JSON.stringify({"version": 1, "levels": {}}))
+	TestFiles.write(SaveData.path, "{")
+	TestFiles.write(SaveData.path + ".bak", JSON.stringify({"version": 1, "levels": {}}))
 	var manager: Node = load("res://scenes/app/scene_manager.tscn").instantiate()
 	root.add_child(manager)
 	await _frames(2)
