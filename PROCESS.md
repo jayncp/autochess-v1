@@ -91,7 +91,8 @@
 - [ ] 阶段二的第四件：系统性的审查和清理（计划 `docs/plans/cleanup.md` 已确认，issue #85，四个 PR：核心逻辑和命令行、界面、测试和工具、文档；调试工具之后、"调一轮"之前；先审查出清单、写计划给用户确认，再开 issue）。用户定的范围：代码里的死代码、重复的写法、过大的文件按职责拆开（行为不变）；当时合适、后来加了内容或者有了以后的计划之后该换写法或结构的实现；文档整体过一遍（规则、设计这些活文档和现在的实现对齐，`AGENTS.md` 和本文件的流水账收短）；已完成的计划挪到 `docs/plans/archive/`。之后用户把这几件（含 #76 的每种效果牌）一起试玩。
   - [x] PR 1 核心逻辑和命令行（分支 `cleanup-core`）：计划 3.1、A7（`RunStateCodec`）、A8（`RunEffects`、`TalentEngine`、`TeamBonus`）、B6（对局记录只读当前格式），PR #86；执行记录在计划末尾
   - [x] PR 2 界面（PR #87）：计划 3.2；A1（`_waiting`）、A2（`ShopFrame`、`BattleColumn`、`TalentEventFlow`，`build.gd` 997 → 679 行）、A3（`FoldLayer`）、A4（点选目标一个入口 `start_pick`、`TargetLayer`）、A5（卡牌"从哪来"的字段）、A6（战斗的阵容只走 `options`）、A10（`CardArt`）；B1（"点一下"统一成 12）、B2（删 `pause_below`）；执行记录在计划末尾
-  - [ ] PR 3 测试和工具、PR 4 文档（其中冒险的规则 `docs/design/adventure.md` 和总纲第 6 节的设计理念已经定稿；理念随用随调）
+  - [x] PR 3 测试和工具（分支 `cleanup-tests`）：计划 3.3；`run_tests.gd` 拆成十一个文件（入口只留调度，2454 → 94 行），逻辑测试的基类 `run_harness.gd`（失败的前缀按文件）、页面测试的基类 `page_harness.gd`（入口都叫 `run_all`）；截图 `capture.gd` 拆成入口加六个文件（1768 → 94 行，`SHOTS` 一张表，`polish` 并进常规的组）；冒险的页面测试把开局定下来；`just experiment` 整套删；执行记录在计划末尾
+  - [ ] PR 4 文档（其中冒险的规则 `docs/design/adventure.md` 和总纲第 6 节的设计理念已经定稿；理念随用随调）
 
 ## 待办
 
@@ -112,7 +113,6 @@
 - 对局状态：`RunStateCodec.from_dict` 本身不核对版本号（冒险模式的存档由 `RunSave` 核对）。
 - 下次升 `RunState.VERSION`（存档的格式）时一起改（#85 的 B3–B5，要升版本所以这一轮没动）：去掉存档里的"第几次打这个对手"（`attempt`，界面没用）和每个玩家存的一份经济规则（`RunState.economy`，没有东西改它）；统一待选的牌的来源字段（现在四种各用各的键：卡包、置换的 `item`，天赋给的 `talent`，事件给的 `event`）。
 - 效果牌的种类（`pack`、`level`、`clearance`、`target`）在 `ItemDB.problems`、`RunState.can_use`、`use` 三处各写一遍分支：再加种类时改成登记表（#85 定的）。
-- 测试的冒烟流程偶尔失败，原样再跑就过：冒险的页面测试（`adventure_page_tests.gd`）开局用 `randi()`，天赋、商店、手牌每次不一样，有几条检查默认了某种局面（场上第 1 格有角色、候选的牌够 3 张、某个按钮能按……）。见过的：`选了对手、场上有角色时"开始战斗"应能按`（#85 开工前，main 上）、`调试拿的、t132 给的是两条额外的天赋……`（main 上）、`复制事件：场上第 1 格是空的`（连带后面二十来项）、`天赋给的一次拿 2 张`、`天赋没选时商店照常能买`（#85 PR 2 的分支上）。main 上连跑 10 次失败 1 次。PR 3 整理测试时把这一局的开局定下来（固定的种子或摆好的局面）。
 - 手机上别的页面（图鉴、关卡选择、战斗、设置、主菜单）的点击范围和安全区：只挪了齿轮和左上角的返回（图鉴连侧栏一起），其余的等各页面下次改动时按 `art-direction.md` 5.1 核对。
 - 之后再定：构筑阶段的拖放反馈。Android 包名定为 `com.example.niumaautochess`（导出预设里还是旧的占位名，第一次导出时改；调试密钥要备份，见 `docs/design/save-data.md`）。
 - 测试退出时有泄漏警告（1 个 CanvasItem 的 RID、2 个对象），main 上一直有，还没查。

@@ -10,7 +10,7 @@ run:
 run-phone size="1188x540":
     {{godot}} --path . --resolution {{size}} -- --phone
 
-# 全部测试：数据检查、战斗用例（含镜像检查、事件自洽）、回放检查、冒烟流程，再跑 Rust 版的测试
+# 全部测试：Godot 的（数据、阵容码、对局状态和冒险模式的逻辑、战斗用例和单元测试、存档、回放检查、冒烟流程，各文件见 tests/README.md），再跑 Rust 版的测试
 test:
     {{limit}} {{godot}} --headless --path . --script res://tests/run_tests.gd
     just rs-test
@@ -141,6 +141,7 @@ art:
 theme:
     {{limit}} {{godot}} --headless --path . --script res://cli/build_theme.gd
 
-# 界面截图：各界面截到指定目录（默认 /tmp/autochess_shots），默认 1920 × 1080，手机用 2376 宽（按样稿模拟安全区，第四个参数 nosafe 不模拟）。需要窗口
+# 界面截图：各界面截到指定目录（默认 /tmp/autochess_shots），默认 1920 × 1080，手机用 2376 宽（按样稿模拟安全区，第四个参数 nosafe 不模拟）。需要窗口；
+# 环境变量 SHOTS 给了组名（pages、cards、shop、adventure、events、records）时只截那一组
 shots out="/tmp/autochess_shots" width="1920" height="1080" safe="":
     {{limit}} {{godot}} --path . --script res://tests/tools/capture.gd -- {{out}} {{width}} {{height}} {{safe}}
