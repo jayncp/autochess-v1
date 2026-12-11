@@ -370,30 +370,30 @@ func _check_event_pick() -> void:
 	page.flow.event_layer.stepped.emit(0)
 	await runner._frames(1)
 	var board: BuildBoard = page.board
-	if board.picking == null:
+	if board.picker == null:
 		_fail("熔炼点“选两张牌”应进入点选目标")
 		return
-	if board.layer.close_button == null or board.layer.zones.any(func(z): return z.rect.intersects(board.layer._hint_row)):
+	if board.picker.close_button == null or board.picker.zones.any(func(z): return z.rect.intersects(board.picker._hint_row)):
 		_fail("点选目标的提示右边应有叉，提示不挡能选的目标")
-	if board.layer.zones.any(func(z): return not z.label in ["ui.pick.choose", ""]):
-		_fail("事件的点选目标，卡上写“选这张”：%s" % [board.layer.zones.map(func(z): return z.label)])
-	var zone: Dictionary = board.layer.zones.filter(func(z): return board.layer.zone_at(z.rect.get_center()) == z)[0]
+	if board.picker.zones.any(func(z): return not z.label in ["ui.pick.choose", ""]):
+		_fail("事件的点选目标，卡上写“选这张”：%s" % [board.picker.zones.map(func(z): return z.label)])
+	var zone: Dictionary = board.picker.zones.filter(func(z): return board.picker.zone_at(z.rect.get_center()) == z)[0]
 	var first: Array = zone.target
 	board.pick_at(zone.rect.get_center())
 	await runner._frames(2)
-	var chosen: Array = board.layer.zones.filter(func(z): return z.style == "chosen") if board.layer else []
-	if chosen.map(func(z): return z.target) != [first] or board.layer.zones[0].style != "chosen" or chosen[0].label != "" \
-			or not board.layer.zones.any(func(z): return z.style == "slot"):
+	var chosen: Array = board.picker.zones.filter(func(z): return z.style == "chosen") if board.picker else []
+	if chosen.map(func(z): return z.target) != [first] or board.picker.zones[0].style != "chosen" or chosen[0].label != "" \
+			or not board.picker.zones.any(func(z): return z.style == "slot"):
 		_fail("熔炼选了第一张：它是青色框的区域（排在最前、不写字），后面是能选的第二张")
 	board.pick_at(chosen[0].rect.get_center())
 	await runner._frames(2)
-	if board.picking == null or board.layer.zones.any(func(z): return z.style == "chosen") or board.layer._hint != "ui.pick.target":
+	if board.picker == null or board.picker.zones.any(func(z): return z.style == "chosen") or board.picker._hint != "ui.pick.target":
 		_fail("再点已选的那张：不要它，重新选第一张")
 	board.pick_at(zone.rect.get_center())
 	await runner._frames(2)
-	board.layer.close_button.pressed.emit()
+	board.picker.close_button.pressed.emit()
 	await runner._frames(1)
-	if board.picking != null or not page.flow.event_open():
+	if board.picker != null or not page.flow.event_open():
 		_fail("点提示上的叉应取消点选、回到事件的弹窗")
 	if run.to_dict() != before:
 		_fail("取消点选之后，状态应和点“选两张牌”之前逐项相同")
@@ -403,17 +403,17 @@ func _check_event_pick() -> void:
 	state.debug_item("copier_high")
 	page.refresh()
 	await runner._frames(1)
-	board.start_pick(board.card_at([RunState.HAND, state.hand.size() - 1]))
+	board.aim_item(board.card_at([RunState.HAND, state.hand.size() - 1]))
 	await runner._frames(1)
-	if board.picking == null or board.layer.close_button == null:
+	if board.picker == null or board.picker.close_button == null:
 		_fail("效果牌的点选目标也应有叉")
 		return
-	var close := board.layer.close_button
-	if not board.layer.on_close(close.position + close.size / 2) or board.layer.zones.any(func(z): return board.layer.on_close(z.rect.get_center())):
+	var close := board.picker.close_button
+	if not board.picker.on_close(close.position + close.size / 2) or board.picker.zones.any(func(z): return board.picker.on_close(z.rect.get_center())):
 		_fail("点在叉上算点叉，点在目标上不算")
 	close.pressed.emit()
 	await runner._frames(1)
-	if board.picking != null or state.hand[-1].card != "copier_high":
+	if board.picker != null or state.hand[-1].card != "copier_high":
 		_fail("点效果牌点选目标的叉应取消，效果牌还在手里")
 	page.apply(state.sell([RunState.HAND, state.hand.size() - 1]))
 	await runner._frames(1)
@@ -700,7 +700,7 @@ func _check_event() -> void:
 	var hand := state.hand.size()
 	layer.stepped.emit(0)
 	await runner._frames(1)
-	if page.flow.event_open() or page.board.picking == null:
+	if page.flow.event_open() or page.board.picker == null:
 		_fail("点“选择目标”应收起弹窗、进入点选目标")
 		return
 	page.board.pick_at(page.board.slots[0].global_position)

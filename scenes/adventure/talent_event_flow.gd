@@ -119,7 +119,7 @@ func _pick_event_target(option: int, chosen: Array) -> void:
 			_pick_event_target.call_deferred(option, picked)
 		else:
 			_do_event_step(option, picked)
-	board.start_event_pick(id, zones, "ui.pick.second" if chosen else "ui.pick.target", on_pick, open_event)
+	board.start_pick(zones, TargetLayer.texture_icon(EventCard.icon(id)), "ui.pick.second" if chosen else "ui.pick.target", on_pick, open_event)
 
 
 ## 对着选好的目标办一步：复制出来的牌从目标那里飞进手牌（同 use_target）

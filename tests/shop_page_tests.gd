@@ -398,20 +398,20 @@ func _check_target_items() -> void:
 	await runner._frames(1)
 	var copier = board.card_at([H, 1])
 	page.use_item(copier)
-	if board.picking != copier or board.layer == null or not board.layer.picking or board.layer.zones.map(func(z): return z.target) != [[L, 0], [H, 0]]:
+	if board.picker == null or board.layer != null or board.picker.zones.map(func(z): return z.target) != [[L, 0], [H, 0]]:
 		_fail("点“使用”应进入点选目标：场上的老虎、手牌里的士兵都亮")
 	board.cancel_drag()
-	if board.picking != null or board.layer != null:
+	if board.picker != null:
 		_fail("Esc 应取消点选目标")
 	page.use_item(copier)
 	board.pick_at(Vector2(-500, -500))
-	if board.picking != null or state.hand.size() != 2:
+	if board.picker != null or state.hand.size() != 2:
 		_fail("点空白处应取消点选目标，效果牌还在")
 	page.use_item(copier)
-	var zone: Dictionary = board.layer.zones.filter(func(z): return z.target == [H, 0])[0]
+	var zone: Dictionary = board.picker.zones.filter(func(z): return z.target == [H, 0])[0]
 	board.pick_at(zone.rect.get_center())
 	await runner._frames(1)
-	if _hand_ids() != ["soldier", "soldier"] or board.picking != null:
+	if _hand_ids() != ["soldier", "soldier"] or board.picker != null:
 		_fail("点手牌里的士兵：复制一张，实际手牌 %s" % [_hand_ids()])
 	_give(["swap"])
 	await runner._frames(1)

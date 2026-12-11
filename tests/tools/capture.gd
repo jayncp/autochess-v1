@@ -1272,7 +1272,7 @@ func _target_item_shots(manager: Node) -> void:
 	await create_timer(0.35).timeout
 	await _shot("adv_item_used")
 	page.use_item(at.call("copier_high"))
-	board.layer.point(board.slots[0].position)
+	board.picker.point(board.slots[0].position)
 	await _frames(4)
 	await _shot("adv_item_pick")
 	board.end_pick()
@@ -1298,7 +1298,7 @@ func _target_item_shots(manager: Node) -> void:
 	state = run.player
 	var book = page.board.card_at([RunState.HAND, state.hand.size() - 1])
 	page.use_item(book)
-	page.board.layer.point(page.board.slots[0].position)
+	page.board.picker.point(page.board.slots[0].position)
 	await _frames(4)
 	await _shot("adv_item_pick_book")
 	page.board.end_pick()
@@ -1381,7 +1381,7 @@ func _event_shots(manager: Node) -> void:
 	await _frames(3)
 	page.flow.event_layer.stepped.emit(0)
 	await _frames(3)
-	page.board.layer.point(page.board.slots[0].position + Vector2(-60, 20))
+	page.board.picker.point(page.board.slots[0].position + Vector2(-60, 20))
 	await _frames(4)
 	await _shot("adv_event_pick")
 	page.board.end_pick(false)

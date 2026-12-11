@@ -278,7 +278,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if global_var.touch or not (event is InputEventKey and event.pressed and not event.echo):
 		return
-	if Modal.top(get_tree()) or board.card_being_dragged or board.picking != null:
+	if Modal.top(get_tree()) or board.card_being_dragged or board.picker != null:
 		return
 	var card = board.hovered if board.hovered and is_instance_valid(board.hovered) else null
 	var at: Array = board.place_of(card) if card else []
@@ -350,7 +350,7 @@ func use_item(card) -> void:
 		return
 	var id: String = card.card_id
 	if ItemDB.item(id).kind == "target":
-		board.start_pick(card)
+		board.aim_item(card)
 		return
 	var from := Rect2(card.global_position - card.face.get_size() / 2, card.face.get_size())
 	var out := state.use(at[1])
@@ -505,7 +505,7 @@ func _rewind() -> void:
 
 ## 进这一页（读档回来）、打完回来时天赋还没选、事件没处理完：自动打开在等的那一层（点选目标时不打开事件的）
 func _auto_open() -> void:
-	if Modal.top(get_tree()) != null or _waiting() == "event" and board.picking != null:
+	if Modal.top(get_tree()) != null or _waiting() == "event" and board.picker != null:
 		return
 	_open_waiting()
 
