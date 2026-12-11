@@ -1,6 +1,6 @@
 # 冒险模式的规则
 
-> 活文档（草稿，等用户定稿）：冒险模式现在的规则，按玩家看到的写。
+> 活文档：冒险模式现在的规则，按玩家看到的写。
 > - 为什么这么设计：[game-design.md](game-design.md) 第 6 节
 > - 经济的规则和数：[economy.md](economy.md)；觉醒：[awakening.md](awakening.md)；战斗：[battle-rules.md](battle-rules.md)
 > - 数据的字段：`data/README.md`；界面：[art-direction.md](art-direction.md)

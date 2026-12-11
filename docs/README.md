@@ -5,7 +5,7 @@
 | [decisions.md](decisions.md) | 已拍板的决定 | 活文档 |
 | [roadmap.md](roadmap.md) | 各阶段计划与功能待办 | 活文档 |
 | [design/game-design.md](design/game-design.md) | 游戏设计总纲：大毒盾、种族定位、平衡原则、冒险的设计理念、模式 | 活文档 |
-| [design/adventure.md](design/adventure.md) | 冒险模式的规则：一局、对手、效果牌、天赋、加成、事件、存档点和重来、对局记录（草稿，等用户定稿） | 活文档 |
+| [design/adventure.md](design/adventure.md) | 冒险模式的规则：一局、对手、效果牌、天赋、加成、事件、存档点和重来、对局记录 | 活文档 |
 | [design/battle-rules.md](design/battle-rules.md) | 战斗规则规范：术语、卡牌和装备、流程、时点内的结算、伤害、技能一览、卡面文字（含待实现标记） | 活文档 |
 | [design/card-design.md](design/card-design.md) | 卡牌数值：平衡的验收标准、建模方法、装备衍生 | 活文档 |
 | [design/levels.md](design/levels.md) | 现有关卡的数据与解（两关都待重做） | 活文档 |
