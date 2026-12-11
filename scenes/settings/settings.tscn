@@ -42,8 +42,6 @@ color = Color(0.024, 0.031, 0.078, 0.72)
 
 [node name="Head" type="HBoxContainer" parent="."]
 layout_mode = 0
-offset_left = 30.0
-offset_top = 16.0
 theme_override_constants/separation = 22
 
 [node name="BackButton" type="Button" parent="Head"]

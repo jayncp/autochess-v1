@@ -195,7 +195,7 @@ var debt := false
 var pool: CardPool
 ## 商店：角色格在前、装备格在后，每格是卡牌 id 或 ""（买走了、刷不出）
 var shop: Array = []
-## 这一批刷出来时每格这种牌在牌库里的张数（含商店里的，买了不变；界面的"▮B/C"）
+## 这一批刷出来时每格这种牌在牌库里的张数（含商店里的，买了不变）。界面不用了（"▮B/C"的 B 是 stock），下次升 VERSION 时去掉
 var shop_stock: Array = []
 var locked := false
 ## 免费刷新的次数，手动刷新时先用它
@@ -441,7 +441,7 @@ func total_copies(id: String) -> int:
 	return config.copies(id)
 
 
-## 这种牌还有几张不在自己手里：牌库里剩的（负数算 0）加商店里摆着的（细看面板的"牌库"）
+## 这种牌还有几张不在自己手里：牌库里剩的（负数算 0）加商店里摆着的（商店牌下面"▮B/C"的 B、细看面板的"牌库"）
 func stock(id: String) -> int:
 	var base := CardDB.base_id(id)
 	return pool.left(base) + shop.count(base)

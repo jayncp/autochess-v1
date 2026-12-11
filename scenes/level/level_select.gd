@@ -27,9 +27,9 @@ func _ready() -> void:
 	_build_tabs()
 	_rebuild()
 	resized.connect(_layout)
-	# 左上角的返回在安全区里面
+	# 左上角的返回在安全区里面，离边和右上角的齿轮一样
 	var safe := SafeArea.margins(get_viewport())
-	$Head.position = Vector2($Head.position.x + safe.left, HitButton.top_inset() + safe.top)
+	$Head.position = Vector2(safe.left + GameMenu.GEAR_INSET.x, HitButton.top_inset() + safe.top)
 	_layout()
 
 
@@ -161,10 +161,10 @@ func _detail(level_id: String, tile: LevelTile) -> Control:
 	for i in level.enemy.size():
 		var portrait := UnitPortrait.new(level.enemy[i][0], level.enemy[i][1], i + 1)
 		var open_unit := open_detail.bind(portrait.card_id, portrait.equip_id, portrait.head)
-		_peek.watch(portrait.head, portrait.card_id, portrait.equip_id, open_unit, open_unit)
+		_peek.watch(portrait.head, portrait.card_id, portrait.equip_id, open_unit)
 		if portrait.ring:
 			var open_equip := open_detail.bind("", portrait.equip_id, portrait.ring)
-			_peek.watch(portrait.ring, "", portrait.equip_id, open_equip, open_equip)
+			_peek.watch(portrait.ring, "", portrait.equip_id, open_equip)
 		units.add_child(portrait)
 	var fade := TextureRect.new()
 	fade.texture = _fade_texture()

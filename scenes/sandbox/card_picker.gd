@@ -1,7 +1,7 @@
 class_name CardPicker
 extends PanelContainer
 ## 科研模式的选卡区：标签页分角色、装备，可以按星级、种族（只有角色）筛选，也可以搜索；下面一排卡横向滚动。
-## 点卡发出 tapped（科研模式打开细看面板，双击上场），PC 右键发出 detail_requested；按住往上拖、或者长按出了快看之后往任意方向拖，
+## 点卡、PC 右键都发出 tapped（科研模式打开细看面板，角色可以双击上场）；按住往上拖、或者长按出了快看之后往任意方向拖，
 ## 发出 drag_started（科研模式在指针处生成一张卡接着拖）。PC 悬停、手机长按快看（attach_peek 接上页面的 CardPeek）。
 ## 右上角是"觉醒"勾选块（variant_toggle：亮着时角色都显示觉醒版，点、双击、拖出来的都是觉醒牌；装备页没有它）和
 ## "我方 / 对方"的切换（SideToggle：一个按钮，底色是这一方的颜色，点一下换到另一方；双击放到哪一方，side_changed）。
@@ -11,7 +11,6 @@ extends PanelContainer
 ## 屏幕窄、搜索框不到 PHONE_SEARCH_MIN 时，勾选块收进一个"筛选"按钮（有筛选条件时金框），点开是筛选面板（FilterPanel）。
 
 signal tapped(id: String)
-signal detail_requested(id: String)
 signal drag_started(id: String)
 signal tab_changed
 signal side_changed(side: int)
@@ -309,13 +308,13 @@ class FilterPanel extends Modal:
 		queue_free()
 
 
-## 快看：悬停、长按；点一下发出 tapped，PC 右键发出 detail_requested
+## 快看：悬停、长按；点一下、PC 右键发出 tapped
 func attach_peek(peek: CardPeek) -> void:
 	_peek = peek
 	for id in _cells:
 		var character: bool = CardDB.card(id).type == "character"
 		peek.watch_with(_cells[id], func(): return [shown_id(id), ""] if character else ["", id],
-			func(): tapped.emit(shown_id(id)), func(): detail_requested.emit(shown_id(id)))
+			func(): tapped.emit(shown_id(id)))
 
 
 ## 选卡区里这张卡（双击没有空位时抖一下）；觉醒牌找它的原卡那一格

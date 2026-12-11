@@ -108,7 +108,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `economy` | 按玩家存的经济规则（开局时复制进来，现在没有东西改它） |
 | `debt` | 这个回合是不是负债（回合开始时发完钱金币还小于 0） |
 | `pool` | 牌库（每种牌剩几张，含随机数） |
-| `shop`、`shop_stock`、`locked`、`free_refreshes` | 商店的牌、这一批刷出来时牌库里各有几张、锁没锁、免费刷新的次数 |
+| `shop`、`shop_stock`、`locked`、`free_refreshes` | 商店的牌、这一批刷出来时牌库里各有几张（界面不用了，下次升版本时去掉）、锁没锁、免费刷新的次数 |
 | `hand`、`lineup` | 手牌（含效果牌）、队列，一张牌是一项（见下） |
 | `life`、`max_life` | 生命和上限 |
 | `pending_talents` | 待选的天赋，排队，先来的先选：`{stage, quality, slots}`，摆出来的 6 张，每个位置明的和盖着的 |

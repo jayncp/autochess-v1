@@ -123,6 +123,21 @@ func _finish_battle(manager: Node, button: String) -> int:
 	return winner
 
 
+## 左上角的返回离安全区的左边、右上角的齿轮离右边都是 GameMenu.GEAR_INSET.x，两个上边对齐（docs/design/ui.md 第 4 节）；没有齿轮的页面（设置）只看返回
+func _check_corners(page: Control, back: Control, label: String) -> void:
+	var safe := SafeArea.rect(page.get_viewport())
+	var left := back.get_global_rect().position.x - safe.position.x
+	if not is_equal_approx(left, GameMenu.GEAR_INSET.x):
+		_fail("%s的返回应离左边 %d，实际 %s" % [label, GameMenu.GEAR_INSET.x, left])
+	var gear := page.get_node_or_null("Gear") as Control
+	if gear == null:
+		return
+	var right := safe.end.x - gear.get_global_rect().end.x
+	if not is_equal_approx(right, GameMenu.GEAR_INSET.x) or not is_equal_approx(back.get_global_rect().position.y, gear.get_global_rect().position.y):
+		_fail("%s的齿轮应离右边 %d、和返回上边对齐，实际离右边 %s，上边 %s / %s" % [label, GameMenu.GEAR_INSET.x, right,
+			back.get_global_rect().position.y, gear.get_global_rect().position.y])
+
+
 ## 能点开细看的头像（UnitPortrait.unit，带着 unit 的标记）
 func _units_in(node: Node) -> Array:
 	return node.find_children("*", "Control", true, false).filter(func(c): return c.has_meta("unit"))

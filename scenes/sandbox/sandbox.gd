@@ -40,8 +40,7 @@ func _ready() -> void:
 	HitButton.space_column($RightColumn)
 	_picker.attach_peek(_peek)
 	GameMenu.add_gear(self, open_menu)
-	_picker.tapped.connect(open_picker_detail.bind(true))
-	_picker.detail_requested.connect(open_picker_detail)
+	_picker.tapped.connect(open_picker_detail)
 	_picker.drag_started.connect(_board.start_drag_new)
 	_picker.tab_changed.connect(refresh)
 	resized.connect(_layout)
@@ -109,10 +108,10 @@ func _on_clear_pressed() -> void:
 		clear_all()
 
 
-## 选卡区的卡的细看面板（没有按钮）；点一下打开的（double）角色可以双击上场
-func open_picker_detail(id: String, double := false) -> CardDetail:
+## 选卡区的卡的细看面板（点一下、PC 右键；没有按钮）：角色可以双击上场
+func open_picker_detail(id: String) -> CardDetail:
 	var character: bool = CardDB.card(id).type == "character"
-	var options := {"default": deploy_picked.bind(id)} if character and double else {}
+	var options := {"default": deploy_picked.bind(id)} if character else {}
 	return CardDetail.open(self, id if character else "", "" if character else id, options)
 
 

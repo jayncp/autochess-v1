@@ -81,6 +81,7 @@ func run_all(manager: Node) -> void:
 
 ## 关卡选择：同时只展开一个关卡，详情里是它的敌方阵容
 func _check_level_select(select: Node) -> void:
+	_check_corners(select, select.get_node("Head/BackButton"), "[smoke-levels] 关卡选择")
 	var ids: Array = LevelDB.all().keys()
 	for id in [ids[0], ids[-1]]:
 		select.toggle_level(id)
@@ -248,8 +249,17 @@ func _check_setup_detail(setup: Node) -> void:
 		await _frames(1)
 		if s[1].card_in_slot != null or _hand_card(setup, "vulture") == null:
 			fail.call("“回手牌”后第 2 位应空着、秃鹫回到手牌")
+	# 带装备的角色（场上的、手牌里的）拖起来，手牌那一排写"拆开放回手牌"（松在那里会拆开）
+	var hand_label := func(card: Node) -> String:
+		cards.start_drag(card)
+		cards.drag_to(s[2].global_position)
+		var label: String = _lit_zones(cards, s).get("hand", "")
+		cards.cancel_drag()
+		return label
 	# 带装备的手牌：半精灵人装上战旗，再被秃鹫占位，整张回手
 	_place(setup, _hand_card(setup, "war_banner"), s[0])
+	if hand_label.call(s[0].card_in_slot) != "ui.drop.split_hand":
+		fail.call("拖场上带装备的角色，手牌那一排应写“拆开放回手牌”")
 	_place(setup, _hand_card(setup, "vulture"), s[0])
 	await _frames(1)
 	var combined: Node = null
@@ -261,6 +271,9 @@ func _check_setup_detail(setup: Node) -> void:
 		return
 	if combined.behind == null or combined.behind.position != Vector2(combined.BEHIND, -combined.BEHIND):
 		fail.call("手牌里带装备的角色后面应叠着装备牌、往右上错开")
+	if hand_label.call(combined) != "ui.drop.split_hand":
+		fail.call("拖手牌里带装备的角色，手牌那一排应写“拆开放回手牌”")
+	await _frames(1)
 	detail = tap.call(combined)
 	found = buttons.call(detail)
 	if found.keys() != ["ui.level_setup.deploy", "ui.level_setup.split"]:

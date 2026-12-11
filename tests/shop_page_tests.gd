@@ -84,7 +84,7 @@ func _check_start() -> void:
 	for i in state.shop.size():
 		var offer: ShopOffer = board.shop_cards[i].offer
 		var id: String = state.shop[i]
-		var expect := [state.buy_cost(id), state.owned(id), state.shop_stock[i], state.total_copies(id), state.can_buy(i) == "no_gold"]
+		var expect := [state.buy_cost(id), state.owned(id), state.stock(id), state.total_copies(id), state.can_buy(i) == "no_gold"]
 		if [offer.price, offer.owned, offer.stock, offer.total, offer.poor] != expect:
 			_fail("商店第 %d 格的标注应是 %s，实际 %s" % [i + 1, expect, [offer.price, offer.owned, offer.stock, offer.total, offer.poor]])
 
@@ -108,6 +108,36 @@ func _check_buy() -> void:
 		_fail("点商店的牌应买进手牌、那一格空着，实际手牌 %s、商店 %s" % [_hand_ids(), state.shop])
 	if board.hand_node.player_hand.size() != 1 or board.hand_node.player_hand[0].card_id != "tiger":
 		_fail("买来的牌应出现在手牌里")
+	state.gold = 30
+	page.refresh()
+	await _check_stock()
+
+
+## 商店牌下面的"▮B/C"：B 是牌库现在的张数（同细看面板的"牌库"），买走一张同样的少一、卖回去多一；做完摆回原来的商店
+func _check_stock() -> void:
+	var shop := state.shop.duplicate()
+	_stock_shop(state, ["soldier", "soldier"] + shop.slice(2))
+	page.refresh()
+	var stock := func() -> Array:
+		var detail: CardDetail = board.open_detail(board.shop_cards[1])
+		var pair := [board.shop_cards[1].offer.stock, detail.status_for.call("soldier").stock]
+		detail.free()
+		return pair
+	var before: int = state.stock("soldier")
+	var got: Array = stock.call()
+	if got != [before, before]:
+		_fail("商店牌的 B、细看面板的牌库应都是 %d，实际 %s" % [before, got])
+	board.tap_card(board.shop_cards[0])
+	await _frames(1)
+	got = stock.call()
+	if got != [before - 1, before - 1]:
+		_fail("买走一张同样的牌，另一张的 B 和细看面板应都少一（%d），实际 %s" % [before - 1, got])
+	_drag(board, board.hand_node.player_hand[1], board.sell_rect.get_center())
+	await _frames(1)
+	got = stock.call()
+	if _hand_ids() != ["tiger"] or got != [before, before]:
+		_fail("卖掉买来的那张，B 和细看面板应回到 %d，实际手牌 %s、%s" % [before, _hand_ids(), got])
+	_stock_shop(state, shop)
 	state.gold = 30
 	page.refresh()
 
@@ -153,9 +183,12 @@ func _check_drags() -> void:
 	await _frames(1)
 	if state.lineup_slots[1].get("card") != "pixie" or state.lineup_slots[3].get("card") != "tiger":
 		_fail("场上的角色拖到有人的卡位应互换")
-	# 手牌里带装备的角色拖回场上，再拖到手牌区：拆开成两张
+	# 手牌里带装备的角色拖回场上，再拖到手牌区：拆开成两张（手牌那一排写"拆开放回手牌"）
 	_drag(board, board.hand_node.player_hand[0], board.slots[0].position)
 	await _frames(1)
+	got = _zones(board.slots[0].card_in_slot)
+	if got.get("hand") != "ui.drop.split_hand":
+		_fail("拖场上带装备的角色，手牌那一排应写“拆开放回手牌”，实际 %s" % got.get("hand"))
 	_drag(board, board.slots[0].card_in_slot, board.hand_zone.get_center())
 	await _frames(1)
 	if _hand_ids() != ["soldier", "lionheart"]:
@@ -189,6 +222,9 @@ func _check_drags() -> void:
 	for where in split_at:
 		equip.call()
 		if where == "手牌区":
+			got = _zones(board.hand_node.player_hand[0])
+			if got.get("hand") != "ui.drop.split_hand":
+				_fail("拖手牌里带装备的角色，手牌那一排应写“拆开放回手牌”，实际 %s" % got.get("hand"))
 			board.tap_card(board.hand_node.player_hand[0])
 			var details := page.find_children("*", "CardDetail", true, false)
 			if state.hand.size() != 1 or details.size() != 1:
