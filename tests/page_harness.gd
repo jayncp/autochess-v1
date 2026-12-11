@@ -3,6 +3,7 @@ extends RefCounted
 ## 鼠标的点击，拖动和亮着的区域，单人模式的选择框、开一局进备战页面、冒险的战斗打完，能点开细看的头像，换对局记录的目录。
 ## 各页面测试的入口叫 run_all。
 
+const Harness := preload("res://tests/battle_harness.gd")
 const TestFiles := preload("res://tests/test_files.gd")
 
 ## 入口（run_tests.gd，SceneTree）：等帧、计时器、根节点都问它
@@ -134,3 +135,102 @@ func _use_records(dir: String) -> void:
 
 func _restore_records() -> void:
 	RunRecord.dir = _dir_before
+
+
+## 细看面板打开后紧接着在同一位置再点一下（双击的第二下）
+func _second_tap(detail: CardDetail) -> void:
+	detail._input(_left(true))
+
+
+## 拖动层里亮着的区域和动作名应是 expect（卡位按在 slots 里的序号，一排按 target）
+func _expect_zones(board: Node, slots: Array, expect: Dictionary, label: String) -> void:
+	if board.layer == null:
+		failures.append("[smoke-drag] %s：没有打开拖动层" % label)
+		return
+	var got := _lit_zones(board, slots)
+	if got != expect:
+		failures.append("[smoke-drag] %s：期望 %s，实际 %s" % [label, expect, got])
+
+
+## 紧凑模式：设置里的值和页面的布局（队列是不是紧凑卡）
+func _expect_compact(scene: Node, on: bool, label: String) -> void:
+	var board: Node = scene.get_node("advanced_card_manager") if scene.has_node("advanced_card_manager") else scene.get_node("board")
+	if GameSettings.compact != on or board.lineup_look[1] != on:
+		failures.append("[smoke-compact] %s：紧凑模式应是 %s，实际设置 %s、队列 %s" % [label, on, GameSettings.compact, board.lineup_look[1]])
+
+
+## 在页面的齿轮菜单里切紧凑模式：立刻存进设置文件
+func _toggle_compact(page: Node) -> void:
+	var menu: GameMenu = page.open_menu()
+	var item: Button = menu.find_child("Compact", true, false)
+	if item == null:
+		failures.append("[smoke-compact] %s 的菜单里应有紧凑模式" % page.name)
+		menu.close()
+		return
+	var on := not GameSettings.compact
+	item.pressed.emit()
+	menu.close()
+	GameSettings.load()
+	if GameSettings.compact != on:
+		failures.append("[smoke-compact] 菜单里切了紧凑模式应立刻存进设置文件")
+
+
+## 模拟玩家点击：开始战斗 → 跳过 → 等结束 → 返回；开战速度是默认值，速度按钮按顺序循环。返回胜负
+func _play_battle_and_return(manager: Node) -> int:
+	await _frames(2)
+	var battle_manager: Node = manager.get_node("main/battle_manager")
+	if battle_manager.battle_speed != GameSettings.speed:
+		failures.append("[smoke-battle] 开战速度应是默认的 %s×，实际 %s×" % [GameSettings.speed, battle_manager.battle_speed])
+	# 默认速度在上面的设置里改成了 0.5×；按一圈速度按钮回到 0.5×
+	var speed_button: Button = manager.get_node("main/Controls/SpeedButton")
+	var shown: Array[String] = []
+	for i in GameSettings.SPEEDS.size():
+		battle_manager._on_speed_button_pressed()
+		shown.append(speed_button.text)
+	if shown != ["1×", "2×", "5×", "20×", "0.5×"] or battle_manager.battle_speed != 0.5:
+		failures.append("[smoke-battle] 速度按钮应按 1×、2×、5×、20×、0.5× 循环，实际 %s" % [shown])
+	battle_manager._on_start_battle_pressed_battle()
+	await _frames(2)
+	battle_manager._on_skip_button_pressed()
+	while battle_manager.winner == 0:
+		await runner.process_frame
+	_check_replay(battle_manager, "smoke-battle")
+	var winner: int = battle_manager.winner
+	battle_manager._on_start_battle_pressed_battle()
+	await _frames(2)
+	return winner
+
+
+## 场景里显示的胜负和双方幸存单位的战力，应与 BattleSim 的结果一致
+func _check_replay(battle_manager: Node, label: String) -> void:
+	var lineups: Dictionary = battle_manager.get_parent().options.lineups
+	var expected := Harness.run(lineups[1], lineups[2])
+	var shown := {"winner": battle_manager.winner}
+	for side in [1, 2]:
+		shown["p%d" % side] = battle_manager.player_battle_fields[side].map(func(card): return [card.card_id, card.face.live.strength])
+	if not Harness.same(shown, expected):
+		failures.append("[%s] 场景显示 %s，BattleSim 结果 %s" % [label, shown, Harness.outcome(expected)])
+	# 技能在战斗中会变（获得、清除、改数值、复制、庇护消耗）：幸存的卡显示的技能和 BattleSim 结束时一样
+	var sim := BattleSim.new(lineups[1], lineups[2])
+	sim.run()
+	for side in [1, 2]:
+		var cards: Array = battle_manager.player_battle_fields[side]
+		for n in mini(cards.size(), sim.fields[side].size()):
+			var live: Dictionary = cards[n].face.live
+			var unit = sim.fields[side][n]
+			if live.base_skills != unit.base_skills or live.special_skills != unit.special_skills:
+				failures.append("[%s] %s 显示的技能 %s %s，BattleSim 是 %s %s" % [label, unit.uid, live.base_skills, live.special_skills,
+					unit.base_skills, unit.special_skills])
+	# 中间一带显示胜负（我方是下面一排，即 p2）
+	var result: String = battle_manager.get_parent().get_node("%Result").text
+	var word: String = tr({1: "ui.battle.lose", 2: "ui.battle.win", 3: "ui.battle.draw"}[expected.winner])
+	if result != word:
+		failures.append("[%s] 应显示%s，实际 %s" % [label, word, result])
+	# 点卡查看：大卡和场上的一样（当前战斗力）
+	var survivors: Array = battle_manager.player_battle_fields[1] + battle_manager.player_battle_fields[2]
+	if not survivors.is_empty():
+		var detail: CardDetail = battle_manager.get_node("../cards").open_detail(survivors[0])
+		var big: CardFace = detail.find_children("*", "CardFace", true, false)[0]
+		if big.live.strength != survivors[0].face.live.strength:
+			failures.append("[%s] 点卡查看的战斗力 %s，场上 %s" % [label, big.live.strength, survivors[0].face.live.strength])
+		detail.free()
