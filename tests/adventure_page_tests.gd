@@ -555,8 +555,8 @@ func _check_talent() -> void:
 		_fail("天赋卡应写 TalentDB.desc 的说明")
 	if under and (not layer.slots[0].has("under") or layer.slots[0].under.talent != ""):
 		_fail("盖着的那张应露出背面")
-	if not card.size.is_equal_approx(TalentLayer.card_size(layer.size, SafeArea.margins(layer.get_viewport()), global_var.touch)):
-		_fail("天赋卡应是 TalentLayer.card_size 的大小，实际 %s" % card.size)
+	if not card.size.is_equal_approx(FoldLayer.card_size(layer.size, SafeArea.margins(layer.get_viewport()), global_var.touch)):
+		_fail("天赋卡应是 FoldLayer.card_size 的大小，实际 %s" % card.size)
 	layer.find_child("Discard0", true, false).pressed.emit()
 	await runner._frames(1)
 	if state.talent_offer().slots[0].has(first) or (under and layer.slots[0].card.talent != under):

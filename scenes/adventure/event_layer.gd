@@ -1,94 +1,53 @@
 class_name EventLayer
-extends Modal
-## 特殊事件的弹窗（docs/plans/events.md 第 6 节，和选天赋的弹窗 TalentLayer 同一个样子和位置，没有样稿）：整屏压暗的一层，盖在备战页面上。
-## - 左上角标题"特殊事件"，旁边写第几回合；右上角的齿轮还在最上面（盖在页面的齿轮上，打开页面的同一个菜单）。
+extends FoldLayer
+## 特殊事件的弹窗（docs/plans/events.md 第 6 节，和选天赋的弹窗 TalentLayer 同一个样子和位置，没有样稿）：可以收起的弹窗
+## （FoldLayer：标题、收起、齿轮、压暗）。
+## - 左上角标题"特殊事件"，旁边写第几回合。
 ## - 还没选：两张事件卡（EventCard，和天赋卡一样大）并排居中，点一张就是选它（chose；魔鬼交易、精英由页面先确认一次）。
 ## - 选了之后：左边是这张事件卡（不能点），右边是这个事件自己的内容：几个选项（补给的五样、特训的三样），或一个"选择目标"
 ##   （复制；变化、熔炼旁边写"还能做 N 次"，熔炼是"选两张牌"）。一个选项一行：左边按钮，右边一句（能办的写给什么，补给；
 ##   不能办的灰着、写原因，问 RunState.can_event_option）。点一个是 stepped(选项)，选目标由页面做。内容的右上角是"放弃"
 ##   （一步都没办）或"完成"（办过一步），点了是 finished（放弃的确认由页面做）。内容比卡高时往上下伸，不出安全区。
-## - 收起：右下角主按钮的位置是"收起"，点压暗的空白处、Esc 也是；收起就是关掉这一层，状态不变。
-## 数都问 RunState，这里只排。
 
 signal chose(index: int)
 signal stepped(option: int)
 signal finished
 
-const DIM := TalentLayer.DIM
-## 两张卡之间、卡和内容之间的空；内容那一列的宽是卡宽的几倍、按钮占这一列的几成；选项按钮的高、行间距（PC、手机：手机上点击范围 110 不重叠）
-const GAP := {false: 90.0, true: 110.0}
+## 内容那一列的宽是卡宽的几倍、按钮占这一列的几成；选项按钮的高、行间距（PC、手机：手机上点击范围 110 不重叠）
 const PANEL_W := 1.3
 const BUTTON_W := 0.48
 const OPTION_H := {false: 70.0, true: 96.0}
 const ROW_GAP := {false: 12.0, true: 18.0}
 
-var state: RunState
-## 右下角的"收起"（盖在 main 上）
-var fold_button := UiButton.new()
-## 页面的主按钮："收起"按它的位置和大小摆
-var main: Control
 ## 摆出的两张卡（还没选时），选了之后是那一张
 var cards: Array[EventCard] = []
 ## 选了之后右边的内容：选项按钮、放弃或完成
 var options: Array[UiButton] = []
 var end_button: UiButton
 var _panel := VBoxContainer.new()
-var _head := HBoxContainer.new()
-var _round := Label.new()
 
 
 ## 打开：盖在 page 上；main 是页面的主按钮（"收起"摆在它的位置），open_menu 是齿轮打开的菜单
 static func open(page: Control, state_: RunState, main_: Control, open_menu: Callable) -> EventLayer:
 	var layer := EventLayer.new()
-	layer.state = state_
-	layer.main = main_
-	layer._build()
-	page.add_child(layer)
-	GameMenu.add_gear(layer, open_menu)
-	layer.show_state(state_)
+	layer._open(page, state_, main_, open_menu, "ui.event.title")
 	return layer
 
 
-func _build() -> void:
-	_head.mouse_filter = MOUSE_FILTER_IGNORE
-	_head.add_theme_constant_override("separation", 22)
-	_head.add_child(UiLabel.title("ui.event.title", 46))
-	_round.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
-	_round.add_theme_font_override("font", UiStyle.SANS_MEDIUM)
-	_round.add_theme_font_size_override("font_size", 28)
-	_round.add_theme_color_override("font_color", Color(1, 0.94, 0.84, 0.75))
-	_round.size_flags_vertical = SIZE_SHRINK_CENTER
-	_head.add_child(_round)
-	add_child(_head)
+## 选了之后右边的内容（在标题和收起之间）
+func _build_content() -> void:
 	_panel.mouse_filter = MOUSE_FILTER_IGNORE
 	_panel.add_theme_constant_override("separation", int(ROW_GAP[global_var.touch]))
 	add_child(_panel)
-	fold_button.name = "Fold"
-	fold_button.text = "ui.adventure.fold"
-	fold_button.touch_hit = true
-	fold_button.pressed.connect(close)
-	add_child(fold_button)
-	resized.connect(_queue_layout)
-	if main:
-		main.item_rect_changed.connect(_queue_layout)
-		main.get_parent().item_rect_changed.connect(_queue_layout)
-
-
-func _ready() -> void:
-	_queue_layout()
-
-
-func _queue_layout() -> void:
-	_layout.call_deferred()
 
 
 ## 按现在要处理的事件重画（没有事件时不动，页面会关掉这一层）
-func show_state(state_: RunState) -> void:
+func show_state(state_: RunState, _events: Array = []) -> void:
 	state = state_
 	var offer := state.event_offer()
 	if offer.is_empty():
 		return
-	_round.text = tr("ui.event.round") % state.turn
+	_sub.text = tr("ui.event.round") % state.turn
 	for card in cards:
 		remove_child(card)
 		card.queue_free()
@@ -113,10 +72,7 @@ func show_state(state_: RunState) -> void:
 		cards.append(card)
 		_build_panel(offer)
 	# 齿轮、收起在最上面
-	move_child(fold_button, -1)
-	var gear := get_node_or_null("Gear")
-	if gear:
-		move_child(gear, -1)
+	_raise_controls()
 	_layout()
 
 
@@ -178,34 +134,18 @@ func _note(def: Dictionary, option: Dictionary, why: String, offer: Dictionary) 
 	return ["", Color.WHITE]
 
 
-## 点压暗的空白处（不在卡和右边的内容上）是收起
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		for card in cards:
-			if card.get_rect().has_point(event.position):
-				return
-		if _panel.get_children() and _panel.get_rect().grow(20).has_point(event.position):
-			return
-		close()
+## 点在卡和右边的内容上不收起
+func _keeps(p: Vector2) -> bool:
+	return cards.any(func(card): return card.get_rect().has_point(p)) or _panel.get_children() and _panel.get_rect().grow(20).has_point(p)
 
 
-func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), DIM)
-
-
-## 标题在左上角，收起在页面主按钮的位置；卡（和天赋卡一样大）在安全区里水平居中，上下在标题和屏幕底之间居中；
+## 标题、收起（FoldLayer）；卡（和天赋卡一样大）在安全区里水平居中，上下在标题和屏幕底之间居中；
 ## 选了之后卡在左边、内容在右边
 func _layout() -> void:
+	super()
 	var touch: bool = global_var.touch
 	var safe := SafeArea.margins(get_viewport())
-	_head.position = Vector2(safe.left + GameMenu.GEAR_INSET.x, HitButton.top_inset() + safe.top)
-	_head.size = _head.get_combined_minimum_size()
-	if is_instance_valid(main):
-		var rect := main.get_global_rect()
-		fold_button.position = rect.position - global_position
-		fold_button.size = rect.size
-		fold_button.add_theme_font_size_override("font_size", main.get_theme_font_size("font_size"))
-	var card := TalentLayer.card_size(size, safe, touch)
+	var card := card_size(size, safe, touch)
 	var gap: float = GAP[touch]
 	var chosen := _panel.get_child_count() > 0
 	var panel_w := card.x * PANEL_W
