@@ -210,15 +210,10 @@ func _block(line: Color) -> PanelContainer:
 
 
 func _button(key: String, icon: Texture2D, primary: bool) -> UiButton:
-	var button := UiButton.new()
-	button.text = key
+	var button := UiButton.make(key, &"PrimaryButton" if primary else &"", Vector2(300, HitButton.PHONE_PRIMARY if global_var.touch else 84.0), 34)
 	button.icon = icon
-	button.custom_minimum_size = Vector2(300, HitButton.PHONE_PRIMARY if global_var.touch else 84.0)
-	button.add_theme_font_size_override("font_size", 34)
 	button.touch_hit = true
 	button.focus_mode = FOCUS_NONE
-	if primary:
-		button.theme_type_variation = &"PrimaryButton"
 	return button
 
 

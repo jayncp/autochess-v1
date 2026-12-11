@@ -14,6 +14,18 @@ const SIZE := 10.0
 @export var touch_hit := false
 
 
+## 代码里搭一个按钮：文字（翻译 key）、底板的样式（空的是普通的 Button）、最小的大小、字号（0 是主题的字号）。
+## 点击范围、焦点、图标、名字由调用的地方各自设
+static func make(text_: String, style := &"", min_size := Vector2.ZERO, font_size := 0) -> UiButton:
+	var button := UiButton.new()
+	button.text = text_
+	button.theme_type_variation = style
+	button.custom_minimum_size = min_size
+	if font_size:
+		button.add_theme_font_size_override("font_size", font_size)
+	return button
+
+
 func _has_point(point: Vector2) -> bool:
 	return HitButton.hit_rect(self, touch_hit).has_point(point)
 

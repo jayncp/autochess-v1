@@ -126,15 +126,12 @@ func _build_panel(offer: Dictionary) -> void:
 	var top := HBoxContainer.new()
 	top.alignment = BoxContainer.ALIGNMENT_END
 	top.mouse_filter = MOUSE_FILTER_IGNORE
-	end_button = UiButton.new()
-	end_button.name = "End"
 	var stop: bool = offer.steps > 0
-	end_button.text = "ui.event.done" if stop else "ui.event.skip"
-	end_button.theme_type_variation = &"PrimaryButton" if stop else &"DangerButton"
+	end_button = UiButton.make("ui.event.done" if stop else "ui.event.skip", &"PrimaryButton" if stop else &"DangerButton",
+		Vector2(200, OPTION_H[global_var.touch]), 28)
+	end_button.name = "End"
 	end_button.disabled = state.can_skip_event() != ""
 	end_button.touch_hit = true
-	end_button.custom_minimum_size = Vector2(200, OPTION_H[global_var.touch])
-	end_button.add_theme_font_size_override("font_size", 28)
 	end_button.pressed.connect(func(): finished.emit())
 	top.add_child(end_button)
 	_panel.add_child(top)
@@ -144,12 +141,10 @@ func _build_panel(offer: Dictionary) -> void:
 		var row := HBoxContainer.new()
 		row.mouse_filter = MOUSE_FILTER_IGNORE
 		row.add_theme_constant_override("separation", 20)
-		var button := UiButton.new()
+		var button := UiButton.make("", &"", Vector2(0, OPTION_H[global_var.touch]), 28)
 		button.name = "Option%d" % k
 		button.touch_hit = true
-		button.custom_minimum_size = Vector2(0, OPTION_H[global_var.touch])
 		button.size_flags_vertical = SIZE_SHRINK_CENTER
-		button.add_theme_font_size_override("font_size", 28)
 		if def.has("options"):
 			button.text = tr("event_option.%s.%s" % [def.id, option.id])
 			button.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED

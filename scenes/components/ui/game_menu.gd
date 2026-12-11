@@ -97,17 +97,12 @@ func _build(compact_item: bool, back_key: String, back_icon: Texture2D) -> void:
 
 ## 一个大按钮：图标加文字
 func _item(key: String, icon: Texture2D, action: Callable, primary := false) -> UiButton:
-	var button := UiButton.new()
+	var button := UiButton.make(key, &"PrimaryButton" if primary else &"", Vector2(ITEM_WIDTH, ITEM_HEIGHT[global_var.touch]), 30)
 	button.name = key.get_slice(".", 2).capitalize().replace(" ", "")
-	button.text = key
 	button.icon = icon
 	button.expand_icon = false
 	button.add_theme_constant_override("icon_max_width", 32)
 	button.add_theme_constant_override("h_separation", 18)
-	button.custom_minimum_size = Vector2(ITEM_WIDTH, ITEM_HEIGHT[global_var.touch])
-	button.add_theme_font_size_override("font_size", 30)
 	button.focus_mode = FOCUS_NONE
-	if primary:
-		button.theme_type_variation = &"PrimaryButton"
 	button.pressed.connect(action)
 	return button

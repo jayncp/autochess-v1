@@ -172,12 +172,8 @@ func _group(key: String, buttons: Array) -> HBoxContainer:
 
 func _button(key: String, action: Callable) -> UiButton:
 	var touch: bool = global_var.touch
-	var button := UiButton.new()
+	var button := UiButton.make(key, &"SmallButton", Vector2(0, BUTTON_H[touch]), 28 if touch else 22)
 	button.name = key.get_slice(".", 2).to_pascal_case()
-	button.theme_type_variation = &"SmallButton"
-	button.text = key
-	button.custom_minimum_size = Vector2(0, BUTTON_H[touch])
-	button.add_theme_font_size_override("font_size", 28 if touch else 22)
 	button.add_theme_constant_override("h_separation", 10)
 	button.touch_hit = true
 	button.focus_mode = FOCUS_NONE

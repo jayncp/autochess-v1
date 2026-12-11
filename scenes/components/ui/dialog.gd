@@ -103,12 +103,7 @@ static func frame(overlay: Control, title: String, width: float) -> VBoxContaine
 
 
 func _button(key: String, primary: bool, confirmed: bool) -> UiButton:
-	var button := UiButton.new()
-	button.text = key
-	button.custom_minimum_size = Vector2(200, 74)
-	button.add_theme_font_size_override("font_size", 30)
-	if primary:
-		button.theme_type_variation = &"PrimaryButton"
+	var button := UiButton.make(key, &"PrimaryButton" if primary else &"", Vector2(200, 74), 30)
 	button.pressed.connect(_close.bind(confirmed))
 	return button
 

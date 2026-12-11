@@ -169,12 +169,9 @@ func _build_head() -> void:
 	_head.add_child(_count)
 	add_child(_head)
 	if not OS.has_feature("mobile"):
-		_folder = UiButton.new()
+		_folder = UiButton.make("ui.records.open_folder", &"SmallButton", Vector2(0, 58))
 		_folder.name = "OpenFolder"
-		_folder.theme_type_variation = &"SmallButton"
-		_folder.text = "ui.records.open_folder"
 		_folder.icon = FOLDER
-		_folder.custom_minimum_size = Vector2(0, 58)
 		_folder.focus_mode = FOCUS_NONE
 		_folder.pressed.connect(open_folder)
 		add_child(_folder)

@@ -241,10 +241,7 @@ func _hint(key: String) -> Label:
 
 
 func _button(key: String, action: Callable) -> UiButton:
-	var button := UiButton.new()
-	button.theme_type_variation = &"SmallButton"
-	button.text = key
-	button.custom_minimum_size.y = 58
+	var button := UiButton.make(key, &"SmallButton", Vector2(0, 58))
 	button.size_flags_vertical = SIZE_SHRINK_CENTER
 	button.pressed.connect(action)
 	return button

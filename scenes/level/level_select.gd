@@ -177,11 +177,7 @@ func _detail(level_id: String, tile: LevelTile) -> Control:
 	bar.changed.connect(func(): fade.visible = bar.max_value > bar.page)
 	row.add_child(strip)
 
-	var enter := UiButton.new()
-	enter.theme_type_variation = &"PrimaryButton"
-	enter.text = "ui.level_select.enter"
-	enter.custom_minimum_size = Vector2(250, 80)
-	enter.add_theme_font_size_override("font_size", 30)
+	var enter := UiButton.make("ui.level_select.enter", &"PrimaryButton", Vector2(250, 80), 30)
 	enter.size_flags_vertical = SIZE_SHRINK_CENTER
 	enter.pressed.connect(enter_level.bind(level_id))
 	row.add_child(enter)

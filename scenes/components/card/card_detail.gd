@@ -646,13 +646,8 @@ func _actions() -> HBoxContainer:
 	for action in actions:
 		var column := VBoxContainer.new()
 		column.add_theme_constant_override("separation", 8)
-		var button := UiButton.new()
-		button.text = action.text
-		button.custom_minimum_size = Vector2(width, 84)
-		button.add_theme_font_size_override("font_size", 32)
+		var button := UiButton.make(action.text, &"PrimaryButton" if action.primary else &"", Vector2(width, 84), 32)
 		button.disabled = action.disabled
-		if action.primary:
-			button.theme_type_variation = &"PrimaryButton"
 		button.pressed.connect(func():
 			close()
 			action.on_press.call())

@@ -137,11 +137,8 @@ func _build_row(i: int) -> Dictionary:
 	if view:
 		info.add_child(_picked_tag())
 	else:
-		var button := UiButton.new()
+		var button := UiButton.make("ui.adventure.pick_this", &"PrimaryButton", Vector2(INFO[touch], HitButton.PHONE_BUTTON if touch else 76.0))
 		button.name = "Pick%d" % i
-		button.text = "ui.adventure.pick_this"
-		button.theme_type_variation = &"PrimaryButton"
-		button.custom_minimum_size = Vector2(INFO[touch], HitButton.PHONE_BUTTON if touch else 76.0)
 		button.touch_hit = true
 		var why := run.can_pick(i)
 		button.disabled = why != ""

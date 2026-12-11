@@ -222,12 +222,9 @@ func _build_summary() -> TilePanel:
 	track.size_flags_horizontal = SIZE_EXPAND_FILL
 	track.size_flags_vertical = SIZE_SHRINK_CENTER
 	top.add_child(track)
-	var share_button := UiButton.new()
+	var share_button := UiButton.make("ui.records.share", &"", Vector2(170, HitButton.PHONE_BUTTON if global_var.touch else 66.0), 26)
 	share_button.name = "Share"
-	share_button.text = "ui.records.share"
 	share_button.icon = SHARE
-	share_button.custom_minimum_size = Vector2(170, HitButton.PHONE_BUTTON if global_var.touch else 66.0)
-	share_button.add_theme_font_size_override("font_size", 26)
 	share_button.touch_hit = true
 	share_button.focus_mode = FOCUS_NONE
 	share_button.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -392,13 +389,9 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 
 ## 最右边那一列的一个按钮；compact 是开发模式（几个叠在一起，PC 上矮一点）
 func _action_button(name_: String, key: String, compact: bool) -> UiButton:
-	var button := UiButton.new()
+	var height: float = HitButton.PHONE_BUTTON if global_var.touch else 42.0 if compact else 58.0
+	var button := UiButton.make(key, &"SmallButton", Vector2(0, height), 20 if compact and not global_var.touch else 0)
 	button.name = name_
-	button.theme_type_variation = &"SmallButton"
-	button.text = key
-	button.custom_minimum_size.y = HitButton.PHONE_BUTTON if global_var.touch else 42.0 if compact else 58.0
-	if compact and not global_var.touch:
-		button.add_theme_font_size_override("font_size", 20)
 	button.touch_hit = true
 	button.focus_mode = FOCUS_NONE
 	return button

@@ -150,10 +150,7 @@ func _show_notes(lines: Array) -> void:
 
 
 func _button(key: String, action: Callable) -> UiButton:
-	var button := UiButton.new()
-	button.text = key
-	button.custom_minimum_size = Vector2(200, 74)
-	button.add_theme_font_size_override("font_size", 30)
+	var button := UiButton.make(key, &"", Vector2(200, 74), 30)
 	button.pressed.connect(action)
 	return button
 

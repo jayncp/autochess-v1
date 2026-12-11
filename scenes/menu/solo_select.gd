@@ -269,11 +269,6 @@ func _separator() -> ColorRect:
 
 
 func _button(key: String, primary: bool) -> UiButton:
-	var button := UiButton.new()
-	button.text = key
-	button.custom_minimum_size = Vector2(260, HitButton.PHONE_BUTTON if global_var.touch else 74.0)
-	button.add_theme_font_size_override("font_size", 30)
+	var button := UiButton.make(key, &"PrimaryButton" if primary else &"", Vector2(260, HitButton.PHONE_BUTTON if global_var.touch else 74.0), 30)
 	button.touch_hit = true
-	if primary:
-		button.theme_type_variation = &"PrimaryButton"
 	return button

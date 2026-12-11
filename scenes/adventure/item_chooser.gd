@@ -200,13 +200,10 @@ func _build() -> void:
 	scroll.add_child(grid)
 	var width: float = (WIDTH[touch] - 160 - 20) / _columns - 16
 	for entry in _entries:
-		var button := UiButton.new()
+		var button := UiButton.make(entry.text, &"", Vector2(width, BUTTON_H[touch]), 26 if touch else 22)
 		button.name = entry.id
 		button.set_meta("entry", entry)
-		button.text = entry.text
 		button.disabled = entry.get("disabled", false)
-		button.custom_minimum_size = Vector2(width, BUTTON_H[touch])
-		button.add_theme_font_size_override("font_size", 26 if touch else 22)
 		button.touch_hit = true
 		button.focus_mode = FOCUS_NONE
 		if entry.has("icon"):
