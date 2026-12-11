@@ -297,3 +297,74 @@ PR 4 的分工：`design/adventure.md` 和总纲里冒险的设计理念是设�
 - 演示八份逐字相同；统计除了用时那一行逐字相同；构造对局的输出相同；当前格式的记录、`current.json` 重演都对上，`run-record` 的输出除了上面说的精英那一行相同；`run.json` 读得出、读回来再写和文件里的一样。
 - 测试每一组的组数、条数（汇总行）和清理之前一样；`just tools-check`、`just rs-check` 通过；退出时的泄漏还是 2 个对象（加 1 个 CanvasItem 的 RID），和清理之前一样；`just diff-sim` 一百万场零差异。
 - 每个提交之后还跑了一遍：所有脚本都能加载（截图、命令行这些测试不跑的也编译一遍）。
+
+## 执行记录 · PR 2（界面，分支 `cleanup-scenes`）
+
+范围：3.2 全部，A1–A6、A10，B1、B2，`scenes/` 里只为转发留着的函数。一类一个提交（23 个），每个提交之后测试通过、所有脚本都能加载；结构的几个提交之后各截一次全量截图和清理之前比。
+
+### 做了什么
+
+| 提交 | 内容 |
+|---|---|
+| 死代码 | `CardFace.is_item`、两个没用的 `GOLD`、`record_page` 的 `stats` 标记、`EventLayer.close`、`build.gd` 分支相同的三元（只找到一处）、`dashed_rect` 的 `dash` |
+| 颜色和字体 | `UiStyle`（`components/ui/ui_style.gd`）：金色 `GOLD`、六种字体 `SANS`、`SANS_MEDIUM`、`SANS_BOLD`、`SERIF`、`SERIF_HEAVY`、`SERIF_TITLE`，名字和 `assets/fonts/` 的文件一一对应（原来的 `SERIF` 在不同文件里指 `serif`、`serif_heavy`、`serif_title`，`SANS` 指 `sans`、`sans_medium`、`sans_bold`，逐文件按 preload 的文件换）；带透明度的金色字面量 `Color(1, 0.851, 0.541, a)` 改成 `Color(UiStyle.GOLD, a)` |
+| 点框外关闭 | `Modal.close_on_outside`（十份一样的 `_gui_input`） |
+| 金色的标题 | `UiLabel.title`（八处，金字的着色器挪进 `UiLabel`；`RecordList.title_label`、`RunStatus._title` 去掉） |
+| 搭按钮 | `UiButton.make`（文字、样式、最小的大小、字号；点击范围、焦点照原样各自设） |
+| 画法的小工具 | `UiDraw`（`components/ui/ui_draw.gd`）：一行字居中（原 `EconPanel.centered` 和两份 `_centered`）、菱形（五份）、虚线框（原 `DragLayer.dashed_rect`）、抖一下（原 `CardDetail.shake`） |
+| 搜索框 | `SearchBox` 从选卡区的内部类挪成 `components/ui/search_box.gd` |
+| 牌子的静态函数 | 天赋的小牌子 `TalentTip`（`components/talent/talent_tip.gd`：`make`、`point_left`，连同对局记录里弹出的定位 `beside`）；回合和生命的样子 `RunLook`（`adventure/run_look.gd`：`icon_of`、`hearts`、`hearts_of`、`round_value`） |
+| 几处重复的小写法 | 一个数 `UiLabel.stat`（两份）、天赋的说明 `TalentTip.desc_label`（四份）、静态函数里的翻译 `UiLabel.translate`（原 `BuildBoard.tr_static`、`load_card._t`、事件卡里的匿名函数） |
+| 小处 | `build.gd` 加 `class_name AdventureBuild`，`BuildBoard.page`、`DebugConsole.page` 标上类型；调试控制台遮住成员的五个局部变量改名；调试专用的条目和筛选从 `ItemChooser` 挪进 `DebugConsole`；`FoeRow`、`PendingPanel` 变了才重画的标记挪进组件自己（测试、截图不再伸手清）；行内的 `a if touch else b` 挪成同文件的 `{false: a, true: b}` 常量（只挪两边都是常量的，算出来的照旧） |
+| 注释 | `Coin` 没有的 `price_label`、`UnitPortrait.small` 的用处、拖动层的叉由谁先问、`build.gd` 的布局变量、"入口"改叫单人模式的选择框 |
+| B2 | 删 `Modal.pause_below`，菜单、盖着的设置、细看面板的打开函数跟着去掉这个参数 |
+| B1 | "点一下"的位移阈值统一成 12（`CardPeek.TAP_DISTANCE`）：整块能点的底板原来 14、选卡区往上拿卡原来 16；`BoardDrag` 的同名常量去掉 |
+| A1 | `AdventureBuild._waiting()`：天赋 → 事件 → 没选对手 → 能开战；主按钮的字（`BattleColumn.START_TEXT`）、点了做什么、自动打开哪一层（`_open_waiting`、`_auto_open`）都从它分；两个弹窗开没开着共用 `_is_open` |
+| A2 | 商店的底板和收起后的细栏 `ShopFrame`（布局、画法、简写，收起与否记在它那里）；战斗区那一列 `BattleColumn`（对手那一行、三个图标按钮、主按钮、按在等什么重画、布局）；选天赋、特殊事件的流程 `TalentEventFlow`（两个弹窗、选和删、办一步、点选事件的目标、放弃或完成；页面的 `flow`） |
+| A3 | `FoldLayer`：标题和旁边的小字、收起、齿轮、压暗、点空白处收起（子类给 `_keeps`）、卡的大小 `card_size`、布局的前半；`TalentLayer`、`EventLayer` 只剩卡的摆法和动画 |
+| A4 | 点选目标一个入口 `BuildBoard.start_pick(区域, 小图, 提示, on_pick, on_cancel)`，提示里的小图由调用的地方给（`TargetLayer.card_icon`、`texture_icon`），效果牌的是 `aim_item`；点选拆成单独的一层 `TargetLayer`，和拖动层 `DragLayer` 共用压暗和画区域的 `ZoneLayer`；`BuildBoard.picking`（三种类型）换成 `picker: TargetLayer` |
+| A5 | 卡牌"从哪来"改成 `card.gd` 上有类型的字段：`shop`、`shop_id`、`pending`、`pending_id`、`offer`、`near`、`bought`、`picked`（科研模式选卡区拿出来的，顺手）、移动的补间 `tween` |
+| A10 | `CardArt`（`components/card/card_art.gd`）：取卡图、效果牌的卡图、带缓存的纹理，卡图背景的着色器参数，没有卡图时的占位；卡面的主体不拆 |
+| 只转发的函数 | `BoardDrag.animate_card_to_position`、`CardPeek.hover_off`、`KeyHints.key_name` 去掉，调用的地方直接调（`EventLayer.close` 在死代码那一个里） |
+| A6 | 战斗的阵容只走 `options`：`lineups`（一定给）、闯关加 `level`；科研模式、闯关、冒险、对局记录的看战斗都把阵容交给战斗页面；`global_var` 只留"是不是手机"；`cli/replay_time.gd` 和测试跟着改 |
+
+### 自己定的
+
+- 新类的名字：`UiStyle`、`UiDraw`、`SearchBox`、`TalentTip`、`RunLook`、`ShopFrame`、`BattleColumn`、`TalentEventFlow`、`FoldLayer`、`ZoneLayer`、`TargetLayer`、`CardArt`，`build.gd` 的 `AdventureBuild`（和场景的根节点同名）。
+- `UiStyle` 只放颜色和字体；画法的小函数另成 `UiDraw`，"抖一下"也放在那里（被十几处借用，和画法一样是界面的小工具）。
+- `ShopFrame` 自己是商店的底板，收起后的细栏是它建的另一个节点（`bar`），简写也由它建，但由页面加进场景树：细栏、简写在场景树里的位置和原来一样（画的先后不变，买的牌飞出来时照旧在简写下面）。
+- `FoeRow` 重画的标记改成回合、选了哪个、对手的全部数据（原来只比对手的阵容码）：测试、截图直接改对手时不用再伸手清；正常打的时候对手只在换回合、选定时变，和原来一样。
+- `PendingPanel` 记着上一次的状态：重来之后状态换了对象，内容一样时也换成新的状态（原来内容一样就不动，画的时候还读旧的对象，看起来一样）。
+- 点选目标的提示里的小图统一成一个 `Control`：效果牌的小卡面套一层同样大的 `Control`，摆法统一成"左上角在中心减一半"，画出来的位置和原来一样。
+- 截图对比：清理之前在 `main` 上各截了四遍（PC、手机），四遍之间本来就不同的地方（觉醒的流金、战斗的动画、开卡包和合成的动画帧、对局记录里的时间）往外扩 3 像素算"会变的地方"，只比它以外的。
+
+### 没做的和原因
+
+- `build.gd` 里 `a if touch else b` 算出来的几处（`hand_h - ...`、`maxf(...)`）没挪成常量：不是两个常量二选一。
+- `HitButton.top_inset` 里的 `maxf(16.0, (HIT - 66.0) / 2) if touch else 16.0`、`record_page` 的三种高（手机、紧凑、平时）同上。
+- 清单里"天赋一行（徽章 + 说明）四份"收的是说明那一块（`TalentTip.desc_label`）：四处的一行各自的间距、宽、点击都不一样，徽章加说明的那一行没再包一层。
+- 留着的一行函数：`AdventureBuild.open_console`（页面的操作之一，和 `open_odds`、`open_pick` 一组，测试也从页面打开）、`SceneManager._start_adventure`（以后的选难度插在这里，路线图下一阶段的"三档难度"要用）、`LevelSelect.enter_level`、各页面接 `.tscn` 信号的 `_on_*_pressed`、`BoardDrag` 给子类的默认实现（`preview_band`、`default_action`）、`Dialog.notice`、`confirm`（参数不同的两个入口）：都不是为转发留着的。
+- 测试的随机性（见下面的验证）是 PR 3 的事，这一轮只记进 `PROCESS.md`"留着的问题"。
+
+### 行数
+
+| 文件 | 之前 | 之后 |
+|---|---|---|
+| `build.gd` | 997 | 679（`shop_frame.gd` 190、`battle_column.gd` 89、`talent_event_flow.gd` 146） |
+| `drag_layer.gd` | 482 | 130（`zone_layer.gd` 224、`target_layer.gd` 131） |
+| `talent_layer.gd`、`event_layer.gd` | 326、250 | 243、170（`fold_layer.gd` 120） |
+| `card_face.gd` | 1060 | 962（`card_art.gd` 95） |
+| `run_plaque.gd` | 409 | 323（`talent_tip.gd` 73、`run_look.gd` 30） |
+| `build_board.gd` | 785 | 775 |
+| `card_detail.gd`、`item_chooser.gd`、`debug_console.gd` | 760、252、204 | 720、193、261（调试的条目挪进控制台） |
+| `ui_style.gd`、`ui_draw.gd`、`search_box.gd` | — | 13、39、25 |
+| `scenes/` 合计 | 16823 | 16707 |
+
+### 验证
+
+- 基准在仓库外（`../基准/issue-85-pr2/`）：PC（1920 × 1080，170 张）、手机（2376 × 1080，189 张）的全量截图各四遍，测试的汇总和每个测试文件里检查的处数，`run-demo` 种子 1、123、"1 20 strong"。
+- 全量截图：PC、手机都只有一类不同：带透明度的金色字面量 `Color(1, 0.851, 0.541, a)` 换成 `Color(UiStyle.GOLD, a)`（`ffd98a` 是 0.85098、0.54118，差万分之二），金边、虚线、分隔线上的个别像素差 1（255 级里的 1）：PC 99 张、手机 107 张（商店、经济区、拖动和点选的区域、概率表、天赋和事件的弹窗、对手的那一层……用到这种金色的页面）。这些全出在颜色和字体那一个提交里：最后的截图和那个提交刚做完时截的比，除了觉醒的流金、战斗、开卡包这些会动的图以外逐像素相同。会变的地方以外别的不同都没有。
+- `just test` 通过，各组的组数、条数（汇总行）和清理之前一样，每个测试文件里检查的处数也一样。因为界面结构变了而改的检查：点选目标的几条改问 `BuildBoard.picker`（原来问 `picking` 和拖动层，商店那一组"点'使用'应进入点选目标"原来还比了是哪张牌，现在比能选的目标）；开战交给战斗的阵容改看战斗页面的 `options.lineups`（原来看 `global_var`，现在比整个单位）；战斗的回放检查、测时长、跳过之后的庇护用 `options` 开场景；手机安全区那一组的战斗结束按钮多给了 `lineups`；对手那一行不再伸手清重画的标记；访问挪走的成员改成新的位置（`page.battle.start_button`、`page.flow.event_layer`、`page.shop_frame.minis`、`FoldLayer.card_size`……）。
+- `run-demo` 三份逐字相同；`just tools-check`、`just rs-check` 通过；退出时的泄漏还是 2 个对象加 1 个 CanvasItem 的 RID；`RunState.VERSION`、`RunRecord.FORMAT`、`RunSave.VERSION`、`BattleSim.VERSION` 都没动（`scripts/core/` 没有改）。
+- 窗口里用真的指针（挪系统的指针，按下、松开走视口的输入）走了一遍，24 项都做成：从商店拖牌上场、效果牌拖到场上的目标、点效果牌打开细看面板点"使用"进点选目标、点叉 / Esc / 右键取消、点场上的牌用掉；双击卡包打开、待选的牌拖到空卡位；特训的点选目标、熔炼的两张（选了第一张是青色框、再点它重新选、点空白处取消回到弹窗、两张都选办完）；冒险选对手开战、跳过、继续回来；科研模式开战；闯关用指针把手牌拖上场再开战（战斗页面拿到的是这一关）。对局记录里的看战斗由冒烟流程测（`records_page_tests.gd`）。
+- 冒险的页面测试偶尔失败（开局用 `randi()`，有几条检查默认了某种局面）：这一轮在分支上见到三种（复制事件时场上第 1 格是空的、天赋给的一次拿 2 张时候选的牌不够 3 张、"天赋没选时商店照常能买"那一条），原样再跑都过；`main` 上连跑十次也失败过一次（额外的天赋那一条）。记进 `PROCESS.md`"留着的问题"，PR 3 整理测试时定下来。
