@@ -1,7 +1,7 @@
 class_name HitButton
 extends Button
 ## 只有图标的按钮（叉、齿轮、细看面板里的返回）：样式是主题的 IconButton。
-## 手机上点击范围扩到 HIT（docs/design/art-direction.md 5.1），图形不变：只改 _has_point，按钮本身的大小不动。
+## 手机上点击范围扩到 HIT（docs/design/ui.md 第 2 节），图形不变：只改 _has_point，按钮本身的大小不动。
 
 const HIT := 110.0
 

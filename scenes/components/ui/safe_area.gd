@@ -1,6 +1,6 @@
 class_name SafeArea
 ## 手机的安全区（刘海、圆角、底部横条）：四边这么宽之内不放按钮、文字、图标，判定范围也不算；背景和色块可以铺到边
-## （docs/design/art-direction.md 5.1）。
+## （docs/design/ui.md 第 2 节）。
 ## 从系统读（DisplayServer.get_display_safe_area，换算到画布）；PC 是 0。左右取两边较宽的一边：横屏转过来刘海换了边，布局不用变。
 ## 截图工具和 just run-phone 按样稿的数模拟（MOCKUP：左右 132、底部 50）；截图还能把安全区外画成斜纹（overlay）。
 

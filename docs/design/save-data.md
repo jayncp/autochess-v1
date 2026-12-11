@@ -1,7 +1,7 @@
 # 存档
 
 > 活文档：存档放在哪、有哪些文件、字段、版本和升级规则。以后要存新内容时更新这里。
-> 设置页面的布局见 [art-direction.md](art-direction.md) 第 5.8 节；计划和讨论见 [../plans/settings-save.md](../plans/settings-save.md)。
+> 设置页面的布局见 [ui.md](ui.md) 6.7；计划和讨论见 [../plans/settings-save.md](../plans/settings-save.md)。
 
 ## 1. 位置
 

@@ -61,7 +61,7 @@
 - 对局状态：`RunStateCodec.from_dict` 本身不核对版本号（冒险模式的存档由 `RunSave` 核对）。
 - 下次升 `RunState.VERSION`（存档的格式）时一起改（#85 的 B3–B5，要升版本所以这一轮没动）：去掉存档里的"第几次打这个对手"（`attempt`，界面没用）和每个玩家存的一份经济规则（`RunState.economy`，没有东西改它）；统一待选的牌的来源字段（现在四种各用各的键：卡包、置换的 `item`，天赋给的 `talent`，事件给的 `event`）。
 - 效果牌的种类（`pack`、`level`、`clearance`、`target`）在 `ItemDB.problems`、`RunState.can_use`、`use` 三处各写一遍分支：再加种类时改成登记表（#85 定的）。
-- 手机上别的页面（图鉴、关卡选择、战斗、设置、主菜单）的点击范围和安全区：只挪了齿轮和左上角的返回（图鉴连侧栏一起），其余的等各页面下次改动时按 `art-direction.md` 5.1 核对。
+- 手机上别的页面（图鉴、关卡选择、战斗、设置、主菜单）的点击范围和安全区：只挪了齿轮和左上角的返回（图鉴连侧栏一起），左上角的返回、战斗的速度和跳过的点击范围还不是 110，其余的等各页面下次改动时按 `docs/design/ui.md` 第 2 节核对。
 - 之后再定：构筑阶段的拖放反馈。Android 包名定为 `com.example.niumaautochess`（导出预设里还是旧的占位名，第一次导出时改；调试密钥要备份，见 `docs/design/save-data.md`）。
 - 测试退出时有泄漏警告（1 个 CanvasItem 的 RID、2 个对象），main 上一直有，还没查。
 - 备选工具（用户需要时再做）：设计表导入脚本（"设计中"的行 → `data/cards.json` + 中文名）。

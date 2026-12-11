@@ -1,5 +1,5 @@
 extends BoardDrag
-## 闯关布阵的拖放规则（docs/design/game-design.md 第 7 节「布阵交互」）。拖动的公共部分见 BoardDrag。
+## 闯关布阵的拖放规则（docs/design/ui.md 5.1）。拖动的公共部分见 BoardDrag。
 ## 卡牌的样子由布阵界面给出：队列（lineup_look）、手牌（由 player_hand 设置）。
 ## 拖动时能放的区域：手牌的角色（带不带装备）是空卡位"上场"、有人的卡位"替换"；手牌的装备是有角色的卡位"装备"；
 ## 场上的卡是别的卡位"移到这里"、"互换"；都可以放回手牌那一排。没解锁的卡位不亮；大图放在对方那一排。
@@ -124,7 +124,7 @@ func return_card(card) -> void:
 
 
 # 把正在拖动的卡放下：target 是卡位，或者 "hand"（手牌那一排）、null（空白处）都算格子以外。
-# 规则见 docs/design/game-design.md 第 7 节「布阵交互」
+# 规则见 docs/design/ui.md 5.1
 func drop_card(target) -> void:
 	var card = card_being_dragged
 	var origin_slot = drag_origin_slot
