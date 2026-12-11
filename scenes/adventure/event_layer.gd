@@ -92,11 +92,6 @@ func _queue_layout() -> void:
 	_layout.call_deferred()
 
 
-## 收起
-func close() -> void:
-	queue_free()
-
-
 ## 按现在要处理的事件重画（没有事件时不动，页面会关掉这一层）
 func show_state(state_: RunState) -> void:
 	state = state_

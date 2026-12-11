@@ -25,7 +25,6 @@ signal start_battle(options: Dictionary)
 ## 从第 index 个回合接着打（redo 为真是"接着打"：回到记录停下的那一刻）
 signal play_from(index: int, redo: bool)
 
-const GOLD := Color("ffd98a")
 const RED := Color("ff8a72")
 ## 最宽多少（手机上是安全区里能放的宽度）
 const MAX_WIDTH := {false: 1800.0, true: 2400.0}
@@ -510,7 +509,6 @@ func _stats(stats: Dictionary) -> Control:
 	box.custom_minimum_size = Vector2(200, 40)
 	box.size_flags_vertical = SIZE_SHRINK_CENTER
 	box.size_flags_horizontal = SIZE_EXPAND_FILL
-	box.set_meta("stats", stats)
 	box.draw.connect(func():
 		var y := box.size.y / 2
 		var x := 14.0

@@ -284,11 +284,6 @@ func is_unknown() -> bool:
 	return _unknown_character or (_unknown_equipment and _character.is_empty())
 
 
-## 是效果牌
-func is_item() -> bool:
-	return not _item.is_empty()
-
-
 ## 角色是觉醒牌
 func is_awakened() -> bool:
 	return not _character.is_empty() and CardDB.is_awakened(_character.id)

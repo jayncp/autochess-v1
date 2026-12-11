@@ -7,7 +7,6 @@ extends Modal
 const SANS := preload("res://assets/fonts/sans_bold.tres")
 const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 const SERIF := preload("res://assets/fonts/serif_heavy.tres")
-const GOLD := Color("ffd98a")
 const STAR_COLORS: Array[Color] = [Color("c4cbd4"), Color("e8b878"), Color("f4f8ff"), Color("ffd84a"), Color("c58aff")]
 const TIP := 11.0
 ## 字号、行高、每列的宽：PC、手机

@@ -471,12 +471,12 @@ func _pill(canvas: CanvasItem, rect: Rect2, text: String, font_size: int, fill: 
 
 
 ## 虚线圆角框：四条边画虚线，四个角画实线圆弧（卡位也用）
-static func dashed_rect(canvas: CanvasItem, rect: Rect2, color: Color, width: float, radius: float, dash := 7.0) -> void:
+static func dashed_rect(canvas: CanvasItem, rect: Rect2, color: Color, width: float, radius: float) -> void:
 	var r := radius
 	var a := rect.position
 	var b := rect.end
 	for edge in [[Vector2(a.x + r, a.y), Vector2(b.x - r, a.y)], [Vector2(b.x, a.y + r), Vector2(b.x, b.y - r)],
 			[Vector2(b.x - r, b.y), Vector2(a.x + r, b.y)], [Vector2(a.x, b.y - r), Vector2(a.x, a.y + r)]]:
-		canvas.draw_dashed_line(edge[0], edge[1], color, width, dash)
+		canvas.draw_dashed_line(edge[0], edge[1], color, width, 7.0)
 	for corner in [[Vector2(a.x + r, a.y + r), PI], [Vector2(b.x - r, a.y + r), -PI / 2], [Vector2(b.x - r, b.y - r), 0.0], [Vector2(a.x + r, b.y - r), PI / 2]]:
 		canvas.draw_arc(corner[0], r, corner[1], corner[1] + PI / 2, 8, color, width, true)

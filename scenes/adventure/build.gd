@@ -807,7 +807,7 @@ func _layout() -> void:
 	var plaque_w := corner - (16.0 if touch else 20.0)
 	var plaque_h := RunPlaque.height_for()
 	plaque.size = Vector2(plaque_w, plaque_h)
-	plaque.position = Vector2(x0 + (corner - plaque_w) / 2 + (4.0 if touch else 4.0), hand_y + hand_h - plaque_h)
+	plaque.position = Vector2(x0 + (corner - plaque_w) / 2 + 4.0, hand_y + hand_h - plaque_h)
 	if is_node_ready():
 		board.sync([], 0)
 
