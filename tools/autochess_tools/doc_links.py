@@ -24,6 +24,7 @@ TOP_DIRS = ("docs", "data", "scripts", "scenes", "tests", "tools", "engine", "cl
 ROOT_FILES = ("AGENTS.md", "PROCESS.md", "README.md", "CLAUDE.md", "justfile", "project.godot", "LICENSE")
 CODE_SUFFIXES = (".gd", ".gdshader", ".py", ".rs")
 SKIP_DIRS = (".git", ".godot", ".venv", "target", "node_modules", "__pycache__")
+ARCHIVE = "docs/plans/archive/"
 
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
@@ -43,11 +44,7 @@ class Problem:
 
     def archived(self) -> bool:
         rel = self.file.relative_to(ROOT).as_posix()
-        return (
-            rel.startswith(("docs/takeover/", "docs/plans/archive/"))
-            or rel.startswith("docs/design/")
-            and "report" in rel
-        )
+        return rel.startswith(("docs/takeover/", ARCHIVE)) or rel.startswith("docs/design/") and "report" in rel
 
 
 def slug(text: str) -> str:
@@ -169,12 +166,15 @@ def check_span(path: Path, no: int, text: str, after: str) -> list[Problem]:
         local = path.parent / text
         dest = local if path.parent != ROOT and exists(local) else ROOT / text
     elif text.endswith(".md") and "/" not in text:
-        # 只写了文件名的文档：同一个目录里没有、仓库里别处有，多半是挪走了
+        # 只写了文件名的文档：同一个目录、仓库根下、活文档里有就算（目录列表里的简写）；
+        # 只在归档的计划里有的，多半是没改的旧路径
         if (path.parent / text).exists() or (ROOT / text).exists():
             dest = path.parent / text if (path.parent / text).exists() else ROOT / text
         else:
-            elsewhere = [p for p in ROOT.glob(f"docs/**/{text}")]
-            return [Problem(path, no, text, f"同目录没有（在 {elsewhere[0].relative_to(ROOT)}）")] if elsewhere else []
+            found = [q.relative_to(ROOT).as_posix() for q in ROOT.glob(f"docs/**/{text}")]
+            if not found or any(not f.startswith(ARCHIVE) for f in found):
+                return []
+            return [Problem(path, no, text, f"只在归档里（{found[0]}）")]
     else:
         return []
     if not exists(dest):
