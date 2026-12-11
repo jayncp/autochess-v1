@@ -116,6 +116,11 @@ func drop_zones(_card) -> Array:
 	return []
 
 
+## 手牌那一排写的动作名：带装备的角色松在那里会拆开
+func hand_label(card) -> String:
+	return "ui.drop.split_hand" if card.card_id != "" and card.equip_id != "" else "ui.drop.hand"
+
+
 ## 放大图的那一排（这次拖动不能投放的一排）
 func preview_band() -> Rect2:
 	return Rect2()

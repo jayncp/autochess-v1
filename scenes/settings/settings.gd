@@ -44,9 +44,9 @@ func _ready() -> void:
 		$Shade.color = Color(0.02, 0.027, 0.063, 0.9)
 	_build()
 	resized.connect(_layout)
-	# 左上角的返回在安全区里面
+	# 左上角的返回在安全区里面，离边和右上角的齿轮一样
 	var safe := SafeArea.margins(get_viewport())
-	$Head.position = Vector2($Head.position.x + safe.left, HitButton.top_inset() + safe.top)
+	$Head.position = Vector2(safe.left + GameMenu.GEAR_INSET.x, HitButton.top_inset() + safe.top)
 	_content.minimum_size_changed.connect(_layout)
 	_layout()
 

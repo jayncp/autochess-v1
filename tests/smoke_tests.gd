@@ -48,6 +48,7 @@ func run_all() -> void:
 		GameSettings.load()
 		if GameSettings.dev_mode or dev.button_pressed:
 			failures.append("[smoke-settings] 关掉开发模式应立刻保存")
+	_check_corners(settings, settings.get_node("Head/BackButton"), "[smoke-settings] 设置")
 	var version: Label = settings.find_child("Version", true, false)
 	if GameVersion.number() == "" or version == null or not version.text.ends_with(" " + GameVersion.number()):
 		failures.append("[smoke-settings] 最下面应有一行版本号（项目设置里是 %s）" % GameVersion.number())

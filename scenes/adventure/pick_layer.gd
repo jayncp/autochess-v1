@@ -171,7 +171,7 @@ func _build_row(i: int) -> Dictionary:
 		holder.set_meta("face", face)
 		var ids: Array = lineup[k]
 		var detail := func(): CardDetail.open(self, ids[0], ids[1])
-		peek.watch(holder, ids[0], ids[1], detail, detail)
+		peek.watch(holder, ids[0], ids[1], detail)
 		add_child(holder)
 		cards.append(holder)
 	var front := _front_mark()

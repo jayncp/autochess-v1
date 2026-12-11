@@ -304,7 +304,7 @@ func _build_cards() -> void:
 		cell.add_child(face)
 		# 点卡打开细看面板：按下和松开的位置差不多才算点击（拖动是在滚动网格）
 		var character: bool = CardDB.card(id).type == "character"
-		_peek.watch_with(cell, func(): return [shown_id(id), ""] if character else ["", id], open_detail.bind(id), open_detail.bind(id))
+		_peek.watch_with(cell, func(): return [shown_id(id), ""] if character else ["", id], open_detail.bind(id))
 		_grid.add_child(cell)
 		_cells[id] = cell
 

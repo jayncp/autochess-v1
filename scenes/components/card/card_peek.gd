@@ -79,23 +79,23 @@ func cancel() -> void:
 	hide_card()
 
 
-## 接上一个 Control 做的卡（图鉴、选卡区、头像）：悬停、长按快看；左键点一下（没怎么动、不是长按）调 on_tap，PC 右键调 on_secondary。
-## 卡的 mouse_filter 要是 PASS 或 STOP（在滚动区域里用 PASS，拖动照样能滚）
-func watch(control: Control, card_id: String, equip_id: String, on_tap := Callable(), on_secondary := Callable()) -> void:
-	watch_with(control, func(): return [card_id, equip_id], on_tap, on_secondary)
+## 接上一个 Control 做的卡（图鉴、选卡区、头像）：悬停、长按快看；左键点一下（没怎么动、不是长按）和 PC 右键都调 on_tap
+## （右键同点一下，docs/design/ui.md 第 3 节）。卡的 mouse_filter 要是 PASS 或 STOP（在滚动区域里用 PASS，拖动照样能滚）
+func watch(control: Control, card_id: String, equip_id: String, on_tap := Callable()) -> void:
+	watch_with(control, func(): return [card_id, equip_id], on_tap)
 
 
 ## 同 watch，显示哪张卡由 ids（返回 [角色 id, 装备 id]）每次现取：卡会换样子的（图鉴、选卡区切到觉醒）
-func watch_with(control: Control, ids: Callable, on_tap := Callable(), on_secondary := Callable()) -> void:
+func watch_with(control: Control, ids: Callable, on_tap := Callable()) -> void:
 	var press := {}
 	control.mouse_entered.connect(func():
 		var shown: Array = ids.call()
 		hover_on(shown[0], shown[1], control.get_global_rect()))
 	control.mouse_exited.connect(cancel)
 	control.gui_input.connect(func(event: InputEvent):
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and on_secondary.is_valid():
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and on_tap.is_valid():
 			cancel()
-			on_secondary.call()
+			on_tap.call()
 		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				press["at"] = event.global_position

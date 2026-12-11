@@ -122,7 +122,7 @@ func _check_sandbox(sandbox: Node) -> void:
 	board.finish_drag()
 	expect.call("拖到选卡区移除", 1, 3, [])
 	# 点选卡区的卡：细看面板，没有按钮
-	picker.tapped.emit("tiger")
+	_tap(picker.cell("tiger"))
 	var details := sandbox.find_children("*", "CardDetail", true, false)
 	if details.size() != 1 or details[0].card_id != "tiger" or not details[0].find_children("*", "UiButton", true, false).is_empty():
 		failures.append("[smoke-sandbox] 点选卡区的卡应打开没有按钮的细看面板")
@@ -132,20 +132,26 @@ func _check_sandbox(sandbox: Node) -> void:
 	picker.side_toggle.pressed.emit()
 	if flipped != [1, 1] or picker.side != 2 or picker.side_toggle.side != 2:
 		failures.append("[smoke-sandbox] 点“我方 / 对方”应换到另一方、再点换回来，实际 %s → %s" % [flipped, picker.side])
-	# 双击选卡区的角色：放到右上角选的一方的第一个空卡位；切到对方就放到对方；装备、右键打开的面板双击没有作用
+	# 双击选卡区的角色：放到右上角选的一方的第一个空卡位；切到对方就放到对方；PC 右键同点一下，打开的面板也能双击；装备双击没有作用
 	_second_tap(details[0])
 	expect.call("双击选卡区的角色", 2, 1, ["tiger", ""])
 	picker.set_side(1)
-	_second_tap(sandbox.open_picker_detail("toad", true))
-	expect.call("切到对方再双击", 1, 0, ["toad", ""])
-	var equip_detail: CardDetail = sandbox.open_picker_detail("iron_sword", true)
+	var right := InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	picker.cell("toad").gui_input.emit(right)
+	details = sandbox.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
+	if details.size() != 1 or details[0].card_id != "toad":
+		failures.append("[smoke-sandbox] 右键选卡区的卡应打开细看面板")
+	else:
+		_second_tap(details[0])
+		expect.call("切到对方，右键打开再双击", 1, 0, ["toad", ""])
+	_tap(picker.cell("iron_sword"))
+	var equip_detail: CardDetail = sandbox.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())[-1]
 	_second_tap(equip_detail)
-	var right_detail: CardDetail = sandbox.open_picker_detail("tiger")
-	_second_tap(right_detail)
-	if equip_detail.is_queued_for_deletion() or right_detail.is_queued_for_deletion() or sandbox.lineups[1][1] != []:
-		failures.append("[smoke-sandbox] 双击装备、右键打开的面板应没有作用")
-	for detail in [equip_detail, right_detail]:
-		detail.free()
+	if equip_detail.card_id != "" or equip_detail.is_queued_for_deletion() or sandbox.lineups[1][1] != []:
+		failures.append("[smoke-sandbox] 双击装备应没有作用")
+	equip_detail.free()
 	picker.set_side(2)
 	sandbox.set_unit(2, 1, "")
 	sandbox.set_unit(1, 0, "")

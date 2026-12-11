@@ -335,7 +335,7 @@ func release_pending() -> Array:
 func _label_offer(card, i: int) -> void:
 	var id: String = state.shop[i]
 	var near: bool = CardDB.card(id).type == "character" and state.owned(id) == 2
-	card.offer.set_info(state.buy_cost(id), state.owned(id), state.shop_stock[i], state.total_copies(id), state.can_buy(i) in ["no_gold", "blocked"], near)
+	card.offer.set_info(state.buy_cost(id), state.owned(id), state.stock(id), state.total_copies(id), state.can_buy(i) in ["no_gold", "blocked"], near)
 
 
 ## 一项的卡牌节点要的 [角色 id, 装备 id]：装备牌是 ["", 装备 id]；效果牌放在角色那一格
@@ -536,8 +536,8 @@ func drop_zones(card) -> Array:
 			label = "ui.drop.replace" if filled else "ui.drop.deploy"
 		zones.append({"rect": slot_rect(slots[k]), "label": label, "target": slots[k], "style": "slot", "empty": not filled})
 	zones.append_array(_sell_zone(from))
-	var hand_label := "ui.drop.into_hand" if from[0] in [RunState.SHOP, RunState.PENDING] else "ui.drop.hand"
-	zones.append({"rect": hand_zone, "label": hand_label, "target": "hand", "style": "hand"})
+	var to_hand := "ui.drop.into_hand" if from[0] in [RunState.SHOP, RunState.PENDING] else hand_label(card)
+	zones.append({"rect": hand_zone, "label": to_hand, "target": "hand", "style": "hand"})
 	for band in band_zones:
 		zones.append({"rect": band, "label": "", "target": "hand", "style": ""})
 	return zones
