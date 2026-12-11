@@ -118,12 +118,12 @@ static func circle(id: String, is_character: bool, at: Vector2, size: float, rin
 	background.size = holder.size
 	background.material = ShaderMaterial.new()
 	if unknown:
-		CardFace.apply_unknown_background(background.material, background.size, size / 2)
+		CardArt.apply_unknown_background(background.material, background.size, size / 2)
 	else:
-		CardFace.apply_background(background.material, character, equipment, background.size, size / 2)
+		CardArt.apply_background(background.material, character, equipment, background.size, size / 2)
 	background.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	holder.add_child(background)
-	var texture: Texture2D = null if unknown else CardFace.art(main.id)
+	var texture: Texture2D = null if unknown else CardArt.art(main.id)
 	if unknown:
 		var mark := Control.new()
 		mark.mouse_filter = MOUSE_FILTER_IGNORE
@@ -144,7 +144,7 @@ static func circle(id: String, is_character: bool, at: Vector2, size: float, rin
 		var placeholder := Control.new()
 		placeholder.mouse_filter = MOUSE_FILTER_IGNORE
 		placeholder.size = holder.size
-		placeholder.draw.connect(func(): CardFace.draw_placeholder(placeholder, main, placeholder.size / 2, size * 0.6))
+		placeholder.draw.connect(func(): CardArt.draw_placeholder(placeholder, main, placeholder.size / 2, size * 0.6))
 		background.add_child(placeholder)
 	if character and CardDB.is_awakened(main.id):
 		var gild := ColorRect.new()

@@ -51,7 +51,7 @@ static func make(def: Dictionary) -> EventCard:
 ## 事件的图标（just art 画的）；不认得的是 null
 static func icon(id: String) -> Texture2D:
 	var path := "res://assets/ui/events/%s.png" % id
-	return CardFace.cached_texture(path) if ResourceLoader.exists(path) else null
+	return CardArt.cached_texture(path) if ResourceLoader.exists(path) else null
 
 
 ## 主动选的风险：不能放弃、选了就成交的（魔鬼交易、精英；选之前确认一次）

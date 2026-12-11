@@ -138,7 +138,7 @@
 - 卡牌根节点 `card.tscn`（`Node2D`）管拖放、悬停和动画；卡面是子节点 `face`（`CardFace`，`scenes/components/card/card_face.gd`），原点在卡牌中心。
 - 卡面在 `_draw` 里画，从下到上是光晕、背景、卡图层、流金蒙版（只有觉醒牌显示）四个子节点，然后是卡面自己画的边框、文字和面板。布局按缩放 1 写，乘以 `display_scale`；文字按显示字号栅格化，缩小显示时也清楚。背景渐变是着色器 `card_background.gdshader`，流金蒙版是 `card_gild.gdshader`（3.7）。
 - 接口：`show_cards(角色 id, 装备 id, 加成的标签 {card, equip})`；`compact`、`display_scale`；`glow`（拖动、出列时的金光）、`shadow`（叠压的手牌）、`engaged`（交战位的红框）；战斗中 `start_live(开战时的单位属性)`，之后 `set_strength`、`set_specials`、`set_firing(时机)`，细看面板和快看用 `copy_live` 复制实时状态；id 写 `UNKNOWN` 是未知的牌（3.6）。
-- 卡面以外也要画卡面元素的地方（关卡头像、图鉴的筛选和词条说明）用它的静态函数：`apply_background`、`draw_chip`、`draw_placeholder`；在 `_draw` 里画的纹理都用 `cached_texture` 取（绘制命令只记纹理的 RID，没人持有的纹理会被释放）。
+- 卡面以外也要画卡面元素的地方（关卡头像、图鉴的筛选和词条说明）用静态函数：卡图的背景 `CardArt.apply_background`、还没有卡图时的占位 `CardArt.draw_placeholder`、技能方块 `CardFace.draw_chip`。取卡图（`CardArt.art`、`item_art`）、在 `_draw` 里画的纹理都从 `CardArt` 取（`cached_texture`：绘制命令只记纹理的 RID，没人持有的纹理会被释放）。
 - 卡面贴图和卡图导入时生成 mipmap（项目的导入默认值），缩小显示时不起锯齿。
 
 ### 3.5 卡图

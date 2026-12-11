@@ -119,7 +119,7 @@ func show_ready() -> void:
 ## 战斗中：阶段名（时机图标加名称）；下面一行是计数，空字符串表示没有
 func show_phase(timing: String, sub: String) -> void:
 	var color: Color = TIMING_COLORS[timing]
-	%PhaseIcon.texture = CardFace.cached_texture("res://assets/ui/icons/%s.png" % timing)
+	%PhaseIcon.texture = CardArt.cached_texture("res://assets/ui/icons/%s.png" % timing)
 	%PhaseIcon.modulate = color
 	%PhaseLabel.text = tr("timing." + timing)
 	%PhaseLabel.add_theme_color_override("font_shadow_color", Color(color, 0.6))
@@ -148,7 +148,7 @@ func show_result(winner: int, sub: String) -> void:
 		shown.append(_mark)
 	_reward.visible = ending.get("reward", "") != ""
 	if _reward.visible:
-		_reward.texture = ending.reward_art if ending.get("reward_art") else CardFace.item_art(ending.reward)
+		_reward.texture = ending.reward_art if ending.get("reward_art") else CardArt.item_art(ending.reward)
 		_reward.set_meta("lost", ending.get("reward_lost", false))
 		_reward.modulate = Color(0.55, 0.55, 0.6, 0.8) if ending.get("reward_lost", false) else Color.WHITE
 		_reward.queue_redraw()

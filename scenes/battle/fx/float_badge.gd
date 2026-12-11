@@ -216,7 +216,7 @@ func _middle(name_size: float) -> float:
 
 
 func _texture(name: String) -> Texture2D:
-	return CardFace.cached_texture("res://assets/ui/fx/%s.png" % name)
+	return CardArt.cached_texture("res://assets/ui/fx/%s.png" % name)
 
 
 func _unit_space() -> void:

@@ -82,7 +82,7 @@ func _start(pack: String, from: Rect2, cards: Array, targets: Array, fade_out: A
 	add_child(_rays)
 	var size_: float = PACK[global_var.touch]
 	var center: Vector2 = get_parent().size / 2
-	_pack.texture = CardFace.item_art(pack)
+	_pack.texture = CardArt.item_art(pack)
 	_pack.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_pack.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_pack.mouse_filter = MOUSE_FILTER_IGNORE

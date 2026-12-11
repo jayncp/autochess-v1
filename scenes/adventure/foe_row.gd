@@ -156,14 +156,14 @@ static func reward_image(foe: Dictionary, size: float) -> TextureRect:
 
 ## 同上，只要贴图（对局记录的页面用）
 static func reward_texture(foe: Dictionary) -> Texture2D:
-	return EventCard.icon(foe.elite) if foe.get("elite", "") != "" else CardFace.item_art(foe.get("pack", ""))
+	return EventCard.icon(foe.elite) if foe.get("elite", "") != "" else CardArt.item_art(foe.get("pack", ""))
 
 
 ## 卡包的图（效果牌的卡图），size 见方
 static func pack_image(id: String, size: float) -> TextureRect:
 	var image := TextureRect.new()
 	image.mouse_filter = MOUSE_FILTER_IGNORE
-	image.texture = CardFace.item_art(id)
+	image.texture = CardArt.item_art(id)
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	image.custom_minimum_size = Vector2.ONE * size

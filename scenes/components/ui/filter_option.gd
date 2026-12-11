@@ -72,7 +72,7 @@ func _draw() -> void:
 		x += maxf(0, (size.x - natural_width) / 2)
 	var middle := size.y / 2
 	if spec.has("icon"):
-		var icon := CardFace.cached_texture("res://assets/ui/icons/%s.png" % spec.icon)
+		var icon := CardArt.cached_texture("res://assets/ui/icons/%s.png" % spec.icon)
 		draw_texture_rect(icon, Rect2(x, middle - _icon_size / 2, _icon_size, _icon_size), false, spec.tint)
 		x += _icon_size + 6
 	if spec.has("stars"):

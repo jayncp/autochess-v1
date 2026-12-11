@@ -27,4 +27,4 @@ static func round_value(turn: int, rounds: int, font_size: int) -> HBoxContainer
 
 ## 冒险模式的图标（assets/ui/adventure/：回合的标记、生命的心……）
 static func icon_of(name: String) -> Texture2D:
-	return CardFace.cached_texture("res://assets/ui/adventure/%s.png" % name)
+	return CardArt.cached_texture("res://assets/ui/adventure/%s.png" % name)

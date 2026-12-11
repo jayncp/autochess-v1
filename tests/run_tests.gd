@@ -118,7 +118,7 @@ func _check_data() -> void:
 	for item_id in ItemDB.all():
 		keys.append_array(["item." + item_id, "item_desc." + item_id])
 		# 效果牌的卡图：卡包在 assets/items/（仓库外画的），别的在 assets/ui/items/（just art 生成）
-		if CardFace.item_art(item_id) == null:
+		if CardArt.item_art(item_id) == null:
 			_failures.append("[data] 效果牌 %s 没有卡图" % item_id)
 	# 特殊事件：名字、说明，每个选项的名字
 	for event_id in EventDB.all():
