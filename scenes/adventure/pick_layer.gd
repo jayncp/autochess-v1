@@ -107,7 +107,7 @@ func _build_row(i: int) -> Dictionary:
 		panel.draw_style_box(box, Rect2(Vector2.ZERO, panel.size))
 		# 空的位置：虚线框（_layout 记下每个位置的范围）
 		for rect in panel.get_meta("empty", []):
-			DragLayer.dashed_rect(panel, rect, Color(1, 1, 1, 0.12), 1.5, 12))
+			UiDraw.dashed_rect(panel, rect, Color(1, 1, 1, 0.12), 1.5, 12))
 	add_child(panel)
 
 	var info := VBoxContainer.new()

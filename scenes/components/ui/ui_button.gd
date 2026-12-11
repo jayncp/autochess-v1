@@ -37,11 +37,7 @@ func _draw() -> void:
 	var color := Color(base, 0.35) if disabled else base
 	var y := size.y / 2
 	for x in [0.0, size.x]:
-		_diamond(Vector2(x, y), SIZE + 2, Color.BLACK)
-		_diamond(Vector2(x, y), SIZE, color)
+		UiDraw.diamond(self, Vector2(x, y), (SIZE + 2) / 2, Color.BLACK)
+		UiDraw.diamond(self, Vector2(x, y), SIZE / 2, color)
 
-
-func _diamond(center: Vector2, d: float, color: Color) -> void:
-	var r := d / 2
-	draw_colored_polygon(PackedVector2Array([center + Vector2(0, -r), center + Vector2(r, 0), center + Vector2(0, r), center + Vector2(-r, 0)]), color)
 

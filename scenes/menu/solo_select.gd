@@ -253,7 +253,7 @@ func _emblem(icon: Texture2D, d: float, tint: Color) -> Control:
 		var c := emblem.size / 2
 		for layer in [[d, Color.BLACK], [d - 6, UiStyle.GOLD], [d - 12, Color("3d2a0b")]]:
 			var r: float = layer[0] / 2
-			emblem.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)]), layer[1])
+			UiDraw.diamond(emblem, c, r, layer[1])
 		var s := d * 0.42
 		emblem.draw_texture_rect(icon, Rect2(c - Vector2(s, s) / 2, Vector2(s, s)), false, tint))
 	return emblem

@@ -171,20 +171,16 @@ class Box extends PanelContainer:
 	func _draw() -> void:
 		var y := size.y / 2
 		for x in [0.0, size.x]:
-			_diamond(Vector2(x, y), 16, Color.BLACK)
-			_diamond(Vector2(x, y), 14, UiStyle.GOLD)
+			UiDraw.diamond(self, Vector2(x, y), 8, Color.BLACK)
+			UiDraw.diamond(self, Vector2(x, y), 7, UiStyle.GOLD)
 		if not emblem:
 			return
 		var top := Vector2(size.x / 2, 0)
-		var d := 62.0 if emblem_icon else 46.0
-		_diamond(top, d, Color.BLACK)
-		_diamond(top, d - 4, UiStyle.GOLD)
-		_diamond(top, d - 8, Color("3d2a0b"))
+		var r := 31.0 if emblem_icon else 23.0
+		UiDraw.diamond(self, top, r, Color.BLACK)
+		UiDraw.diamond(self, top, r - 2, UiStyle.GOLD)
+		UiDraw.diamond(self, top, r - 4, Color("3d2a0b"))
 		if emblem_icon:
 			draw_texture_rect(emblem_icon, Rect2(top - Vector2(13, 13), Vector2(26, 26)), false, emblem_tint)
 		else:
-			_diamond(top, 12, Color("ffe7a8"))
-
-	func _diamond(center: Vector2, d: float, color: Color) -> void:
-		var r := d / 2
-		draw_colored_polygon(PackedVector2Array([center + Vector2(0, -r), center + Vector2(r, 0), center + Vector2(0, r), center + Vector2(-r, 0)]), color)
+			UiDraw.diamond(self, top, 6, Color("ffe7a8"))

@@ -299,7 +299,7 @@ func _paint_level(button: Control) -> void:
 	diamond.append(diamond[0])
 	button.draw_polyline(diamond, Color.BLACK, 4, true)
 	button.draw_polyline(diamond, UiStyle.GOLD, 2, true)
-	centered(button, UiStyle.SERIF_HEAVY, str(state.level), c + Vector2(0, -4), 32, Color("fff3d0"))
+	UiDraw.centered(button, UiStyle.SERIF_HEAVY, str(state.level), c + Vector2(0, -4), 32, Color("fff3d0"))
 	var tag := Rect2(c.x - 14, c.y + d - 10, 28, 20)
 	var tag_box := StyleBoxFlat.new()
 	tag_box.bg_color = Color("2a1b04")
@@ -307,7 +307,7 @@ func _paint_level(button: Control) -> void:
 	tag_box.set_border_width_all(1)
 	tag_box.set_corner_radius_all(3)
 	button.draw_style_box(tag_box, tag)
-	centered(button, UiStyle.SERIF_HEAVY, tr("ui.shop.level"), tag.get_center(), 14, Color("fff3d0"))
+	UiDraw.centered(button, UiStyle.SERIF_HEAVY, tr("ui.shop.level"), tag.get_center(), 14, Color("fff3d0"))
 	# 经验条
 	var bar := Rect2(6 + badge + 10, h / 2 - 16, button.size.x - badge - 32, 32)
 	var back := StyleBoxFlat.new()
@@ -329,7 +329,7 @@ func _paint_level(button: Control) -> void:
 	if full:
 		return
 	var text := "%d/%d" % [state.xp, need]
-	centered(button, UiStyle.SANS_BOLD, text, bar.get_center(), 19, Color.WHITE, Color("061430"))
+	UiDraw.centered(button, UiStyle.SANS_BOLD, text, bar.get_center(), 19, Color.WHITE, Color("061430"))
 
 
 ## 升级：箭头在上、价格在下；满级写"满级"
@@ -338,7 +338,7 @@ func _paint_upgrade(button: Control) -> void:
 		return
 	var center := button.size / 2
 	if state.level >= RunState.MAX_LEVEL:
-		centered(button, UiStyle.SERIF_HEAVY, tr("ui.shop.max_level"), center, 24, Color(1, 0.91, 0.67, 0.8))
+		UiDraw.centered(button, UiStyle.SERIF_HEAVY, tr("ui.shop.max_level"), center, 24, Color(1, 0.91, 0.67, 0.8))
 		return
 	var off := state.can_buy_level() != ""
 	var icon := 32.0
@@ -375,7 +375,7 @@ static func _free_badge(button: Button, count: int) -> void:
 	button.draw_circle(c, r + 2, Color(0, 0, 0, 0.6 * alpha), true, -1, true)
 	button.draw_circle(c, r, Color(Color("9cf08a"), alpha), true, -1, true)
 	button.draw_circle(c, r - 2, Color(Color("1f5a2a"), alpha), true, -1, true)
-	centered(button, UiStyle.SANS_BOLD, str(count), c, roundi(r * 1.25), Color(Color("eaffe0"), alpha))
+	UiDraw.centered(button, UiStyle.SANS_BOLD, str(count), c, roundi(r * 1.25), Color(Color("eaffe0"), alpha))
 
 
 func _paint_lock(button: Control) -> void:
@@ -394,11 +394,3 @@ func _price(canvas: CanvasItem, center: Vector2, value: int, font_size: int, poo
 	var width := Coin.amount_width(r, str(value), font_size)
 	Coin.draw_amount(canvas, Vector2(center.x - width / 2, center.y), r, str(value), font_size, Coin.POOR_TEXT if poor else GOLD_TEXT, poor)
 
-
-## 一行字的中心放在 center（可以带描边）；待选的那一块也用
-static func centered(canvas: CanvasItem, font: Font, text: String, center: Vector2, font_size: int, color: Color, outline := Color(0, 0, 0, 0)) -> void:
-	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var pos := Vector2(center.x - width / 2, center.y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2)
-	if outline.a > 0:
-		canvas.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5, outline)
-	canvas.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

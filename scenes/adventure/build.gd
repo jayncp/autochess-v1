@@ -192,7 +192,7 @@ func after_round(out: RunState.Outcome) -> void:
 func apply(out: RunState.Outcome, source: CanvasItem = null) -> bool:
 	if not out.ok():
 		if out.reason in ["no_gold", "no_slot", "blocked", "max_level", "no_target"] and source and is_instance_valid(source):
-			CardDetail.shake(source)
+			UiDraw.shake(source)
 		if out.reason == "no_slot":
 			toast(tr("ui.shop.no_slot"))
 		board.sync()
@@ -392,7 +392,7 @@ func use_item(card) -> void:
 	var from := Rect2(card.global_position - card.face.get_size() / 2, card.face.get_size())
 	var out := state.use(at[1])
 	if not out.ok():
-		CardDetail.shake(card)
+		UiDraw.shake(card)
 		return
 	if ItemDB.item(id).kind != "pack":
 		apply(out)
@@ -421,7 +421,7 @@ func use_target(card, target: Array) -> void:
 	var node = board.card_at(target.slice(0, 2))
 	var out := state.use(at[1], target)
 	if not out.ok():
-		CardDetail.shake(card)
+		UiDraw.shake(card)
 		board.sync()
 		return
 	board.gain_origin = node.position if node else size / 2
@@ -478,7 +478,7 @@ func _on_start_pressed() -> void:
 		return
 	var out := run.battle()
 	if not out.ok():
-		CardDetail.shake(start_button)
+		UiDraw.shake(start_button)
 		return
 	var enemy := run.foe_lineup(run.picked)
 	var mine := state.lineup()
@@ -840,13 +840,13 @@ func _draw_shop_frame() -> void:
 			fill.bg_color = Color(0.04, 0.055, 0.13, 0.35)
 			fill.set_corner_radius_all(12)
 			shop_frame.draw_style_box(fill, sold)
-			DragLayer.dashed_rect(shop_frame, sold.grow(-1), Color(UiStyle.GOLD, 0.3), 1.5, 12)
+			UiDraw.dashed_rect(shop_frame, sold.grow(-1), Color(UiStyle.GOLD, 0.3), 1.5, 12)
 	var x := _separator_x - shop_frame.position.x
 	var gold := Color(UiStyle.GOLD, 0.55)
 	shop_frame.draw_line(Vector2(x, 24), Vector2(x, rect.size.y - 24), gold, 2)
 	var c := Vector2(x, rect.size.y / 2)
 	var d := 5.0
-	shop_frame.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)]), UiStyle.GOLD)
+	UiDraw.diamond(shop_frame, c, d, UiStyle.GOLD)
 
 
 ## 收起后的细栏（样稿 collapsed_*.png）：左边这批牌的简写（点一下就买，角色和装备之间一道分隔），右边经济区排成一行
@@ -887,7 +887,7 @@ func _draw_bar() -> void:
 	var c := Vector2(x, shop_bar.size.y / 2)
 	shop_bar.draw_line(c - Vector2(0, 28), c + Vector2(0, 28), Color(UiStyle.GOLD, 0.6), 2)
 	var d := 4.0
-	shop_bar.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)]), UiStyle.GOLD)
+	UiDraw.diamond(shop_bar, c, d, UiStyle.GOLD)
 
 
 # ---------- 搭界面 ----------

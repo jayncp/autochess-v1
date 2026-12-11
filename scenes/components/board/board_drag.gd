@@ -149,7 +149,7 @@ func open_detail(card) -> CardDetail:
 	var detail := CardDetail.open(get_parent(), card.card_id, card.equip_id, {"actions": detail_actions(card), "default": default_action(card),
 		"tags": card.tags})
 	if detail == null:
-		CardDetail.shake(card)
+		UiDraw.shake(card)
 	return detail
 
 

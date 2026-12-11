@@ -89,5 +89,5 @@ func _draw_gain() -> void:
 	var center := Vector2((PAD + cards_left) / 2, size.y / 2)
 	var top := tr("ui.adventure.pick_one")
 	var bottom: String = tr("ui.adventure.swap_out") % CardDB.card_name(target) if target else tr("ui.adventure.gain_n") % n
-	EconPanel.centered(self, UiStyle.SANS_MEDIUM, top, center - Vector2(0, 24), 26, Color(1, 0.94, 0.84, 0.8), Color(0, 0, 0, 0.7))
-	EconPanel.centered(self, UiStyle.SERIF_HEAVY, bottom, center + Vector2(0, 22), 36, UiStyle.GOLD, Color(0, 0, 0, 0.7))
+	UiDraw.centered(self, UiStyle.SANS_MEDIUM, top, center - Vector2(0, 24), 26, Color(1, 0.94, 0.84, 0.8), Color(0, 0, 0, 0.7))
+	UiDraw.centered(self, UiStyle.SERIF_HEAVY, bottom, center + Vector2(0, 22), 36, UiStyle.GOLD, Color(0, 0, 0, 0.7))

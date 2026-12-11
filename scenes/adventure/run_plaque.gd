@@ -118,7 +118,7 @@ func _draw() -> void:
 	inner.border_color = Color(0, 0, 0, 0.45)
 	inner.set_border_width_all(3)
 	draw_style_box(inner, rect.grow(-2))
-	_diamond(Vector2(size.x / 2, 0), 7, UiStyle.GOLD)
+	UiDraw.diamond(self, Vector2(size.x / 2, 0), 7, UiStyle.GOLD)
 
 	var y := PAD.y
 	_draw_tag(run.round_mark(turn), finale, Vector2(size.x / 2, y + 12))
@@ -153,7 +153,7 @@ func _draw_tag(mark: String, finale: bool, center: Vector2) -> void:
 		key = "ui.adventure.mark_finale"
 		mark = "finale"
 	if key == "":
-		EconPanel.centered(self, UiStyle.SERIF, tr("ui.adventure.round"), center, 18, Color(0.95, 0.9, 0.77, 0.7))
+		UiDraw.centered(self, UiStyle.SERIF, tr("ui.adventure.round"), center, 18, Color(0.95, 0.9, 0.77, 0.7))
 		return
 	var text := tr(key)
 	var width := UiStyle.SERIF_HEAVY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 14
@@ -170,7 +170,7 @@ func _draw_tag(mark: String, finale: bool, center: Vector2) -> void:
 		box.bg_color = TAG_COLORS[mark]
 		box.set_corner_radius_all(4)
 		draw_style_box(box, tag)
-	EconPanel.centered(self, UiStyle.SERIF_HEAVY, text, tag.get_center(), 16, Color("1a0e00"))
+	UiDraw.centered(self, UiStyle.SERIF_HEAVY, text, tag.get_center(), 16, Color("1a0e00"))
 
 
 ## 接下来 5 个回合的小标记：普通的回合是一个小菱形（收尾的偏红），有东西的是图标；这一回合在最左，金色、发亮
@@ -190,8 +190,8 @@ func _draw_track(turn: int, top: float) -> void:
 				draw_texture_rect(_glow, Rect2(center - Vector2.ONE * 12, Vector2.ONE * 24), false, Color(1, 0.85, 0.5, 0.8))
 			var fill := UiStyle.GOLD if now else (Color("3a1018") if run.is_finale(r) else Color("141a3a"))
 			var line := Color.BLACK if now else (Color(1, 0.55, 0.47, 0.75) if run.is_finale(r) else Color(UiStyle.GOLD, 0.6))
-			_diamond(center, d + 1.5, line)
-			_diamond(center, d, fill)
+			UiDraw.diamond(self, center, d + 1.5, line)
+			UiDraw.diamond(self, center, d, fill)
 		else:
 			if now:
 				draw_texture_rect(_glow, Rect2(center - Vector2.ONE * m, Vector2.ONE * m * 2), false, Color(1, 0.85, 0.5, 0.9))
@@ -260,7 +260,7 @@ func _draw_extra(count: int) -> void:
 	box.shadow_color = Color(0, 0, 0, 0.5)
 	box.shadow_size = 6
 	draw_style_box(box, _extra)
-	EconPanel.centered(self, UiStyle.SANS_BOLD, "+%d" % count, _extra.get_center(), 17 if not global_var.touch else 19, UiStyle.GOLD)
+	UiDraw.centered(self, UiStyle.SANS_BOLD, "+%d" % count, _extra.get_center(), 17 if not global_var.touch else 19, UiStyle.GOLD)
 
 
 ## 点击和悬停的范围：牌子加上"+N"（它伸出牌子的右边）
@@ -399,6 +399,3 @@ func _separator(y: float) -> void:
 		var alpha := 0.55 * (1 - absf(t - 0.5) * 2)
 		draw_line(Vector2(x + i * w / steps, y), Vector2(x + (i + 1) * w / steps, y), Color(UiStyle.GOLD, alpha), 1)
 
-
-func _diamond(center: Vector2, r: float, color: Color) -> void:
-	draw_colored_polygon(PackedVector2Array([center + Vector2(0, -r), center + Vector2(r, 0), center + Vector2(0, r), center + Vector2(-r, 0)]), color)

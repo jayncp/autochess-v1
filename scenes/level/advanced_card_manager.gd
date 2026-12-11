@@ -56,7 +56,7 @@ func default_action(card) -> Callable:
 ## 双击手牌的角色：上场；没有空位时牌抖一下
 func deploy_or_shake(card) -> void:
 	if first_empty_slot() == null:
-		CardDetail.shake(card)
+		UiDraw.shake(card)
 	else:
 		deploy(card)
 

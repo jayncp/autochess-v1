@@ -918,7 +918,7 @@ func _talent_sheet() -> Control:
 			for at in [[center, 72.0], [center + Vector2(0, 80), 33.0]]:
 				var s: float = at[1] * TalentBadge.ART_SCALE
 				sheet.draw_texture_rect(texture, Rect2(at[0] - Vector2.ONE * s / 2, Vector2.ONE * s), false)
-			EconPanel.centered(sheet, UiStyle.SANS_MEDIUM, tr("talent_category." + category), center + Vector2(0, 130), 18,
+			UiDraw.centered(sheet, UiStyle.SANS_MEDIUM, tr("talent_category." + category), center + Vector2(0, 130), 18,
 				Color(1, 0.94, 0.84, 0.85)))
 	return sheet
 

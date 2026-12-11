@@ -41,7 +41,7 @@ func _draw() -> void:
 		sold.bg_color = Color(0.04, 0.055, 0.13, 0.35)
 		sold.set_corner_radius_all(6)
 		draw_style_box(sold, rect)
-		DragLayer.dashed_rect(self, rect.grow(-1), Color(UiStyle.GOLD, 0.3), 1.5, 6)
+		UiDraw.dashed_rect(self, rect.grow(-1), Color(UiStyle.GOLD, 0.3), 1.5, 6)
 		return
 	var star: int = CardDB.card(id).star
 	var box := StyleBoxFlat.new()

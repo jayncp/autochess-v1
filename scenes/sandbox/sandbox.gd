@@ -121,7 +121,7 @@ func deploy_picked(id: String) -> void:
 	var side: int = _picker.side
 	var index: int = lineups[side].find([])
 	if index < 0:
-		CardDetail.shake(_picker.cell(id))
+		UiDraw.shake(_picker.cell(id))
 	else:
 		place(side, index, id)
 

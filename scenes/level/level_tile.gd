@@ -66,7 +66,7 @@ func _draw() -> void:
 	draw_colored_polygon(outer, Color.BLACK)
 	draw_polygon(diamond, PackedColorArray([Color("5c4012"), Color("432e0b"), Color("2a1b04"), Color("432e0b")]))
 	draw_polyline(diamond + PackedVector2Array([diamond[0]]), UiStyle.GOLD, 1.5, true)
-	_centered(UiStyle.SANS_BOLD, "%02d" % number, center, 24, Color("fff3d0"))
+	UiDraw.centered(self, UiStyle.SANS_BOLD, "%02d" % number, center, 24, Color("fff3d0"))
 
 	# 关卡名：放不下时省略号
 	var left := center.x + r + 22
@@ -101,8 +101,3 @@ func _glow(rect: Rect2, color: Color) -> void:
 		draw_rect(rect.grow(1 + i * 2), Color(color, color.a * (0.3 - i * 0.07)), false, 2)
 	draw_rect(rect.grow(-1), color, false, 2)
 
-
-func _centered(font: Font, text: String, center: Vector2, font_size: int, color: Color) -> void:
-	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var baseline := center.y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2
-	draw_string(font, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

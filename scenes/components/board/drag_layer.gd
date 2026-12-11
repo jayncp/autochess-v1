@@ -364,7 +364,7 @@ func _draw_zones() -> void:
 			outer.set_border_width_all(3)
 			_marks.draw_style_box(outer, rect.grow(3))
 		else:
-			dashed_rect(_marks, rect.grow(-1.5), style.line, 3.0 if zone["style"] == "slot" else 2.5, RADIUS)
+			UiDraw.dashed_rect(_marks, rect.grow(-1.5), style.line, 3.0 if zone["style"] == "slot" else 2.5, RADIUS)
 		var text := tr(zone.label)
 		if text == "":
 			continue
@@ -468,14 +468,3 @@ func _pill(canvas: CanvasItem, rect: Rect2, text: String, font_size: int, fill: 
 	var baseline := rect.get_center().y + (UiStyle.SERIF_TITLE.get_ascent(font_size) - UiStyle.SERIF_TITLE.get_descent(font_size)) / 2
 	canvas.draw_string(UiStyle.SERIF_TITLE, Vector2(rect.position.x, baseline), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, text_color)
 
-
-## 虚线圆角框：四条边画虚线，四个角画实线圆弧（卡位也用）
-static func dashed_rect(canvas: CanvasItem, rect: Rect2, color: Color, width: float, radius: float) -> void:
-	var r := radius
-	var a := rect.position
-	var b := rect.end
-	for edge in [[Vector2(a.x + r, a.y), Vector2(b.x - r, a.y)], [Vector2(b.x, a.y + r), Vector2(b.x, b.y - r)],
-			[Vector2(b.x - r, b.y), Vector2(a.x + r, b.y)], [Vector2(a.x, b.y - r), Vector2(a.x, a.y + r)]]:
-		canvas.draw_dashed_line(edge[0], edge[1], color, width, 7.0)
-	for corner in [[Vector2(a.x + r, a.y + r), PI], [Vector2(b.x - r, a.y + r), -PI / 2], [Vector2(b.x - r, b.y - r), 0.0], [Vector2(a.x + r, b.y - r), PI / 2]]:
-		canvas.draw_arc(corner[0], r, corner[1], corner[1] + PI / 2, 8, color, width, true)

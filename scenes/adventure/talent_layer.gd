@@ -186,7 +186,7 @@ func _draw() -> void:
 	var geometry := _geometry()
 	for i in slots.size():
 		if not slots[i].has("card"):
-			DragLayer.dashed_rect(self, Rect2(geometry.xs[i], geometry.top, geometry.w, geometry.h), Color(UiStyle.GOLD, 0.3), 1.5, 16)
+			UiDraw.dashed_rect(self, Rect2(geometry.xs[i], geometry.top, geometry.w, geometry.h), Color(UiStyle.GOLD, 0.3), 1.5, 16)
 
 
 func _build_slots(offer: Dictionary) -> void:

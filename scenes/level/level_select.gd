@@ -59,7 +59,7 @@ func enter_level(level_id: String) -> void:
 func open_detail(card_id: String, equip_id: String, item: CanvasItem = null) -> CardDetail:
 	var detail := CardDetail.open(self, card_id, equip_id)
 	if detail == null and item:
-		CardDetail.shake(item)
+		UiDraw.shake(item)
 	return detail
 
 

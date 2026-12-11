@@ -212,4 +212,4 @@ func _draw() -> void:
 	draw_line(Vector2(SIDE * k, y), Vector2(size.x - SIDE * k, y), Color(edge, 0.45), 1.5)
 	var c := Vector2(size.x / 2, y)
 	var d := 5.0 * k
-	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)]), edge)
+	UiDraw.diamond(self, c, d, edge)

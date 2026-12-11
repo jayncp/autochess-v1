@@ -401,7 +401,7 @@ func open_detail(card) -> CardDetail:
 	var detail := CardDetail.open(page, card.card_id, card.equip_id, {"actions": detail_actions(card), "default": default_action(card), "tags": card.tags,
 		"status": func(id: String) -> Dictionary: return {"owned": state.owned(id), "stock": state.stock(id), "total": state.total_copies(id)}})
 	if detail == null:
-		CardDetail.shake(card)
+		UiDraw.shake(card)
 	return detail
 
 
@@ -659,7 +659,7 @@ func start_pick(card) -> void:
 		return
 	var zones := target_zones(at[1], true)
 	if zones.is_empty():
-		CardDetail.shake(card)
+		UiDraw.shake(card)
 		return
 	picking = card
 	if peek:

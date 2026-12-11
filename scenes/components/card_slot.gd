@@ -56,12 +56,12 @@ func _draw() -> void:
 		draw_texture_rect(_stripes, rect.grow(-2), true)
 		var icon := size.x * 0.18
 		draw_texture_rect(LOCK, Rect2(-icon / 2, -icon / 2 - size.y * 0.04, icon, icon), false, Color(1, 1, 1, 0.3))
-		_centered(UiStyle.SANS_MEDIUM, lock_text if lock_text else tr("ui.board.locked"), Vector2(0, size.y / 2 - size.y * 0.1), maxi(12, roundi(size.x * 0.085)), Color(1, 1, 1, 0.35))
+		UiDraw.centered(self, UiStyle.SANS_MEDIUM, lock_text if lock_text else tr("ui.board.locked"), Vector2(0, size.y / 2 - size.y * 0.1), maxi(12, roundi(size.x * 0.085)), Color(1, 1, 1, 0.35))
 		return
 	draw_style_box(_box(Color(0.04, 0.055, 0.13, 0.35), Color.TRANSPARENT, 0), rect)
-	DragLayer.dashed_rect(self, rect.grow(-1), Color(UiStyle.GOLD, 0.5), 1.5, RADIUS)
+	UiDraw.dashed_rect(self, rect.grow(-1), Color(UiStyle.GOLD, 0.5), 1.5, RADIUS)
 	if number > 0:
-		_centered(UiStyle.SERIF_TITLE, str(number), Vector2.ZERO, roundi(size.x * NUMBER_SIZE), Color(UiStyle.GOLD, 0.45))
+		UiDraw.centered(self, UiStyle.SERIF_TITLE, str(number), Vector2.ZERO, roundi(size.x * NUMBER_SIZE), Color(UiStyle.GOLD, 0.45))
 
 
 func _box(fill: Color, border: Color, width: int) -> StyleBoxFlat:
@@ -73,8 +73,3 @@ func _box(fill: Color, border: Color, width: int) -> StyleBoxFlat:
 	box.draw_center = fill.a > 0
 	return box
 
-
-func _centered(font: Font, text: String, center: Vector2, font_size: int, color: Color) -> void:
-	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var baseline := center.y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2
-	draw_string(font, Vector2(center.x - width / 2, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

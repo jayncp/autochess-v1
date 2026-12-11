@@ -91,7 +91,7 @@ static func unit(unit_: Array, size: float, parent: Node) -> Control:
 			var moved: bool = event.global_position.distance_to(press.at) > CardPeek.TAP_DISTANCE
 			press.clear()
 			if not moved and CardDetail.open(parent, card, equip, {"tags": tags}) == null:
-				CardDetail.shake(box))
+				UiDraw.shake(box))
 	return box
 
 

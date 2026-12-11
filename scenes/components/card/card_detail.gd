@@ -151,18 +151,6 @@ static func can_open(card_id_: String, equip_id_: String) -> bool:
 	return card_id_ != CardFace.UNKNOWN and (card_id_ != "" or equip_id_ != CardFace.UNKNOWN) and (card_id_ != "" or equip_id_ != "")
 
 
-## 打不开的牌（未知的牌）点了抖一下；item 是卡牌节点或头像
-static func shake(item: CanvasItem) -> void:
-	if item.has_meta("shake"):
-		return
-	var x: float = item.position.x
-	var tween := item.create_tween()
-	item.set_meta("shake", tween)
-	for offset in [-10.0, 8.0, -5.0, 3.0, 0.0]:
-		tween.tween_property(item, "position:x", x + offset, 0.045)
-	tween.finished.connect(func(): item.remove_meta("shake"))
-
-
 ## 看单张（点"组成"里的小卡）；空字符串回到打开的那张
 func show_single(id: String) -> void:
 	single = id
@@ -436,7 +424,7 @@ func _part(part_card: String, part_equip: String, caption: String, part_tags: Di
 	holder.gui_input.connect(func(event: InputEvent):
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 			if part_equip == CardFace.UNKNOWN:
-				shake(holder)
+				UiDraw.shake(holder)
 			else:
 				show_single(part_card if part_card else part_equip))
 	box.add_child(holder)
