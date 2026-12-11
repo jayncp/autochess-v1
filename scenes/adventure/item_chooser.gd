@@ -181,7 +181,7 @@ func _build() -> void:
 			toggle.toggled.connect(set_toggled)
 			line.add_child(toggle)
 		if row == _filters[0] and _search_hint != "":
-			var search := CardPicker.SearchBox.make(_search_hint, SEARCH_W[touch])
+			var search := SearchBox.make(_search_hint, SEARCH_W[touch])
 			search.name = "Search"
 			search.text_changed.connect(set_search)
 			line.add_child(search)
