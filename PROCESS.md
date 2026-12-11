@@ -91,7 +91,7 @@
 - [ ] 阶段二的第四件：系统性的审查和清理（计划 `docs/plans/cleanup.md` 已确认，issue #85，四个 PR：核心逻辑和命令行、界面、测试和工具、文档；调试工具之后、"调一轮"之前；先审查出清单、写计划给用户确认，再开 issue）。用户定的范围：代码里的死代码、重复的写法、过大的文件按职责拆开（行为不变）；当时合适、后来加了内容或者有了以后的计划之后该换写法或结构的实现；文档整体过一遍（规则、设计这些活文档和现在的实现对齐，`AGENTS.md` 和本文件的流水账收短）；已完成的计划挪到 `docs/plans/archive/`。之后用户把这几件（含 #76 的每种效果牌）一起试玩。
   - [x] PR 1 核心逻辑和命令行（分支 `cleanup-core`）：计划 3.1、A7（`RunStateCodec`）、A8（`RunEffects`、`TalentEngine`、`TeamBonus`）、B6（对局记录只读当前格式），PR #86；执行记录在计划末尾
   - [x] PR 2 界面（PR #87）：计划 3.2；A1（`_waiting`）、A2（`ShopFrame`、`BattleColumn`、`TalentEventFlow`，`build.gd` 997 → 679 行）、A3（`FoldLayer`）、A4（点选目标一个入口 `start_pick`、`TargetLayer`）、A5（卡牌"从哪来"的字段）、A6（战斗的阵容只走 `options`）、A10（`CardArt`）；B1（"点一下"统一成 12）、B2（删 `pause_below`）；执行记录在计划末尾
-  - [x] PR 3 测试和工具（分支 `cleanup-tests`）：计划 3.3；`run_tests.gd` 拆成十一个文件（入口只留调度，2454 → 94 行），逻辑测试的基类 `run_harness.gd`（失败的前缀按文件）、页面测试的基类 `page_harness.gd`（入口都叫 `run_all`）；截图 `capture.gd` 拆成入口加六个文件（1768 → 94 行，`SHOTS` 一张表，`polish` 并进常规的组）；冒险的页面测试把开局定下来；`just experiment` 整套删；执行记录在计划末尾
+  - [x] PR 3 测试和工具（PR #88）：计划 3.3；`run_tests.gd` 拆成十一个文件（入口只留调度，2454 → 94 行），逻辑测试的基类 `run_harness.gd`（失败的前缀按文件）、页面测试的基类 `page_harness.gd`（入口都叫 `run_all`）；截图 `capture.gd` 拆成入口加六个文件（1768 → 94 行，`SHOTS` 一张表，`polish` 并进常规的组）；冒险的页面测试把开局定下来；`just experiment` 整套删；执行记录在计划末尾
   - [ ] PR 4 文档（其中冒险的规则 `docs/design/adventure.md` 和总纲第 6 节的设计理念已经定稿；理念随用随调）
 
 ## 待办
