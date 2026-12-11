@@ -6,17 +6,13 @@ extends "res://tests/run_state_tests.gd"
 ## 选定天赋的存档点（run.json、current.json 都写，读档退回到它，重演对得上）。
 ## 由 run_tests.gd 调用。用正式数据；存档、记录用测试专用的文件和目录，结束时清掉。
 
-const TestFiles := preload("res://tests/test_files.gd")
 
-## 记录写在这个进程的临时目录里
-var records_dir := TestFiles.path("records/unit")
-
-var _dir_before := ""
+func _init(prefix := "[run-record] ") -> void:
+	super(prefix)
 
 
 func run() -> Array[String]:
-	_dir_before = RunRecord.dir
-	RunRecord.dir = records_dir
+	_use_records("records/unit")
 	RunSave.path = TestFiles.path("record_run.json")
 	_clean()
 	_test_version()
@@ -30,16 +26,9 @@ func run() -> Array[String]:
 	_test_talent_save_point()
 	_test_limit()
 	_clean()
-	RunRecord.dir = _dir_before
+	_restore_records()
 	print("对局记录：%d 组" % _groups)
 	return failures
-
-
-func _clean() -> void:
-	RunSave.clear()
-	if DirAccess.dir_exists_absolute(records_dir):
-		for name in DirAccess.get_files_at(records_dir):
-			DirAccess.remove_absolute(records_dir.path_join(name))
 
 
 ## 记录目录里打完的记录（文件名排好序）

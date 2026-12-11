@@ -1,7 +1,7 @@
 extends "res://tests/run_state_tests.gd"
 ## 冒险模式的流程的测试（docs/plans/adventure-logic.md 第 5 节）：效果牌和待选的牌、对手的抽法、一个回合的结算、
 ## 存档点和重来、存档文件，正式数据对得上，机器人用正式数据打完几局。
-## 由 run_tests.gd 调用。规则的检查用 run_state_tests.gd 的小经济规则和小卡池，加一张小回合表和小对手库（数得清）；
+## 由 run_tests.gd 调用。规则的检查用 run_harness.gd 的小经济规则和小卡池，加一张小回合表和小对手库（数得清）；
 ## 正式数据只查"读得进来、互相对得上"。存档文件用测试专用的（这个进程的临时目录里的 run.json）。
 
 ## 小对手库：第 1 档是打得过的，第 2 档起有二郎神（打不过）；体系只有 a、b
@@ -16,7 +16,10 @@ const LIBRARY := [
 	{"code": "erlang / erlang / erlang", "tier": 4, "system": "b"},
 ]
 const SYSTEMS := ["corrode", "shield", "rage", "rally", "inspire", "assist", "lethal", "big", "mixed"]
-const TestFiles := preload("res://tests/test_files.gd")
+
+
+func _init(prefix := "[adventure] ") -> void:
+	super(prefix)
 
 
 func run() -> Array[String]:
@@ -59,19 +62,6 @@ func _run(seed_value := 1, rules := _rules(), persist := false) -> AdventureRun:
 	run.persist = persist
 	run.begin()
 	return run
-
-
-## 把场上换成 ids（几种不同的，从牌库拿、不够就欠着，放得下几个放几个）；场上原来的和手牌里的牌放回牌库，效果牌留着
-func _field(state: RunState, ids: Array) -> void:
-	for i in RunState.LINEUP_SIZE:
-		if state.lineup_slots[i]:
-			state._lose([RunState.LINEUP, i], CardPool.RETURN)
-	for i in range(state.hand.size() - 1, -1, -1):
-		if not ItemDB.has(state.hand[i].card):
-			state._lose([RunState.HAND, i], CardPool.RETURN)
-	for i in mini(ids.size(), state.slots()):
-		state.gain(ids[i])
-		state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, i])
 
 
 ## 正式数据：回合表 20 项、每个回合用到的档在对手库里至少有两个体系、卡包和分组都认得；

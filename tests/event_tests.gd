@@ -6,10 +6,12 @@ extends "res://tests/run_record_tests.gd"
 ## 由 run_tests.gd 调用。用正式数据；存档、记录用测试专用的文件和目录，结束时清掉。
 
 
+func _init(prefix := "[event] ") -> void:
+	super(prefix)
+
+
 func run() -> Array[String]:
-	records_dir = TestFiles.path("records/events")
-	_dir_before = RunRecord.dir
-	RunRecord.dir = records_dir
+	_use_records("records/events")
 	RunSave.path = TestFiles.path("event_run.json")
 	_clean()
 	_test_event_data()
@@ -26,7 +28,7 @@ func run() -> Array[String]:
 	_test_event_saves()
 	_test_extra_talents()
 	_clean()
-	RunRecord.dir = _dir_before
+	_restore_records()
 	print("特殊事件：%d 组" % _groups)
 	return failures
 
@@ -47,10 +49,6 @@ func _event_state(seed_value := 1, turn := 5, life := 5) -> RunState:
 ## 这件事里得到的牌（gain 的 card）
 func _gained(events: Array) -> Array:
 	return _values(events, "gain", "card")
-
-
-func _values(events: Array, type: String, key: String) -> Array:
-	return events.filter(func(e): return e.type == type).map(func(e): return e[key])
 
 
 ## 正式数据：每个事件的写法都认得；随回合的梯度（补给的牌包和装备、魔鬼交易的奖励）；事件的回合是第 5、9、13、15 回合；写错的认得出来

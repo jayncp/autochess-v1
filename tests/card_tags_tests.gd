@@ -9,6 +9,10 @@ const TIGER := {"id": "x_tiger", "strength": 10, "timing_1": ["on_enter"], "skil
 const BANNER := {"id": "x_banner", "strength": 4, "timing_2": ["pre_battle"], "skills_2": {"inspire": 2}}
 
 
+func _init(prefix := "[card-tags] ") -> void:
+	super(prefix)
+
+
 func run() -> Array[String]:
 	_test_each_kind()
 	_test_multipliers()
