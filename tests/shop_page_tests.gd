@@ -110,7 +110,7 @@ func _check_start() -> void:
 	if page.slots[4].lock_text != tr("ui.shop.unlock_at") % state.unlock_level(4):
 		_fail("没解锁的卡位应写几级解锁，实际 %s" % page.slots[4].lock_text)
 	for i in state.shop.size():
-		var offer: ShopOffer = board.shop_cards[i].get_meta("offer")
+		var offer: ShopOffer = board.shop_cards[i].offer
 		var id: String = state.shop[i]
 		var expect := [state.buy_cost(id), state.owned(id), state.shop_stock[i], state.total_copies(id), state.can_buy(i) == "no_gold"]
 		if [offer.price, offer.owned, offer.stock, offer.total, offer.poor] != expect:
@@ -123,7 +123,7 @@ func _check_buy() -> void:
 	state.gold = 1
 	page.refresh()
 	var poor = board.shop_cards[2]
-	if board.can_pick(poor) or not poor.get_meta("offer").poor:
+	if board.can_pick(poor) or not poor.offer.poor:
 		_fail("买不起的牌应拿不起来、标成买不起")
 	board.tap_card(poor)
 	await runner._frames(1)

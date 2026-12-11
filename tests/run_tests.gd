@@ -1209,7 +1209,7 @@ func _check_picker_awakened(sandbox: Node) -> void:
 	var motion := InputEventMouseMotion.new()
 	motion.global_position = click.global_position + Vector2(0, -60)
 	cell.gui_input.emit(motion)
-	if board.card_being_dragged == null or board.card_being_dragged.get_meta("picked", "") != "soldier_awakened" \
+	if board.card_being_dragged == null or board.card_being_dragged.picked != "soldier_awakened" \
 			or board.card_being_dragged.face._character.get("id") != "soldier_awakened":
 		fail.call("切到觉醒后从选卡区拖出来的应是觉醒牌")
 	else:

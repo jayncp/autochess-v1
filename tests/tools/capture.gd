@@ -1042,8 +1042,8 @@ func _adventure_shots(manager: Node) -> void:
 		run.player.pool.take(shown[i])
 		var node = board.pending_cards[i]
 		load_card.show_cards(node, shown[i], "")
-		node.set_meta("pending_id", shown[i])
-		node.set_meta("near", shown[i] == "tiger")
+		node.pending_id = shown[i]
+		node.near = shown[i] == "tiger"
 		node.face.glow = shown[i] == "tiger"
 	var at := 0.0
 	for frame in [[0.15, "1"], [0.47, "2"], [0.72, "3"], [0.85, "fly"], [PackFx.FALL + PackFx.SHAKE + PackFx.FLY + 0.001, "land"]]:

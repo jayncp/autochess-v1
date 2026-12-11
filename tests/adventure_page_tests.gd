@@ -192,7 +192,7 @@ func _check_pack() -> void:
 	var at_land := board.pending_cards.map(func(c): return [c.position, c.rotation, c.visible])
 	if not anim.landed() or at_land != board.pending_centers.map(func(p): return [p, 0.0, true]) \
 			or sizes != board.pending_cards.map(func(_c): return Vector2(CardFace.WIDTH, BoardLayout.card_height(1, false)) * board.shop_scale) \
-			or board.pending_cards.any(func(c): return c.get_meta("offer").modulate.a > 0):
+			or board.pending_cards.any(func(c): return c.offer.modulate.a > 0):
 		_fail("落定时应和平时同样大小、同一位置，“已有 N”随后才出来，实际 %s、大小 %s，应为 %s" % [at_land, sizes, board.pending_centers])
 	anim._tween.custom_step(PackFx.END)
 	await runner._frames(1)
@@ -225,7 +225,7 @@ func _check_pack() -> void:
 		_fail("播完摆着的那几张去掉，新开的露出来")
 	page.choose_pending(0)
 	await runner._frames(1)
-	if state.card_offer().get("cards", []) != first or board.pending_cards.map(func(c): return c.get_meta("pending_id")) != first:
+	if state.card_offer().get("cards", []) != first or board.pending_cards.map(func(c): return c.pending_id) != first:
 		_fail("选完新开的应露出先开的那包：%s" % [state.card_offer()])
 	var chosen: String = state.card_offer().cards[1]
 	var count := state.hand.size()

@@ -370,7 +370,7 @@ func use_item(card) -> void:
 		shop_frame.visible = true
 		fade_out.append(shop_frame)
 	for c in cards:
-		c.get_meta("offer").modulate.a = 0.0
+		c.offer.modulate.a = 0.0
 	PackFx.play(self, id, from, cards, board.pending_centers.duplicate(), _pack_opened.bind(leaving, cards), fade_out,
 		[] if covered else [pending_panel])
 
@@ -401,7 +401,7 @@ func _pack_opened(leaving: Array, cards: Array) -> void:
 	shop_frame.show_frame()
 	for c in cards:
 		if is_instance_valid(c):
-			c.get_meta("offer").create_tween().tween_property(c.get_meta("offer"), "modulate:a", 1.0, PackFx.END)
+			c.offer.create_tween().tween_property(c.offer, "modulate:a", 1.0, PackFx.END)
 
 
 ## 选待选的牌里的第 i 张（卡包、天赋给的、事件摆的）：进手牌（从这张牌的位置飞过去），凑够三张接着播合成；
