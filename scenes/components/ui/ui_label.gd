@@ -1,6 +1,9 @@
 class_name UiLabel
 extends Label
-## 代码里搭界面时的一行字：给定字体、字号、颜色，不接收点击（冒险模式的选对手、对手那一行、结算页、入口的对话框共用）。
+## 代码里搭界面时的一行字：给定字体、字号、颜色，不接收点击（冒险模式的选对手、对手那一行、结算页、入口的对话框共用）；
+## 金色的标题（title：页面、弹窗、对话框、细看面板的标题）。
+
+const GOLD_TEXT_SHADER := preload("res://scenes/components/ui/gold_text.gdshader")
 
 
 
@@ -11,6 +14,20 @@ static func make(text_: String, font: Font, font_size: int, color: Color) -> Lab
 	label.add_theme_font_override("font", font)
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
+	return label
+
+
+## 金色的标题（主题的 TitleLabel，上面一层金色渐变的着色器）：font_size 为 0 时用主题的字号，height 是渐变的高
+static func title(text_: String, font_size := 0, height := 64.0) -> Label:
+	var label := Label.new()
+	label.theme_type_variation = &"TitleLabel"
+	label.text = text_
+	if font_size:
+		label.add_theme_font_size_override("font_size", font_size)
+	var gold := ShaderMaterial.new()
+	gold.shader = GOLD_TEXT_SHADER
+	gold.set_shader_parameter("height", height)
+	label.material = gold
 	return label
 
 

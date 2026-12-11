@@ -162,7 +162,7 @@ func _build_head() -> void:
 	back_button.name = "Back"
 	back_button.pressed.connect(func(): back.emit())
 	_head.add_child(back_button)
-	_head.add_child(title_label("ui.records.title"))
+	_head.add_child(UiLabel.title("ui.records.title", 46))
 	_count = UiLabel.make("", UiStyle.SANS_MEDIUM, 26, Color(1, 0.94, 0.84, 0.75))
 	_count.name = "Count"
 	_count.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -178,19 +178,6 @@ func _build_head() -> void:
 		_folder.focus_mode = FOCUS_NONE
 		_folder.pressed.connect(open_folder)
 		add_child(_folder)
-
-
-## 页面的大标题（金字）
-static func title_label(key: String) -> Label:
-	var title := Label.new()
-	title.theme_type_variation = &"TitleLabel"
-	title.text = key
-	title.add_theme_font_size_override("font_size", 46)
-	var gold := ShaderMaterial.new()
-	gold.shader = Dialog.GOLD_TEXT_SHADER
-	gold.set_shader_parameter("height", 64.0)
-	title.material = gold
-	return title
 
 
 func _show_count() -> void:

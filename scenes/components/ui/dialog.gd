@@ -10,7 +10,6 @@ extends Modal
 signal closed(confirmed: bool)
 
 const WIDTH := 760.0
-const GOLD_TEXT_SHADER := preload("res://scenes/components/ui/gold_text.gdshader")
 const CLOSE_ICON := preload("res://assets/ui/icons/close.png")
 ## 右上角的叉：边长、离框的上边和右边
 const CLOSE_SIZE := 54.0
@@ -91,15 +90,8 @@ static func frame(overlay: Control, title: String, width: float) -> VBoxContaine
 	column.add_theme_constant_override("separation", 0)
 	margin.add_child(column)
 
-	var heading := Label.new()
-	heading.theme_type_variation = &"TitleLabel"
-	heading.add_theme_font_size_override("font_size", 40)
-	heading.text = title
+	var heading := UiLabel.title(title, 40, 56.0)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var gold := ShaderMaterial.new()
-	gold.shader = GOLD_TEXT_SHADER
-	gold.set_shader_parameter("height", 56.0)
-	heading.material = gold
 	column.add_child(heading)
 	var rule := TextureRect.new()
 	rule.texture = _rule_texture()

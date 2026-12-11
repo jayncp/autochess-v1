@@ -60,15 +60,7 @@ func _build() -> void:
 	_back.name = "Back"
 	_back.pressed.connect(close)
 	_head.add_child(_back)
-	var title := Label.new()
-	title.theme_type_variation = &"TitleLabel"
-	title.text = "ui.adventure.foes" if view else "ui.adventure.pick"
-	title.add_theme_font_size_override("font_size", 46)
-	var gold := ShaderMaterial.new()
-	gold.shader = Dialog.GOLD_TEXT_SHADER
-	gold.set_shader_parameter("height", 64.0)
-	title.material = gold
-	_head.add_child(title)
+	_head.add_child(UiLabel.title("ui.adventure.foes" if view else "ui.adventure.pick", 46))
 	var sub := Label.new()
 	sub.text = tr("ui.adventure.round_n") % run.player.turn
 	sub.add_theme_font_override("font", UiStyle.SANS_MEDIUM)

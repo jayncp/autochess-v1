@@ -52,15 +52,7 @@ static func open(page: Control, state_: RunState, main_: Control, open_menu: Cal
 func _build() -> void:
 	_head.mouse_filter = MOUSE_FILTER_IGNORE
 	_head.add_theme_constant_override("separation", 22)
-	var title := Label.new()
-	title.theme_type_variation = &"TitleLabel"
-	title.text = "ui.event.title"
-	title.add_theme_font_size_override("font_size", 46)
-	var gold := ShaderMaterial.new()
-	gold.shader = Dialog.GOLD_TEXT_SHADER
-	gold.set_shader_parameter("height", 64.0)
-	title.material = gold
-	_head.add_child(title)
+	_head.add_child(UiLabel.title("ui.event.title", 46))
 	_round.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
 	_round.add_theme_font_override("font", UiStyle.SANS_MEDIUM)
 	_round.add_theme_font_size_override("font_size", 28)

@@ -185,11 +185,11 @@ func _build_head() -> void:
 	back_button.pressed.connect(func(): back.emit())
 	_head.add_child(back_button)
 	if record.is_empty():
-		_head.add_child(RecordList.title_label("ui.records.broken"))
+		_head.add_child(UiLabel.title("ui.records.broken", 46))
 		add_child(_head)
 		return
 	var look: Array = RecordList.ENDS.get(info.end, RecordList.ENDS.abandon)
-	var title := RecordList.title_label(look[1])
+	var title := UiLabel.title(look[1], 46)
 	title.name = "Title"
 	_head.add_child(title)
 	var sub := UiLabel.make("%s · %s" % [RecordList.short_time(info.ended), RecordList.difficulty_name(info.difficulty)],

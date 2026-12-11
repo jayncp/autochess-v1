@@ -303,14 +303,8 @@ func _render_item() -> void:
 	_big.show_cards(card_id, "")
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 20)
-	var name_label := Label.new()
-	name_label.theme_type_variation = &"TitleLabel"
-	name_label.text = ItemDB.item_name(card_id)
+	var name_label := UiLabel.title(ItemDB.item_name(card_id))
 	name_label.size_flags_vertical = SIZE_SHRINK_END
-	var gold := ShaderMaterial.new()
-	gold.shader = Dialog.GOLD_TEXT_SHADER
-	gold.set_shader_parameter("height", 64.0)
-	name_label.material = gold
 	head.add_child(name_label)
 	var kind := "ui.detail.meta_pack" if ItemDB.item(card_id).kind == "pack" else "ui.detail.meta_item"
 	var meta_label := _label(tr(kind), UiStyle.SANS_MEDIUM, 22, Color(1, 0.94, 0.84, 0.65))
@@ -386,14 +380,8 @@ func _head(main: Dictionary) -> HBoxContainer:
 		back.size_flags_vertical = SIZE_SHRINK_CENTER
 		back.pressed.connect(show_single.bind(""))
 		head.add_child(back)
-	var name_label := Label.new()
-	name_label.theme_type_variation = &"TitleLabel"
-	name_label.text = CardDB.card_name(main.id)
+	var name_label := UiLabel.title(CardDB.card_name(main.id))
 	name_label.size_flags_vertical = SIZE_SHRINK_END
-	var gold := ShaderMaterial.new()
-	gold.shader = Dialog.GOLD_TEXT_SHADER
-	gold.set_shader_parameter("height", 64.0)
-	name_label.material = gold
 	head.add_child(name_label)
 	var meta: String
 	if main.type == "character":

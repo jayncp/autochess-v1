@@ -56,7 +56,7 @@ func _build() -> void:
 	_panel.add_child(column)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 30)
-	head.add_child(_title("ui.adventure.round"))
+	head.add_child(UiLabel.title("ui.adventure.round", 34, 48.0))
 	for entry in LEGEND:
 		var item := HBoxContainer.new()
 		item.add_theme_constant_override("separation", 6)
@@ -100,25 +100,12 @@ func _ready() -> void:
 	_layout.call_deferred()  # 说明折行之后高度才定
 
 
-## 金色的标题
-func _title(key: String) -> Label:
-	var title := Label.new()
-	title.text = key
-	title.theme_type_variation = &"TitleLabel"
-	title.add_theme_font_size_override("font_size", 34)
-	var gold := ShaderMaterial.new()
-	gold.shader = Dialog.GOLD_TEXT_SHADER
-	gold.set_shader_parameter("height", 48.0)
-	title.material = gold
-	return title
-
-
 ## 天赋：标题，一道线，三个座一排（拿到的：徽章和说明；没到的：座和"第 N 回合"，这一回合要选的发亮）
 func _talents() -> VBoxContainer:
 	var block := VBoxContainer.new()
 	block.name = "Talents"
 	block.add_theme_constant_override("separation", 16)
-	block.add_child(_title("ui.adventure.mark_talent"))
+	block.add_child(UiLabel.title("ui.adventure.mark_talent", 34, 48.0))
 	var line := ColorRect.new()
 	line.color = Color(UiStyle.GOLD, 0.2)
 	line.custom_minimum_size.y = 1
@@ -224,7 +211,7 @@ func _events() -> VBoxContainer:
 	var block := VBoxContainer.new()
 	block.name = "Events"
 	block.add_theme_constant_override("separation", 16)
-	block.add_child(_title("ui.event.chosen"))
+	block.add_child(UiLabel.title("ui.event.chosen", 34, 48.0))
 	var line := ColorRect.new()
 	line.color = Color(UiStyle.GOLD, 0.2)
 	line.custom_minimum_size.y = 1

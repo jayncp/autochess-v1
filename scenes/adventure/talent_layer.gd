@@ -73,15 +73,7 @@ static func card_size(view: Vector2, safe: Dictionary, touch: bool) -> Vector2:
 func _build() -> void:
 	_head.mouse_filter = MOUSE_FILTER_IGNORE
 	_head.add_theme_constant_override("separation", 22)
-	var title := Label.new()
-	title.theme_type_variation = &"TitleLabel"
-	title.text = "ui.adventure.choose_talent"
-	title.add_theme_font_size_override("font_size", 46)
-	var gold := ShaderMaterial.new()
-	gold.shader = Dialog.GOLD_TEXT_SHADER
-	gold.set_shader_parameter("height", 64.0)
-	title.material = gold
-	_head.add_child(title)
+	_head.add_child(UiLabel.title("ui.adventure.choose_talent", 46))
 	_stage.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
 	_stage.add_theme_font_override("font", UiStyle.SANS_MEDIUM)
 	_stage.add_theme_font_size_override("font_size", 28)

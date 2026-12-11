@@ -72,18 +72,11 @@ func _ready() -> void:
 	icon.custom_minimum_size = Vector2(96, 96)
 	icon.size_flags_horizontal = SIZE_SHRINK_CENTER
 	_column.add_child(icon)
-	var title := Label.new()
+	var title := UiLabel.title(look.title, 104, 130.0)
 	title.name = "Title"
-	title.text = look.title
-	title.theme_type_variation = &"TitleLabel"
-	title.add_theme_font_size_override("font_size", 104)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var shader := ShaderMaterial.new()
-	shader.shader = Dialog.GOLD_TEXT_SHADER
-	shader.set_shader_parameter("height", 130.0)
 	for i in 3:
-		shader.set_shader_parameter(["top_color", "mid_color", "bottom_color"][i], look.colors[i])
-	title.material = shader
+		title.material.set_shader_parameter(["top_color", "mid_color", "bottom_color"][i], look.colors[i])
 	_column.add_child(title)
 	_column.add_child(_stats(look.line))
 	var track_box := _block(look.line)
