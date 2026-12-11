@@ -19,7 +19,7 @@ extends Modal
 ## 说明下面多一栏"加成"，列出所有原因，一个来源一行（CardTags.explain）：角色的标签（牌自己的、全队的加成），"装备 xx"下面是装备的，
 ## 最后是千机之匣、千机魔女这类装备的倍数；没生效的（装备换掉了那一格）照样列出，灰字、后面写"没生效"。看单张时只列这一张的。
 ## 附加的（合并之后最后给的时机、词条、唤醒）点一下在那一行下面展开"附加"的说明（keyword_desc.attach），再点收起。
-## 用法：CardDetail.open(页面, card_id, equip_id, {"actions": [CardDetail.Action...], "default": Callable, "live": 战斗中的卡面, "pause_below": false,
+## 用法：CardDetail.open(页面, card_id, equip_id, {"actions": [CardDetail.Action...], "default": Callable, "live": 战斗中的卡面,
 ## "status": Callable(id) -> {owned, stock, total}, "tags": {card: 角色的标签, equip: 装备的标签}})
 
 ## 大卡的缩放、面板的宽：PC、手机各一套
@@ -103,7 +103,6 @@ static func open(parent: Node, card_id_: String, equip_id_: String, options := {
 	detail.live = options.get("live")
 	detail.actions.assign(options.get("actions", []))
 	detail.default_action = options.get("default", Callable())
-	detail.pause_below = options.get("pause_below", false)
 	detail.status_for = options.get("status", Callable())
 	detail.awakened_form = card_id_ != CardFace.UNKNOWN and CardDB.is_awakened(card_id_)
 	detail._build()

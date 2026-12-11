@@ -26,10 +26,9 @@ const GEAR_INSET := Vector2(25, 16)
 
 
 ## back_key、back_icon 是"返回"那一项写什么、用什么图标
-static func open(parent: Node, compact_item := false, pause_below_ := false, back_key := "ui.common.back", back_icon: Texture2D = BACK) -> GameMenu:
+static func open(parent: Node, compact_item := false, back_key := "ui.common.back", back_icon: Texture2D = BACK) -> GameMenu:
 	var menu := GameMenu.new()
 	menu.close_on_outside = true
-	menu.pause_below = pause_below_
 	menu._build(compact_item, back_key, back_icon)
 	parent.add_child(menu)
 	return menu
@@ -52,7 +51,7 @@ static func add_gear(page: Control, on_press: Callable) -> Button:
 
 ## 盖着的设置（从菜单的"设置"打开）：和菜单同一层级，菜单先藏起来，设置关掉后再出现
 func open_settings() -> Modal:
-	var layer := SettingsScene.open_overlay(get_parent(), pause_below)
+	var layer := SettingsScene.open_overlay(get_parent())
 	visible = false
 	layer.tree_exited.connect(func():
 		if is_instance_valid(self):

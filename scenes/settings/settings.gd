@@ -27,10 +27,9 @@ var _dev: CheckButton
 
 
 ## 盖在当前页面上面打开：返回（左上角、Esc）关掉这一层
-static func open_overlay(parent: Node, pause_below := false) -> Modal:
+static func open_overlay(parent: Node) -> Modal:
 	var layer := Modal.new()
 	layer.name = "SettingsLayer"
-	layer.pause_below = pause_below
 	var settings: SettingsScene = load("res://scenes/settings/settings.tscn").instantiate()
 	settings.overlay = true
 	settings.back_to_menu.connect(layer.close)

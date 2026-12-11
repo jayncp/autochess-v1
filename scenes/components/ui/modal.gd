@@ -3,12 +3,10 @@ extends Control
 ## 盖在页面上面的一层：对话框、阵容码面板、细看面板、菜单、盖着的设置。盖住整个屏幕，挡住下面的点击、拖动和快看。
 ## 都在 "modal" 组里：Esc / 手机的返回手势先关最上面的一层（SceneManager）；快看在有这一层时不出现。
 ## 图层是绝对的 Z（比拖动中的卡高），一层套一层时按场景树的顺序，后打开的在上面。
-## pause_below：下面的页面停不停。现在都传不停（战斗的回放照常推进）；以后做暂停和回放控制时再按模式改。
 
 const GROUP := &"modal"
 const Z := 1500
 
-var pause_below := false
 ## 这一层上面的卡能出快看（整屏的一层，比如冒险模式的选对手）：快看只在最上面一层允许时出现
 var allow_peek := false
 ## 点框外（这一层自己接到的左键松开：框和上面的控件先接走了点击）就关掉
@@ -48,11 +46,3 @@ func _gui_input(event: InputEvent) -> void:
 func _enter_tree() -> void:
 	if not allow_peek:
 		get_tree().call_group(CardPeek.GROUP, "cancel")
-	if pause_below:
-		process_mode = PROCESS_MODE_ALWAYS
-		get_tree().paused = true
-
-
-func _exit_tree() -> void:
-	if pause_below and not get_tree().get_nodes_in_group(GROUP).any(func(m): return m != self and m.pause_below):
-		get_tree().paused = false

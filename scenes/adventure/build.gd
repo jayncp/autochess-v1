@@ -158,7 +158,7 @@ func _ready() -> void:
 ## 齿轮菜单：继续、设置、保存并退出（不再确认：存档已经是最近的存档点那一刻的，不另存）。
 ## 在盖着的设置里开关了开发模式：关掉设置时"调试"跟着出现、消失
 func open_menu() -> GameMenu:
-	var menu := GameMenu.open(self, false, false, "ui.adventure.save_quit", SAVE_ICON)
+	var menu := GameMenu.open(self, false, "ui.adventure.save_quit", SAVE_ICON)
 	menu.back_pressed.connect(func(): back_to_menu.emit())
 	menu.settings_closed.connect(func(): debug_button.visible = GameSettings.dev_mode)
 	return menu
