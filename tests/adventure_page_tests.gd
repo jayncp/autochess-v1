@@ -319,8 +319,7 @@ func _check_retry_and_continue() -> void:
 		_fail("输了继续应进入第 3 回合、生命少 1，实际第 %d 回合、生命 %d" % [state.turn, state.life])
 
 
-## 一块"天赋"（名字 Talents）里的徽章：每个的天赋 id（座是空的）
-## "天赋"那一块里的徽章（座和额外的天赋；概况里"额外"那一行不算）
+## 一块"天赋"（名字 Talents）里的徽章（座和额外的天赋；概况里"额外"那一行不算）：每个的天赋 id（座是空的）
 func _badges(node: Node) -> Array:
 	var block := node.find_child("Talents", true, false)
 	if block == null:
