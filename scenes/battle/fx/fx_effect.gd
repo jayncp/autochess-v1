@@ -1,6 +1,6 @@
 class_name FxEffect
 extends Node2D
-## 一个战斗特效，规格见 docs/plans/effects-pacing.md 第 2 节。每帧按进度 p（0–1）重画，位置跟着卡算
+## 一个战斗特效，规格见 docs/design/ui.md 6.5。每帧按进度 p（0–1）重画，位置跟着卡算
 ## （卡在动时特效跟着），播完自己删掉。尺寸按缩放 1 写，乘以卡的显示缩放 k。由 FxLayer 生成。
 
 enum Kind {

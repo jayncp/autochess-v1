@@ -1,6 +1,6 @@
 class_name AdventureRun
 extends RefCounted
-## 冒险模式（单人）的一局（docs/plans/adventure-logic.md 3.4、3.7、3.9）：玩家的 RunState 加上一局的流程：
+## 冒险模式（单人）的一局（规则见 docs/design/adventure.md）：玩家的 RunState 加上一局的流程：
 ## 进入回合时抽两个对手（一弱一强、体系不同，各带一个卡包；上一回合办了精英的只有一个精英），天赋的回合摆出天赋，事件的回合摆出两个事件；
 ## 选定一个对手，开战，结算，下一回合；
 ## 生命、出局、通关；存档点和"重来"。纯逻辑，不依赖场景。多人以后是另一个流程，共用 RunState。
@@ -19,7 +19,7 @@ extends RefCounted
 ## 对局记录（RunRecord）：start、resume 开一份记录接在 on_op 上；流程的操作（FLOW_OPS）和玩家的备战操作（RunState.on_op 转过来）
 ## 做成之后都调 on_op。没有记录时（测试、机器人的统计）on_op 是空的，什么都不多做。
 ##
-## 调试（docs/plans/debug-tools.md 第 4 节）：赢、输这一回合（debug_win、debug_lose）是两个流程的操作：没选对手先选弱的（精英的回合是精英），
+## 调试：赢、输这一回合（debug_win、debug_lose）是两个流程的操作：没选对手先选弱的（精英的回合是精英），
 ## 不开战，直接把结果记成赢或输，走平常的结算（settle 的里面那一半）；财富的金币是 0。代打的标记（debug_bot）自己不做事，
 ## 之后机器人做的每一步照常记。三个都记进对局记录（文件头记 debug），重演照样对得上。
 ##
@@ -48,7 +48,7 @@ extends RefCounted
 
 ## BattleSim 的胜者 -> 玩家的结果：对手是第 1 方（战斗页面的上面一排）、玩家是第 2 方，和闯关、科研模式一样，界面直接回放这一份
 const RESULTS := {2: "win", 1: "loss", 3: "draw"}
-## 最后几个回合是收尾（docs/plans/adventure-mode.md 第 2 节：第 16–20 回合）：界面上牌子和回合进度那一段变暗红
+## 最后几个回合是收尾（docs/design/adventure.md 第 1 节：第 16–20 回合）：界面上牌子和回合进度那一段变暗红
 const FINALE_ROUNDS := 5
 ## 流程的操作（方法名）：做成之后调 on_op
 const FLOW_OPS := ["pick_opponent", "battle", "retry", "rewind", "settle", "debug_win", "debug_lose", "debug_bot"]
@@ -72,7 +72,7 @@ var results: Array = []
 var used: Array = []
 ## 对手和卡包的抽取用自己的随机数，不占牌库和玩家的
 var rng := RandomNumberGenerator.new()
-## 事件的抽取也用自己的随机数（docs/plans/events.md 第 5 节），不占对手的
+## 事件的抽取也用自己的随机数，不占对手的
 var event_rng := RandomNumberGenerator.new()
 ## 这一局结束了没有：""、out、clear、stop
 var end := ""
@@ -118,7 +118,7 @@ static func start(seed_value := randi(), difficulty_name := "easy", save := true
 	return run
 
 
-## 从对局记录的一个回合开始的那一刻接着打（调试，docs/plans/debug-tools.md 第 5 节）：读这个回合的 start（file 是记录的文件名），
+## 从对局记录的一个回合开始的那一刻接着打（调试）：读这个回合的 start（file 是记录的文件名），
 ## 写存档，开一份新的对局记录（文件头的 from 记原记录的文件名和第几回合；原记录用过调试的，debug 也是真），放进 current；
 ## 正在打的那一局记成放弃。
 ## redo 为真时（"接着打"）再把这个回合算数的操作（RunRecord.redo_ops）重做一遍（记进新的记录），回到记录停下的那一刻。
@@ -564,7 +564,7 @@ func _fits(foe: Dictionary, tier: int, avoid: String, strict: int) -> bool:
 	return strict < 1 or not foe.code in used
 
 
-## 这个回合是不是精英（docs/plans/events.md 第 4 节）：上一回合办了精英（事件的定义里 elite 为真）就是，给那个事件的 id；不是是 ""
+## 这个回合是不是精英（docs/design/adventure.md 第 7 节）：上一回合办了精英（事件的定义里 elite 为真）就是，给那个事件的 id；不是是 ""
 func elite_event() -> String:
 	return _elite_in(player.turn - 1)
 
@@ -590,7 +590,7 @@ func _draw_elite() -> Array:
 	return [foe]
 
 
-## 抽 count 个不同的事件（docs/plans/events.md）：办过的不出，要求的生命（min_life）不够的不出；按定义的顺序等概率抽，不够有几个出几个。
+## 抽 count 个不同的事件（docs/design/adventure.md 第 7 节）：办过的不出，要求的生命（min_life）不够的不出；按定义的顺序等概率抽，不够有几个出几个。
 ## 调试控制台指定了下一个事件（RunState.next_event）时先放它（办过的也行，生命不够的不放），用掉
 func _draw_events(count: int) -> Array:
 	var done := player.events_done()

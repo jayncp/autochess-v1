@@ -1,6 +1,6 @@
 # 经济系统：初步建立和摸底（记录）
 
-issue #46。把冒险、对战要用的经济规则定成一张表（`docs/design/economic-system.xlsx`），写估算工具，用现有的均衡阵容看它的节奏，并据此定了商店格子数和升级经验。规则和现在的结论在 [design/economy.md](../design/economy.md)，这里记过程。
+issue #46。把冒险、对战要用的经济规则定成一张表（`docs/design/economic-system.xlsx`），写估算工具，用现有的均衡阵容看它的节奏，并据此定了商店格子数和升级经验。规则和现在的结论在 [design/economy.md](../../design/economy.md)，这里记过程。
 
 ## 做了什么
 

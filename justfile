@@ -91,6 +91,11 @@ bench: rs-build
 _cargo:
     @command -v cargo > /dev/null || { echo "没找到 cargo：Rust 版结算需要先装 rustup（https://rustup.rs），装好后重开终端"; exit 1; }
 
+# 文档的链接检查：docs/ 和各 README、AGENTS.md、PROCESS.md 里的相对链接、锚点和反引号里的仓库内路径，代码里写的 docs/ 路径；
+# 存档（接手调查、归档的计划、带时效的报告）里断的单独列出，不算失败
+doc-links:
+    cd tools && uv run python -m autochess_tools.doc_links
+
 # Python 工具：代码检查和测试（含 Rust 版的 Python 绑定，源码变了 uv 会先重新编译）
 tools-check:
     cd tools && uv run ruff check && uv run ruff format --check && uv run ty check && uv run pytest -q

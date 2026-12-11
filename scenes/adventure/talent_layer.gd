@@ -1,6 +1,6 @@
 class_name TalentLayer
 extends FoldLayer
-## 选天赋的弹窗（docs/plans/talent-popup.md 4.1，没有样稿，按计划的排法直接做）：可以收起的弹窗（FoldLayer：标题、收起、齿轮、压暗）。
+## 选天赋的弹窗（docs/design/ui.md 6.9，没有样稿）：可以收起的弹窗（FoldLayer：标题、收起、齿轮、压暗）。
 ## - 左上角标题"选择天赋"，旁边写第几次（"1 / 3"）。
 ## - 中间三个位置并排，每个位置一张大的天赋卡（TalentCard，高约屏幕的一半，手机、电脑同一个排法：card_size），下面还盖着一张时
 ##   往右下错开露出它的背面。点明的那张就是选它（chose，不确认）。

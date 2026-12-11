@@ -1,6 +1,6 @@
 class_name PackFx
 extends Control
-## 打开卡包的动画（docs/plans/adventure-mvp-ui.md 4.3，样稿 mockups/adventure/pack_open.png），约 1.25 秒，点一下随时跳到最后：
+## 打开卡包的动画（docs/design/ui.md 6.9，样稿 mockups/adventure/pack_open.png），约 1.25 秒，点一下随时跳到最后：
 ## 1. 落下（FALL）：画面压暗，卡包从手牌那里落到画面中间，后面一圈光芒；商店（页面给的 fade_out）跟着暗层一起淡出；
 ## 2. 一晃（SHAKE）：卡包左右晃一下（缓入缓出，越晃越小），圆章发光，光芒变强；
 ## 3. 飞出（FLY）：一闪，几张牌飞向商店的位置（边飞边转正、变大），卡包化成光；

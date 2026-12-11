@@ -18,14 +18,6 @@
 
 一卡一行，按序号排列。没有的字段直接省略；技能字典写 `{}` 和省略等价。
 
-## awakened.json、awaken-templates.json
-
-觉醒牌（规则见 [docs/design/awakening.md](../docs/design/awakening.md)），格式同 `cards.json`，每张角色一张，顺序相同。id 是原卡的 id 加 `_awakened`，序号、类型、星级、种族、时机和原卡相同，只有数值和 `times`、范围不同；卡图用原卡的，卡名是原卡名加 `*`（代码拼，不进翻译表）。
-
-- **不要手改**：由 `just awaken` 按 `awaken-templates.json`（各角色的觉醒方案 `{角色 id: [战力, 基础技能, 特殊技能]}`，三个倍数各是 1、1.5、2）从 `cards.json` 生成。改了原卡或方案之后重跑，不然 `just tools-check` 的一致性测试会挂。
-- 游戏里 `CardDB.all()`、`ids()` 只有原卡，`CardDB.card()` 两种都认；判断、换算觉醒用 `CardDB.is_awakened`、`base_id`、`awakened_id`，卡名用 `CardDB.card_name`。
-- Rust 版只读 `cards.json`，要用觉醒牌时作为额外的卡传进去（`--cards ../data/awakened.json`，`tools/` 的搜索和整局模拟由 `awaken.py` 现算）。
-
 | 字段 | 含义 |
 |---|---|
 | `id` | 英文 id，代码、卡图（`assets/cards/<id>.png`）、翻译 key（`card.<id>`）都用它 |
@@ -61,6 +53,14 @@
 {"id": "toad", "no": 1220, "type": "character", "star": 2, "races": ["nature"], "strength": 8, "timing_1": ["on_enter"], "skills_1": {"corrode": 6}, "special_skills": {"on_resolve_bonus": {"skill": "corrode", "amount": 1}}},
 ```
 
+## awakened.json、awaken-templates.json
+
+觉醒牌（规则见 [docs/design/awakening.md](../docs/design/awakening.md)），格式同 `cards.json`，每张角色一张，顺序相同。id 是原卡的 id 加 `_awakened`，序号、类型、星级、种族、时机和原卡相同，只有数值和 `times`、范围不同；卡图用原卡的，卡名是原卡名加 `*`（代码拼，不进翻译表）。
+
+- **不要手改**：由 `just awaken` 按 `awaken-templates.json`（各角色的觉醒方案 `{角色 id: [战力, 基础技能, 特殊技能]}`，三个倍数各是 1、1.5、2）从 `cards.json` 生成。改了原卡或方案之后重跑，不然 `just tools-check` 的一致性测试会挂。
+- 游戏里 `CardDB.all()`、`ids()` 只有原卡，`CardDB.card()` 两种都认；判断、换算觉醒用 `CardDB.is_awakened`、`base_id`、`awakened_id`，卡名用 `CardDB.card_name`。
+- Rust 版只读 `cards.json`，要用觉醒牌时作为额外的卡传进去（`--cards ../data/awakened.json`，`tools/` 的搜索和整局模拟由 `awaken.py` 现算）。
+
 ## levels.json
 
 ```json
@@ -91,11 +91,11 @@
 
 ## opponents.json
 
-冒险模式的对手库，`just balance lobby opponents` 生成，不要手改。一个数组，每项一套阵容：`code`（阵容码，英文 id，觉醒牌是原卡 id 加 `*`）、`tier`（强度的档，1–20，是整局模拟里的回合数）、`system`（主体系：`corrode`、`shield`、`rage`、`rally`、`inspire`、`assist`、`lethal`、`big`、`mixed`）。冒险模式（`AdventureRun`）每回合从里面抽两个对手，抽法见 `docs/plans/adventure-logic.md` 3.4；按档、体系看中文的阵容：`just opponents [档 …]`。测试核对每条都认得。
+冒险模式的对手库，`just balance lobby opponents` 生成，不要手改。一个数组，每项一套阵容：`code`（阵容码，英文 id，觉醒牌是原卡 id 加 `*`）、`tier`（强度的档，1–20，是整局模拟里的回合数）、`system`（主体系：`corrode`、`shield`、`rage`、`rally`、`inspire`、`assist`、`lethal`、`big`、`mixed`）。冒险模式（`AdventureRun`）每回合从里面抽两个对手，抽法见 `docs/design/adventure.md` 第 3 节；按档、体系看中文的阵容：`just opponents [档 …]`。测试核对每条都认得。
 
 ## adventure.json
 
-冒险模式的回合表（规则见 `docs/plans/adventure-logic.md` 3.2，数都是初值），`RunConfig.load_adventure` 读。
+冒险模式的回合表（规则见 `docs/design/adventure.md` 第 3 节，数都是初值），`RunConfig.load_adventure` 读。
 
 ```json
 {
@@ -119,11 +119,11 @@
 | `life` | 生命（也是上限） |
 | `strong_gap` | 强的对手比弱的高几档 |
 | `talent_comp` | 天赋的补偿：拿到的天赋星数比平均多一星，对手高几档（加在这个回合的档上再取整；这个回合选的天赋从下一个回合起算） |
-| `rounds` | 20 项，第几回合：`tier` 弱的对手的档（对手库的 `tier`）；`talent` 有没有天赋；`event` 特殊事件（`docs/plans/events.md`）：没有是 `{}`，有是 `{count: 摆出几个事件, elite_ahead: 在这一回合办了精英，下一回合的精英往后取几个回合的强对手}`，现在是第 5、9、13、15 回合各两个、往后 4 个回合；`packs` 弱的、强的对手赢了给的卡包，各写几种（效果牌的 id 或分组），进入回合时各抽一种 |
+| `rounds` | 20 项，第几回合：`tier` 弱的对手的档（对手库的 `tier`）；`talent` 有没有天赋；`event` 特殊事件（`docs/design/adventure.md` 第 7 节）：没有是 `{}`，有是 `{count: 摆出几个事件, elite_ahead: 在这一回合办了精英，下一回合的精英往后取几个回合的强对手}`，现在是第 5、9、13、15 回合各两个、往后 4 个回合；`packs` 弱的、强的对手赢了给的卡包，各写几种（效果牌的 id 或分组），进入回合时各抽一种 |
 
 ## items.json
 
-效果牌（`ItemDB`）：手牌里角色、装备之外的第三种牌：直接用的卡包（16 种）和天赋给的快速升级、清仓，还有对着一张牌用的 13 种（`kind` 是 `target`，`docs/plans/target-items.md`）。不进 `cards.json`、不进牌库、不进阵容码；id 不能和卡牌重复（加载时检查）。不想要的可以卖出（丢掉），得 0 金币。名字和说明在翻译表 `item.<id>`、`item_desc.<id>`，卡图：卡包是 `assets/items/<id>.png`（512 见方、透明底，仓库外的 `../design-workspace/packs/` 生成，不要手改），别的是 `assets/ui/items/<id>.png`（`just art` 生成，`tools/autochess_tools/art/adventure.py`）；测试的数据检查核对每种都有。一种一行：
+效果牌（`ItemDB`）：手牌里角色、装备之外的第三种牌：直接用的卡包（16 种）和天赋给的快速升级、清仓，还有对着一张牌用的 13 种（`kind` 是 `target`；规则见 `docs/design/adventure.md` 第 4 节）。不进 `cards.json`、不进牌库、不进阵容码；id 不能和卡牌重复（加载时检查）。不想要的可以卖出（丢掉），得 0 金币。名字和说明在翻译表 `item.<id>`、`item_desc.<id>`，卡图：卡包是 `assets/items/<id>.png`（512 见方、透明底，仓库外的 `../design-workspace/packs/` 生成，不要手改），别的是 `assets/ui/items/<id>.png`（`just art` 生成，`tools/autochess_tools/art/adventure.py`）；测试的数据检查核对每种都有。一种一行：
 
 ```json
 {"id": "beast_low", "kind": "pack", "filter": {"type": "character", "races": ["beast"], "star": [1, 3]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]}
@@ -146,7 +146,7 @@
 
 ## events.json
 
-特殊事件（`EventDB`，规则见 `docs/plans/events.md`、`docs/plans/adventure-mode.md` 3.6）：一个事件一项，现在七个：补给 `supply`、复制 `copy`、特训 `training`、变化 `change`、熔炼 `smelt`、精英 `elite`、魔鬼交易 `devil`。名字和说明在翻译表 `event.<id>`、`event_desc.<id>`，选项的名字 `event_option.<事件>.<选项>`；图标 `assets/ui/events/<id>.png`（`just art` 画的，`tools/autochess_tools/art/adventure.py`）。事件回合进商店时从这里抽两个（办过的不出，`min_life` 不够的不出）；怎么走在 `RunState`（`offer_events`、`choose_event`、`event_step`、`skip_event`）。
+特殊事件（`EventDB`，规则见 `docs/design/adventure.md` 第 7 节）：一个事件一项，现在七个：补给 `supply`、复制 `copy`、特训 `training`、变化 `change`、熔炼 `smelt`、精英 `elite`、魔鬼交易 `devil`。名字和说明在翻译表 `event.<id>`、`event_desc.<id>`，选项的名字 `event_option.<事件>.<选项>`；图标 `assets/ui/events/<id>.png`（`just art` 画的，`tools/autochess_tools/art/adventure.py`）。事件回合进商店时从这里抽两个（办过的不出，`min_life` 不够的不出）；怎么走在 `RunState`（`offer_events`、`choose_event`、`event_step`、`skip_event`）。
 
 ```json
 {"id": "copy", "steps": 1, "skip": true, "target": {"type": ["character", "equipment"]}, "price": [2, 3, 5, 6, 8], "act": {"do": "copy"}}
@@ -175,7 +175,7 @@
 
 ## talents.json
 
-天赋（`TalentDB`，规则见 `docs/plans/adventure-logic.md` 3.9）：一条一行，现在是天赋表 v3 里"第一批"的 138 条（`t001`–`t138`）、"第二批"里战斗力加成、种族和阵容条件的 16 条（`t139`–`t154`，`docs/plans/card-tags.md` 第 9 节）、给效果牌、成长装备、全场进化、手里的牌每回合变的 24 条（`t155`–`t178`，`docs/plans/target-items.md` 第 7 节）和战斗结束时的 1 条（`t179`，草稿 201，`docs/plans/events.md`）。说明在翻译表 `talent_desc.<id>`（里面的数写成占位符，见下面），名字 `talent.<id>`（还没起），类别的名字 `talent_category.<类别>`。改了要跑 `just talents` 重写实装表 `docs/design/talent-workbook.xlsx`（测试会核对）。
+天赋（`TalentDB`，规则见 `docs/design/adventure.md` 第 5 节）：一条一行，现在是天赋表 v3 里"第一批"的 138 条（`t001`–`t138`）、"第二批"里战斗力加成、种族和阵容条件的 16 条（`t139`–`t154`）、给效果牌、成长装备、全场进化、手里的牌每回合变的 24 条（`t155`–`t178`）和战斗结束时的 1 条（`t179`，草稿 201）。说明在翻译表 `talent_desc.<id>`（里面的数写成占位符，见下面），名字 `talent.<id>`（还没起），类别的名字 `talent_category.<类别>`。改了要跑 `just talents` 重写实装表 `docs/design/talent-workbook.xlsx`（测试会核对）。
 
 ```json
 {"id": "t011", "draft": 11, "category": "resource", "quality": 1, "stages": [1, 2], "solo": true, "multi": true, "effects": [{"when": "now", "do": "gold", "amount": 3}, {"when": "round_start", "do": "gold", "amount": 2, "limit": 5}]}
@@ -218,7 +218,7 @@
 | `tag` | 给场上的牌打一条标签，存在牌上（"每回合开始时，上场的角色战斗力永久 +1"）：`tag`、`to`；同一条天赋再给就是次数加一 |
 | `each` | 对一片牌各做一次"对着一张牌做"的效果：`zone`（`lineup` 场上的角色；`hand` 手牌里的角色和单独的装备，效果牌、角色身上装着的不算）、`act`（`{"do": "evolve"}` 这样的一项，写法同效果牌的 `do` 和参数）。全场进化（拿到时）、手里的牌每回合变（每回合开始时） |
 
-**全队的加成**（`team`、`tag`，`docs/plans/card-tags.md` 第 5 节）：
+**全队的加成**（`team`、`tag`，规则见 `docs/design/adventure.md` 6.2）：
 
 ```json
 {"when": "always", "do": "team", "to": {"race": "beast"}, "need": {"kind": "race", "race": "beast", "at_least": [3, 5]}, "tag": {"kind": "skills", "skill": "rage", "amount": [2, 4]}}

@@ -1,19 +1,19 @@
 class_name RunState
 extends RefCounted
-## 对局状态（docs/plans/run-state.md）：一局里"备战"那一半的状态和规则：金币、经验、等级、牌库、商店、手牌、队列、待选的天赋和牌、生命。
+## 对局状态：一局里"备战"那一半的状态和规则：金币、经验、等级、牌库、商店、手牌、队列、待选的天赋和牌、生命。
 ## 纯逻辑，不依赖场景；界面只读它、向它发操作，不直接改里面的数组。规则见 docs/design/economy.md。
 ##
 ## 操作（refresh、buy、buy_level、sell、drop……）先检查能不能做：不能做什么都不改，返回的 Outcome 带原因；
 ## 能做就改状态，Outcome 带"发生了什么"的列表。查询（can_*、*_cost、interest……）不改状态；
 ## 界面显示的数、能不能的判断、实际扣的钱问的是同一个函数，改数的条目（3.7）只在 stat、weight 里算。
-## 摆阵的每种拖放都是 drop(从哪, 到哪)（docs/plans/run-state.md 3.3 的表）。给牌、收牌、换牌（3.8）是 _gain、_lose、_replace：
+## 摆阵的每种拖放都是 drop(从哪, 到哪)（docs/design/ui.md 5.1、6.8）。给牌、收牌、换牌是 _gain、_lose、_replace：
 ## 不检查、不触发天赋，天赋、事件、效果牌在自己的效果里直接用，做完由那个操作一起触发；流程给牌（卡包、精英的奖励）走 gain。
 ## 买、卖也走它们里面的同一套。手里的牌变多之后都检查三张合成。
 ##
-## 一张牌（docs/plans/card-tags.md 第 4 节）：手牌和队列里的一项是字典。角色是 {card, tags, equip}，equip 是装着的那件装备，
+## 一张牌（docs/design/save-data.md 第 2 节）：手牌和队列里的一项是字典。角色是 {card, tags, equip}，equip 是装着的那件装备，
 ## 自己也是一项 {card, tags}，没带装备是 {}；单独的装备、效果牌是 {card, tags}。tags 是跟着这张牌走的加成的标签（CardTags）。
 ## 搬动时整项搬，装备带着自己的标签走（new_item 生成一张新的，equip_id 取装备的 id）。觉醒的牌存的就是 xxx_awakened 这个 id。
-## 效果牌（ItemDB：卡包、快速升级、清仓、对着目标用的；docs/plans/adventure-logic.md 3.6、target-items.md）也是手牌里的一项
+## 效果牌（ItemDB：卡包、快速升级、清仓、对着目标用的；docs/design/adventure.md 第 4 节）也是手牌里的一项
 ## {card: 效果牌 id, tags: []}：只能待在手牌里挪顺序，不能上场、不能当装备、不参与合成，整理手牌时排在最后；可以卖出（丢掉：得 0 金币，
 ## 不算卖出价格的加成，不回牌库，清仓不管它）；use 用掉它，
 ## 对着目标用的（kind 是 target）多给一个目标的位置（targets 列出能用的），做什么在 RunEffects 的"对着一张牌做"里。
@@ -21,7 +21,7 @@ extends RefCounted
 ## 待选的牌最上面那项的第 i 张拖到场上、手牌里时（choose_card 带 to），它的位置是 [PENDING, i]（只出现在 equip 这件事的 from 里）。
 ## 角色身上装着的装备的位置写成 [区域, 下标, EQUIP]（效果牌的目标、原地换）。
 ##
-## 待选的东西（docs/plans/talent-popup.md 第 2、3 节、docs/plans/events.md）：等玩家决定的事，分三样存，互不影响：
+## 待选的东西（docs/design/adventure.md 4.2、第 5 节、第 7 节）：等玩家决定的事，分三样存，互不影响：
 ## - 待选的天赋 pending_talents：排队，先来的先选（单人里同一时间最多一个）。3 个位置，每个位置上面一张明的、下面盖着的；
 ##   discard_talent 删掉最上面那张，choose_talent 选最上面那张。没选时别的操作照常（商店也能用），只是不能选对手、开战；
 ## - 待选的牌 pending_cards：后来的在上面，先选最上面的（choose_card）。四种：
@@ -46,7 +46,7 @@ extends RefCounted
 ## 摆出 6 张。这里只存天赋的状态（talents、talent_pool、talent_order），效果都在 TalentEngine：每个操作做完之后，
 ## 天赋看这个操作"发生了什么"（_finish → TalentEngine.react），该触发的做掉，做出来的事也接着看。
 ## 一直生效的（改数的条目、金币的下限、不能做的操作、全队的加成有哪几条）不存档，由 TalentEngine.rebuild 从选了的天赋现算：
-## 选了天赋、读档、进入回合时重算。全队的加成给场上每张牌的标签按现在的阵容现算（tags_at、lineup，docs/plans/card-tags.md 第 5 节），
+## 选了天赋、读档、进入回合时重算。全队的加成给场上每张牌的标签按现在的阵容现算（tags_at、lineup，docs/design/adventure.md 6.2），
 ## 换了站位、上下场、合成之后马上跟着变；手牌里的牌只有自己的标签。
 ##
 ## 原因（Outcome.reason）：
@@ -1022,7 +1022,7 @@ func choose_talent(index: int) -> Outcome:
 	return _done("choose_talent", [index], _finish(events))
 
 
-# ---- 特殊事件（docs/plans/events.md；定义在 RunConfig.events，效果在 RunEffects）----
+# ---- 特殊事件（docs/design/adventure.md 第 7 节；定义在 RunConfig.events，效果在 RunEffects）----
 
 ## 现在要处理的事件（待处理的事件的第一项），没有是 {}
 func event_offer() -> Dictionary:
@@ -1408,7 +1408,7 @@ func _xp_levels() -> Array:
 	return events
 
 
-## 每回合开始时（docs/plans/target-items.md 第 5 节）：场上（解锁了的卡位）的角色合并之后的特殊技能里有
+## 每回合开始时（docs/design/adventure.md 6.3）：场上（解锁了的卡位）的角色合并之后的特殊技能里有
 ## "每回合开始时，携带的角色战斗力永久 +N"（CardDB.GROW，成长装备）的，角色自己加一条战斗力 +N 的标签，
 ## 来源是带着这个特殊技能的那张牌（同一来源的加次数）。按合并之后的算：装备盖掉了它就不加，以后别的牌带它也加；
 ## 手牌里的（带着它的角色、单独的成长装备）不加。加的是角色的：卸下装备、换人之后留在原来的角色身上
@@ -1531,7 +1531,7 @@ func _place(item: Dictionary, from: Array, to: Array, back: int) -> Array:
 	return events
 
 
-## 三张合成（docs/plans/shop-build-ui.md 5.1）：场上加手牌有三张相同的普通角色（带不带装备都算）就合成一张觉醒的，
+## 三张合成（docs/design/awakening.md 第 1 节）：场上加手牌有三张相同的普通角色（带不带装备都算）就合成一张觉醒的，
 ## 落在场上最靠前那张的位置，场上没有就在手牌里最靠前那张的位置；保留落点那张的装备，另外两张的装备（带着自己的标签）回手牌末尾；
 ## 落点那张留着自己的标签，另外两张的接在后面；另外两张原来的位置空出来（场上的不往前补，手牌的去掉）。觉醒的牌、装备不合成；不动牌库
 func _merge() -> Array:

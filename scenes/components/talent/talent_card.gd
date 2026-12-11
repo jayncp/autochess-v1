@@ -1,6 +1,6 @@
 class_name TalentCard
 extends Button
-## 天赋卡（docs/plans/talent-popup.md 4.1，画法照样稿 mockups/adventure/talent_*.png）：竖的牌（宽是高的 ASPECT），上面八角徽章
+## 天赋卡（docs/design/art-direction.md 3.9，画法照样稿 mockups/adventure/talent_*.png）：竖的牌（宽是高的 ASPECT），上面八角徽章
 ## （TalentBadge），下面留一行给以后的名字（现在空着），一道分隔线，再下面说明（TalentDB.desc，数按数据填好）。
 ## 外框是品质的材质（素材 assets/ui/talents/card_<品质>.png，按九宫格拉伸）；背面（talent 为空）是同一品质的框、菱格纹和
 ## 八角的封印（back_<品质>.png），封印里写问号。

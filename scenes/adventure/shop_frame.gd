@@ -1,6 +1,6 @@
 class_name ShopFrame
 extends Control
-## 备战页面的商店那一块（docs/plans/shop-build-ui.md，样稿 design-workspace/mockups/shop/）：
+## 备战页面的商店那一块（docs/design/ui.md 6.8，样稿 design-workspace/mockups/shop/）：
 ## - 自己是商店的底板：金边（锁定后蓝边），买走的格子只留虚线框（不写字，到下次刷新），角色和装备之间一道竖的分隔线；
 ## - 收起成细栏（collapsed，样稿 collapsed_*.png）时是 bar：同样的底板画成一行，左边这批牌的简写 minis（点一下就买，角色和装备之间
 ##   一道分隔），右边经济区排成一行。

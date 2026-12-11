@@ -1,5 +1,5 @@
 class_name RunStateCodec
-## 对局状态（RunState）的存和读（docs/plans/run-state.md 3.5）：写成可以直接存成 JSON 的字典、从字典读回来、
+## 对局状态（RunState）的存和读：写成可以直接存成 JSON 的字典、从字典读回来、
 ## 查存档里有没有现在认不得的卡、天赋、效果牌、事件。存档（RunSave）、对局记录（RunRecord）经 AdventureRun 用它；
 ## 格式的版本是 RunState.VERSION，字段见 docs/design/save-data.md。
 

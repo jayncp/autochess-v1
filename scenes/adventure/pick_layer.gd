@@ -1,6 +1,6 @@
 class_name PickLayer
 extends Modal
-## 选对手（docs/plans/adventure-mvp-ui.md 4.2，样稿 mockups/adventure/pick_*.png）：盖在备战页面上的整屏的一层，左上角返回（Esc 也是）。
+## 选对手（docs/design/ui.md 6.9，样稿 mockups/adventure/pick_*.png）：盖在备战页面上的整屏的一层，左上角返回（Esc 也是）。
 ## - 两个对手上下两排（精英的回合只有一排：牌子写"精英"，奖励是精英的图标和赢了给什么），位置对齐（交战位都在最左）：
 ##   左边强弱的牌子（普通钢蓝、强敌暗红，整排的边框和底色跟着变）、赢了给的卡包
 ##   （图、"赢了给"、名字、说明）、"选这个"；右边 7 个位置的完整卡，空的位置是虚线框。每张牌点开细看、PC 悬停快看（allow_peek）。

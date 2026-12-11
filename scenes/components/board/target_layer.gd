@@ -1,6 +1,6 @@
 class_name TargetLayer
 extends ZoneLayer
-## 点选目标的一层（冒险模式对着目标用的效果牌，docs/plans/target-items.md 第 6 节；特殊事件的，docs/plans/events.md 第 6 节）：
+## 点选目标的一层（冒险模式对着目标用的效果牌、特殊事件的，docs/design/ui.md 6.9）：
 ## 由 BuildBoard.start_pick 打开、关掉。同样压暗、画出能选的目标（区域，写法见 ZoneLayer；已经选了的牌是 style chosen），
 ## 没有跟手的小卡和大图；上面一行提示：一个小图（调用的地方给：效果牌的小卡面 card_icon、事件的图标 texture_icon）、
 ## 提示的字（"选一个目标"）、右边一个叉（点了取消，cancelled）。这一行在安全区上沿往下一点，挡住能选的目标时往下挪到不挡的地方。

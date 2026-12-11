@@ -3,7 +3,7 @@
 > 活文档：冒险模式现在的规则，按玩家看到的写。
 > - 为什么这么设计：[game-design.md](game-design.md) 第 6 节
 > - 经济的规则和数：[economy.md](economy.md)；觉醒：[awakening.md](awakening.md)；战斗：[battle-rules.md](battle-rules.md)
-> - 数据的字段：`data/README.md`；界面：[art-direction.md](art-direction.md)
+> - 数据的字段：`data/README.md`；界面：[ui.md](ui.md)
 >
 > 数值都是初值，以数据文件为准（回合表 `data/adventure.json`、效果牌 `data/items.json`、事件 `data/events.json`、天赋 `data/talents.json`）；这里写到的数是为了把规则说清楚。
 

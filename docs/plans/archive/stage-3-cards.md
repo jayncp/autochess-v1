@@ -1,7 +1,7 @@
 # 阶段 3 计划：卡牌补全（第一轮：1★/2★ 打底）
 
 > **状态**：已完成（2026-11-07）。issue #10；PR #11 规范、#12 机制、#13 新卡。执行记录见文末。
-> 设计稿：[card-workbook.xlsx](../design/card-workbook.xlsx)（用户原稿见提交 `f3e5851`）。讨论结论见 [decisions.md](../decisions.md) 11-06 的条目。
+> 设计稿：[card-workbook.xlsx](../../design/card-workbook.xlsx)（用户原稿见提交 `f3e5851`）。讨论结论见 [decisions.md](../../decisions.md) 11-06 的条目。
 
 ## 目标
 

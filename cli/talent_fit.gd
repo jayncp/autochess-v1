@@ -1,5 +1,5 @@
 extends SceneTree
-## 天赋的说明按卡面能放的字数过一遍（docs/plans/talent-popup.md 4.1）：每条天赋做一张天赋卡（TalentCard），
+## 天赋的说明按卡面能放的字数过一遍（天赋卡见 docs/design/art-direction.md 3.9）：每条天赋做一张天赋卡（TalentCard），
 ## 按选天赋的弹窗里 PC（1920×1080）和手机（2376×1080，按样稿模拟的安全区）上的大小（TalentLayer.card_size），
 ## 看原来的字号折成几行、放不放得下。列出放不下的（游戏里会缩小字号）和正好占满的。只列，不改文字。
 ## 天赋卡上已经给以后的名字留了一行，加上名字说明能放的行数不变。

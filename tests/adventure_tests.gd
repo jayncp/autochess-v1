@@ -1,5 +1,5 @@
 extends "res://tests/run_state_tests.gd"
-## 冒险模式的流程的测试（docs/plans/adventure-logic.md 第 5 节）：效果牌和待选的牌、对手的抽法、一个回合的结算、
+## 冒险模式的流程的测试：效果牌和待选的牌、对手的抽法、一个回合的结算、
 ## 存档点和重来、存档文件，正式数据对得上，机器人用正式数据打完几局。
 ## 由 run_tests.gd 调用。规则的检查用 run_harness.gd 的小经济规则和小卡池，加一张小回合表和小对手库（数得清）；
 ## 正式数据只查"读得进来、互相对得上"。存档文件用测试专用的（这个进程的临时目录里的 run.json）。
@@ -596,7 +596,7 @@ func _test_save_file() -> void:
 	_same([run.end, RunSave.exists()], ["stop", false], "一局结束删掉存档")
 
 
-## 读档的宽松规则（docs/plans/run-record.md 第 4 节）：这一局里有认不得的卡、天赋、效果牌、难度时作废（old）；
+## 读档的宽松规则（docs/design/save-data.md 第 2 节）：这一局里有认不得的卡、天赋、效果牌、难度时作废（old）；
 ## 只是数值变了的接着打：天赋的效果条数变了，计数按现在的条数补齐
 func _test_lenient_load() -> void:
 	_groups += 1

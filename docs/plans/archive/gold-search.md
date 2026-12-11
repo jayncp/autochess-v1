@@ -1,8 +1,8 @@
 # 按金币约束搜索阵容，卡牌觉醒的第一轮测试
 
 > 记录，2026-11-26 完成。做了 Rust 版和 Python 工具，游戏里（Godot）没有动。
-> 前置：经济系统的估算（[economy-survey.md](economy-survey.md)，规则 [../design/economy.md](../design/economy.md)）。
-> 结果：觉醒的规则和各卡的方案 [../design/awakening.md](../design/awakening.md)；各回合档的出场率 [../design/gold-report-2026-11-26.html](../design/gold-report-2026-11-26.html)。
+> 前置：经济系统的估算（[economy-survey.md](economy-survey.md)，规则 [../design/economy.md](../../design/economy.md)）。
+> 结果：觉醒的规则和各卡的方案 [../design/awakening.md](../../design/awakening.md)；各回合档的出场率 [../design/gold-report-2026-11-26.html](../../design/gold-report-2026-11-26.html)。
 
 ## 1. 目的
 

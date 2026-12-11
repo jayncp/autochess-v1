@@ -1,5 +1,5 @@
 class_name TeamBonus
-## 全队的加成（docs/plans/card-tags.md 第 5 节）：天赋的 team 效果不存在牌上：TalentEngine.rebuild 只记下有哪几条（RunState.team），
+## 全队的加成（docs/design/adventure.md 6.2）：天赋的 team 效果不存在牌上：TalentEngine.rebuild 只记下有哪几条（RunState.team），
 ## 问牌的标签时按场上的阵容现算（tags）。"给谁"、条件各是一张登记表（UNIT_FILTERS、NEEDS），加一种只动那一处。
 ## "给谁"的写法、按档取的标签也给一次性的"给场上的牌打标签"（RunEffects 的 tag）和按场上的数量算的数量（{of: field, to}）用。
 

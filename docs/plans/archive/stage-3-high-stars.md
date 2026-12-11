@@ -1,7 +1,7 @@
 # 阶段 3 第二轮：3★/4★/5★ 角色和装备设计
 
 > **状态**：设计定版（2026-11-18）。数值是起点，等机制实现后和装备一起测。开发分批见 [stage-3-high-stars-dev.md](stage-3-high-stars-dev.md)。
-> **来源**：用户先给了约 20 张卡的草稿，Claude Fable 5.2 据此出了一版完整方案（66 张，留档在提交 `f73137f`），用户参考后重新设计成现在这版。逐张数据以设计表 [card-workbook.xlsx](../design/card-workbook.xlsx) 的"角色"表为准，本文是说明和讨论记录。
+> **来源**：用户先给了约 20 张卡的草稿，Claude Fable 5.2 据此出了一版完整方案（66 张，留档在提交 `f73137f`），用户参考后重新设计成现在这版。逐张数据以设计表 [card-workbook.xlsx](../../design/card-workbook.xlsx) 的"角色"表为准，本文是说明和讨论记录。
 > 第 2–4 节是角色；第 9 节是用户设计的 3★ 以上装备。
 
 ## 1. 结构
@@ -139,7 +139,7 @@
 
 ## 5. 规则和机制
 
-这一轮定的规则都已经写进 [battle-rules.md](../design/battle-rules.md)，这里只列索引：
+这一轮定的规则都已经写进 [battle-rules.md](../../design/battle-rules.md)，这里只列索引：
 
 | 内容 | 位置 |
 |---|---|

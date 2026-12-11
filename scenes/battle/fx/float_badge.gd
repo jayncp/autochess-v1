@@ -1,6 +1,6 @@
 class_name FloatBadge
 extends Node2D
-## 飘字，规格见 docs/plans/effects-pacing.md 第 3 节。四类：
+## 飘字，规格见 docs/design/ui.md 6.5。四类：
 ## - 基础技能：技能色的名称加带纹样的饰板，后面是数值；
 ## - 词条：银边饰板，左边圆章里是词条图标，白字，改了战斗力的带数值；
 ## - 角色专属效果：白色宋体卡名，改了战斗力的带数值；

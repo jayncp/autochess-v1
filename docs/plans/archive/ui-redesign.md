@@ -1,7 +1,7 @@
 # UI 重做计划
 
 > **状态**：已完成（2026-11-08 至 11-10），issue #14，PR #15–#19。之后的交互特效和节奏另开计划。
-> 设计稿和样稿在仓库外的工作区 `design-workspace/`（`README.md` 是现行方案，`mockups/*.png` 是各界面样稿）。规范会随 PR 1 整理进 [design/art-direction.md](../design/art-direction.md)，之后以它为准。
+> 设计稿和样稿在仓库外的工作区 `design-workspace/`（`README.md` 是现行方案，`mockups/*.png` 是各界面样稿）。规范会随 PR 1 整理进 [design/art-direction.md](../../design/art-direction.md)，之后以它为准。
 
 ## 目标
 

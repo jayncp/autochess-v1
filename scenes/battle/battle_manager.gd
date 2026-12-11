@@ -1,7 +1,7 @@
 extends Node2D
 ## 战斗场景：开战时用 BattleSim 一次算完整场，再按事件日志播放动画。
 ## 动画和跳过用的是同一份结算，结果必然一致。事件格式见 scripts/core/battle_sim.gd 开头。
-## 演出和节奏的规格见 docs/plans/effects-pacing.md：一步是 轮到 → 发动 → 一拍一拍（方块亮起 → 飞过去 → 生效 → 留时间看）
+## 演出和节奏的规格见 docs/design/ui.md 6.5：一步是 轮到 → 发动 → 一拍一拍（方块亮起 → 飞过去 → 生效 → 留时间看）
 ## → 交战（蓄力、冲撞、弹回）→ 反噬 → 收回；阵亡是变灰、烧散、补位。
 
 signal back_to_last_scene
@@ -604,7 +604,7 @@ func play_clash(e: Dictionary, unit_cards: Array) -> void:
 	await wait(PACE.clash_back + PACE.clash_read + (PACE.lethal if lethal else 0.0) + (PACE.defend if defended else 0.0))
 
 
-## 协战（规格见 docs/plans/effects-pacing.md 2.2）：持有者特殊技能栏亮起、向前一顿，身前现出一把光剑，
+## 协战（规格见 docs/design/ui.md 6.5）：持有者特殊技能栏亮起、向前一顿，身前现出一把光剑，
 ## 加速飞向对方交战位、一道斩击，弹"协战"和扣的数值。按位置从前往后，每个位置晚 0.35 秒，同一位置双方同时
 func play_assist(events: Array) -> void:
 	var sword := PACE.sword if _detail() == 2 else 0.0
@@ -684,7 +684,7 @@ func _dissolve(card) -> void:
 ##### 效果：飘字、战斗力、受击 #####
 #==============================================
 
-## 一个效果在 delay 之后生效：增益、财富、伤害（规格见 docs/plans/effects-pacing.md 第 2、3 节）。
+## 一个效果在 delay 之后生效：增益、财富、伤害（规格见 docs/design/ui.md 6.5）。
 ## trigger 是触发队长这类效果的卡（从它连白线过来）
 func _land(f: Dictionary, delay: float, trigger = null) -> void:
 	if delay > 0:

@@ -2,7 +2,7 @@
 
 > 计划和执行记录（计划 2026-12-05 用户确认，定下的事在第 7 节；issue #58，执行记录在第 8 节）。做完先给用户审再开 PR。PR 描述里写 `Closes #58`，不加 AI 署名。
 > 这是冒险模式第 1 步的后一半（[adventure-mode.md](adventure-mode.md) 第 5 节；前一半"觉醒进游戏"已完成）。下一步是商店构筑页面（[shop-build-ui.md](shop-build-ui.md)），界面只读这个模块、向它发操作。
-> 规则见 [../design/economy.md](../design/economy.md)、[../design/awakening.md](../design/awakening.md)，界面上会用到的操作见 [shop-build-ui.md](shop-build-ui.md) 第 4、5 节。
+> 规则见 [../design/economy.md](../../design/economy.md)、[../design/awakening.md](../../design/awakening.md)，界面上会用到的操作见 [shop-build-ui.md](shop-build-ui.md) 第 4、5 节。
 
 ## 1. 目标
 
@@ -110,7 +110,7 @@
 - 没解锁的卡位不能放。
 - 双击上场用的"第一个空卡位"也由状态给出（没有就返回没有）。
 
-**三张合成**（[shop-build-ui.md](shop-build-ui.md) 5.1、[../design/awakening.md](../design/awakening.md) 第 1 节）：
+**三张合成**（[shop-build-ui.md](shop-build-ui.md) 5.1、[../design/awakening.md](../../design/awakening.md) 第 1 节）：
 
 - 任何让手里的牌变多的操作之后都检查：场上加手牌有三张相同的普通角色（带不带装备都算），立刻合成一张觉醒的。
 - 落点：场上最靠前的那张的位置；场上没有就在手牌里最靠前那张的位置。

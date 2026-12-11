@@ -3,7 +3,7 @@ extends RefCounted
 ## 有 setup 的是"加人、改人之后"，先改卡牌数据或翻译，核对完撤销。最后全部卡各写一次再读回来
 ## 由 run_tests.gd 调用。
 
-## 阵容码的用例（正式卡）：docs/plans/lineup-code.md 第 3 节
+## 阵容码的用例（正式卡）：规则见 docs/design/lineup-code.md
 const LINEUP_CODES_PATH := "res://tests/cases/lineup_codes.json"
 
 var failures: Array[String] = []

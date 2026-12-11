@@ -1,6 +1,6 @@
 class_name TalentBadge
 extends Control
-## 天赋的图标（docs/plans/adventure-mvp-ui.md 4.4，样稿 mockups/adventure/talent_cards_*.png）：八角徽章，外圈是品质的材质
+## 天赋的图标（docs/design/art-direction.md 3.9，样稿 mockups/adventure/talent_cards_*.png）：八角徽章，外圈是品质的材质
 ## （1 银、2 金、3 彩），里面是类别的图形；素材 assets/ui/talents/<类别>_<品质>.png（just art，四周留了阴影和光晕的空）。
 ## 还没拿到的天赋画成"座"：虚线八角，里面写第几回合来；这一回合要选的金色、发亮。
 ## 天赋卡、左下角的牌子、概况、结算页、单人模式的选择框、对局记录都用：当控件用（talent 为空时画座），或者直接画在别的控件上（draw、draw_seat）。

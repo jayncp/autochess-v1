@@ -2,7 +2,7 @@
 
 调数值过程中总结出来的规律，给以后设计新卡、新阵容时参考。这些是在当时的卡池和测试方法下得到的经验，不是规则：卡池变了可能不再成立，和实测结果冲突时以实测为准。
 
-每条经验是从哪一步得来的，见 [`docs/plans/balance-tuning.md`](../plans/balance-tuning.md)（阶段搜索）和 [`docs/plans/route-sim.md`](../plans/route-sim.md)（整局模拟）；测试工具的用法见 [`tools/README.md`](../../tools/README.md) 的"数值试验"和"整局模拟"。
+每条经验是从哪一步得来的，见 [`docs/plans/archive/balance-tuning.md`](../plans/archive/balance-tuning.md)（阶段搜索）和 [`docs/plans/archive/route-sim.md`](../plans/archive/route-sim.md)（整局模拟）；测试工具的用法见 [`tools/README.md`](../../tools/README.md) 的"数值试验"和"整局模拟"。
 
 ## 目标
 

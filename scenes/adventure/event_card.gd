@@ -1,6 +1,6 @@
 class_name EventCard
 extends Button
-## 特殊事件的卡（docs/plans/events.md 第 6 节，没有样稿，照天赋卡的大小和排法做）：竖的牌（宽是高的 TalentCard.ASPECT），深色的底、
+## 特殊事件的卡（docs/design/ui.md 6.9，没有样稿，照天赋卡的大小和排法做）：竖的牌（宽是高的 TalentCard.ASPECT），深色的底、
 ## 青色的边（主动选的风险：魔鬼交易、精英是红边），上面事件的图标（assets/ui/events/<id>.png，just art 画的），下面名字、一道分隔线、
 ## 说明（event_desc），最下面有几样选项的列出来（补给、特训），价格（复制、特训；变化、熔炼写"不收钱"）或代价和奖励（魔鬼交易、精英：红字写代价）。
 ## 整张是按钮：选事件时点一下就是选它。字都按高度缩放（高 BASE_H 时是下面的数）。

@@ -105,7 +105,7 @@ func _check_level_select(select: Node) -> void:
 		failures.append("[smoke-levels] 再点一次应该收起详情")
 
 
-## 布阵交互规则（docs/design/game-design.md 第 7 节），用第一关的手牌：
+## 布阵交互规则（docs/design/ui.md 5.1），用第一关的手牌：
 ## 秃鹫、食人花、半精灵人、虎人、战旗、尖刺拳套
 func _check_lineup_rules(manager: Node) -> void:
 	var setup: Node = manager.current_scene

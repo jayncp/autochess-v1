@@ -1,11 +1,11 @@
 class_name TalentDB
-## 天赋的定义（docs/plans/adventure-logic.md 3.9）：读取 data/talents.json（字段和效果的写法见 data/README.md），
+## 天赋的定义（docs/design/adventure.md 第 5 节）：读取 data/talents.json（字段和效果的写法见 data/README.md），
 ## 加载时校验，出错报错。文字在翻译表：说明 talent_desc.<id>，名字 talent.<id>（还没起），类别 talent_category.<id>。
 ## 说明里的数写成占位符，显示时按这条天赋的效果填（desc、fill；just talents 生成的实装表也用 desc）。
 ## 天赋池、取 6 张、删除、选在 RunState 里，效果的写法、触发在 TalentEngine，做什么在 RunEffects；这里只管定义、写法认不认得。
 
 const PATH := "res://data/talents.json"
-## 类别（界面的图标，docs/plans/adventure-mvp-ui.md 4.4），按天赋表的顺序
+## 类别（界面的图标，docs/design/art-direction.md 3.9），按天赋表的顺序
 const CATEGORIES := ["resource", "income", "interest", "life", "level", "shop", "character", "equipment", "awaken", "item",
 	"power", "race", "gamble"]
 

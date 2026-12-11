@@ -1,6 +1,6 @@
 class_name OddsTable
 extends Modal
-## 商店概率表（docs/plans/shop-build-ui.md 3.3，样稿 mockups/shop/odds_*.png）：点经济区的"等级 + 经验条"那一块弹出，
+## 商店概率表（docs/design/ui.md 6.8，样稿 mockups/shop/odds_*.png）：点经济区的"等级 + 经验条"那一块弹出，
 ## 挂在那一块下面、尖角指着它，那一块留在暗层上面发亮。每行一个等级：上场人数、1–5★ 的概率、升到下一级要的经验（7 级写满级）；
 ## 当前级金色底、下一级蓝色底，各带一个小标签；0% 淡掉。右上角叉、点框外关闭。数都问 RunState（概率按权重放大到 100%）。
 

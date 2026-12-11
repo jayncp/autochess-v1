@@ -1,5 +1,5 @@
 class_name CardTags
-## 加成的标签（docs/plans/card-tags.md 第 3 节）：跟着牌走的加成。一条是 {kind, 参数…, source, count}：
+## 加成的标签（docs/design/adventure.md 6.1）：跟着牌走的加成。一条是 {kind, 参数…, source, count}：
 ## kind 是哪一种（KINDS），source 是来源（天赋、效果牌的 id，成长装备这类带着战斗外效果的牌的 id），count 是同一来源同样的加成加了几次（可以不写，等于 1；数值乘它）。
 ## 标签里存的是当时的数：以后调了数值，已经打上去的不变。
 ##

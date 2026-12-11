@@ -1,6 +1,6 @@
 # 整局模拟的报告（2026-11-29，定版前的最后一轮）
 
-> 快照。8 个种子各跑各的、各 6 小时，合在一起统计；做法、怎么读、局限见 [../plans/route-sim.md](../plans/route-sim.md)。
+> 快照。8 个种子各跑各的、各 6 小时，合在一起统计；做法、怎么读、局限见 [../plans/archive/route-sim.md](../plans/archive/route-sim.md)。
 > 用 `just balance lobby report --seed 1 2 3 4 5 6 7 8 --out balance/runs/lobby-final` 生成，卡牌数据是这一天的 `data/cards.json`。
 > 打法里带 `*` 的是觉醒版。各表的"名次"除了"每张牌上过场的玩家"以外只统计那个回合还活着的玩家，要和表头给的平均比。
 

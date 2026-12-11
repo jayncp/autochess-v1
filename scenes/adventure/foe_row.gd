@@ -1,6 +1,6 @@
 class_name FoeRow
 extends HBoxContainer
-## 备战页面战斗区上面一行：这一回合的对手（docs/plans/adventure-mvp-ui.md 4.1，样稿 mockups/adventure/build_states_*.png）。
+## 备战页面战斗区上面一行：这一回合的对手（docs/design/ui.md 6.8，样稿 mockups/adventure/build_states_*.png）。
 ## - 还没选：两个对手各自赢了给的卡包，"赢了给 A 或 B"；精英的回合（只有一个）是"精英"的小标签、"赢了给"和精英的图标；
 ## - 选了：一块圆角的牌子（强弱的小标签、阵容的头像叠着排）→ 赢了给的卡包（精英是精英的图标）。普通是钢蓝，强敌、精英是暗红。
 ## 整行能点（pressed）：选了之后是查看对手，没选时打开选对手的那一层（有东西没选完时那一层只能看）；这一局结束了（disabled）没有反应。

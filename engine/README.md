@@ -1,6 +1,6 @@
 # Rust 版结算
 
-只算结果的高速战斗结算，供批量模拟用（强度测试、阵容搜索）。计划见 [docs/plans/rust-engine.md](../docs/plans/rust-engine.md)。
+只算结果的高速战斗结算，供批量模拟用（强度测试、阵容搜索）。计划见 [docs/plans/archive/rust-engine.md](../docs/plans/archive/rust-engine.md)。
 
 - **GDScript 版是规则的基准实现**（`scripts/core/battle_sim.gd`、`scripts/core/card_db.gd`），游戏只用它；Rust 版不接进 Godot。
 - **只算结果**：胜负、原因、双方幸存角色的战斗力，不产生回放用的事件日志。
@@ -18,7 +18,7 @@ Cargo 工作区，目录里有 `.gdignore`，Godot 不扫描它。
 | `core/src/battle.rs` | 战斗结算，对应 `BattleSim` |
 | `core/tests/cases.rs` | 共用用例：`tests/cases/` 的规则用例和冒烟用例，都检查交换左右后对称；`VERSION` 和 `BattleSim.VERSION` 一致 |
 | `cli/`（crate `autochess-cli`，程序 `engine-cli`） | 批量模拟的命令行，输入输出同 `cli/sim.gd`，多核并行 |
-| `py/`（crate `autochess-py`，Python 模块 `autochess_engine`） | Python 绑定（PyO3），`tools/` 通过它批量模拟；`pyproject.toml` 是 maturin 的配置，`autochess_engine.pyi` 是给类型检查看的接口说明；`src/search.rs` 是数值试验用的阵容搜索（爬山，多核），`src/lobby.rs` 是整局模拟（几个玩家照经济表打完整局，见 `tools/README.md` 的"整局模拟"） |
+| `py/`（crate `autochess-py`，Python 模块 `autochess_engine`） | Python 绑定（PyO3），`tools/` 通过它批量模拟；`pyproject.toml` 是 maturin 的配置，`autochess_engine.pyi` 是给类型检查看的接口说明；`src/search.rs` 是数值试验用的阵容搜索（爬山，多核），`src/economy.rs` 是凑齐一套阵容的期望花费（`Prices`，按金币搜索用），`src/lobby.rs` 是整局模拟（几个玩家照经济表打完整局，见 `tools/README.md` 的"整局模拟"） |
 | `rust-toolchain.toml` | 固定 Rust 版本和组件，换机器时自动安装同一版 |
 | `rustfmt.toml` | 排版：行宽 120 |
 | `Cargo.lock` | 依赖的确切版本，提交进仓库 |
@@ -108,7 +108,7 @@ Godot 版单进程约 4300 场/秒。
 | `_holders` | `holders`（`Holders`） | 同样只在开战和这一方有人阵亡时重建 |
 | `CardDB.combine`、`combine_data` | `Deck::combine` | 只算战斗用的数，卡面上印的数（`printed`）是界面的事 |
 | `CardDB._load`、`add_cards` | `Deck::from_file`、`add_file`、`add_json` | |
-| `CardDB._normalize`、`_check`、`_check_params` | `parse_card`、`parse_params` | 读的同时校验 |
+| `CardDB._normalize`、`_check_params` | `parse_card`、`parse_params` | 读的同时校验 |
 
 数据表示的不同（只影响写法，不影响结果）：
 
@@ -121,6 +121,7 @@ Godot 版单进程约 4300 场/秒。
 
 卡牌数据的校验和 `CardDB.problems` 完全一致（共用 `tests/cases/card_checks.json`，规则见 [data/README.md](../data/README.md)），结算结果逐场一致。
 阵容的检查更严：角色的位置放了装备、装备的位置放了角色，或者一方超过 7 个单位（游戏里最多 7 个卡位），都直接报错。
+不认加成的标签（`CardTags`，冒险模式的牌带的）：单位只有角色和装备，带标签的阵容只能用 GDScript 版算。
 
 ## 改规则的流程
 

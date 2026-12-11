@@ -93,7 +93,7 @@
 {"code": "parrot+lionheart / soldier / captain*", "tier": 6, "system": "rally"}
 ```
 
-- `code` 是阵容码（[lineup-code.md](../design/lineup-code.md)），用英文 id 写，换了语言、改了卡名都不受影响；觉醒写 `*`。读的时候走 `LineupCode`，测试核对每一条都认得、没有问题。
+- `code` 是阵容码（[lineup-code.md](../../design/lineup-code.md)），用英文 id 写，换了语言、改了卡名都不受影响；觉醒写 `*`。读的时候走 `LineupCode`，测试核对每一条都认得、没有问题。
 - `tier`：强度的档（3.4）。`system`：主体系（狂暴、集结、腐蚀、庇护、大、混搭……沿用整局模拟报告里的分法）。
 - 要看中文：`just opponents`（按档、体系列出来，卡名是中文）。
 

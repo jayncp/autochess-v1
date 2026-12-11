@@ -1,6 +1,6 @@
 class_name RunPlaque
 extends Button
-## 备战页面左下角的牌子（docs/plans/adventure-mvp-ui.md 4.1，样稿 mockups/adventure/build_states_*.png），整块是一个按钮（点开这一局的概况）：
+## 备战页面左下角的牌子（docs/design/ui.md 6.8，样稿 mockups/adventure/build_states_*.png），整块是一个按钮（点开这一局的概况）：
 ## - 上面回合："回合"（这一回合有天赋、事件、最终对手、进入收尾时换成小标签），"6/20"，接下来 5 个回合的小标记（这一回合在最左，发亮）；
 ## - 中间生命：两排（3 + 2），满的心、空的心座，上限被扣掉的是裂开的灰心（排在最后）；只剩 1 点时那颗心一跳一跳、发红光；
 ## - 下面天赋的三个座（有天赋的回合）：拿到的是天赋的徽章（TalentBadge），没到的是虚线八角写回合，这一回合要选的发亮；

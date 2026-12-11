@@ -9,7 +9,8 @@
 - 觉醒的牌是同一张牌的强化版：星级、种族、时机不变，卡名后加星号（`密林射手*`）。
 - 牌库里一张觉醒的牌按 3 张原卡算；卖出 3 金币。
 - 同名的普通牌最多留 2 张（第 3 张就合成了）；觉醒的张数不限，只受牌库张数限制（5★ 每种 6 张，最多两张觉醒）。
-- 界面上的表现（合成的落点、动画、卡面）见 [../plans/shop-build-ui.md](../plans/shop-build-ui.md) 第 5 节。
+- 合成的牌落在场上最靠前那张的位置，场上没有就在手牌里最靠前那张的位置；保留落点那张的装备，另外两张的装备回手牌；另外两张原来的位置空出来，场上的不往前补。
+- 卡面见 [art-direction.md](art-direction.md) 3.7，合成的动画见 [ui.md](ui.md) 6.8。
 
 ## 2. 觉醒后怎么变强
 
@@ -37,7 +38,7 @@
 - 一张牌只要普通版、觉醒版有一个好用就算合格；两个都没人用的才要注意。
 - 每个回合档要有值得觉醒的牌，但不要集中在一两张上（警戒线：一张觉醒牌在一个回合档的出场率超过 40%）。
 - 财富角色只翻财富（特殊技能 ×2）：三张合一张给的金币和两张分开上一样，觉醒只省位置，不值得专门去凑。
-- 整局模拟里觉醒版太常用的三张（2026-11-28）不再翻倍特殊技能：鹦鹉改战力 ×1.5（只复制一份），圣狮改特殊技能 ×1.5（庇护 2 层，狂暴的成长 +3），精灵祭司改基础技能 ×2（振奋 2，神佑 1 层）。削这几张的基础数值几乎不起作用，见 [../plans/route-sim.md](../plans/route-sim.md)。
+- 整局模拟里觉醒版太常用的三张（2026-11-28）不再翻倍特殊技能：鹦鹉改战力 ×1.5（只复制一份），圣狮改特殊技能 ×1.5（庇护 2 层，狂暴的成长 +3），精灵祭司改基础技能 ×2（振奋 2，神佑 1 层）。削这几张的基础数值几乎不起作用，见 [../plans/archive/route-sim.md](../plans/archive/route-sim.md)。
 
 现在 87 张角色的方案：
 
@@ -57,7 +58,7 @@
 
 - 觉醒的牌在结算里是另一张卡（id = 原 id 加 `_awakened`），由 `tools/autochess_tools/awaken.py` 按方案从原卡生成，写进 `data/awakened.json`（不混进 `cards.json`），游戏和工具用的是同一份。
 - 两次 / 两轮 / 两份（参数 `times`）和两个新范围（`next_four`、`enemy_first_four`）两个版本的结算都认（规则见 [battle-rules.md](battle-rules.md) 4.3、6.3）。
-- 游戏里（[../plans/awakening-in-game.md](../plans/awakening-in-game.md)）：`CardDB` 认觉醒牌（`all()`、`ids()` 只有原卡，判断和换算用 `is_awakened`、`base_id`、`awakened_id`、`form`，卡名 `card_name` 是原卡名加 `*`）；卡面是流金的蒙版加金色卡名（[art-direction.md](art-direction.md) 3.7）；阵容码写 `鹦鹉*`（[lineup-code.md](lineup-code.md)）；细看面板可以在原版、觉醒后之间预览，列出变了什么；图鉴和科研模式选卡区的"觉醒"勾选块；科研模式场上的角色可以直接"设为觉醒版"；PC 快看按住 Shift 看另一种形态。
-- 对局状态（`RunState`，[../plans/run-state.md](../plans/run-state.md)）：手里的牌变多之后检查三张自动合成（落点、保留的装备、空出来的位置按 [../plans/shop-build-ui.md](../plans/shop-build-ui.md) 5.1），卖出 3 倍，牌库里按 3 张算（卖出、拿走还 3 张，给一张觉醒的拿 3 张），原地换时觉醒的换完仍是觉醒的。
-- 商店页面（[../plans/shop-build-dev.md](../plans/shop-build-dev.md)）：合成的动画约 0.6 秒、不挡操作（[art-direction.md](art-direction.md) 5.11）。
-- 测试的方法和结论见 [../plans/gold-search.md](../plans/gold-search.md)，各回合档的出场率见 [gold-report-2026-11-26.html](gold-report-2026-11-26.html)。
+- 游戏里：`CardDB` 认觉醒牌（`all()`、`ids()` 只有原卡，判断和换算用 `is_awakened`、`base_id`、`awakened_id`、`form`，卡名 `card_name` 是原卡名加 `*`）；卡面是流金的蒙版加金色卡名（[art-direction.md](art-direction.md) 3.7）；阵容码写 `鹦鹉*`（[lineup-code.md](lineup-code.md)）；细看面板可以在原版、觉醒后之间预览，列出变了什么；图鉴和科研模式选卡区的"觉醒"勾选块；科研模式场上的角色可以直接"设为觉醒版"；PC 快看按住 Shift 看另一种形态。
+- 对局状态（`RunState`）：手里的牌变多之后检查三张自动合成（落点、保留的装备、空出来的位置按第 1 节），卖出 3 倍，牌库里按 3 张算（卖出、拿走还 3 张，给一张觉醒的拿 3 张），原地换时觉醒的换完仍是觉醒的。
+- 商店页面：合成的动画约 0.6 秒、不挡操作（[ui.md](ui.md) 6.8）。
+- 测试的方法和结论见 [../plans/archive/gold-search.md](../plans/archive/gold-search.md)，各回合档的出场率见 [gold-report-2026-11-26.html](gold-report-2026-11-26.html)。

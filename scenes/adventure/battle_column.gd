@@ -1,6 +1,6 @@
 class_name BattleColumn
 extends VBoxContainer
-## 备战页面右下的战斗区（docs/plans/adventure-mvp-ui.md，样稿 design-workspace/mockups/adventure/）：
+## 备战页面右下的战斗区（docs/design/ui.md 6.8，样稿 design-workspace/mockups/adventure/）：
 ## - 这一回合的对手（FoeRow，整行能点：选了之后是查看对手，没选时打开选对手的那一层，有东西没选完时只能看）；
 ## - 一排图标按钮：查看对手、特殊事件（有事件没处理完时亮，打开事件的弹窗）、整理手牌；手机上之间留够空，点击范围各 110 不重叠；
 ## - 主按钮：按页面在等什么（AdventureBuild._waiting）写选择天赋、处理事件、选对手、开始战斗。

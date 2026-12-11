@@ -1,10 +1,10 @@
 class_name RunStatus
 extends Modal
-## 这一局的概况（docs/plans/adventure-mvp-ui.md 4.1，样稿 mockups/adventure/build_status_*.png）：点左下角的牌子展开，挂在它上面，
+## 这一局的概况（docs/design/ui.md 6.9，样稿 mockups/adventure/build_status_*.png）：点左下角的牌子展开，挂在它上面，
 ## 尖角指着它；叉在面板自己的右上角，点框外也关。上面是回合进度（RoundTrack），标题旁边是图例；
 ## 下面是天赋，三个座一排：拿到的是徽章和说明（天赋还没有名字），没到的是座和"第 N 回合"；有额外的天赋（不占座的）时下面一行"额外"，
 ## 每条是徽章、说明和小字的来源（"来自"那条天赋的小徽章和第几回合、那个事件的图标和名字，或"调试"），三条一排、和座对齐，多了换行。
-## 再下面是选过的特殊事件（docs/plans/events.md 第 6 节）：一个一项，图标、名字和第几回合，放弃了的淡、写"（放弃）"；一个都没有时不画。
+## 再下面是选过的特殊事件：一个一项，图标、名字和第几回合，放弃了的淡、写"（放弃）"；一个都没有时不画。
 
 const WIDTH_MARGIN := 12.0
 const GAP := 22.0

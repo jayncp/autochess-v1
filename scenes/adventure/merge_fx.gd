@@ -1,6 +1,6 @@
 class_name MergeFx
 extends Node2D
-## 三张合成的动画（docs/plans/shop-build-ui.md 5.3，样稿 design-workspace/mockups/merge/）：约 0.6 秒，不挡操作——
+## 三张合成的动画（docs/design/ui.md 6.8，样稿 design-workspace/mockups/merge/）：约 0.6 秒，不挡操作——
 ## 逻辑在动画开始前已经生效（金币、商店、"已有"都是合成后的数），这里只动卡牌节点：
 ## 1. 0–0.12 秒：另外两张亮起（买来的那张从商店弹起）；
 ## 2. 0.12–0.28 秒：沿弧线飞到落点（最靠前那张的位置），带两道残影；

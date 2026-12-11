@@ -1,6 +1,6 @@
 class_name RunBuild
 extends RefCounted
-## 构造对局（just run-build，docs/plans/debug-tools.md 第 6 节）：按一小段脚本跑一局冒险，得到一份对局记录（只在内存里；
+## 构造对局（just run-build）：按一小段脚本跑一局冒险，得到一份对局记录（只在内存里；
 ## 命令行把它写进玩家的对局记录目录、标上"留着"）。tests/builds/ 里有几份常用的脚本，测试把它们都跑一遍。
 ##
 ## 脚本是一个 JSON：{name: 名字（记录的文件头 built、列表里那一行小字）, seed: 种子（默认 1）, difficulty: 难度（默认 easy）, steps: [...]}，

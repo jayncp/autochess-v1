@@ -1,11 +1,11 @@
 # 数值校正：记录
 
-3★–5★ 做完、Rust 版结算可用之后，对 87 张角色、57 件装备做的一轮数值校正。这份文档记下每一步为什么这样改、结果如何、测试方法怎么演变过来的，以及还没做的事。从中总结的规律在 [`docs/design/balance-notes.md`](../design/balance-notes.md)。
+3★–5★ 做完、Rust 版结算可用之后，对 87 张角色、57 件装备做的一轮数值校正。这份文档记下每一步为什么这样改、结果如何、测试方法怎么演变过来的，以及还没做的事。从中总结的规律在 [`docs/design/balance-notes.md`](../../design/balance-notes.md)。
 
 - 时间：2026-11 中旬到 2026-11-22。
 - 状态：试验数值已定为候选版，**还没有写进正式数据**（`data/cards.json` 没动）。
-- 试验数值：[`docs/design/balance-trial.xlsx`](../design/balance-trial.xlsx)（设计者编辑的表），和正式数据的差别在 `tools/balance/trial.json`。
-- 收尾版的完整结果：[`balance-report-2026-11-22.md`](../design/balance-report-2026-11-22.md)，趋势图 [`balance-report-2026-11-22.html`](../design/balance-report-2026-11-22.html)。
+- 试验数值：[`docs/design/balance-trial.xlsx`](../../design/balance-trial.xlsx)（设计者编辑的表），和正式数据的差别在 `tools/balance/trial.json`。
+- 收尾版的完整结果：[`balance-report-2026-11-22.md`](../../design/balance-report-2026-11-22.md)，趋势图 [`balance-report-2026-11-22.html`](../../design/balance-report-2026-11-22.html)。
 
 ## 1. 目标和验收标准
 
@@ -44,7 +44,7 @@
 
 均衡里实际在用的阵容数（按权重折算）、最大单套的占比，用来衡量是不是一家独大。
 
-用法见 [`tools/README.md`](../../tools/README.md) 的"数值试验"。
+用法见 [`tools/README.md`](../../../tools/README.md) 的"数值试验"。
 
 ## 3. 收尾版的结果
 

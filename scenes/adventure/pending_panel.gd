@@ -1,9 +1,9 @@
 class_name PendingPanel
 extends Control
-## 待选的牌占着商店的位置（docs/plans/adventure-mvp-ui.md 4.3，样稿 mockups/adventure/pack_*.png；docs/plans/talent-popup.md 第 2 节）：
+## 待选的牌占着商店的位置（docs/design/ui.md 6.9，样稿 mockups/adventure/pack_*.png；规则见 docs/design/adventure.md 4.2）：
 ## 同样大的一块金框，画待选的牌最上面那项（打开的卡包、天赋给的"几张里选 1 张"）。牌是 BuildBoard 的卡牌节点（点一下就是选它、
 ## 拖到场上、手牌里是选它放在那里，细看和商店的牌一样），这里只画底板，给出每张牌的中心（card_xs）；天赋给的一次拿几张（gain 大于 1）时，牌左边的空里写
-## "选 1 张 / 获得 N 张"，置换（docs/plans/target-items.md）写"选 1 张 / 换掉 X"。天赋在自己的弹窗里（TalentLayer）。
+## "选 1 张 / 获得 N 张"，置换写"选 1 张 / 换掉 X"。天赋在自己的弹窗里（TalentLayer）。
 
 ## 待选的牌之间的空（PC、手机）、整块两边留的空
 const CARD_GAP := {false: 100.0, true: 130.0}

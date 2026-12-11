@@ -1,7 +1,7 @@
 # 阶段 2 计划：战斗核心
 
 > **状态**：已完成（2026-11-03）。PR A #8、PR B #9 已合并，issue #7 已关闭。issue #7「阶段 2：战斗核心」。执行记录见文末。
-> 规则以 [battle-rules.md](../design/battle-rules.md) 为准，本阶段要实现其中标「待实现」的各项。讨论结论见 [decisions.md](../decisions.md) 11-02 的条目。
+> 规则以 [battle-rules.md](../../design/battle-rules.md) 为准，本阶段要实现其中标「待实现」的各项。讨论结论见 [decisions.md](../../decisions.md) 11-02 的条目。
 
 ## 目标
 
@@ -42,7 +42,7 @@
 
 ### 1.2 流程
 
-完全按 [battle-rules.md](../design/battle-rules.md) 第 2 节：
+完全按 [battle-rules.md](../../design/battle-rules.md) 第 2 节：
 
 - 时间节点内先特殊技能阶段（现在没有带时机的特殊技能，留空），再按拍结算普通技能；
 - 战前阶段不判平局；
@@ -134,7 +134,7 @@
 - **Python 工具**：
   - 建 `tools/`，带 `.gdignore`，用 uv 管理，`ruff` 和 `ty` 做检查；
   - 通过 `cli/sim.gd` 批量模拟，自己不重写战斗规则；
-  - 第一批实验复现 [card-design.md 第 3 节](../design/card-design.md#3-基准对局矩阵当前-godot-引擎实测) 的 1★ 对局矩阵，以及星级报告里的主要数字，确认新路径和以前的实验一致。规则改动可能让个别数字变化，要说明原因。
+  - 第一批实验复现 [card-design.md 第 3 节](../../design/card-design.md#3-基准对局矩阵当前-godot-引擎实测) 的 1★ 对局矩阵，以及星级报告里的主要数字，确认新路径和以前的实验一致。规则改动可能让个别数字变化，要说明原因。
 - **圣水校准**：
   - 测 +1 到 +4 几种补偿下圣水的有效战力，和其他 2★ 装备对比；
   - 结果写成报告，再和你一起定数值。

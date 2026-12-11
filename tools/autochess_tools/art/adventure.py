@@ -1,4 +1,4 @@
-"""冒险模式的素材（docs/plans/adventure-mvp-ui.md 第 5 节，照样稿 design-workspace/scripts/gen_adventure_icons.py 和 adventure.css 画）：
+"""冒险模式的素材（docs/design/art-direction.md 3.8，照样稿 design-workspace/scripts/gen_adventure_icons.py 和 adventure.css 画）：
 
 - assets/ui/adventure/：生命（满 life_full、空 life_empty、上限被扣掉 life_sealed），回合进度的标记（普通、天赋、事件、最终对手、
   精英，打过的回合：赢、平、输）。彩色的，直接用；
@@ -6,7 +6,7 @@
   back 是青紫的底和放射的光纹（画在卡图下面），front 是法术材质的外框、名字的横幅、羊皮纸的说明框、左上角的星光记号（画在卡图上面）；
 - assets/ui/items/<id>.png：不是卡包的效果牌的卡图（快速升级、初级快速升级、清仓）：发光的圆里一个图形。卡包的卡图是仓库外画的，
   在 assets/items/；
-- assets/ui/events/<id>.png：特殊事件的图标（docs/plans/events.md 第 6 节），同样是发光的圆里一个图形：青色是普通的事件，
+- assets/ui/events/<id>.png：特殊事件的图标（docs/design/ui.md 6.9），同样是发光的圆里一个图形：青色是普通的事件，
   魔鬼交易、精英是红的（主动选的风险）。以后再换成画的。
 
 用法：just art
@@ -277,7 +277,7 @@ GLYPHS = {
         "#ffc25a",
         "#ffcf7a",
     ),
-    # 对着目标用的效果牌（docs/plans/target-items.md 第 3 节）：复制器是叠着的两张牌，前面那张上一个加号（装备复制器是一把剑），
+    # 对着目标用的效果牌（docs/design/art-direction.md 3.8）：复制器是叠着的两张牌，前面那张上一个加号（装备复制器是一把剑），
     # 颜色分低级（银）、高级（金）、装备（青）
     "copier_low": (COPY + COPY_PLUS, "#e8eef8", "#b8c6dc", "#a8b8d0"),
     "copier_high": (COPY + COPY_PLUS, "#ffe9b0", "#ffc25a", "#ffcf7a"),

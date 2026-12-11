@@ -1,5 +1,5 @@
 """按金币约束搜索阵容（带卡牌觉醒）：第 N 回合，期望花费不超过预算的阵容里，互相克制后的均衡。
-方法和结论见 docs/plans/gold-search.md。
+方法和结论见 docs/plans/archive/gold-search.md。
 
 用法（在 tools/ 下）：
   uv run --group balance python -m autochess_tools.balance.gold run <回合> [--minutes N] [--threads N] [--fresh]

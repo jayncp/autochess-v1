@@ -1,5 +1,5 @@
 class_name RunEffects
-## 对局里的效果（docs/plans/adventure-logic.md 3.9、target-items.md 第 3 节、events.md）：天赋、特殊事件、效果牌共用的"做什么"。
+## 对局里的效果（docs/design/adventure.md 第 4、5、7 节）：天赋、特殊事件、效果牌共用的"做什么"。
 ## 写法的校验和执行登记在同一张表（DOS）里，加一种只动那一项和它在这个文件里的函数。两种：
 ## - 一次性的：run(state, ctx, e) 做一次，返回发生了什么。ctx（Context）是谁做的、因为哪件事：天赋触发时由 TalentEngine 给
 ##   （带着那条天赋自己的那一项），事件由 RunState 给。天赋配上"什么时候"用（TalentEngine.problems 查写法），事件直接做（run_problems）。
@@ -305,7 +305,7 @@ static func _do_tag(state: RunState, ctx: Context, e: Dictionary) -> Array:
 	return events
 
 
-## 对一片牌各做一次（docs/plans/target-items.md 第 4 节）：zone 是 lineup（场上的角色，解锁了的卡位）或 hand（手牌里的角色和单独的装备；
+## 对一片牌各做一次：zone 是 lineup（场上的角色，解锁了的卡位）或 hand（手牌里的角色和单独的装备；
 ## 效果牌、角色身上装着的不算），act 是"对着一张牌做"的一种（{do, 参数}）。全场进化、手里的牌每回合变
 static func _check_each(e: Dictionary) -> Array:
 	if not e.get("zone") in [RunState.LINEUP, RunState.HAND]:
@@ -375,7 +375,7 @@ static func _do_pack(state: RunState, _ctx: Context, e: Dictionary) -> Array:
 	return events
 
 
-# ---- 对着一张牌做（docs/plans/target-items.md 第 3 节）----
+# ---- 对着一张牌做（docs/design/adventure.md 4.3）----
 
 static func _aim_any(_state: RunState, _e: Dictionary, _at: Array) -> String:
 	return ""

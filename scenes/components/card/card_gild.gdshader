@@ -1,6 +1,6 @@
 shader_type canvas_item;
 render_mode blend_premul_alpha;
-// 觉醒牌的流金蒙版（CardFace 用，docs/plans/shop-build-ui.md 5.2，样稿 awaken.html）：盖在卡图上，边框、文字和面板画在它上面。
+// 觉醒牌的流金蒙版（CardFace 用，docs/design/art-direction.md 3.7，样稿 awaken.html）：盖在卡图上，边框、文字和面板画在它上面。
 // - 偏暖的金色：一层淡金（正常混合），卡图和背景都偏暖、变浅；
 // - 框内一圈淡金光（叠加）；
 // - 一片很淡的斜向柔光，约 8 秒来回移动一次（叠加）；

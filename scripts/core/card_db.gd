@@ -7,7 +7,7 @@ const PATH := "res://data/cards.json"
 ## 是另一张卡，id 是原卡的 id 加 AWAKENED_SUFFIX，序号、卡图沿用原卡，卡名是原卡名加 AWAKENED_MARK。
 ## all()、ids() 只有原卡；判断、换算觉醒只用 is_awakened、base_id、awakened_id，别处不要自己拼后缀
 const AWAKENED_PATH := "res://data/awakened.json"
-## 衍生卡（docs/plans/target-items.md 第 5 节）：天赋、效果牌给的、商店里不卖的牌，格式同 cards.json。
+## 衍生卡（docs/design/adventure.md 6.3）：天赋、效果牌给的、商店里不卖的牌，格式同 cards.json。
 ## 不进牌库、图鉴不列（all()、ids() 里没有），has、card 认得；没有卡图时卡面显示图标。is_derived 判断
 const DERIVED_PATH := "res://data/derived.json"
 const AWAKENED_SUFFIX := "_awakened"
@@ -59,7 +59,7 @@ const SPECIAL_PARAMS := {
 	"wealth": ["timings", "amount"],
 	"grow_each_round": ["amount"],
 }
-## 战斗外的效果：每回合开始时，带着它的角色（合并之后的特殊技能里有它）战斗力永久 +amount（docs/plans/target-items.md 第 5 节）
+## 战斗外的效果：每回合开始时，带着它的角色（合并之后的特殊技能里有它）战斗力永久 +amount（docs/design/adventure.md 6.3）
 const GROW := "grow_each_round"
 ## 按次数算的效果（多结算一次、多触发一轮、额外获得一份）的参数可以多写一个 times：正整数，不写等于 1（觉醒后是 2）
 const COUNTED_SPECIALS := ["extra_resolve", "extra_round", "copy_skills"]
@@ -171,7 +171,7 @@ static func ids(type: String) -> Array:
 
 
 ## 角色带上装备（可为空）之后的战斗属性：战斗力、时机、基础技能、特殊技能，以及特殊技能来自哪张卡。
-## tags、equip_tags 是角色、装备各自的加成的标签（CardTags，docs/plans/card-tags.md 第 3 节），不带时就是 combine_data
+## tags、equip_tags 是角色、装备各自的加成的标签（CardTags，docs/design/adventure.md 6.1），不带时就是 combine_data
 static func combine(card_id: String, equip_id: String, tags := [], equip_tags := []) -> Dictionary:
 	return CardTags.combine(card(card_id), card(equip_id) if equip_id else {}, tags, equip_tags)
 
