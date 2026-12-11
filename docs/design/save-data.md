@@ -91,13 +91,50 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `battle_version` | 写的时候的 `BattleSim.VERSION`：战斗规则变了，对手库的强度不再作数 |
 | `attempt` | 这是第几次打这个对手（开战时加一，选定对手时清零）；不在 `run` 里，"重来"不退回 |
 | `run.seed`、`run.difficulty` | 种子（字符串）和难度；读的时候按难度现读回合表、对手库、天赋和事件（`data/adventure.json`、`data/opponents.json`、`data/talents.json`、`data/events.json`），三次天赋的品质顺序按种子重新抽（和开局时一样） |
-| `run.player` | 玩家的对局状态 `RunStateCodec.to_dict(玩家)`：回合、金币、经验、等级、按玩家存的经济规则、这个回合是不是负债（回合开始时发完钱金币还小于 0）、牌库（含随机数）、商店、手牌（含效果牌）、队列（手牌、队列里一张牌是一项：角色 `{card, tags, equip}`，`equip` 是装着的装备，自己也是一项 `{card, tags}`，没带是 `{}`；单独的装备、效果牌 `{card, tags}`；`tags` 是跟着这张牌走的加成的标签，见 `docs/plans/card-tags.md`；成长装备是衍生卡 `growth_gear_1`、`growth_gear_2`，每回合加的战斗力是带着它的角色身上一条普通的战斗力标签，来源是这件装备）、生命和上限、待选的天赋 `pending_talents`（排队，先来的先选：摆出来的 6 张天赋，每个位置明的和盖着的）、待选的牌 `pending_cards`（后来的在后面、先选：打开了的卡包摆出来的几张、天赋给的几张、置换和事件"变化"摆出来的几张 `{kind: "swap", item: 效果牌或事件的 id, cards}`（被置换的那一项身上带着 `swapping: true`，角色身上的装备也可以）、事件"熔炼"摆出来的几张 `{kind: "event", event, cards}`）、待处理的事件 `pending_events`（排队：`{offer: 摆出的两个, event: 选了哪个, steps: 办了几步}`）、处理过的事件 `event_log`（`{event, turn, steps, end}`，`end` 是 `done` 办过、`skip` 放弃）、调试控制台指定的下一个事件 `next_event` 和下一次天赋 `next_talent`（下一次摆天赋时第一张是它）、拿到的天赋 `talents`（按拿到的先后；每条的回合、第几次、来源、每条效果的计数、记住的牌、存入的金币；来源 `source` 是 `{kind, id}`：`kind` 现在有 `talent`（别的天赋给的，`id` 是那条天赋）、`event`（事件给的，`id` 是那个事件）、`debug`（调试控制台拿的，`id` 是空的），以后加新来源只加 `kind`；自己选的是 `{}`、占天赋的座，有来源的是"额外的天赋"）、天赋池（含随机数、删掉的）、三次天赋的品质（改过的）、玩家的随机数。天赋一直生效的（改数的条目、金币的下限、这个回合不能做的操作、全队的加成）不存，读的时候按 `data/talents.json` 现算；全队的加成给哪些牌按场上的阵容现算，不在牌上（"每回合永久 +1"这种存在牌上的标签除外）。`RunState.VERSION` 现在是 7 |
+| `run.player` | 玩家的对局状态 `RunStateCodec.to_dict(玩家)`，字段见下 |
 | `run.foes` | 这个回合的两个对手（弱的在前）：阵容码（英文 id）、档、体系、赢了给的卡包、是不是强的；精英的回合只有一个，`pack` 是 `""`，`elite` 是办了的精英事件的 id |
 | `run.picked` | 选定了第几个，没选是 -1 |
 | `run.results` | 打过的每个回合的结果：`win`、`draw`、`loss` |
 | `run.used` | 这一局出现过的对手的阵容码（不再抽到） |
 | `run.rng` | 对手和卡包的抽取用的随机数（种子和状态都是字符串，64 位整数经过 JSON 会丢精度） |
 | `run.event_rng` | 事件的抽取用的随机数（同上），不占对手的 |
+
+`run.player` 的字段（`RunState.VERSION` 现在是 7）：
+
+| 字段 | 说明 |
+|---|---|
+| `version` | `RunState.VERSION` |
+| `turn`、`gold`、`xp`、`level` | 回合、金币、经验、等级 |
+| `economy` | 按玩家存的经济规则（开局时复制进来，现在没有东西改它） |
+| `debt` | 这个回合是不是负债（回合开始时发完钱金币还小于 0） |
+| `pool` | 牌库（每种牌剩几张，含随机数） |
+| `shop`、`shop_stock`、`locked`、`free_refreshes` | 商店的牌、这一批刷出来时牌库里各有几张、锁没锁、免费刷新的次数 |
+| `hand`、`lineup` | 手牌（含效果牌）、队列，一张牌是一项（见下） |
+| `life`、`max_life` | 生命和上限 |
+| `pending_talents` | 待选的天赋，排队，先来的先选：`{stage, quality, slots}`，摆出来的 6 张，每个位置明的和盖着的 |
+| `pending_cards` | 待选的牌，后来的在后面、先选（四种，见下） |
+| `pending_events` | 待处理的事件，排队：`{offer: 摆出的两个, event: 选了哪个, steps: 办了几步}` |
+| `event_log` | 处理过的事件 `{event, turn, steps, end}`，`end` 是 `done` 办过、`skip` 放弃 |
+| `next_event`、`next_talent` | 调试控制台指定的下一个事件、下一次天赋（下一次摆天赋时第一张是它） |
+| `talents` | 拿到的天赋，按拿到的先后（见下） |
+| `talent_pool` | 天赋池（含随机数、删掉的） |
+| `talent_order` | 三次天赋的品质（改过的） |
+| `rng` | 玩家的随机数 |
+
+**一张牌**：角色是 `{card, tags, equip}`，`equip` 是装着的装备，自己也是一项 `{card, tags}`，没带是 `{}`；单独的装备、效果牌是 `{card, tags}`。`tags` 是跟着这张牌走的加成的标签（[adventure.md](adventure.md) 第 6 节）。成长装备是衍生卡 `growth_gear_1`、`growth_gear_2`，每回合加的战斗力是带着它的角色身上一条普通的战斗力标签，来源是这件装备。
+
+**待选的牌**（`pending_cards` 的一项）：
+
+| `kind` | 是什么 | 别的键 |
+|---|---|---|
+| `pack` | 打开了的卡包摆出来的几张 | `item` 卡包，`cards` |
+| `pick` | 天赋给的"从几张里选 1 张" | `talent`，`cards`，`gain` 拿几张 |
+| `swap` | 置换、事件"变化"摆出来的几张 | `item` 效果牌或事件的 id，`cards`；被换的那一项身上带着 `swapping: true`（角色身上的装备也可以） |
+| `event` | 事件"熔炼"摆出来的几张 | `event`，`cards` |
+
+**拿到的天赋**（`talents` 的一项）：`{id, turn, stage, source, counts, fired, kept, stored}`：拿到的回合、第几次天赋、来源，每条效果遇到几次（`counts`，"每几次"按它数）、触发了几次（`fired`，次数上限按它数），记住的牌（`kept`）、存入的金币（`stored`）。来源 `source` 是 `{kind, id}`：`talent`（别的天赋给的，`id` 是那条天赋）、`event`（事件给的，`id` 是那个事件）、`debug`（调试控制台拿的，`id` 是空的），以后加新来源只加 `kind`；自己选的是 `{}`、占天赋的座，有来源的是额外的天赋。
+
+**不存的**：天赋一直生效的（改数的条目、金币的下限、这个回合不能做的操作、全队的加成）读的时候按 `data/talents.json` 现算；全队的加成给哪些牌按场上的阵容现算，不在牌上（"每回合永久 +1"这种存在牌上的标签除外）。
 
 **不能重抽**：牌库、玩家、天赋池、对手、事件五个随机数的状态都在存档里；两个对手和卡包、天赋的 6 张、事件的两个在进入回合时就抽好（天赋要在选对手之前选，重来改不了）；卡包打开时才抽，重进之后按同样的顺序操作，开出来的一样。
 
