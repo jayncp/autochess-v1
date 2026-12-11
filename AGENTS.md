@@ -77,7 +77,7 @@
 - `docs/roadmap.md`：路线图和功能待办
 - `docs/design/`：理念 `game-design.md`；规则 `battle-rules.md`、`adventure.md`、`economy.md`（数字在 `economic-system.xlsx`）、`awakening.md`、`lineup-code.md`、`save-data.md`；美术 `art-direction.md`、界面 `ui.md`；卡牌数值 `card-design.md`、调数值的经验 `balance-notes.md`；`*-report-*` 是带时效的快照
 - `docs/takeover/`：接手调查快照，不再更新
-- `docs/plans/`：各阶段计划
+- `docs/plans/`：进行中和没做的计划；做完的在 `docs/plans/archive/`（存档）
 
 ## 外部资料（只读，不要修改）
 
@@ -99,7 +99,7 @@
 - 协议暂定：代码 AGPL-3.0-or-later，美术/数据/文档 CC BY-SA 4.0。
 - 开发流程：阶段性任务先在 `docs/plans/` 写计划，用户确认后开 issue，在分支上开发，通过 PR 合并；小修改直接提交到 main。
 - 每次开 PR 之前检查文档：`AGENTS.md`、`PROCESS.md` 和 `docs/` 下的活文档，删掉过时内容，同步代码改动，更新进度。
-- 活文档和决策记录只保留现行内容：改了就直接改写，不保留新旧对照，以前的版本查 git 历史。做完的计划、`docs/takeover/`、带时效的报告是存档，不改正文。
+- 活文档和决策记录只保留现行内容：改了就直接改写，不保留新旧对照，以前的版本查 git 历史。做完的计划（挪进 `docs/plans/archive/`）、`docs/takeover/`、带时效的报告是存档，不改正文。
 - 文档按三层分工：理念（`game-design.md`）、规则（各份设计文档）、来由（`decisions.md`）；同一件事只在一处写全，别处指过去。
 - 阶段 PR 开之前先给用户审（推分支、汇报改动和验证方法），审过再开 PR。
 - 小修改（文档、计划等）可以直接提交并推送到 main，不必逐次确认；阶段任务的 PR 合并、破坏性操作之前，先征得用户同意。

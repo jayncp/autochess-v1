@@ -78,7 +78,7 @@ func run(manager: Node) -> void:
 	await _debug_shots(manager)
 
 
-## 调试工具（docs/plans/debug-tools.md）：设置里开发模式的开关（settings_dev）、备战页面收起商店下面的"调试"（debug_build、debug_build_collapsed）、
+## 调试工具：设置里开发模式的开关（settings_dev）、备战页面收起商店下面的"调试"（debug_build、debug_build_collapsed）、
 ## 调试控制台（debug_console）、选的面板（debug_cards、debug_talents）；
 ## 对局记录的一局的页面里调试的赢、输的回合和开发模式的"从这里开始""接着打"（record_debug：机器人打两个回合，再赢一个、输一个，
 ## 第 4 回合加了金币、选了对手之后放弃）；列表里调试的标记和"接自"（records_debug：从那一局的第 2 回合接出来，又放弃了）

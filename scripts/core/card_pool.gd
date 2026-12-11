@@ -1,6 +1,6 @@
 class_name CardPool
 extends RefCounted
-## 牌库（docs/plans/run-state.md 3.6）：每种牌还剩几张，带自己的随机数序列。纯逻辑。
+## 牌库（docs/design/economy.md 第 1 节）：每种牌还剩几张，带自己的随机数序列。纯逻辑。
 ## 只认 id 和张数，不关心是不是卡牌（每个玩家的天赋池也用它）；按卡牌的条件过滤用 card_filter。
 ## 所有进出都经过这里的函数，别处不直接加减 counts。
 ## - 张数可以是负数：拿出就减、放回就加，小于等于 0 抽不到；指定要一张、一次拿 3 张（觉醒）时照样给，不够就欠着，

@@ -1,6 +1,6 @@
 # Rust 版结算
 
-只算结果的高速战斗结算，供批量模拟用（强度测试、阵容搜索）。计划见 [docs/plans/rust-engine.md](../docs/plans/rust-engine.md)。
+只算结果的高速战斗结算，供批量模拟用（强度测试、阵容搜索）。计划见 [docs/plans/archive/rust-engine.md](../docs/plans/archive/rust-engine.md)。
 
 - **GDScript 版是规则的基准实现**（`scripts/core/battle_sim.gd`、`scripts/core/card_db.gd`），游戏只用它；Rust 版不接进 Godot。
 - **只算结果**：胜负、原因、双方幸存角色的战斗力，不产生回放用的事件日志。

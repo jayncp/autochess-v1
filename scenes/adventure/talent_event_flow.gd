@@ -1,6 +1,6 @@
 class_name TalentEventFlow
 extends RefCounted
-## 备战页面上选天赋、特殊事件的流程（docs/plans/talent-popup.md 第 4 节、events.md 第 6 节）：两个可以收起的弹窗（TalentLayer、EventLayer）
+## 备战页面上选天赋、特殊事件的流程（docs/design/ui.md 6.9）：两个可以收起的弹窗（TalentLayer、EventLayer）
 ## 开着没有，跟着状态重画、选完了办完了关掉；选、删、办一步（对着牌做的先点选目标）、放弃或完成都交给 RunState，结果交给页面的 apply 重新摆。
 ## 先处理哪一个、什么时候自动打开由页面定（AdventureBuild._waiting）。
 

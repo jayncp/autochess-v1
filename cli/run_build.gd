@@ -1,5 +1,5 @@
 extends SceneTree
-## 构造对局（just run-build <脚本.json>，docs/plans/debug-tools.md 第 6 节）：按脚本跑一局（RunBuild，脚本的写法见它的开头），
+## 构造对局（just run-build <脚本.json>）：按脚本跑一局（RunBuild，脚本的写法见它的开头），
 ## 写成一份对局记录放进玩家的对局记录目录（user://records/adventure/）、标上"留着"，打印文件的位置和每个回合的概要。
 ## 哪一步没做成就停下，报是第几步、为什么，不写文件（退出码 1）；读不了脚本退出码 2。
 ## 用法：just run-build <脚本.json>（相对路径从运行命令的目录算；tests/builds/ 里有几份）

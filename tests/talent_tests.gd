@@ -1,5 +1,5 @@
 extends "res://tests/adventure_tests.gd"
-## 天赋的测试（docs/plans/adventure-logic.md 第 5 节）：正式数据、品质的顺序、摆 6 张和删除、对手的补偿、
+## 天赋的测试：正式数据、品质的顺序、摆 6 张和删除、对手的补偿、
 ## 每种时机和计数、每种效果、效果牌和改数、存和读，正式的每条天赋拿到之后打几个回合不出错。
 ## 由 run_tests.gd 调用。规则的检查用 run_harness.gd 的小经济规则和小卡池，加几条测试用的天赋（数得清）；
 ## 正式数据只查"读得进来、写法认得、每一次都摆得出 6 张"，再每条跑一遍。
@@ -261,7 +261,7 @@ func _test_offer_flow() -> void:
 		_same([run.player.talents.size(), run.player.gold], [1, gold], "重来回到选了天赋之后")
 
 
-## 待选的天赋和牌分开管（docs/plans/talent-popup.md 第 2 节）：天赋没选时商店（买、刷新、锁定）、开卡包、选牌照常；
+## 待选的天赋和牌分开管（docs/design/adventure.md 4.2、第 5 节）：天赋没选时商店（买、刷新、锁定）、开卡包、选牌照常；
 ## 牌没选完时商店不能用，选天赋、删天赋照常；天赋给的选牌压在卡包上面；按金币算的天赋按选的那一刻的金币算；
 ## 两样都有时存读，读回来接着操作结果相同
 func _test_pending_both() -> void:

@@ -4,7 +4,7 @@ extends SceneTree
 ## 四种打法：选对手（一直选弱的 / 打得过就选强的）× 花钱（照常花 / 存钱，留 30 金币吃满利息）。天赋都选第一张、不删；
 ## 事件用最简单的选法（RunBot.handle_event）。
 ## 机器人打得笨，这张表只看曲线的形状（哪里陡、哪里平），和"存钱打弱的"是不是稳赚，不当作真人的胜率。
-## 规则见 docs/plans/adventure-logic.md 3.10。用法：just adventure-stats [局数，默认 200]
+## 用法：just adventure-stats [局数，默认 200]
 
 const PLANS := [
 	["弱·花钱", RunBot.WEAK, 0],

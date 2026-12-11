@@ -1,7 +1,7 @@
 # 数值校正收尾版：全阶段的阵容搜索结果（2026-11-22）
 
 快照。数值是 [`balance-trial.xlsx`](balance-trial.xlsx) 当天的版本（和正式数据的差别在 `tools/balance/trial.json`），还没写进 `data/cards.json`；
-规则是正式规则加六个试验开关。方法和指标的读法见 [`../plans/balance-tuning.md`](../plans/balance-tuning.md)，趋势图见 [`balance-report-2026-11-22.html`](balance-report-2026-11-22.html)。
+规则是正式规则加六个试验开关。方法和指标的读法见 [`../plans/archive/balance-tuning.md`](../plans/archive/balance-tuning.md)，趋势图见 [`balance-report-2026-11-22.html`](balance-report-2026-11-22.html)。
 
 - 同名角色 5★ 以下最多 3 张、5★ 最多 2 张，装备不限；经济卡不参与。
 - 卡名用的是翻译表里的名字。试验表里有 5 件装备改了名，报告里还是旧名：念珠 = 淤泥飞弹，白狼图腾 = 军团圣盾，神庙核心 = 淬毒匕首，精灵神杖 = 八咫镜，虚无之心 = 锁子黄金甲。

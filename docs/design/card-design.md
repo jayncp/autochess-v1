@@ -7,7 +7,7 @@
 
 星级就是成本：玩家陆续解锁卡位和更高星的卡，一套阵容的总星数有上限。所以不给每个星级定一个强度目标，而是比"同样花这些星，谁更值"。
 
-验收看分阶段的阵容搜索（`just balance run`，方法见 [plans/balance-tuning.md](../plans/balance-tuning.md)，读法和经验见 [balance-notes.md](balance-notes.md)）。两条标准，下面的数字是警戒线，越线了要去看原因，不是硬指标：
+验收看分阶段的阵容搜索（`just balance run`，方法见 [plans/archive/balance-tuning.md](../plans/archive/balance-tuning.md)，读法和经验见 [balance-notes.md](balance-notes.md)）。两条标准，下面的数字是警戒线，越线了要去看原因，不是硬指标：
 
 - **没有废卡**：每张卡至少在一个阶段带卡得分不低于 0.47（用 `just balance check` 复核之后的数，常规搜索会把没人用的卡低估很多）。最高出场率不到 2% 的卡列出来逐张看。
 - **没有一家独大**：每个阶段均衡里的阵容按权重折算不少于 30 套，权重最大的一套不超过 6%。士兵、荆棘这类 1★ 的通用填充不算在内。

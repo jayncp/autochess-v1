@@ -1,8 +1,8 @@
 class_name RunConfig
 extends RefCounted
-## 对局设定（docs/plans/run-state.md 3.2）：一局开始时定下来、中途不变的东西。纯逻辑。
-## 有经济规则、卡池、种子；冒险模式（AdventureRun）另有难度、回合表、对手库、天赋和特殊事件的定义、这一局三次天赋的品质
-## （docs/plans/adventure-logic.md 3.1）。以后的挑战条件、规则版本都加在这里。多人时所有玩家相同的东西放这里，每个玩家不同的放 RunState。
+## 对局设定：一局开始时定下来、中途不变的东西。纯逻辑。
+## 有经济规则、卡池、种子；冒险模式（AdventureRun）另有难度、回合表、对手库、天赋和特殊事件的定义、这一局三次天赋的品质。
+## 以后的挑战条件、规则版本都加在这里。多人时所有玩家相同的东西放这里，每个玩家不同的放 RunState。
 ## 规则不直接读这里的经济规则：开局时 RunState 复制一份（按玩家存的数），规则只读那一份；天赋改数走 RunState 的改数的条目，不改它。
 
 const ECONOMY_PATH := "res://data/economy.json"

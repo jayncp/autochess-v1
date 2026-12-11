@@ -240,7 +240,7 @@ static func gold_text(gold: int) -> String:
 
 
 ## 利息：一档一枚金币（上限几档就几枚），到了的亮，下一枚按进度从下往上涂；下面小字"利息 +N"（right_center 是右边缘的中点）。
-## 利息翻倍（一档给 2 个）时每枚是叠着的两枚；上限超过 3 时排两行、金币小一号（docs/plans/adventure-mvp-ui.md 4.1，样稿 interest_*.png）。
+## 利息翻倍（一档给 2 个）时每枚是叠着的两枚；上限超过 3 时排两行、金币小一号（docs/design/ui.md 6.8，样稿 interest_*.png）。
 ## 金币和小字一起在 room 那么高里上下居中；排两行时小字放在下面金币会太小（手机上经济区第一行矮），就放到金币左边
 func _draw_interest(right_center: Vector2, r: float, small: int, room: float) -> void:
 	var count := state.interest_cap()

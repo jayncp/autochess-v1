@@ -10,40 +10,40 @@
 |---|---|---|---|
 | 接手调查（11-01） | Godot 项目、旧 Python 脚本、桌游资料、素材库的现状 | `docs/takeover/`（快照） |  |
 | 阶段 0 仓库初始化 | 公开仓库、协议、首次提交原样快照 |  |  |
-| 阶段 0.5 行为基线 | 基线测试（战斗用例、冒烟流程），已确认的规则 bug 修复，关卡复核 | `docs/plans/stage-0.5-baseline.md` | PR #2 |
-| 阶段 1 规范整理 | 英文 id、数据外置到 `data/`、翻译表 `i18n/`、目录整理 | `docs/plans/stage-1-reorg.md` | #3，PR #4 |
+| 阶段 0.5 行为基线 | 基线测试（战斗用例、冒烟流程），已确认的规则 bug 修复，关卡复核 | `docs/plans/archive/stage-0.5-baseline.md` | PR #2 |
+| 阶段 1 规范整理 | 英文 id、数据外置到 `data/`、翻译表 `i18n/`、目录整理 | `docs/plans/archive/stage-1-reorg.md` | #3，PR #4 |
 | 布阵互换 | 布阵的拖放规则（合并、换装备、互换、手牌占位） |  | PR #6 |
-| 阶段 2 战斗核心 | 纯逻辑的 `BattleSim` 和事件日志、按日志回放、无头模拟、Python 工具 | `docs/plans/stage-2-battle-core.md` | #7，PR #8、#9 |
-| 阶段 3 第一轮 | 1★/2★ 的规范、机制、新卡 | `docs/plans/stage-3-cards.md` | #10，PR #11–#13 |
-| UI 重做 | 字体、图标、主题、背景，卡面和各页面，画布宽随屏幕 | `docs/plans/ui-redesign.md` | #14，PR #15–#19 |
-| 战斗特效和回放节奏 | 飘字、卡面反馈、动作和节奏、阵亡烧散 | `docs/plans/effects-pacing.md` | #20，PR #21、#22 |
-| 设置和存档 | 设置页面、存档目录 `niuma_autochess`、闯关的通关记录 | `docs/plans/settings-save.md` | #23，PR #24 |
-| 阶段 3 第二轮 | 3★/4★/5★ 的设计（60 张角色、38 件装备）和开发：结算结构改造、新机制、98 张新卡、回放的表现 | `docs/plans/stage-3-high-stars.md`、`docs/plans/stage-3-high-stars-dev.md` | #25，PR #26–#29 |
-| Rust 版结算 | 核心库、命令行、Python 绑定，对拍零差异 | `docs/plans/rust-engine.md` | #30，PR #31–#33 |
-| 数值校正 | 按对局阶段搜索均衡阵容，没有废卡、没有一家独大 | `docs/plans/balance-tuning.md` |  |
-| 数值校正写进正式版 | 新机制、118 张卡的数值、回放的合并显示 | `docs/plans/balance-port.md` | #36 |
+| 阶段 2 战斗核心 | 纯逻辑的 `BattleSim` 和事件日志、按日志回放、无头模拟、Python 工具 | `docs/plans/archive/stage-2-battle-core.md` | #7，PR #8、#9 |
+| 阶段 3 第一轮 | 1★/2★ 的规范、机制、新卡 | `docs/plans/archive/stage-3-cards.md` | #10，PR #11–#13 |
+| UI 重做 | 字体、图标、主题、背景，卡面和各页面，画布宽随屏幕 | `docs/plans/archive/ui-redesign.md` | #14，PR #15–#19 |
+| 战斗特效和回放节奏 | 飘字、卡面反馈、动作和节奏、阵亡烧散 | `docs/plans/archive/effects-pacing.md` | #20，PR #21、#22 |
+| 设置和存档 | 设置页面、存档目录 `niuma_autochess`、闯关的通关记录 | `docs/plans/archive/settings-save.md` | #23，PR #24 |
+| 阶段 3 第二轮 | 3★/4★/5★ 的设计（60 张角色、38 件装备）和开发：结算结构改造、新机制、98 张新卡、回放的表现 | `docs/plans/archive/stage-3-high-stars.md`、`docs/plans/archive/stage-3-high-stars-dev.md` | #25，PR #26–#29 |
+| Rust 版结算 | 核心库、命令行、Python 绑定，对拍零差异 | `docs/plans/archive/rust-engine.md` | #30，PR #31–#33 |
+| 数值校正 | 按对局阶段搜索均衡阵容，没有废卡、没有一家独大 | `docs/plans/archive/balance-tuning.md` |  |
+| 数值校正写进正式版 | 新机制、118 张卡的数值、回放的合并显示 | `docs/plans/archive/balance-port.md` | #36 |
 | 平衡指标 | 只用阶段搜索，警戒线写进 `docs/design/card-design.md` 第 1 节 |  | #39 |
-| 阵容码 | 一方阵容的文字写法，科研模式里导出、导入 | `docs/plans/lineup-code.md` | #44 |
-| 经济系统的建立和摸底 | 经济表、估算工具 `just economy`，定了商店格子数和升级经验 | `docs/plans/economy-survey.md` | #46 |
-| 按金币约束的搜索、觉醒的第一轮测试 | Rust 版的期望花费和爬山，`just balance gold`，各角色的觉醒方案 | `docs/plans/gold-search.md` | #48 |
-| 实战测试（整局模拟） | 8 人打完整局的模拟，财富和几张卡的调整，卡牌数据定版 | `docs/plans/route-sim.md` | #50 |
-| 带商店的备战页面的样稿 | 交互规则和样稿（仓库外的 `../design-workspace/`） | `docs/plans/shop-build-ui.md` |  |
-| 统一交互 1a、1b | 快看、细看面板、齿轮菜单和返回；拖动层、双击、手牌的排法、手机的安全区 | `docs/plans/interaction-unify.md` | #52、#54 |
-| 觉醒进游戏 | GDScript 版的两次、两轮、两份，觉醒牌的数据、卡面、阵容码、细看面板 | `docs/plans/awakening-in-game.md` | #56 |
-| 整理卡牌相关的 Excel 表 | 设计表的角色、装备两页由 `just workbook` 生成 | `docs/plans/workbook-sync.md` |  |
-| 对局状态的纯逻辑 | `data/economy.json`、牌库和抽取、`RunState` | `docs/plans/run-state.md` | #58 |
-| 商店的备战页面 | 带商店的备战页面、合成的动画、收起的细栏、概率表、快捷键 | `docs/plans/shop-build-dev.md` | #60，PR #61、#62 |
-| 卡图的基础版 | 144 张卡的新画风卡图 | `docs/plans/card-art.md` |  |
-| 冒险的最小可玩版本 | 规则（讨论稿）、样稿和素材；逻辑（流程、对手、卡包、存档和重来、第一批天赋）；界面（一局的流程、天赋卡和图标） | `docs/plans/adventure-mode.md`、`docs/plans/adventure-mvp-ui.md`、`docs/plans/adventure-logic.md`、`docs/plans/adventure-ui-dev.md` | #63（PR #65、#66），#64（PR #67、#68） |
-| 选天赋的弹窗（0.2.0） | 可以收起的弹窗，待选的天赋和牌分开管 | `docs/plans/talent-popup.md` | #69，PR #70 |
-| 对局记录和单人模式（0.2.0，tag `v0.2.0`） | 游戏版本和数据指纹、记录器、读档的宽松规则；主菜单五项、单人模式的选择框、对局记录的页面 | `docs/plans/run-record.md` | #71，PR #72、#73 |
-| 加成的标签 | 牌带着加成的标签、全队的加成、第二批里的 16 条天赋 | `docs/plans/card-tags.md` | #74，PR #75 |
-| 对着目标用的效果牌 | 13 种效果牌、成长装备、效果牌能卖出、第二批里的 24 条天赋 | `docs/plans/target-items.md` | #76，PR #77 |
+| 阵容码 | 一方阵容的文字写法，科研模式里导出、导入 | `docs/plans/archive/lineup-code.md` | #44 |
+| 经济系统的建立和摸底 | 经济表、估算工具 `just economy`，定了商店格子数和升级经验 | `docs/plans/archive/economy-survey.md` | #46 |
+| 按金币约束的搜索、觉醒的第一轮测试 | Rust 版的期望花费和爬山，`just balance gold`，各角色的觉醒方案 | `docs/plans/archive/gold-search.md` | #48 |
+| 实战测试（整局模拟） | 8 人打完整局的模拟，财富和几张卡的调整，卡牌数据定版 | `docs/plans/archive/route-sim.md` | #50 |
+| 带商店的备战页面的样稿 | 交互规则和样稿（仓库外的 `../design-workspace/`） | `docs/plans/archive/shop-build-ui.md` |  |
+| 统一交互 1a、1b | 快看、细看面板、齿轮菜单和返回；拖动层、双击、手牌的排法、手机的安全区 | `docs/plans/archive/interaction-unify.md` | #52、#54 |
+| 觉醒进游戏 | GDScript 版的两次、两轮、两份，觉醒牌的数据、卡面、阵容码、细看面板 | `docs/plans/archive/awakening-in-game.md` | #56 |
+| 整理卡牌相关的 Excel 表 | 设计表的角色、装备两页由 `just workbook` 生成 | `docs/plans/archive/workbook-sync.md` |  |
+| 对局状态的纯逻辑 | `data/economy.json`、牌库和抽取、`RunState` | `docs/plans/archive/run-state.md` | #58 |
+| 商店的备战页面 | 带商店的备战页面、合成的动画、收起的细栏、概率表、快捷键 | `docs/plans/archive/shop-build-dev.md` | #60，PR #61、#62 |
+| 卡图的基础版 | 144 张卡的新画风卡图 | `docs/plans/archive/card-art.md` |  |
+| 冒险的最小可玩版本 | 规则（讨论稿）、样稿和素材；逻辑（流程、对手、卡包、存档和重来、第一批天赋）；界面（一局的流程、天赋卡和图标） | `docs/plans/archive/adventure-mode.md`、`docs/plans/archive/adventure-mvp-ui.md`、`docs/plans/archive/adventure-logic.md`、`docs/plans/archive/adventure-ui-dev.md` | #63（PR #65、#66），#64（PR #67、#68） |
+| 选天赋的弹窗（0.2.0） | 可以收起的弹窗，待选的天赋和牌分开管 | `docs/plans/archive/talent-popup.md` | #69，PR #70 |
+| 对局记录和单人模式（0.2.0，tag `v0.2.0`） | 游戏版本和数据指纹、记录器、读档的宽松规则；主菜单五项、单人模式的选择框、对局记录的页面 | `docs/plans/archive/run-record.md` | #71，PR #72、#73 |
+| 加成的标签 | 牌带着加成的标签、全队的加成、第二批里的 16 条天赋 | `docs/plans/archive/card-tags.md` | #74，PR #75 |
+| 对着目标用的效果牌 | 13 种效果牌、成长装备、效果牌能卖出、第二批里的 24 条天赋 | `docs/plans/archive/target-items.md` | #76，PR #77 |
 | 选定天赋之后存档 | 选定天赋做成之后存一次，"在这一刻存一次"的入口 |  | PR #79 |
-| 特殊事件 | 七个事件、可以收起的弹窗、精英、战斗结束时的触发、额外的天赋 | `docs/plans/events.md` | #78，PR #80 |
-| 调试工具 | 开发模式、调试控制台、从对局记录接着打、构造对局 | `docs/plans/debug-tools.md` | #81，PR #82 |
+| 特殊事件 | 七个事件、可以收起的弹窗、精英、战斗结束时的触发、额外的天赋 | `docs/plans/archive/events.md` | #78，PR #80 |
+| 调试工具 | 开发模式、调试控制台、从对局记录接着打、构造对局 | `docs/plans/archive/debug-tools.md` | #81，PR #82 |
 | 界面的小优化 | 收起商店下面的"调试"、选的面板的搜索框、待选的牌拖到场上、小头像点开细看、头像的流金、对局记录里的天赋和事件 | （做法在 issue 里） | #83，PR #84 |
-| 系统性的审查和清理 | 核心逻辑、界面、测试和工具、文档四块：死代码、重复的写法、大文件拆分；文档按理念、规则、来由三层整理，做完的计划归档 | `docs/plans/cleanup.md` | #85，PR #86、#87、#88、文档（PR 待开） |
+| 系统性的审查和清理 | 核心逻辑、界面、测试和工具、文档四块：死代码、重复的写法、大文件拆分；文档按理念、规则、来由三层整理，做完的计划归档 | `docs/plans/archive/cleanup.md` | #85，PR #86、#87、#88、文档（PR 待开） |
 
 ## 进行中
 

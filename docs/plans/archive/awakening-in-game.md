@@ -3,7 +3,7 @@
 > 计划和执行记录（2026-11-29 写，2026-12-05 对照统一交互做完之后的代码核过一遍；执行记录在第 10 节）。在分支上开发，做完先给用户审再开 PR；PR 描述里写 `Closes #<issue 号>`，不加 AI 署名。
 > 统一交互（[interaction-unify.md](interaction-unify.md) 的 1a、1b）已经合并：细看面板、拖动层、双击、选卡区右上角的切换位置都有了，这一步往里加内容，留好的位置见 3.1。
 > 这是冒险模式第 1 步的前一半（[adventure-mode.md](adventure-mode.md) 第 5 节）。后面两步各有自己的计划：对局状态的纯逻辑（金币、商店、牌库、三张合成），商店构筑页面。
-> 规则见 [../design/awakening.md](../design/awakening.md)，界面上的要求见 [shop-build-ui.md](shop-build-ui.md) 第 5 节，样稿在仓库外的 `../design-workspace/mockups/awaken.html`（只读，不要改那个目录）。
+> 规则见 [../design/awakening.md](../../design/awakening.md)，界面上的要求见 [shop-build-ui.md](shop-build-ui.md) 第 5 节，样稿在仓库外的 `../design-workspace/mockups/awaken.html`（只读，不要改那个目录）。
 
 ## 1. 目标
 

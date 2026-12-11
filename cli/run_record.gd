@@ -1,5 +1,5 @@
 extends SceneTree
-## 冒险模式的对局记录（just run-record <文件>，docs/plans/run-record.md）：打印这一局的概要（文件头、每回合一段），
+## 冒险模式的对局记录（just run-record <文件>，文件见 docs/design/save-data.md 第 5 节）：打印这一局的概要（文件头、每回合一段），
 ## 版本和数据指纹都和现在的游戏一样时重演一遍（RunRecord.replay）：每回合核对开始时的状态、每次开战的结果，对不上就停下来报是第几回合。
 ## 文件是 .json.gz（打完的）或 .json（正在打的 current.json）。重演对不上时退出码是 1。
 ## 用法：just run-record <文件>（相对路径从运行命令的目录算）

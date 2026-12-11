@@ -1,6 +1,6 @@
 class_name AdventureBuild
 extends Control
-## 冒险模式的备战页面（计划 docs/plans/shop-build-dev.md、adventure-ui-dev.md，交互规则 docs/plans/shop-build-ui.md、adventure-mvp-ui.md，
+## 冒险模式的备战页面（docs/design/ui.md 6.8，
 ## 样稿 design-workspace/mockups/shop/、mockups/adventure/）：
 ## 三条横带：上排商店（4 张角色、2 件装备）和右边的经济区，中间我方队列（7 格，按等级解锁），下排左下角的牌子（RunPlaque：回合、生命、
 ## 天赋的座）、手牌和右边的战斗区（这一回合的对手 FoeRow；查看对手、特殊事件（有事件没处理完时亮，打开事件的弹窗）、整理手牌；
@@ -144,7 +144,7 @@ func open_status() -> RunStatus:
 	return status
 
 
-## 调试控制台（开发模式，docs/plans/debug-tools.md 第 4 节；收起下面的"调试"打开）：每一项都是一步记进对局记录的操作，做完按结果重新摆
+## 调试控制台（开发模式，docs/design/ui.md 6.8；收起下面的"调试"打开）：每一项都是一步记进对局记录的操作，做完按结果重新摆
 func open_console() -> DebugConsole:
 	return DebugConsole.open(self)
 
@@ -260,7 +260,7 @@ func show_buttons() -> void:
 	battle.show_state(run, _waiting())
 
 
-# ---------- 快捷键（PC，docs/plans/shop-build-ui.md 4.6）----------
+# ---------- 快捷键（PC，docs/design/ui.md 6.8）----------
 
 ## 按住 Tab 显示快捷键、松开收起（不让 Tab 切换焦点）
 func _input(event: InputEvent) -> void:
@@ -452,7 +452,7 @@ func _start_battle() -> void:
 		"menu_back": ["ui.adventure.save_quit", SAVE_ICON, func(): back_to_menu.emit()]})
 
 
-## 战斗结束时战斗页面放什么（battle.gd 的 options.ending，docs/plans/adventure-mvp-ui.md 4.5）：
+## 战斗结束时战斗页面放什么（battle.gd 的 options.ending，docs/design/ui.md 6.9）：
 ## - 赢："继续"，原因后面是赢到的卡包（精英是事件的图标：精英的奖励）；
 ## - 输：金色的"调整阵容"（回到开战前）、"重来这回合"（回到选定对手时）和"继续 ♥−1"；平：同样，卡包灰掉、划掉，"继续"不扣生命；
 ##   两种重来下面各一句回到哪一刻；

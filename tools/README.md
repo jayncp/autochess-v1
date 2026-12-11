@@ -53,7 +53,7 @@
 
 ## 卡牌觉醒和按金币约束的搜索
 
-规则见 [`docs/design/awakening.md`](../docs/design/awakening.md)，方法和第一轮的结论见 [`docs/plans/gold-search.md`](../docs/plans/gold-search.md)。
+规则见 [`docs/design/awakening.md`](../docs/design/awakening.md)，方法和第一轮的结论见 [`docs/plans/archive/gold-search.md`](../docs/plans/archive/gold-search.md)。
 
 - 各角色的觉醒方案在 `data/awaken-templates.json`（游戏数据的来源）：`{角色 id: [战力, 基础技能, 特殊技能]}`，三个倍数各是 1、1.5、2。
 - `just awaken [设计表] [方案]`：按方案写游戏读的 `data/awakened.json` 和给 Godot 测试核对卡面的 `tests/cases/awakened_texts.json`，再把各角色的方案、原版和觉醒后的数值写进设计表（默认 `docs/design/card-workbook.xlsx`）的"觉醒"页，整页重写。改了方案或卡牌数据之后重跑；`tests/test_awaken.py` 核对这两个文件是最新的。
@@ -65,9 +65,9 @@
 
 ## 整局模拟
 
-几个玩家各按一种打法，照经济表的规则打完整局（共用牌库、刷商店、买牌、升级、合成觉醒、财富给金币、连胜连败、天赋、拍卖、掉血出局），按名次演化出环境。做法、最后一轮的结果、读数时的注意事项见 [`docs/plans/route-sim.md`](../docs/plans/route-sim.md)，最后一轮的完整报告是 [`docs/design/lobby-report-2026-11-29.md`](../docs/design/lobby-report-2026-11-29.md)。
+几个玩家各按一种打法，照经济表的规则打完整局（共用牌库、刷商店、买牌、升级、合成觉醒、财富给金币、连胜连败、天赋、拍卖、掉血出局），按名次演化出环境。做法、最后一轮的结果、读数时的注意事项见 [`docs/plans/archive/route-sim.md`](../docs/plans/archive/route-sim.md)，最后一轮的完整报告是 [`docs/design/lobby-report-2026-11-29.md`](../docs/design/lobby-report-2026-11-29.md)。
 
-另有 `opponents`：导出冒险模式的对手库 `data/opponents.json`（每个回合取胜率略低于中间的阵容，各体系轮着取；`--each` 每档几套，`--low`、`--high` 取哪一段），做法见 [`docs/plans/adventure-logic.md`](../docs/plans/adventure-logic.md) 3.3。导出之后用 `just opponents [档 …]` 按档、体系看中文的阵容，`just adventure-stats` 看机器人打冒险模式的胜率曲线（都是 Godot 的命令）。
+另有 `opponents`：导出冒险模式的对手库 `data/opponents.json`（每个回合取胜率略低于中间的阵容，各体系轮着取；`--each` 每档几套，`--low`、`--high` 取哪一段），冒险里怎么用见 [`docs/design/adventure.md`](../docs/design/adventure.md) 第 3 节。导出之后用 `just opponents [档 …]` 按档、体系看中文的阵容，`just adventure-stats` 看机器人打冒险模式的胜率曲线（都是 Godot 的命令）。
 
 三个命令（`just balance lobby <命令>`，代码在 `autochess_tools/balance/lobby.py`，一局怎么打在 `engine/py/src/lobby.rs`）：
 
@@ -105,7 +105,7 @@
 
 ## 数值试验
 
-按对局阶段搜索互相克制后的均衡阵容，看每张卡的出场率和带卡得分。方法、指标的读法和踩过的坑见 [`docs/plans/balance-tuning.md`](../docs/plans/balance-tuning.md)，调数值的经验见 [`docs/design/balance-notes.md`](../docs/design/balance-notes.md)。
+按对局阶段搜索互相克制后的均衡阵容，看每张卡的出场率和带卡得分。方法、指标的读法和踩过的坑见 [`docs/plans/archive/balance-tuning.md`](../docs/plans/archive/balance-tuning.md)，调数值的经验见 [`docs/design/balance-notes.md`](../docs/design/balance-notes.md)。
 
 都用 `just balance <模块> [参数]` 运行（等于在 `tools/` 下 `uv run --group balance python -m autochess_tools.balance.<模块>`）：
 

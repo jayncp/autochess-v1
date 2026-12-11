@@ -77,7 +77,7 @@
 | `battles.json` | 规则用例，只用测试卡，期望值是完整的结果。Rust 版（`engine/core/tests/cases.rs`）读同一份 | 规则改变时 `just record`，逐条核对变化 |
 | `card_checks.json` | 卡牌数据的校验：每条一张卡，`ok` 为真的要通过，其余要在加载时报错（每种不合法的写法一张）。Godot 和 Rust 版的单元测试都读它，保证两边校验的情况一样 | 校验规则变化时增删 |
 | `smoke.json` | 冒烟用例，用正式卡，只检查能打完、左右对称、事件自洽：关卡的全部解（`level-`，还要我方胜）和固定种子的随机对局（`random-`） | `just levels`；卡牌增删后 `just gen-random` |
-| `lineup_codes.json` | 阵容码的用例（不是战斗用例，只有 Godot 读），用正式卡，`case` 是计划 `docs/plans/lineup-code.md` 第 3 节的编号（25 起是觉醒牌的 `*`，计划 `docs/plans/awakening-in-game.md` 4.8），一个编号可以有几项：`lineup` 和 `text` 是写出的文字；`text`、`slots`（前几个卡位，其余为空）、`problems` 是读回的结果；`setup` 是前提（`add` 加卡和 `names` 卡名、`change` 改字段、`remove` 删卡、`rename_id` 改 id、`locale` 换语言） | 用例是设计的一部分：先改 `docs/design/lineup-code.md`，再改用例。用到的卡改名时跟着改 |
+| `lineup_codes.json` | 阵容码的用例（不是战斗用例，只有 Godot 读），用正式卡，`case` 是计划 `docs/plans/archive/lineup-code.md` 第 3 节的编号（25 起是觉醒牌的 `*`，计划 `docs/plans/archive/awakening-in-game.md` 4.8），一个编号可以有几项：`lineup` 和 `text` 是写出的文字；`text`、`slots`（前几个卡位，其余为空）、`problems` 是读回的结果；`setup` 是前提（`add` 加卡和 `names` 卡名、`change` 改字段、`remove` 删卡、`rename_id` 改 id、`locale` 换语言） | 用例是设计的一部分：先改 `docs/design/lineup-code.md`，再改用例。用到的卡改名时跟着改 |
 
 用例文件是 JSON 数组，一行一条：
 

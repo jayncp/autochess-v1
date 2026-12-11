@@ -1,6 +1,6 @@
 class_name EventLayer
 extends FoldLayer
-## 特殊事件的弹窗（docs/plans/events.md 第 6 节，和选天赋的弹窗 TalentLayer 同一个样子和位置，没有样稿）：可以收起的弹窗
+## 特殊事件的弹窗（docs/design/ui.md 6.9，和选天赋的弹窗 TalentLayer 同一个样子和位置，没有样稿）：可以收起的弹窗
 ## （FoldLayer：标题、收起、齿轮、压暗）。
 ## - 左上角标题"特殊事件"，旁边写第几回合。
 ## - 还没选：两张事件卡（EventCard，和天赋卡一样大）并排居中，点一张就是选它（chose；魔鬼交易、精英由页面先确认一次）。

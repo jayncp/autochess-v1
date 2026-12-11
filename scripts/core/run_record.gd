@@ -1,6 +1,6 @@
 class_name RunRecord
 extends RefCounted
-## 冒险模式的对局记录（docs/plans/run-record.md 第 3、4 节；文件和字段见 docs/design/save-data.md 第 5 节）：一局一个文件，边打边记。
+## 冒险模式的对局记录（文件和字段见 docs/design/save-data.md 第 5 节）：一局一个文件，边打边记。
 ## 只属于单人的冒险：AdventureRun.start、resume 开一份，接在 AdventureRun.on_op 上（这一局拿着它，它不拿这一局：WeakRef）。
 ## 每个做成了的操作记一笔：操作名（方法名）、参数（照调用时的原样，位置是 [区域, 下标]）、操作针对的牌或天赋的 id；没做成的不记。
 ## 阵容的每个单位是一项 {card, equip, tags, equip_tags}（units；tags 是开战时角色身上的全部标签：牌自己的和全队现算的，
@@ -12,7 +12,7 @@ extends RefCounted
 ## 重演（replay）：按记录从第一个回合打一遍，每一步照原样调同一个操作，每回合核对开始时的状态、每次开战的结果，对不上就停下来报是第几回合。
 ## 能不能重演（replayable）：战斗规则、对局状态的版本和每个回合的数据指纹都要和现在的游戏一样。
 ##
-## 从记录接着打（调试，docs/plans/debug-tools.md 第 5 节）：每个回合"从这里开始"读的是那个回合的 start（can_continue 查能不能接，
+## 从记录接着打（调试）：每个回合"从这里开始"读的是那个回合的 start（can_continue 查能不能接，
 ## 同读档的规则）；没打完的记录最后一个回合另有"接着打"，从 start 把这一回合算数的操作（redo_ops）重做一遍（redoable 先试一遍）。
 ## 接出来的是独立的一份新记录，文件头的 from 记原记录的文件名和第几回合，原记录用过调试的，新记录的 debug 也是真；
 ## 构造出来的（RunBuild）文件头的 built 是脚本的名字。

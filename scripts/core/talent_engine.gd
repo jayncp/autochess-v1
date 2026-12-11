@@ -1,5 +1,5 @@
 class_name TalentEngine
-## 天赋的引擎（docs/plans/adventure-logic.md 3.9）：天赋自己的那一层：效果什么时候触发、计数、拿到时、一直生效的。
+## 天赋的引擎（docs/design/adventure.md 第 5 节）：天赋自己的那一层：效果什么时候触发、计数、拿到时、一直生效的。
 ## 做什么（一次性的效果）在 RunEffects，和事件、效果牌共用；全队的加成在 TeamBonus。写法的校验（TalentDB 读数据时用）和执行登记在同一张表里。
 ## RunState 只存天赋的状态（选了的、天赋池、品质的顺序），从几个入口调这里：
 ## 每个操作做完（react）、拿到一条天赋（take）、重算一直生效的（rebuild）、摆天赋时能出哪些（offerable）。

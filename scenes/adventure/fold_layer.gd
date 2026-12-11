@@ -1,6 +1,6 @@
 class_name FoldLayer
 extends Modal
-## 可以收起的弹窗（选天赋的 TalentLayer、特殊事件的 EventLayer 共用；docs/plans/talent-popup.md 4.1，没有样稿）：整屏压暗的一层，盖在备战页面上。
+## 可以收起的弹窗（选天赋的 TalentLayer、特殊事件的 EventLayer 共用；docs/design/ui.md 6.9，没有样稿）：整屏压暗的一层，盖在备战页面上。
 ## - 左上角标题（和页面左上角的返回同一个位置），旁边一行小字（第几次天赋、第几回合）；
 ## - 右下角主按钮的位置是"收起"（盖在页面的主按钮上，同样大小，跟着它挪），点压暗的空白处（不在卡和内容上，见 _keeps）、Esc 也是；
 ##   收起就是关掉这一层，状态不变；

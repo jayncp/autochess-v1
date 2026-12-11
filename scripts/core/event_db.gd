@@ -1,5 +1,5 @@
 class_name EventDB
-## 特殊事件（docs/plans/events.md）：读取 data/events.json（字段见 data/README.md），加载时校验，出错报错。
+## 特殊事件（docs/design/adventure.md 第 7 节）：读取 data/events.json（字段见 data/README.md），加载时校验，出错报错。
 ## 事件里的效果和天赋、效果牌共用 RunEffects 的登记表："做什么"的一次性的那几种（run_problems、run）和"对着一张牌做"的那几种
 ## （act_problems、aim、act）。随回合变的数写成 {"by_turn": [[从第几回合起, 值], ...]}（第一项从第 1 回合起），用的时候按回合
 ## 换成那个值（at_turn）。名字和说明在翻译表 event.<id>、event_desc.<id>，选项的名字 event_option.<事件>.<选项>。

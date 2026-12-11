@@ -1,7 +1,7 @@
 # 阶段 3 第二轮开发：3★/4★/5★ 的机制和卡牌
 
 > **状态**：已完成（2026-11-19），issue #25，四批分别是 PR #26、#27、#28、#29。执行记录见第 6 节。
-> **依据**：规则以 [battle-rules.md](../design/battle-rules.md) 为准（标"待实现"的就是这次要做的，汇总在它的第 9 节）；卡牌数据以设计表 [card-workbook.xlsx](../design/card-workbook.xlsx) 里状态为"设计中"的行为准（序号、英文 id、各格内容都已填好）；设计的来由见 [stage-3-high-stars.md](stage-3-high-stars.md)。
+> **依据**：规则以 [battle-rules.md](../../design/battle-rules.md) 为准（标"待实现"的就是这次要做的，汇总在它的第 9 节）；卡牌数据以设计表 [card-workbook.xlsx](../../design/card-workbook.xlsx) 里状态为"设计中"的行为准（序号、英文 id、各格内容都已填好）；设计的来由见 [stage-3-high-stars.md](stage-3-high-stars.md)。
 > 规则和设计表有矛盾或没说清的地方，先问用户，不要自行决定。
 
 ## 1. 目标和范围
@@ -98,7 +98,7 @@
 
 ### 第 4 批：表现和收尾
 
-- 新事件的飘字和特效打磨（规范见 [art-direction.md](../design/art-direction.md) 5.6，通用方案是来源卡的名字）。
+- 新事件的飘字和特效打磨（规范见 [art-direction.md](../../design/art-direction.md) 5.6，通用方案是来源卡的名字）。
 - 长句特殊技能在卡面、点卡放大里的排版；多个时机、多个特殊技能的显示顺序（补进 battle-rules.md 7.2）。
 - 多一轮、连续多段伤害时的回放节奏：不要让一个时点拖得太长。
 - 文档：battle-rules.md 去掉已实现的标记，`AGENTS.md`、`PROCESS.md`、`docs/roadmap.md` 同步。

@@ -1,7 +1,7 @@
 # 加成的标签：跟着牌走的加成和全队的加成
 
 > 状态：已完成（issue #74，PR #75）。路线图"接下来的安排"阶段二的第一件。执行记录在末尾。
-> 相关：战斗规则的格子模型 [../design/battle-rules.md](../design/battle-rules.md) 第 2 节；天赋的写法 `data/README.md`、`TalentEngine`；天赋表 v3 的"第二批"（仓库外，只读）。
+> 相关：战斗规则的格子模型 [../design/battle-rules.md](../../design/battle-rules.md) 第 2 节；天赋的写法 `data/README.md`、`TalentEngine`；天赋表 v3 的"第二批"（仓库外，只读）。
 
 ## 1. 要做成什么
 

@@ -1,7 +1,7 @@
 # 经济系统
 
 冒险、对战模式里的等级、商店和金币。规则的数字都在 [economic-system.xlsx](economic-system.xlsx)，以表格为准；这里写规则怎么读、怎么估算它的节奏。
-游戏里的规则写成了纯逻辑（`RunState`，[../plans/run-state.md](../plans/run-state.md)），读的数由 `just economy export` 从表格导出到 `data/economy.json`；玩家操作的是冒险模式的备战页面（[ui.md](ui.md) 6.8）。
+游戏里的规则写成了纯逻辑（`RunState`），读的数由 `just economy export` 从表格导出到 `data/economy.json`；玩家操作的是冒险模式的备战页面（[ui.md](ui.md) 6.8）。
 
 ## 1. 规则
 
@@ -50,4 +50,4 @@
 
 按现在的经济表估算的结果（各阶段均衡阵容的期望花费、凑齐的回合、停在几级，找一张指定的卡要刷几次，利息的作用）见 [economy-report-2026-11-29.md](economy-report-2026-11-29.md)。还没跟上游戏的地方记在 `PROCESS.md` 的"留着的问题"。
 
-定下这些取值的过程见 [plans/economy-survey.md](../plans/economy-survey.md)；各回合的累计预算（`tools/balance/budgets.json`）用 `just economy budget` 标定。
+定下这些取值的过程见 [plans/archive/economy-survey.md](../plans/archive/economy-survey.md)；各回合的累计预算（`tools/balance/budgets.json`）用 `just economy budget` 标定。

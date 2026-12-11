@@ -1,6 +1,6 @@
 # 阵容码
 
-> 活文档：阵容码的写法、导入的规则和界面。计划和执行记录见 [../plans/lineup-code.md](../plans/lineup-code.md)，用例在 `tests/cases/lineup_codes.json`。
+> 活文档：阵容码的写法、导入的规则和界面。计划和执行记录见 [../plans/archive/lineup-code.md](../plans/archive/lineup-code.md)，用例在 `tests/cases/lineup_codes.json`。
 
 阵容码把**一方**的阵容写成一段可以复制、粘贴、手改的文字，用来导出和导入：
 

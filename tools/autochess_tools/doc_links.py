@@ -43,8 +43,7 @@ class Problem:
     reason: str
 
     def archived(self) -> bool:
-        rel = self.file.relative_to(ROOT).as_posix()
-        return rel.startswith(("docs/takeover/", ARCHIVE)) or rel.startswith("docs/design/") and "report" in rel
+        return archived(self.file)
 
 
 def slug(text: str) -> str:
@@ -93,6 +92,18 @@ def section_problem(target: Path, after: str) -> str | None:
     if number in headings(target)[1]:
         return None
     return f"没有第 {number} 节"
+
+
+def archived(path: Path) -> bool:
+    """存档：接手调查、归档的计划、带时效的报告。"""
+    rel = path.relative_to(ROOT).as_posix()
+    return rel.startswith(("docs/takeover/", ARCHIVE)) or rel.startswith("docs/design/") and "report" in rel
+
+
+def moved(dest: Path) -> Path:
+    """存档的正文里写的是计划归档之前的路径（docs/plans/<计划>.md），按归档之后的找。"""
+    rel = dest.resolve().relative_to(ROOT).as_posix()
+    return ROOT / rel.replace("docs/plans/", ARCHIVE, 1) if rel.startswith("docs/plans/") else dest
 
 
 def in_repo(path: Path) -> bool:
@@ -177,7 +188,7 @@ def check_span(path: Path, no: int, text: str, after: str) -> list[Problem]:
             return [Problem(path, no, text, f"只在归档里（{found[0]}）")]
     else:
         return []
-    if not exists(dest):
+    if not exists(dest) and not (archived(path) and exists(moved(dest))):
         return [Problem(path, no, text, "不存在")]
     reason = section_problem(dest, after)
     return [Problem(path, no, text, reason)] if reason else []

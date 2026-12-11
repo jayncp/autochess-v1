@@ -1,4 +1,4 @@
-"""天赋的素材（docs/plans/adventure-mvp-ui.md 4.4，照样稿 design-workspace/mockups/adventure/adventure.js 的 catIcon、
+"""天赋的素材（docs/design/art-direction.md 3.9，照样稿 design-workspace/mockups/adventure/adventure.js 的 catIcon、
 talentCardHTML、talentBackHTML 和 adventure.css 的 .tcard 画），写到 assets/ui/talents/：
 
 - <类别>_<品质>.png：天赋的图标，八角徽章（外圈是品质的材质：1 银、2 金、3 彩，里面一个类别的图形），13 个类别 × 3 种品质。

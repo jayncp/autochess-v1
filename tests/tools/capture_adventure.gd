@@ -393,7 +393,7 @@ func _adventure_battle(manager: Node, kind: String, lineup: Array, foe: int, foe
 	await _frames(3)
 
 
-## 加成的标签（docs/plans/card-tags.md 第 7 节）：全队的加成（上场的角色战斗力各 +5、3 名以上动物时狂暴 +2）和牌上的标签
+## 加成的标签（docs/design/art-direction.md 3.3）：全队的加成（上场的角色战斗力各 +5、3 名以上动物时狂暴 +2）和牌上的标签
 ## （每回合永久 +1，3 次）：备战页面上紫色的数；细看面板的"加成"：虎人带着空心（基础技能-1 清空，狂暴 +2 没生效），
 ## 牛头人带着千机之匣（倍数）；战斗开始时；5 名神族时圣骑士附加的庇护（点开"附加"的说明）
 func _bonus_shots(manager: Node) -> void:
@@ -443,7 +443,7 @@ func _bonus_shots(manager: Node) -> void:
 	await _frames(3)
 
 
-## 对着目标用的效果牌（docs/plans/target-items.md 第 6 节）：拖蛋白粉到场上的目标（能用的卡位亮、写"使用"）、点选目标的状态
+## 对着目标用的效果牌（docs/design/ui.md 6.9）：拖蛋白粉到场上的目标（能用的卡位亮、写"使用"）、点选目标的状态
 ## （高级复制器：场上和手牌里能用的都亮，上面一行提示）、用了之后（蛋白粉打上的标签飘一个数）、置换摆出来的几张、
 ## 带着成长装备的角色的细看面板、技能书点选目标（没有基础技能的不亮）和它的细看面板（使用、卖出 +0）、效果牌和成长装备的卡面一览
 func _target_item_shots(manager: Node) -> void:

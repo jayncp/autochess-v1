@@ -98,7 +98,7 @@ func _show_record(path: String, back_to: Callable) -> void:
 	_switch(page)
 
 
-## 从对局记录的第 index 个回合接着打（开发模式，docs/plans/debug-tools.md 第 5 节）：进备战页面。redo 为真时（"接着打"）
+## 从对局记录的第 index 个回合接着打（开发模式，docs/design/ui.md 6.10）：进备战页面。redo 为真时（"接着打"）
 ## 回到记录停下的那一刻；重做不下去时停在这个回合的开始，进页面之后提示一句
 func _play_from(path: String, index: int, redo: bool) -> void:
 	var record := RunRecord.read(path)

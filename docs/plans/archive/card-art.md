@@ -1,7 +1,7 @@
 # 卡图
 
 > 计划和执行记录（2026-12-05）。基础版做完了：144 张都是用户看过的版本，已经放进 `assets/cards/`。特效、每张卡的变体以后单独做。
-> 画风和卡图的规范见 [../design/art-direction.md](../design/art-direction.md) 第 1 节、3.5 节，装备和来源角色的对应见 [../design/card-design.md](../design/card-design.md) 第 3 节和设计表的"装备"页。
+> 画风和卡图的规范见 [../design/art-direction.md](../../design/art-direction.md) 第 1 节、3.5 节，装备和来源角色的对应见 [../design/card-design.md](../../design/card-design.md) 第 3 节和设计表的"装备"页。
 
 ## 1. 目标
 

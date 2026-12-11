@@ -81,7 +81,7 @@ func run(_manager: Node) -> void:
 	await _card_page("cards_growth", [["成长装备（衍生卡，没有卡图时显示图标）", gears]])
 
 
-## 加成的标签（docs/plans/card-tags.md 第 7 节）：和印的不一样的数都是紫色（标签加的、千机之匣乘的）；
+## 加成的标签（docs/design/art-direction.md 3.3）：和印的不一样的数都是紫色（标签加的、千机之匣乘的）；
 ## 附加的时机、词条、唤醒（合并之后加的）；紧凑卡、战斗中、单独的装备
 static func bonus_rows() -> Array:
 	var tag := func(kind: String, params: Dictionary) -> Dictionary: return {"kind": kind, "source": "t139"}.merged(params)

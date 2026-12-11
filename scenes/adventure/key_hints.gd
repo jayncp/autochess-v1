@@ -1,6 +1,6 @@
 class_name KeyHints
 extends Control
-## 按住 Tab 显示的快捷键（PC，docs/plans/shop-build-ui.md 4.6，样稿 mockups/shop/keys_pc.png、keys_collapsed_pc.png）：
+## 按住 Tab 显示的快捷键（PC，docs/design/ui.md 6.8，样稿 mockups/shop/keys_pc.png、keys_collapsed_pc.png）：
 ## 画面压暗；有快捷键的按钮（刷新、升级、锁定）留在暗层上面，右上角贴键帽；悬停的牌上写它能用的键；
 ## 队列中间一张总表（悬停在牌上、按钮、鼠标三列）。松开就收起（由页面管）。不接收输入。
 ## 键在 KEYS 里（以后可以在设置里改）。

@@ -1,7 +1,7 @@
 # 冒险模式的对局记录，主菜单的单人模式
 
 > 状态：已确认，issue #71。路线图"接下来的安排"阶段一的最后一件，做完是 0.2.0。
-> 相关：一局的流程和存档 [adventure-logic.md](adventure-logic.md)，存档的规则 [../design/save-data.md](../design/save-data.md)。
+> 相关：一局的流程和存档 [adventure-logic.md](adventure-logic.md)，存档的规则 [../design/save-data.md](../../design/save-data.md)。
 
 ## 1. 要做成什么
 

@@ -2,8 +2,8 @@
 
 > 计划和执行记录。2026-11-26 用户确认，2026-11-29 定版收尾（issue #50，分支 `route-sim`）。
 > 原定只做 Rust 版和 Python 工具；中途用户决定把财富的规则、军团圣盾的效果和几张牌的数值一起改掉，所以也动了游戏（Godot）的结算、数据和回放。
-> 前置：按金币约束的搜索和觉醒的第一轮测试（[gold-search.md](gold-search.md)，觉醒的规则 [../design/awakening.md](../design/awakening.md)），经济系统（[../design/economy.md](../design/economy.md)）。
-> 主要结果是第 4 节的最后一轮，完整的报告在 [../design/lobby-report-2026-11-29.md](../design/lobby-report-2026-11-29.md)。第 6 节是之前几轮的尝试，受当时做法的限制，只留方向。
+> 前置：按金币约束的搜索和觉醒的第一轮测试（[gold-search.md](gold-search.md)，觉醒的规则 [../design/awakening.md](../../design/awakening.md)），经济系统（[../design/economy.md](../../design/economy.md)）。
+> 主要结果是第 4 节的最后一轮，完整的报告在 [../design/lobby-report-2026-11-29.md](../../design/lobby-report-2026-11-29.md)。第 6 节是之前几轮的尝试，受当时做法的限制，只留方向。
 
 ## 1. 目的
 

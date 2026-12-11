@@ -1,5 +1,5 @@
 class_name RunSave
-## 冒险模式一局的存档：user://run.json（docs/plans/adventure-logic.md 3.8，字段见 docs/design/save-data.md）。
+## 冒险模式一局的存档：user://run.json（规则见 docs/design/adventure.md 第 9 节，字段见 docs/design/save-data.md）。
 ## 和进度存档 save.json 分开，只有一份：每个存档点（进入回合、选定天赋、选定事件、事件办完或放弃、选定对手：AdventureRun._save）覆盖它，"重来"和退出重进都读它，一局结束时删掉。
 ## 写法同 SaveData（JsonIO.write）：先写 .tmp，原文件改名为 .bak，再改名为正式文件；正式文件读不了时读 .bak。
 ## 读的时候核对版本：格式版本比游戏新，对局状态的版本（RunState.VERSION）和游戏的不一样（旧的不升级，直接作废），
