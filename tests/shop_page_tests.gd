@@ -6,6 +6,9 @@ extends "res://tests/page_harness.gd"
 ## 一局的流程（选对手、卡包、重来、结算页、入口）在 adventure_page_tests.gd。
 ## 用正式数据，开局的牌库和商店由固定种子定；需要的牌直接摆进状态（从牌库拿，张数守恒）。存档用测试专用的文件。
 
+## 开局的种子：点"开始"开的一局由它定
+const SEED := 1
+
 var page: Control
 var board: BuildBoard
 var state: RunState
@@ -18,6 +21,7 @@ func _init(test_runner) -> void:
 func run_all(manager: Node) -> void:
 	RunSave.path = TestFiles.path("shop_run.json")
 	RunSave.clear()
+	seed(SEED)
 	await _press_adventure(manager, "Start")
 	page = manager.current_scene
 	if not page.has_method("apply") or AdventureRun.current == null:

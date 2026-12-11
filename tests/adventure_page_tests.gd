@@ -10,6 +10,8 @@ extends "res://tests/page_harness.gd"
 ## 每一步查页面上的数和状态一致、该灰的按钮是灰的。用正式的回合表（easy）；对手直接换成数得清的（士兵、三个二郎神），
 ## 结果因此是定的。存档用测试专用的文件。
 
+## 开局的种子：点"开始"、"再来一局"开的一局由它定（商店、天赋、事件、卡包每次一样，不看运气）
+const SEED := 1
 ## 弱的打得过（士兵），强的打不过（三个二郎神）
 const WEAK := {"code": "soldier", "tier": 1, "system": "a", "pack": "beast_low", "strong": false}
 const STRONG := {"code": "erlang / erlang / erlang", "tier": 4, "system": "b", "pack": "star_3", "strong": true}
@@ -35,6 +37,7 @@ func run_all(manager_: Node) -> void:
 			or not tr("ui.solo.no_run") in box.find_children("Note", "Label", true, false).map(func(l): return l.text):
 		_fail("没有存着的一局时，单人模式的选择框里冒险应写“没有正在进行的对局”，只有金色的“开始”")
 		return
+	seed(SEED)
 	box.find_child("Start", true, false).pressed.emit()
 	await _frames(3)
 	page = manager.current_scene
@@ -65,15 +68,20 @@ func _set_foes() -> void:
 	page.refresh()
 
 
-## 场上只放这几个角色（从牌库拿）
+## 场上只放这几个角色（从牌库拿，直接摆上去：不经过手牌，手里有两张同样的也不会合成掉）
 func _field(ids: Array) -> void:
 	for i in RunState.LINEUP_SIZE:
 		if state.lineup_slots[i]:
 			state._lose([RunState.LINEUP, i], CardPool.RETURN)
-	for id in ids:
-		state.gain(id)
-		state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, state.first_empty_slot()])
+	for i in ids.size():
+		state.pool.take(ids[i])
+		state.lineup_slots[i] = RunState.new_item(ids[i])
 	page.refresh()
+
+
+## 手里、场上都没有，牌库里还有的 n 种角色（按序号）：拿一两张不会凑够三张合成
+func _unowned(n: int) -> Array:
+	return CardDB.ids("character").filter(func(c): return state.owned(c) == 0 and state.pool.left(c) > 0).slice(0, n)
 
 
 ## 选对手的一层里点"选这个"
@@ -575,7 +583,8 @@ func _check_talent() -> void:
 	if _talent_layer():
 		_fail("点压暗的空白处应收起弹窗")
 	state.gold += 10
-	var slot: int = range(state.shop.size()).filter(func(i): return state.shop[i] != "")[0]
+	# 买一张不会凑够三张的（合成了张数就不是 +1）
+	var slot: int = range(state.shop.size()).filter(func(i): return state.shop[i] != "" and state.owned(state.shop[i]) < 2)[0]
 	var bought: String = state.shop[slot]
 	var count := state.hand.size() + state.lineup().size()
 	if not page.apply(state.buy(slot)) or state.hand.size() + state.lineup().size() != count + 1 or not page.board.show_shop:
@@ -616,7 +625,7 @@ func _check_talent() -> void:
 	if state.waiting():
 		_fail("选完天赋之后待选的应都处理完")
 	# 天赋给的"几张里选 1 张"一次拿 2 张：面板上写"获得 2 张"，选了进手牌 2 张（用手里没有的牌，不合成）
-	var cards := ["soldier", "pixie", "tiger", "fairy", "angel", "tiger_man"].filter(func(c): return state.owned(c) == 0).slice(0, 3)
+	var cards := _unowned(3)
 	for c in cards:
 		state.pool.take(c)
 	state.pending_cards.append({"kind": "pick", "talent": "t123", "cards": cards, "gain": 2})
@@ -687,6 +696,8 @@ func _check_event() -> void:
 		_fail("选了复制：一张卡、一个“选择目标”、右上角“放弃”")
 		return
 	state.debug_gold(20)
+	# 场上第 1 格摆一张手里、场上都没有的角色（选的天赋可能把场上卖光；复制的那张不会凑够三张合成）
+	_field(_unowned(1))
 	var copied: String = state.lineup_slots[0].card
 	var hand := state.hand.size()
 	layer.stepped.emit(0)
@@ -881,6 +892,7 @@ func _check_clear() -> void:
 	var summary = manager.current_scene
 	if not summary is RunSummary:
 		return
+	seed(SEED)
 	summary.find_child("Again", true, false).pressed.emit()
 	await _frames(3)
 	run = AdventureRun.current
