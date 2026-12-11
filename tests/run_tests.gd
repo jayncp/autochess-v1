@@ -38,7 +38,7 @@ class ErrorCatcher extends Logger:
 
 
 var _catcher := ErrorCatcher.new()
-var _failures: Array[String] = []
+var failures: Array[String] = []
 
 
 func _initialize() -> void:
@@ -52,14 +52,14 @@ func _initialize() -> void:
 	await process_frame
 	_check_data()
 	_run_lineup_codes()
-	_failures.append_array(RunStateTests.new().run())
-	_failures.append_array(AdventureTests.new().run())
-	_failures.append_array(RunRecordTests.new().run())
-	_failures.append_array(TalentTests.new().run())
-	_failures.append_array(CardTagsTests.new().run())
-	_failures.append_array(TargetItemsTests.new().run())
-	_failures.append_array(EventTests.new().run())
-	_failures.append_array(DebugToolsTests.new().run())
+	failures.append_array(RunStateTests.new().run())
+	failures.append_array(AdventureTests.new().run())
+	failures.append_array(RunRecordTests.new().run())
+	failures.append_array(TalentTests.new().run())
+	failures.append_array(CardTagsTests.new().run())
+	failures.append_array(TargetItemsTests.new().run())
+	failures.append_array(EventTests.new().run())
+	failures.append_array(DebugToolsTests.new().run())
 	# 测试卡（tests/cases/cards.json）只在规则用例、单元测试、回放检查里用，之后移除，不影响数据检查和冒烟流程
 	Harness.add_test_cards()
 	_run_battle_cases()
@@ -98,7 +98,7 @@ func _check_data() -> void:
 			var parts := ["cap_", "mid_"] if skill in CardDB.BASE_SKILLS or skill == "wealth" else ["medal_", "kmid_", "ktip_"]
 			for part in parts:
 				if not ResourceLoader.exists("res://assets/ui/fx/%s%s.png" % [part, skill]):
-					_failures.append("[data] 缺少飘字贴图：%s%s.png" % [part, skill])
+					failures.append("[data] 缺少飘字贴图：%s%s.png" % [part, skill])
 	for scope in CardDB.SCOPES:
 		keys.append("scope." + scope)
 	for target in CardDB.TARGETS:
@@ -114,12 +114,12 @@ func _check_data() -> void:
 	for derived_id in CardDB.all_derived():
 		keys.append("card." + derived_id)
 		if CardDB.all().has(derived_id) or not CardDB.is_derived(derived_id):
-			_failures.append("[data] 衍生卡 %s 不该在 all() 里" % derived_id)
+			failures.append("[data] 衍生卡 %s 不该在 all() 里" % derived_id)
 	for item_id in ItemDB.all():
 		keys.append_array(["item." + item_id, "item_desc." + item_id])
 		# 效果牌的卡图：卡包在 assets/items/（仓库外画的），别的在 assets/ui/items/（just art 生成）
 		if CardArt.item_art(item_id) == null:
-			_failures.append("[data] 效果牌 %s 没有卡图" % item_id)
+			failures.append("[data] 效果牌 %s 没有卡图" % item_id)
 	# 特殊事件：名字、说明，每个选项的名字
 	for event_id in EventDB.all():
 		keys.append_array(["event." + event_id, "event_desc." + event_id])
@@ -134,12 +134,12 @@ func _check_data() -> void:
 		var art := TalentDB.CATEGORIES.map(func(category): return "%s_%d" % [category, quality]) + ["card_%d" % quality, "back_%d" % quality]
 		for name in art:
 			if not ResourceLoader.exists("res://assets/ui/talents/%s.png" % name):
-				_failures.append("[data] 天赋的素材 assets/ui/talents/%s.png 没有" % name)
+				failures.append("[data] 天赋的素材 assets/ui/talents/%s.png 没有" % name)
 	var locale := TranslationServer.get_locale()
 	TranslationServer.set_locale("en")
 	for key in keys:
 		if tr(key) == key:
-			_failures.append("[data] 缺少中文名：%s" % key)
+			failures.append("[data] 缺少中文名：%s" % key)
 	TranslationServer.set_locale(locale)
 	_check_card_names()
 	_check_awakened()
@@ -157,9 +157,9 @@ func _check_card_names() -> void:
 		var name := tr("card." + id)
 		for mark in ["+", "/", "＋", "／", "*", "＊"]:
 			if mark in name:
-				_failures.append("[data] 卡名里不能有 %s：%s（%s）" % [mark, name, id])
+				failures.append("[data] 卡名里不能有 %s：%s（%s）" % [mark, name, id])
 		if names.has(name) or name != id and CardDB.all().has(name):
-			_failures.append("[data] 卡名重复：%s（%s、%s）" % [name, id, names.get(name, name)])
+			failures.append("[data] 卡名重复：%s（%s、%s）" % [name, id, names.get(name, name)])
 		names[name] = id
 
 
@@ -169,22 +169,22 @@ func _check_awakened() -> void:
 	for id in CardDB.all_awakened():
 		var base := CardDB.base_id(id)
 		if base == id or not CardDB.all().has(base):
-			_failures.append("[data] 觉醒牌 %s 没有原卡" % id)
+			failures.append("[data] 觉醒牌 %s 没有原卡" % id)
 			continue
 		if not CardDB.is_awakened(id) or CardDB.is_awakened(base) or CardDB.awakened_id(base) != id or CardDB.awakened_id(id) != id:
-			_failures.append("[data] 觉醒牌 %s 的换算不对" % id)
+			failures.append("[data] 觉醒牌 %s 的换算不对" % id)
 		var awakened := CardDB.card(id)
 		var original := CardDB.card(base)
 		for field in ["no", "type", "star", "races", "timing_1", "timing_2"]:
 			if awakened.get(field) != original.get(field):
-				_failures.append("[data] 觉醒牌 %s 的 %s 和原卡不同" % [id, field])
+				failures.append("[data] 觉醒牌 %s 的 %s 和原卡不同" % [id, field])
 		if CardDB.card_name(id) != tr("card." + base) + CardDB.AWAKENED_MARK:
-			_failures.append("[data] 觉醒牌 %s 的卡名应是原卡名加 %s：%s" % [id, CardDB.AWAKENED_MARK, CardDB.card_name(id)])
+			failures.append("[data] 觉醒牌 %s 的卡名应是原卡名加 %s：%s" % [id, CardDB.AWAKENED_MARK, CardDB.card_name(id)])
 	for id in CardDB.ids("equipment"):
 		if CardDB.awakened_id(id) != "":
-			_failures.append("[data] 装备 %s 不应有觉醒版" % id)
+			failures.append("[data] 装备 %s 不应有觉醒版" % id)
 	if CardDB.all().keys().any(CardDB.is_awakened):
-		_failures.append("[data] CardDB.all() 不应含觉醒牌")
+		failures.append("[data] CardDB.all() 不应含觉醒牌")
 
 
 ## 字体是子集化的（just fonts）：翻译表里的每个字都要在两种字体里，缺了就重新子集化
@@ -203,7 +203,7 @@ func _check_font_coverage() -> void:
 				if code >= 0x20 and fonts.any(func(font): return not font.has_char(code)):
 					missing[line[i]] = true
 	if not missing.is_empty():
-		_failures.append("[data] 字体缺字（运行 just fonts 重新子集化）：%s" % "".join(missing.keys()))
+		failures.append("[data] 字体缺字（运行 just fonts 重新子集化）：%s" % "".join(missing.keys()))
 
 
 ## 阵容码（tests/cases/lineup_codes.json，正式卡）：写出的文字、读回的卡位和问题都符合期望，写出的再读回来不变；
@@ -216,26 +216,26 @@ func _run_lineup_codes() -> void:
 		var label := "[lineup-code %d] %s" % [c.case, c.note]
 		var undo := _lineup_setup(c.get("setup", {}))
 		if c.has("lineup") and LineupCode.write(c.lineup) != c.text:
-			_failures.append("%s：应写成 %s，实际 %s" % [label, c.text, LineupCode.write(c.lineup)])
+			failures.append("%s：应写成 %s，实际 %s" % [label, c.text, LineupCode.write(c.lineup)])
 		var result := LineupCode.read(c.text)
 		var slots: Array = c.get("slots", c.get("lineup", []))
 		slots = slots.duplicate()
 		while slots.size() < LineupCode.SLOTS:
 			slots.append([])
 		if result.slots != slots:
-			_failures.append("%s：应读成 %s，实际 %s" % [label, slots, result.slots])
+			failures.append("%s：应读成 %s，实际 %s" % [label, slots, result.slots])
 		var problems: Array = JsonIO.ints(c.get("problems", []))
 		if result.problems != problems:
-			_failures.append("%s：问题应是 %s，实际 %s" % [label, problems, result.problems])
+			failures.append("%s：问题应是 %s，实际 %s" % [label, problems, result.problems])
 		if c.has("lineup") and LineupCode.write(result.slots) != c.text:
-			_failures.append("%s：读回来再写应不变，实际 %s" % [label, LineupCode.write(result.slots)])
+			failures.append("%s：读回来再写应不变，实际 %s" % [label, LineupCode.write(result.slots)])
 		undo.call()
 	var characters := CardDB.ids("character")
 	for id in CardDB.all().keys() + CardDB.all_awakened().keys():
 		var lineup := [[id, ""]] if id in characters or CardDB.is_awakened(id) else [[characters[0], id]]
 		var result := LineupCode.read(LineupCode.write(lineup))
 		if result.slots.slice(0, 1) != lineup or not result.problems.is_empty():
-			_failures.append("[lineup-code] %s 写成 %s，读回来是 %s %s" % [id, LineupCode.write(lineup), result.slots[0], result.problems])
+			failures.append("[lineup-code] %s 写成 %s，读回来是 %s %s" % [id, LineupCode.write(lineup), result.slots[0], result.problems])
 	print("阵容码：%d 条用例（%d 项），全部 %d 张卡（含觉醒牌）写一次再读回来" % [numbers.size(), cases.size(), CardDB.all().size() + CardDB.all_awakened().size()])
 
 
@@ -279,26 +279,26 @@ func _run_battle_cases() -> void:
 		for unit in c.p1 + c.p2:
 			for id in unit:
 				if id and id not in test_ids:
-					_failures.append("[%s] 规则用例只用测试卡，%s 是正式卡" % [c.id, id])
+					failures.append("[%s] 规则用例只用测试卡，%s 是正式卡" % [c.id, id])
 		_check_case(c, Harness.run(c.p1, c.p2), c.expect)
 	var smoke := Harness.load_cases(Harness.SMOKE_PATH)
 	for c in smoke:
 		var result := Harness.run(c.p1, c.p2)
 		_check_case(c, result, null)
 		if c.has("expect") and result.winner != int(c.expect.winner):
-			_failures.append("[%s] 应该是 P%d 胜，实际 %s" % [c.id, c.expect.winner, Harness.outcome(result)])
+			failures.append("[%s] 应该是 P%d 胜，实际 %s" % [c.id, c.expect.winner, Harness.outcome(result)])
 	print("战斗用例：规则 %d 条，冒烟 %d 条" % [cases.size(), smoke.size()])
 
 
 func _check_case(c: Dictionary, result: Dictionary, expect) -> void:
 	if expect != null and not Harness.same(result, expect):
-		_failures.append("[%s] 期望 %s，实际 %s" % [c.id, expect, Harness.outcome(result)])
+		failures.append("[%s] 期望 %s，实际 %s" % [c.id, expect, Harness.outcome(result)])
 	var inconsistency := Harness.check_events(result)
 	if inconsistency != "":
-		_failures.append("[%s] 事件日志不自洽：%s" % [c.id, inconsistency])
+		failures.append("[%s] 事件日志不自洽：%s" % [c.id, inconsistency])
 	var mirrored := Harness.run(c.p2, c.p1)
 	if not Harness.same(mirrored, Harness.mirror(result)):
-		_failures.append("[%s] 交换左右后结果不对称：%s" % [c.id, Harness.outcome(mirrored)])
+		failures.append("[%s] 交换左右后结果不对称：%s" % [c.id, Harness.outcome(mirrored)])
 
 
 ## 只测对战用例触发不到的情况；都用测试卡
@@ -309,7 +309,7 @@ func _run_unit_tests() -> void:
 	sim.fields[1][1].strength = -1
 	sim.settle_death()
 	if sim.fields[1].map(func(u): return u.uid) != ["1-2"]:
-		_failures.append("[unit-death-adjacent] 相邻两个阵亡单位应一起移除，实际剩余 %s" % [sim.fields[1].map(func(u): return u.uid)])
+		failures.append("[unit-death-adjacent] 相邻两个阵亡单位应一起移除，实际剩余 %s" % [sim.fields[1].map(func(u): return u.uid)])
 	_test_annihilate()
 	_test_overlay()
 	_test_bonus_sources()
@@ -328,7 +328,7 @@ func _test_card_checks() -> void:
 	for entry in Harness.load_cases(CARD_CHECKS_PATH):
 		var bad := CardDB.problems(CardDB._normalize(entry.card))
 		if bad.is_empty() != entry.ok:
-			_failures.append("[unit-card-checks] %s：%s" % [entry.note, "应该通过，实际报 %s" % [bad] if entry.ok else "应该报错，实际通过"])
+			failures.append("[unit-card-checks] %s：%s" % [entry.note, "应该通过，实际报 %s" % [bad] if entry.ok else "应该报错，实际通过"])
 
 
 ## 湮灭（目前没有卡带湮灭）：打对方全体、走伤害流程；同一时间节点先腐蚀后湮灭，所以庇护挡的是腐蚀
@@ -346,7 +346,7 @@ func _test_annihilate() -> void:
 	# 圣骑士 8：腐蚀 2 被庇护挡下，湮灭 3 打中 → 5；士兵 3 → 0 阵亡；盾卫 6 坚固 4 → 不掉血
 	var expected := {"strengths": [5, 6], "paladin_shelter": false, "beats": ["corrode", "annihilate"]}
 	if got != expected:
-		_failures.append("[unit-annihilate] 期望 %s，实际 %s" % [expected, got])
+		failures.append("[unit-annihilate] 期望 %s，实际 %s" % [expected, got])
 
 
 ## 格子模型：逐格覆盖（有就覆盖，"clear" 清空，{} 和省略等价都沿用），再把两格合并
@@ -379,11 +379,11 @@ func _test_overlay() -> void:
 	for c in cases:
 		var got = CardDB.combine_data(c[0], c[1])[c[2]]
 		if got != c[3]:
-			_failures.append("[unit-overlay] %s：期望 %s，实际 %s" % [c[4], c[3], got])
+			failures.append("[unit-overlay] %s：期望 %s，实际 %s" % [c[4], c[3], got])
 	# 卡面印的数（不翻倍）：卡面据此把翻倍的标紫
 	var printed := CardDB.combine_data(CardDB.card("t_clockwork_witch"), CardDB.card("t_ruyi_staff"), true)
 	if [printed.strength, printed.base_skills] != [25, {"rage": 5, "rally": 2}]:
-		_failures.append("[unit-overlay] 千机魔女带如意金箍棒印的是 25、狂暴5、集结2，实际 %s %s" % [printed.strength, printed.base_skills])
+		failures.append("[unit-overlay] 千机魔女带如意金箍棒印的是 25、狂暴5、集结2，实际 %s %s" % [printed.strength, printed.base_skills])
 
 
 ## 结算加成（蟾蜍）记在腐蚀伤害上，回放据此在持有者身上弹名字
@@ -391,9 +391,9 @@ func _test_bonus_sources() -> void:
 	# 伤害记下发动者（后面那只蟾蜍在第 2 位，腐蚀是第 1 位发动的）
 	var hits: Array = BattleSim.simulate([["t_toad", ""], ["t_toad", ""]], [["t_pixie", ""]]).events.filter(func(e): return e.type == "beat" and e.skill == "corrode")
 	if hits.is_empty() or hits[0].effects[0].get("boosts") != ["1-0", "1-1"]:
-		_failures.append("[unit-bonus] 蟾蜍的腐蚀应记下加成来源 1-0、1-1")
+		failures.append("[unit-bonus] 蟾蜍的腐蚀应记下加成来源 1-0、1-1")
 	elif hits[0].effects[0].by != "1-0":
-		_failures.append("[unit-bonus] 腐蚀伤害的 by 应是发动者 1-0，实际 %s" % hits[0].effects[0].by)
+		failures.append("[unit-bonus] 腐蚀伤害的 by 应是发动者 1-0，实际 %s" % hits[0].effects[0].by)
 
 
 ## 事件日志里出现了哪些新机制（回放检查用来确认阵容覆盖到）
@@ -453,77 +453,77 @@ func _test_event_details() -> void:
 	var corrode: Array = events.call("rule-extra-resolve").filter(func(e): return e.type == "beat" and e.skill == "corrode")[0].effects
 	var again := corrode.filter(func(f): return f.has("again")).map(func(f): return [f.kind, f.again, f.again_by])
 	if again != [["damage", 1, "1-0"]]:
-		_failures.append("[unit-events] 多一次的那一下应标 again 1、来自 1-0，实际 %s" % [again])
+		failures.append("[unit-events] 多一次的那一下应标 again 1、来自 1-0，实际 %s" % [again])
 	var rounds: Array = events.call("rule-extra-round-stack").filter(func(e): return e.type == "round").map(func(e): return [e.round, e.units, e.sources])
 	if rounds != [[2, ["1-0"], ["1-0"]], [3, ["1-0"], ["1-1"]]]:
-		_failures.append("[unit-events] 熊猫大侠的两次多一轮应来自自己和金甲虎王，实际 %s" % [rounds])
+		failures.append("[unit-events] 熊猫大侠的两次多一轮应来自自己和金甲虎王，实际 %s" % [rounds])
 	# 多两次、多两轮：和两个持有者各带来一次的写法一样，只是来源都是同一个
 	var twice: Array = events.call("rule-times-resolve").filter(func(e): return e.type == "beat" and e.skill == "corrode")[0].effects
 	again = twice.filter(func(f): return f.has("again")).map(func(f): return [f.again, f.again_by])
 	if again != [[1, "1-0"], [2, "1-0"]]:
-		_failures.append("[unit-events] 多结算两次应标 again 1、2，都来自 1-0，实际 %s" % [again])
+		failures.append("[unit-events] 多结算两次应标 again 1、2，都来自 1-0，实际 %s" % [again])
 	rounds = events.call("rule-times-round").filter(func(e): return e.type == "round").map(func(e): return [e.round, e.units, e.sources])
 	if rounds != [[2, ["1-0"], ["1-0"]], [3, ["1-0"], ["1-0"]]]:
-		_failures.append("[unit-events] 熊猫大侠（觉醒）的两轮应都来自自己，实际 %s" % [rounds])
+		failures.append("[unit-events] 熊猫大侠（觉醒）的两轮应都来自自己，实际 %s" % [rounds])
 	var assists: Array = events.call("rule-assist-order").filter(func(e): return e.type == "assist").map(func(e): return e.effects.map(func(f): return f.by))
 	if assists != [["1-1"], ["1-2"]]:
-		_failures.append("[unit-events] 协战应按位置分成两个事件（1-1、1-2），实际 %s" % [assists])
+		failures.append("[unit-events] 协战应按位置分成两个事件（1-1、1-2），实际 %s" % [assists])
 	var grants: Array = events.call("rule-extra-round-special").filter(func(e): return e.type == "special" and e.skill == "bless").map(
 		func(e): return e.effects.map(func(f): return [f.unit, f.skill, f.amount, f.value]))
 	if grants != [[["1-1", "shelter", 2, 2]], [["1-1", "shelter", 2, 4]]]:
-		_failures.append("[unit-events] 神佑两轮应给骑士王 2、4 层庇护，实际 %s" % [grants])
+		failures.append("[unit-events] 神佑两轮应给骑士王 2、4 层庇护，实际 %s" % [grants])
 	# 千机之匣：获得的基础技能数值也 ×2（圣咏者给的集结1，带千机之匣的士兵 +2）
 	var gained: Array = events.call("rule-double-skills-gained").filter(func(e): return e.type == "special" and e.skill == "grant")[0].effects
 	if gained.map(func(f): return [f.unit, f.amount, f.value]) != [["1-0", 1, 1], ["1-1", 2, 6]]:
-		_failures.append("[unit-events] 带千机之匣的士兵应获得集结 2（4 → 6），实际 %s" % [gained])
+		failures.append("[unit-events] 带千机之匣的士兵应获得集结 2（4 → 6），实际 %s" % [gained])
 	# 美杜莎只清前两位，第 3 位的集结值还在
 	var cleared: Array = events.call("rule-clear").filter(func(e): return e.type == "special" and e.skill == "clear_skills")[0].effects
 	if cleared.map(func(f): return [f.unit, f.skills]) != [["2-0", ["rally"]], ["2-1", ["rage"]]]:
-		_failures.append("[unit-events] 美杜莎入场应清除 2-0 的集结、2-1 的狂暴，实际 %s" % [cleared])
+		failures.append("[unit-events] 美杜莎入场应清除 2-0 的集结、2-1 的狂暴，实际 %s" % [cleared])
 	cleared = events.call("rule-clear-first-four").filter(func(e): return e.type == "special" and e.skill == "clear_skills")[0].effects
 	if cleared.map(func(f): return f.unit) != ["2-0", "2-1", "2-2", "2-3"]:
-		_failures.append("[unit-events] 前四位的美杜莎入场应清除 2-0 到 2-3，实际 %s" % [cleared])
+		failures.append("[unit-events] 前四位的美杜莎入场应清除 2-0 到 2-3，实际 %s" % [cleared])
 	# 尤姆卡克斯：没有基础技能的不加，财富是特殊技能也不加
 	var raised: Array = events.call("rule-raise-all").filter(func(e): return e.type == "special").map(
 		func(e): return e.effects.map(func(f): return [f.unit, f.skill, f.value]))
 	if raised != [[["1-0", "rally", 3], ["1-0", "inspire", 4]]]:
-		_failures.append("[unit-events] 尤姆卡克斯应只加集结、振奋，实际 %s" % [raised])
+		failures.append("[unit-events] 尤姆卡克斯应只加集结、振奋，实际 %s" % [raised])
 	# 萨满：两下腐蚀都结算完才加，中间数值不变；士兵没有腐蚀，不加
 	var beat: Array = events.call("rule-raise-after-trigger").filter(func(e): return e.type == "beat" and e.skill == "corrode")[0].effects
 	var order := beat.map(func(f): return [f.kind, f.unit, f.get("value", f.get("amount"))])
 	if order != [["damage", "2-0", 7], ["damage", "2-0", 7], ["raise", "1-0", 8], ["raise", "1-1", 7]]:
-		_failures.append("[unit-events] 萨满的腐蚀加成顺序不对：%s" % [order])
+		failures.append("[unit-events] 萨满的腐蚀加成顺序不对：%s" % [order])
 	# 对方结算时己方全体加：多一次的那一下带 again，来源是带镜子的单位
 	var mirror: Array = events.call("rule-enemy-resolve").filter(func(e): return e.type == "beat" and e.skill == "corrode")[0].effects
 	var gains := mirror.filter(func(f): return f.kind == "buff").map(func(f): return [f.source, f.unit, f.skill, f.get("again", 0)])
 	var by_mirror := "on_enemy_resolve_gain_all"
 	if gains != [["1-0", "1-0", by_mirror, 0], ["1-0", "1-1", by_mirror, 0], ["1-0", "1-0", by_mirror, 1], ["1-0", "1-1", by_mirror, 1]]:
-		_failures.append("[unit-events] 镜子的加成应是每一下己方全体各一条，实际 %s" % [gains])
+		failures.append("[unit-events] 镜子的加成应是每一下己方全体各一条，实际 %s" % [gains])
 	# 致命伤害打在免疫致命的单位上：0 点，带 immune；战前减半的伤害带 halved
 	var immune: Dictionary = events.call("rule-execute-immune").filter(func(e): return e.type == "special" and e.skill == "execute")[0].effects[0]
 	if [immune.amount, immune.dealt, immune.get("immune")] != [0, 0, true]:
-		_failures.append("[unit-events] 致命伤害打免疫致命应是 0 点、带 immune，实际 %s" % [immune])
+		failures.append("[unit-events] 致命伤害打免疫致命应是 0 点、带 immune，实际 %s" % [immune])
 	var halved: Dictionary = events.call("rule-halve").filter(func(e): return e.type == "beat")[0].effects[0]
 	if [halved.amount, halved.sturdy, halved.dealt, halved.get("halved")] != [10, 3, 4, true]:
-		_failures.append("[unit-events] 战前减半应记 10、坚固 3、实际 4、带 halved，实际 %s" % [halved])
+		failures.append("[unit-events] 战前减半应记 10、坚固 3、实际 4、带 halved，实际 %s" % [halved])
 	# 鹦鹉：copy 记下获得之后自己的基础技能
 	var copied: Dictionary = events.call("rule-copy").filter(func(e): return e.type == "special" and e.skill == "copy_skills")[0].effects[0]
 	if [copied.from, copied.skills] != ["2-0", {"rage": 5, "corrode": 2}]:
-		_failures.append("[unit-events] 鹦鹉应从 2-0 获得后是狂暴5、腐蚀2，实际 %s" % [copied])
+		failures.append("[unit-events] 鹦鹉应从 2-0 获得后是狂暴5、腐蚀2，实际 %s" % [copied])
 	var copies: Array = events.call("rule-times-copy").filter(func(e): return e.type == "special" and e.skill == "copy_skills")[0].effects
 	if copies.map(func(f): return [f.from, f.skills]) != [["2-0", {"rage": 8, "corrode": 4}]]:
-		_failures.append("[unit-events] 鹦鹉（觉醒）获得两份应只记一条、之后是狂暴8、腐蚀4，实际 %s" % [copies])
+		failures.append("[unit-events] 鹦鹉（觉醒）获得两份应只记一条、之后是狂暴8、腐蚀4，实际 %s" % [copies])
 
 
 ## 觉醒牌的特殊技能文字和设计表"觉醒"页的一样：tests/cases/awakened_texts.json 由 just awaken 和设计表一起生成
 func _test_awakened_text() -> void:
 	var expected: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/cases/awakened_texts.json"))
 	if expected.keys() != CardDB.all_awakened().keys():
-		_failures.append("[awakened-text] awakened_texts.json 和觉醒牌对不上，重跑 just awaken")
+		failures.append("[awakened-text] awakened_texts.json 和觉醒牌对不上，重跑 just awaken")
 	for id in CardDB.all_awakened():
 		var text = load_card.special_skill_text(CardDB.card(id).get("special_skills"))
 		if (text if text != null else "") != expected.get(id):
-			_failures.append("[awakened-text] %s 的卡面是「%s」，设计表是「%s」" % [id, text, expected.get(id)])
+			failures.append("[awakened-text] %s 的卡面是「%s」，设计表是「%s」" % [id, text, expected.get(id)])
 
 
 ## 觉醒后变了什么（细看面板用）：只写数值的变化，原卡、觉醒牌的 id 一样；装备没有
@@ -540,7 +540,7 @@ func _test_awakening_changes() -> void:
 	}
 	for id in cases:
 		if load_card.awakening_changes(id) != cases[id]:
-			_failures.append("[awakening-changes] %s 应是 %s，实际 %s" % [id, cases[id], load_card.awakening_changes(id)])
+			failures.append("[awakening-changes] %s 应是 %s，实际 %s" % [id, cases[id], load_card.awakening_changes(id)])
 
 
 ## 卡面文字：带时机的特殊技能、描述型特殊技能、按结算顺序排列
@@ -582,7 +582,7 @@ func _test_skill_text() -> void:
 	]
 	for c in cases:
 		if c[0] != c[1]:
-			_failures.append("[unit-skill-text] 期望 %s，实际 %s" % [c[1], c[0]])
+			failures.append("[unit-skill-text] 期望 %s，实际 %s" % [c[1], c[0]])
 
 
 ## 飘字一加进场景树就摆在跟着的卡上，不能等到下一帧的 _process（否则会在左上角闪一下）
@@ -594,7 +594,7 @@ func _test_badge_placed() -> void:
 	root.add_child(card)
 	root.add_child(badge)
 	if badge.position.distance_to(card.position) > 100:
-		_failures.append("[unit-badge] 飘字加进来时应在卡上（%s 附近），实际在 %s" % [card.position, badge.position])
+		failures.append("[unit-badge] 飘字加进来时应在卡上（%s 附近），实际在 %s" % [card.position, badge.position])
 	badge.free()
 	card.free()
 
@@ -607,10 +607,10 @@ func _test_live_specials() -> void:
 	face.set_specials({"shelter": 1})
 	var parts := face._special_parts()
 	if parts.size() != 1 or parts[0][0] != "庇护1" or parts[0][2] != CardFace.CHANGED_SPECIAL:
-		_failures.append("[unit-live-specials] 庇护剩 1 层应显示紫色的庇护1，实际 %s" % [parts])
+		failures.append("[unit-live-specials] 庇护剩 1 层应显示紫色的庇护1，实际 %s" % [parts])
 	face.set_specials({})
 	if not face._special_parts().is_empty():
-		_failures.append("[unit-live-specials] 庇护用完应移除，实际 %s" % [face._special_parts()])
+		failures.append("[unit-live-specials] 庇护用完应移除，实际 %s" % [face._special_parts()])
 	face.free()
 	# 基础技能和卡面印的比：带千机之匣的开局就标紫
 	face = CardFace.new()
@@ -618,7 +618,7 @@ func _test_live_specials() -> void:
 	face.start_live(BattleSim.new([["t_tiger_man", "t_clockwork_box"]], [["t_pixie", ""]]).fields[1][0].describe())
 	var chips := face._chips(face.live.base_skills, face._origin.base_skills)
 	if chips.map(func(chip): return [chip[1], chip[3]]) != [["4", true], ["2", true]]:
-		_failures.append("[unit-live-specials] 带千机之匣的虎人开局应显示紫色的狂暴4、集结2，实际 %s" % [chips])
+		failures.append("[unit-live-specials] 带千机之匣的虎人开局应显示紫色的狂暴4、集结2，实际 %s" % [chips])
 	face.free()
 
 
@@ -657,7 +657,7 @@ func _run_replay_checks() -> void:
 			var seen := _event_marks(BattleSim.simulate(c[1], c[2]).events)
 			for mark in c[4]:
 				if mark not in seen:
-					_failures.append("[replay-%s] 阵容里没有出现 %s，换一个阵容" % [c[0], mark])
+					failures.append("[replay-%s] 阵容里没有出现 %s，换一个阵容" % [c[0], mark])
 	for c in cases:
 		var scene: Node = load("res://scenes/battle/battle.tscn").instantiate()
 		scene.options = {"lineups": {1: c[1], 2: c[2]}}
@@ -671,14 +671,14 @@ func _run_replay_checks() -> void:
 		while battle_manager.winner == 0:
 			await process_frame
 		if c[3] >= 0 and not battle_manager.have_been_skipped:
-			_failures.append("[replay-%s] 战斗在跳过之前就播完了，没测到中途跳过" % c[0])
+			failures.append("[replay-%s] 战斗在跳过之前就播完了，没测到中途跳过" % c[0])
 		_check_replay(battle_manager, "replay-" + c[0])
 		# 结束（含跳过）后不留下飘字和亮起的技能方块、特殊技能栏
 		await process_frame
 		var lit: Array = (battle_manager.player_battle_fields[1] + battle_manager.player_battle_fields[2]).filter(
 			func(card): return card.face.firing_skill != "" or card.face.firing_special)
 		if scene.get_node("badges").get_child_count() > 0 or not lit.is_empty():
-			_failures.append("[replay-%s] 结束后还有飘字或亮起的卡" % c[0])
+			failures.append("[replay-%s] 结束后还有飘字或亮起的卡" % c[0])
 		scene.free()
 	await _check_skip_keeps_shelter()
 	_check_measuring(cases[-1])
@@ -687,7 +687,7 @@ func _run_replay_checks() -> void:
 
 ## 设置和进度存档：读写往返、不合法的值、备份恢复、新版本只读
 func _run_save_tests() -> void:
-	var fail := func(label: String, message: String) -> void: _failures.append("[save-%s] %s" % [label, message])
+	var fail := func(label: String, message: String) -> void: failures.append("[save-%s] %s" % [label, message])
 	GameSettings.speed = 0.5
 	GameSettings.compact = true
 	GameSettings.dev_mode = true
@@ -774,7 +774,7 @@ func _check_measuring(c: Array) -> void:
 		total += battle_manager.measured[key]
 	var steps: float = battle_manager.measured_steps.reduce(func(sum, step): return sum + step[1], 0.0)
 	if battle_manager.winner == 0 or total <= 0 or absf(steps + PACE_START - total) > 0.01:
-		_failures.append("[replay-measuring] 测时长应一次播完、各时点加起来等于总时长：胜负 %s，总 %.2f，时点 %.2f" % [battle_manager.winner, total, steps])
+		failures.append("[replay-measuring] 测时长应一次播完、各时点加起来等于总时长：胜负 %s，总 %.2f，时点 %.2f" % [battle_manager.winner, total, steps])
 	else:
 		_check_replay(battle_manager, "replay-measuring")
 	scene.free()
@@ -796,7 +796,7 @@ func _check_skip_keeps_shelter() -> void:
 	battle_manager.show_final_state()
 	var shown: String = load_card.special_skill_text(battle_manager.player_battle_fields[2][0].face.live.special_skills)
 	if shown != "庇护1":
-		_failures.append("[replay-skip-shelter] 跳过后应显示庇护1，实际 %s" % shown)
+		failures.append("[replay-skip-shelter] 跳过后应显示庇护1，实际 %s" % shown)
 	scene.free()
 
 
@@ -808,7 +808,7 @@ func _check_replay(battle_manager: Node, label: String) -> void:
 	for side in [1, 2]:
 		shown["p%d" % side] = battle_manager.player_battle_fields[side].map(func(card): return [card.card_id, card.face.live.strength])
 	if not Harness.same(shown, expected):
-		_failures.append("[%s] 场景显示 %s，BattleSim 结果 %s" % [label, shown, Harness.outcome(expected)])
+		failures.append("[%s] 场景显示 %s，BattleSim 结果 %s" % [label, shown, Harness.outcome(expected)])
 	# 技能在战斗中会变（获得、清除、改数值、复制、庇护消耗）：幸存的卡显示的技能和 BattleSim 结束时一样
 	var sim := BattleSim.new(lineups[1], lineups[2])
 	sim.run()
@@ -818,20 +818,20 @@ func _check_replay(battle_manager: Node, label: String) -> void:
 			var live: Dictionary = cards[n].face.live
 			var unit = sim.fields[side][n]
 			if live.base_skills != unit.base_skills or live.special_skills != unit.special_skills:
-				_failures.append("[%s] %s 显示的技能 %s %s，BattleSim 是 %s %s" % [label, unit.uid, live.base_skills, live.special_skills,
+				failures.append("[%s] %s 显示的技能 %s %s，BattleSim 是 %s %s" % [label, unit.uid, live.base_skills, live.special_skills,
 					unit.base_skills, unit.special_skills])
 	# 中间一带显示胜负（我方是下面一排，即 p2）
 	var result: String = battle_manager.get_parent().get_node("%Result").text
 	var word: String = tr({1: "ui.battle.lose", 2: "ui.battle.win", 3: "ui.battle.draw"}[expected.winner])
 	if result != word:
-		_failures.append("[%s] 应显示%s，实际 %s" % [label, word, result])
+		failures.append("[%s] 应显示%s，实际 %s" % [label, word, result])
 	# 点卡查看：大卡和场上的一样（当前战斗力）
 	var survivors: Array = battle_manager.player_battle_fields[1] + battle_manager.player_battle_fields[2]
 	if not survivors.is_empty():
 		var detail: CardDetail = battle_manager.get_node("../cards").open_detail(survivors[0])
 		var big: CardFace = detail.find_children("*", "CardFace", true, false)[0]
 		if big.live.strength != survivors[0].face.live.strength:
-			_failures.append("[%s] 点卡查看的战斗力 %s，场上 %s" % [label, big.live.strength, survivors[0].face.live.strength])
+			failures.append("[%s] 点卡查看的战斗力 %s，场上 %s" % [label, big.live.strength, survivors[0].face.live.strength])
 		detail.free()
 
 
@@ -844,7 +844,7 @@ func _run_smoke() -> void:
 	await _frames(2)
 	var notices := manager.get_node("MenuScene").find_children("*", "Dialog", true, false)
 	if notices.size() != 1:
-		_failures.append("[smoke-save] 存档用备份恢复时主菜单应弹通知，实际 %d 个" % notices.size())
+		failures.append("[smoke-save] 存档用备份恢复时主菜单应弹通知，实际 %d 个" % notices.size())
 	for dialog in notices:
 		dialog._close(true)
 
@@ -855,25 +855,25 @@ func _run_smoke() -> void:
 	settings.set_speed(0.5)
 	GameSettings.load()
 	if GameSettings.speed != 0.5 or not settings._speed_buttons[0.5].button_pressed:
-		_failures.append("[smoke-settings] 改了设置应立刻保存，实际 %s×" % GameSettings.speed)
+		failures.append("[smoke-settings] 改了设置应立刻保存，实际 %s×" % GameSettings.speed)
 	if settings.has_method("set_compact"):
-		_failures.append("[smoke-settings] 紧凑模式应只在齿轮菜单里")
+		failures.append("[smoke-settings] 紧凑模式应只在齿轮菜单里")
 	# 开发模式：默认关，切了立刻保存
 	var dev: CheckButton = settings.find_child("DevMode", true, false)
 	if dev == null or dev.button_pressed or GameSettings.dev_mode:
-		_failures.append("[smoke-settings] 应有开发模式的开关，默认关")
+		failures.append("[smoke-settings] 应有开发模式的开关，默认关")
 	else:
 		dev.button_pressed = true
 		GameSettings.load()
 		if not GameSettings.dev_mode:
-			_failures.append("[smoke-settings] 打开开发模式应立刻保存")
+			failures.append("[smoke-settings] 打开开发模式应立刻保存")
 		settings.set_dev_mode(false)
 		GameSettings.load()
 		if GameSettings.dev_mode or dev.button_pressed:
-			_failures.append("[smoke-settings] 关掉开发模式应立刻保存")
+			failures.append("[smoke-settings] 关掉开发模式应立刻保存")
 	var version: Label = settings.find_child("Version", true, false)
 	if GameVersion.number() == "" or version == null or not version.text.ends_with(" " + GameVersion.number()):
-		_failures.append("[smoke-settings] 最下面应有一行版本号（项目设置里是 %s）" % GameVersion.number())
+		failures.append("[smoke-settings] 最下面应有一行版本号（项目设置里是 %s）" % GameVersion.number())
 	settings._on_back_button_pressed()
 	await _frames(2)
 
@@ -895,10 +895,10 @@ func _run_smoke() -> void:
 	var battle: Control = manager.get_node("main")
 	var first_card: Node = battle.get_node("battle_manager").player_battle_fields[2][0]
 	if not battle.compact or not first_card.face.compact:
-		_failures.append("[smoke-compact] 科研模式里打开了紧凑模式，战斗也应是紧凑卡")
+		failures.append("[smoke-compact] 科研模式里打开了紧凑模式，战斗也应是紧凑卡")
 	_toggle_compact(battle)
 	if battle.compact or first_card.face.compact:
-		_failures.append("[smoke-compact] 战斗的菜单里关掉，应立刻换成完整卡")
+		failures.append("[smoke-compact] 战斗的菜单里关掉，应立刻换成完整卡")
 	await _play_battle_and_return(manager)
 	_expect_compact(sandbox, false, "战斗里关掉，回到科研模式")
 	sandbox._on_back_button_pressed()
@@ -923,7 +923,7 @@ func _run_smoke() -> void:
 		_expect_compact(setup, GameSettings.compact, "进入构筑阶段")
 		var column: Rect2 = setup.get_node("RightColumn").get_rect()
 		if setup.get_node("player_hand")._top < column.end.y:
-			_failures.append("[smoke-layout] 紧凑模式下手牌（顶边 %d）压住了右列（底边 %d）" % [setup.get_node("player_hand")._top, column.end.y])
+			failures.append("[smoke-layout] 紧凑模式下手牌（顶边 %d）压住了右列（底边 %d）" % [setup.get_node("player_hand")._top, column.end.y])
 		var slots: Array = setup.get_node("player_card_slots").get_children()
 		if WINNING.has(level_id):
 			for i in WINNING[level_id].size():
@@ -941,11 +941,11 @@ func _run_smoke() -> void:
 		var winner: int = await _play_battle_and_return(manager)
 		_expect_compact(setup, compact_now, "从战斗回到构筑阶段")
 		if SaveData.is_cleared(level_id) != (winner == 2):
-			_failures.append("[smoke-records] %s：胜负 %d，通关记录 %s" % [level_id, winner, SaveData.is_cleared(level_id)])
+			failures.append("[smoke-records] %s：胜负 %d，通关记录 %s" % [level_id, winner, SaveData.is_cleared(level_id)])
 		setup._on_back_button_pressed()
 		await _frames(2)
 	if not SaveData.is_cleared(WINNING.keys()[0]):
-		_failures.append("[smoke-records] 打赢了应记通关")
+		failures.append("[smoke-records] 打赢了应记通关")
 	_check_cleared_tiles(manager.current_scene, "打完之后")
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
@@ -960,10 +960,10 @@ func _run_smoke() -> void:
 	if dialogs.size() == 1:
 		dialogs[0]._close(true)
 	else:
-		_failures.append("[smoke-settings] 清除闯关记录应弹确认框")
+		failures.append("[smoke-settings] 清除闯关记录应弹确认框")
 	await _frames(1)
 	if LevelDB.all().keys().any(func(id): return SaveData.is_cleared(id)) or not settings._clear.disabled:
-		_failures.append("[smoke-settings] 清除后不应还有通关记录")
+		failures.append("[smoke-settings] 清除后不应还有通关记录")
 	settings._on_back_button_pressed()
 	await _frames(2)
 	await open_levels(manager)
@@ -983,22 +983,22 @@ func _run_smoke() -> void:
 	var book_menu: GameMenu = manager.current_scene.open_menu()
 	var book_items: Array = book_menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
 	if book_items != ["ui.game_menu.continue", "ui.menu.settings", "ui.common.back"]:
-		_failures.append("[smoke-menu] 图鉴的菜单应没有紧凑模式，实际 %s" % [book_items])
+		failures.append("[smoke-menu] 图鉴的菜单应没有紧凑模式，实际 %s" % [book_items])
 	book_menu.close()
 	await _frames(2)
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
 
 	# 冒险模式：备战页面的商店那一半、一局的流程
-	_failures.append_array(await ShopPageTests.new(self).run(manager))
+	await ShopPageTests.new(self).run_all(manager)
 	await _frames(2)
-	_failures.append_array(await AdventurePageTests.new(self).run_all(manager))
+	await AdventurePageTests.new(self).run_all(manager)
 	await _frames(2)
 	# 主菜单、单人模式的选择框、对局记录的页面
-	_failures.append_array(await RecordsPageTests.new(self).run_all(manager))
+	await RecordsPageTests.new(self).run_all(manager)
 	await _frames(2)
 	# 调试工具：调试控制台、对局记录里的调试标记
-	_failures.append_array(await DebugPageTests.new(self).run_all(manager))
+	await DebugPageTests.new(self).run_all(manager)
 	await _frames(2)
 
 	await _check_safe_area()
@@ -1010,19 +1010,19 @@ func _run_smoke() -> void:
 func _check_sandbox(sandbox: Node) -> void:
 	var expect := func(label: String, side: int, index: int, unit: Array) -> void:
 		if sandbox.lineups[side][index] != unit:
-			_failures.append("[smoke-sandbox] %s：%s 第 %d 位应是 %s，实际 %s" % [label, side, index + 1, unit, sandbox.lineups[side][index]])
+			failures.append("[smoke-sandbox] %s：%s 第 %d 位应是 %s，实际 %s" % [label, side, index + 1, unit, sandbox.lineups[side][index]])
 	# 右列不压住选卡区，紧凑模式开和关都检查
 	for compact in [false, true]:
 		GameSettings.compact = compact
 		sandbox._layout()
 		var column: Rect2 = sandbox.get_node("RightColumn").get_rect()
 		if column.end.y > sandbox.get_node("Picker").position.y:
-			_failures.append("[smoke-layout] 科研模式%s：右列（底边 %d）压住了选卡区（顶边 %d）" % ["紧凑模式" if compact else "", column.end.y, sandbox.get_node("Picker").position.y])
+			failures.append("[smoke-layout] 科研模式%s：右列（底边 %d）压住了选卡区（顶边 %d）" % ["紧凑模式" if compact else "", column.end.y, sandbox.get_node("Picker").position.y])
 	GameSettings.compact = false
 	sandbox._layout()
 	# 没有"选中的卡位"了：卡位没有选中的样子，选卡区右上角是"我方 / 对方"
 	if sandbox._slots[2][0].get("selected") != null:
-		_failures.append("[smoke-sandbox] 卡位不应再有选中的样子")
+		failures.append("[smoke-sandbox] 卡位不应再有选中的样子")
 	sandbox.place(2, 0, "tiger")
 	expect.call("放角色", 2, 0, ["tiger", ""])
 	sandbox.place(2, 0, "iron_sword")
@@ -1037,10 +1037,10 @@ func _check_sandbox(sandbox: Node) -> void:
 	picker._toggle_race("beast")
 	picker.set_tab("equipment")
 	if shown.call().size() != CardDB.ids("equipment").size():
-		_failures.append("[smoke-sandbox] 勾了种族后切到装备页，应显示全部 %d 件装备，实际 %d 件" % [CardDB.ids("equipment").size(), shown.call().size()])
+		failures.append("[smoke-sandbox] 勾了种族后切到装备页，应显示全部 %d 件装备，实际 %d 件" % [CardDB.ids("equipment").size(), shown.call().size()])
 	picker.set_tab("character")
 	if not shown.call().all(func(id): return "beast" in CardDB.card(id).get("races", [])):
-		_failures.append("[smoke-sandbox] 切回角色页后应只显示动物")
+		failures.append("[smoke-sandbox] 切回角色页后应只显示动物")
 	picker._toggle_race("beast")
 	var board: Node = sandbox.get_node("board")
 	var slots: Dictionary = sandbox._slots
@@ -1050,7 +1050,7 @@ func _check_sandbox(sandbox: Node) -> void:
 	# 拖动：从选卡区拖出的卡一按下就开始拖动，不留影子（原卡还在选卡区）；角色是空卡位"上场"、有人的"替换"，双方都可以
 	board.start_drag_new("soldier")
 	if board.layer == null or board.card_being_dragged.visible:
-		_failures.append("[smoke-sandbox] 从选卡区拖出：应一按下就开始拖动，不留影子")
+		failures.append("[smoke-sandbox] 从选卡区拖出：应一按下就开始拖动，不留影子")
 	var labels := {}
 	for i in all_slots.size():
 		labels[i] = "ui.drop.replace" if i == 7 else "ui.drop.deploy"
@@ -1092,20 +1092,20 @@ func _check_sandbox(sandbox: Node) -> void:
 	board.start_drag(slots[1][3].card_in_slot)
 	board.drag_to(picker_point)
 	if board.layer.hot.get("style") != "remove":
-		_failures.append("[smoke-sandbox] 拖到选卡区那一排应是“移除”")
+		failures.append("[smoke-sandbox] 拖到选卡区那一排应是“移除”")
 	board.finish_drag()
 	expect.call("拖到选卡区移除", 1, 3, [])
 	# 点选卡区的卡：细看面板，没有按钮
 	picker.tapped.emit("tiger")
 	var details := sandbox.find_children("*", "CardDetail", true, false)
 	if details.size() != 1 or details[0].card_id != "tiger" or not details[0].find_children("*", "UiButton", true, false).is_empty():
-		_failures.append("[smoke-sandbox] 点选卡区的卡应打开没有按钮的细看面板")
+		failures.append("[smoke-sandbox] 点选卡区的卡应打开没有按钮的细看面板")
 	# 右上角的"我方 / 对方"是一个按钮：点一下换到另一方，再点换回来
 	picker.side_toggle.pressed.emit()
 	var flipped := [picker.side, picker.side_toggle.side]
 	picker.side_toggle.pressed.emit()
 	if flipped != [1, 1] or picker.side != 2 or picker.side_toggle.side != 2:
-		_failures.append("[smoke-sandbox] 点“我方 / 对方”应换到另一方、再点换回来，实际 %s → %s" % [flipped, picker.side])
+		failures.append("[smoke-sandbox] 点“我方 / 对方”应换到另一方、再点换回来，实际 %s → %s" % [flipped, picker.side])
 	# 双击选卡区的角色：放到右上角选的一方的第一个空卡位；切到对方就放到对方；装备、右键打开的面板双击没有作用
 	_second_tap(details[0])
 	expect.call("双击选卡区的角色", 2, 1, ["tiger", ""])
@@ -1117,7 +1117,7 @@ func _check_sandbox(sandbox: Node) -> void:
 	var right_detail: CardDetail = sandbox.open_picker_detail("tiger")
 	_second_tap(right_detail)
 	if equip_detail.is_queued_for_deletion() or right_detail.is_queued_for_deletion() or sandbox.lineups[1][1] != []:
-		_failures.append("[smoke-sandbox] 双击装备、右键打开的面板应没有作用")
+		failures.append("[smoke-sandbox] 双击装备、右键打开的面板应没有作用")
 	for detail in [equip_detail, right_detail]:
 		detail.free()
 	picker.set_side(2)
@@ -1130,7 +1130,7 @@ func _check_sandbox(sandbox: Node) -> void:
 	details = sandbox.find_children("*", "CardDetail", true, false)
 	var actions: Array = details[0].find_children("*", "UiButton", true, false).map(func(b): return b.text) if details.size() == 1 else []
 	if actions != ["ui.sandbox.set_awakened", "ui.sandbox.unequip", "ui.sandbox.remove"]:
-		_failures.append("[smoke-sandbox] 点场上的卡应打开面板（设为觉醒版、卸下装备、移除），实际 %s" % [actions])
+		failures.append("[smoke-sandbox] 点场上的卡应打开面板（设为觉醒版、卸下装备、移除），实际 %s" % [actions])
 	else:
 		# 设为觉醒版：直接换这一位，装备、位置不变；再点开是"设为原版"；卸下装备照常
 		var press := func(detail: Node, text: String) -> void:
@@ -1143,7 +1143,7 @@ func _check_sandbox(sandbox: Node) -> void:
 		details = sandbox.find_children("*", "CardDetail", true, false)
 		actions = details[0].find_children("*", "UiButton", true, false).map(func(button): return button.text) if details.size() == 1 else []
 		if actions != ["ui.sandbox.set_original", "ui.sandbox.unequip", "ui.sandbox.remove"]:
-			_failures.append("[smoke-sandbox] 觉醒牌的面板应是设为原版、卸下装备、移除，实际 %s" % [actions])
+			failures.append("[smoke-sandbox] 觉醒牌的面板应是设为原版、卸下装备、移除，实际 %s" % [actions])
 		else:
 			press.call(details[0], "ui.sandbox.unequip")
 			expect.call("面板里卸下装备", 2, 0, ["soldier_awakened", ""])
@@ -1156,7 +1156,7 @@ func _check_sandbox(sandbox: Node) -> void:
 		for dialog in sandbox.find_children("*", "Dialog", true, false):
 			dialog.queue_free()
 	else:
-		_failures.append("[smoke-sandbox] 我方没有角色时应该提示")
+		failures.append("[smoke-sandbox] 我方没有角色时应该提示")
 	sandbox.clear_all()
 	expect.call("清空全部", 1, 0, [])
 	await _check_picker_awakened(sandbox)
@@ -1165,7 +1165,7 @@ func _check_sandbox(sandbox: Node) -> void:
 
 ## 选卡区的"觉醒"勾选块：角色都显示觉醒版，点开、双击、拖出来的都是觉醒牌；装备不变，装备页没有勾选块；关掉换回原版
 func _check_picker_awakened(sandbox: Node) -> void:
-	var fail := func(text: String) -> void: _failures.append("[smoke-awakened] " + text)
+	var fail := func(text: String) -> void: failures.append("[smoke-awakened] " + text)
 	var picker: CardPicker = sandbox.get_node("Picker")
 	var board: Node = sandbox.get_node("board")
 	var slots: Dictionary = sandbox._slots
@@ -1220,7 +1220,7 @@ func _check_picker_awakened(sandbox: Node) -> void:
 ## 科研模式的阵容码：打开时是选卡区右上角选的那一方；复制、清空、再导入，阵容和原来一样；导入到已有阵容的一方先确认；
 ## 带问题的文字：认不出的卡位空着，说明列在文本框下面；一个角色都认不出时不导入；切换一方；点框外、右上角的叉都能关闭
 func _check_lineup_code(sandbox: Node) -> void:
-	var fail := func(text: String) -> void: _failures.append("[smoke-lineup-code] " + text)
+	var fail := func(text: String) -> void: failures.append("[smoke-lineup-code] " + text)
 	var dialogs := func(panel: Node) -> Array: return panel.find_children("*", "Dialog", true, false)
 	var lineup := [["parrot", "lionheart"], ["soldier", ""], ["soldier", ""], ["clockwork_witch", "iron_sword"], [], [], []]
 	sandbox.lineups[2] = lineup.duplicate(true)
@@ -1302,7 +1302,7 @@ func _check_level_select(select: Node) -> void:
 		select.toggle_level(id)
 		var portraits := select.find_children("*", "UnitPortrait", true, false)
 		if portraits.size() != LevelDB.level(id).enemy.size():
-			_failures.append("[smoke-levels] 展开 %s 应显示 %d 个敌方单位，实际 %d 个" % [id, LevelDB.level(id).enemy.size(), portraits.size()])
+			failures.append("[smoke-levels] 展开 %s 应显示 %d 个敌方单位，实际 %d 个" % [id, LevelDB.level(id).enemy.size(), portraits.size()])
 	# 点头像（按下又松开）：细看面板是这个单位（带装备的是合起来的）；点装备圈是单独的装备
 	var portrait: UnitPortrait = select.find_children("*", "UnitPortrait", true, false).filter(func(u): return u.ring != null)[0]
 	for target in [[portrait.head, portrait.card_id, portrait.equip_id], [portrait.ring, "", portrait.equip_id]]:
@@ -1313,12 +1313,12 @@ func _check_level_select(select: Node) -> void:
 			target[0].gui_input.emit(click)
 		var details := select.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
 		if details.size() != 1 or [details[0].card_id, details[0].equip_id] != [target[1], target[2]]:
-			_failures.append("[smoke-levels] 点头像或装备圈应打开 %s" % [target.slice(1)])
+			failures.append("[smoke-levels] 点头像或装备圈应打开 %s" % [target.slice(1)])
 		for detail in details:
 			detail.close()
 	select.toggle_level(ids[-1])
 	if not select.find_children("*", "UnitPortrait", true, false).is_empty():
-		_failures.append("[smoke-levels] 再点一次应该收起详情")
+		failures.append("[smoke-levels] 再点一次应该收起详情")
 
 
 ## 图鉴的筛选：组内满足任一，组间同时满足；排序；点卡放大
@@ -1327,15 +1327,15 @@ func _check_book(book: Node) -> void:
 	var rail: Control = book.get_node("Rail")
 	var scroll: Control = book.get_node("Scroll")
 	if rail.get_rect().end.x > book.get_node("Head").position.x or rail.get_rect().end.x > scroll.position.x:
-		_failures.append("[smoke-book] 侧栏宽 %d，压住了顶栏或网格" % rail.size.x)
+		failures.append("[smoke-book] 侧栏宽 %d，压住了顶栏或网格" % rail.size.x)
 	for button in [book.get_node("%Sort"), book.get_node("Head/Reset")]:
 		if button.get_global_rect().end.y > scroll.global_position.y:
-			_failures.append("[smoke-book] %s 的下边 %d 低于网格的截断线 %d" % [button.name, button.get_global_rect().end.y, scroll.global_position.y])
+			failures.append("[smoke-book] %s 的下边 %d 低于网格的截断线 %d" % [button.name, button.get_global_rect().end.y, scroll.global_position.y])
 	var cards: Array = CardDB.all().values()
 	var expect := func(label: String, filter: Callable) -> void:
 		var count := cards.filter(filter).size()
 		if book.shown.size() != count:
-			_failures.append("[smoke-book] %s 应有 %d 张，实际 %d 张" % [label, count, book.shown.size()])
+			failures.append("[smoke-book] %s 应有 %d 张，实际 %d 张" % [label, count, book.shown.size()])
 	book.toggle_filter("types", "character")
 	expect.call("只看装备", func(c): return c.type == "equipment")
 	book.toggle_filter("types", "character")
@@ -1351,37 +1351,37 @@ func _check_book(book: Node) -> void:
 	book.reset_filters()
 	book.set_search("集结")
 	if book.shown.is_empty():
-		_failures.append("[smoke-book] 搜索“集结”应有结果")
+		failures.append("[smoke-book] 搜索“集结”应有结果")
 	book.reset_filters()
 	book.set_sort("strength")
 	var strengths: Array = book.shown.map(func(id): return CardDB.card(id).get("strength", 0))
 	if strengths[0] != strengths.max():
-		_failures.append("[smoke-book] 按战斗力排序，第一张应是最高的")
+		failures.append("[smoke-book] 按战斗力排序，第一张应是最高的")
 	var detail: CardDetail = book.open_detail("porcupine")
 	if book.find_children("*", "CardDetail", true, false).size() != 1:
-		_failures.append("[smoke-book] 点卡应该打开细看面板")
+		failures.append("[smoke-book] 点卡应该打开细看面板")
 	detail.close()
 	# "觉醒"勾选块：角色显示觉醒版，搜索、排序按觉醒后的；装备不变；点开是觉醒版；关掉换回来
 	book.set_search("两次")
 	var before: Array = book.shown.duplicate()
 	book.awakened_toggle.button_pressed = true
 	if not book.awakened or "forest_archer" in before or "forest_archer" not in book.shown:
-		_failures.append("[smoke-book] 切到觉醒后应按觉醒后的文字搜索（“两次”找得到密林射手），实际 %s → %s" % [before, book.shown])
+		failures.append("[smoke-book] 切到觉醒后应按觉醒后的文字搜索（“两次”找得到密林射手），实际 %s → %s" % [before, book.shown])
 	book.reset_filters()
 	if book._cells["soldier"].get_child(0)._character.get("id") != "soldier_awakened" or book._cells["iron_sword"].get_child(0)._equipment.get("id") != "iron_sword":
-		_failures.append("[smoke-book] 切到觉醒后角色应显示觉醒版，装备不变")
+		failures.append("[smoke-book] 切到觉醒后角色应显示觉醒版，装备不变")
 	book.set_sort("strength")
 	strengths = book.shown.map(func(id): return CardDB.card(CardDB.form(id, true)).get("strength", 0))
 	if strengths[0] != strengths.max() or strengths.max() == CardDB.all().values().map(func(c): return c.get("strength", 0)).max():
-		_failures.append("[smoke-book] 切到觉醒后应按觉醒后的战斗力排序")
+		failures.append("[smoke-book] 切到觉醒后应按觉醒后的战斗力排序")
 	book.set_sort("no")
 	detail = book.open_detail("soldier")
 	if detail.card_id != "soldier_awakened" or not detail.awakened_form:
-		_failures.append("[smoke-book] 切到觉醒后点开应是觉醒版，实际 %s" % detail.card_id)
+		failures.append("[smoke-book] 切到觉醒后点开应是觉醒版，实际 %s" % detail.card_id)
 	detail.close()
 	book.awakened_toggle.button_pressed = false
 	if book._cells["soldier"].get_child(0)._character.get("id") != "soldier":
-		_failures.append("[smoke-book] 关掉觉醒应换回原版")
+		failures.append("[smoke-book] 关掉觉醒应换回原版")
 
 
 ## 布阵交互规则（docs/design/game-design.md 第 7 节），用第一关的手牌：
@@ -1392,7 +1392,7 @@ func _check_lineup_rules(manager: Node) -> void:
 	setup._on_start_battle_pressed()
 	await _frames(1)
 	if manager.has_node("main"):
-		_failures.append("[smoke-lineup] 一个角色都没上场也开始了战斗")
+		failures.append("[smoke-lineup] 一个角色都没上场也开始了战斗")
 	for dialog in setup.find_children("*", "Dialog", true, false):
 		dialog._close(true)
 	await _frames(1)
@@ -1401,24 +1401,24 @@ func _check_lineup_rules(manager: Node) -> void:
 	var dragged := _hand_card(setup, "vulture")
 	cards.start_drag(dragged)
 	if cards.layer != null:
-		_failures.append("[smoke-drag] 还没移动就打开了拖动层")
+		failures.append("[smoke-drag] 还没移动就打开了拖动层")
 	cards.drag_to(s[0].global_position)
 	var deploy_all := {"hand": "ui.drop.hand"}
 	for i in s.size():
 		deploy_all[i] = "ui.drop.deploy"
 	_expect_zones(cards, s, deploy_all, "闯关：拖手牌的角色，队列空着")
 	if cards.layer.hot.get("target") != s[0] or dragged.modulate.a >= 1:
-		_failures.append("[smoke-drag] 指针所在的卡位应发光，原卡留下半透明的影子")
+		failures.append("[smoke-drag] 指针所在的卡位应发光，原卡留下半透明的影子")
 	cards.cancel_drag()
 	await _frames(1)
 	if cards.layer != null or dragged not in setup.get_node("player_hand").player_hand or dragged.modulate != Color.WHITE:
-		_failures.append("[smoke-drag] 取消拖动后应关掉拖动层，卡回到手牌")
+		failures.append("[smoke-drag] 取消拖动后应关掉拖动层，卡回到手牌")
 	cards.start_drag(dragged)
 	cards.drag_to(s[2].global_position)
 	manager.back()
 	await _frames(1)
 	if cards.card_being_dragged != null or dragged not in setup.get_node("player_hand").player_hand or Modal.top(self) != null:
-		_failures.append("[smoke-drag] 拖动中 Esc 应先取消拖动，不打开菜单")
+		failures.append("[smoke-drag] 拖动中 Esc 应先取消拖动，不打开菜单")
 	cards.start_drag(_hand_card(setup, "war_banner"))
 	cards.drag_to(s[0].global_position)
 	_expect_zones(cards, s, {"hand": "ui.drop.hand"}, "闯关：拖装备，队列空着（空卡位不亮）")
@@ -1443,10 +1443,10 @@ func _check_lineup_rules(manager: Node) -> void:
 			var c = s[i].card_in_slot
 			got.append([c.card_id, c.equip_id] if c else [])
 		if got != step[2]:
-			_failures.append("[smoke-lineup] %s：期望 %s，实际 %s" % [step[3], step[2], got])
+			failures.append("[smoke-lineup] %s：期望 %s，实际 %s" % [step[3], step[2], got])
 	for id in ["war_banner", "maneater", "vulture", "spiked_gauntlet"]:
 		if _hand_card(setup, id) == null:
-			_failures.append("[smoke-lineup] %s 应该回到手牌" % id)
+			failures.append("[smoke-lineup] %s 应该回到手牌" % id)
 	# 区域和动作名：第 1 位半精灵人。手牌的角色：有人"替换"、空的"上场"；装备：只有有人的"装备"；场上的卡：别的卡位"移到这里"、"互换"，原来的卡位不亮
 	var labels := {"hand": "ui.drop.hand", 0: "ui.drop.replace"}
 	for i in range(1, s.size()):
@@ -1471,7 +1471,7 @@ func _check_lineup_rules(manager: Node) -> void:
 	cards.finish_drag()
 	await _frames(1)
 	if s[0].card_in_slot != null or _hand_card(setup, "half_elf") == null:
-		_failures.append("[smoke-lineup] 场上的卡拖到手牌那一排应回手")
+		failures.append("[smoke-lineup] 场上的卡拖到手牌那一排应回手")
 	_drag(setup, s[3].card_in_slot, null)
 	_drag(setup, _hand_card(setup, "half_elf"), s[0])
 	# 整理手牌：按图鉴的默认顺序（卡牌序号）
@@ -1481,12 +1481,12 @@ func _check_lineup_rules(manager: Node) -> void:
 	var sorted := numbers.duplicate()
 	sorted.sort()
 	if numbers != sorted:
-		_failures.append("[smoke-lineup] 整理手牌后应按序号排列，实际 %s" % [numbers])
+		failures.append("[smoke-lineup] 整理手牌后应按序号排列，实际 %s" % [numbers])
 
 
 ## 齿轮菜单和 Esc：齿轮在右上角；Esc 先关面板，再开菜单、关菜单；菜单 → 设置盖在上面，Esc 关掉设置回到菜单，阵容还在
 func _check_menu(manager: Node, page: Control) -> void:
-	var fail := func(text: String) -> void: _failures.append("[smoke-menu] " + text)
+	var fail := func(text: String) -> void: failures.append("[smoke-menu] " + text)
 	var menus := func() -> Array: return page.find_children("*", "GameMenu", true, false).filter(func(m): return not m.is_queued_for_deletion())
 	var gear: Button = page.get_node("Gear")
 	if gear.get_global_rect().end.x < page.size.x - 40 or gear.get_global_rect().position.y > 40:
@@ -1549,7 +1549,7 @@ func _check_menu(manager: Node, page: Control) -> void:
 
 ## 战斗中打开菜单：回放照常推进（不暂停）；菜单里"返回"中途回到开战前的页面，不报错
 func _check_battle_menu(manager: Node, page: Control) -> void:
-	var fail := func(text: String) -> void: _failures.append("[smoke-battle-menu] " + text)
+	var fail := func(text: String) -> void: failures.append("[smoke-battle-menu] " + text)
 	page._on_start_battle_pressed()
 	await _frames(2)
 	var battle: Control = manager.get_node("main")
@@ -1577,7 +1577,7 @@ func _check_battle_menu(manager: Node, page: Control) -> void:
 
 ## 细看面板：带装备的角色有"组成"，点小卡看单张、返回；按钮先关面板再执行；点框外、叉、Esc 关闭；打开时快看消失
 func _check_detail(page: Control) -> void:
-	var fail := func(text: String) -> void: _failures.append("[smoke-detail] " + text)
+	var fail := func(text: String) -> void: failures.append("[smoke-detail] " + text)
 	var release := func(target: Control) -> void:
 		var click := InputEventMouseButton.new()
 		click.button_index = MOUSE_BUTTON_LEFT
@@ -1680,7 +1680,7 @@ func _check_detail(page: Control) -> void:
 
 ## 快看：长按到时间才出现，松开时报告是长按（不算点一下）；短按不出现；PC 悬停停一会儿才出现，移开消失
 func _check_peek(peek: CardPeek) -> void:
-	var fail := func(text: String) -> void: _failures.append("[smoke-peek] " + text)
+	var fail := func(text: String) -> void: failures.append("[smoke-peek] " + text)
 	var anchor := Rect2(800, 500, 250, 350)
 	peek.press_on("soldier", "", anchor)
 	await create_timer(CardPeek.LONG_PRESS / 2).timeout
@@ -1729,7 +1729,7 @@ func _check_peek(peek: CardPeek) -> void:
 ## 闯关布阵的细看面板（接着 _check_lineup_rules：第 1 位半精灵人，其余空着）：
 ## 手牌的角色"上场"到第一个空卡位，带装备的多一个"拆开"；场上的卡"回手牌"；对方的卡没有按钮；没有空位时"上场"灰掉
 func _check_setup_detail(setup: Node) -> void:
-	var fail := func(text: String) -> void: _failures.append("[smoke-setup-detail] " + text)
+	var fail := func(text: String) -> void: failures.append("[smoke-setup-detail] " + text)
 	var cards: Node = setup.get_node("advanced_card_manager")
 	var s: Array = setup.get_node("player_card_slots").get_children()
 	# 点一下：按下又松开、没动
@@ -1844,7 +1844,7 @@ func _check_setup_detail(setup: Node) -> void:
 ## 手牌的排法：8 张、12 张。都在这一排里、贴着底、不超过牌少时的大小；8 张只整排缩小（不小于 0.8 倍）；
 ## 12 张叠压：不小于 0.68 倍，每张露出的不少于七成、也不少于卡名的右端。场上的卡没有叠在后面的装备牌
 func _check_hand(setup: Node) -> void:
-	var fail := func(text: String) -> void: _failures.append("[smoke-hand] " + text)
+	var fail := func(text: String) -> void: failures.append("[smoke-hand] " + text)
 	var hand: Node = setup.get_node("player_hand")
 	var cards: Node = setup.get_node("advanced_card_manager")
 	var extra := ["toad", "fairy", "wisp", "soldier", "paladin", "porcupine", "holy_water", "necklace", "iron_sword", "holy_shield", "tiger", "angel"]
@@ -1879,7 +1879,7 @@ func _check_hand(setup: Node) -> void:
 
 ## 悬停一律是指针下最上面那张（12 张叠压的手牌）：两张重叠的地方是上面那张，只露出下面那张的地方是下面那张，移开是没有
 func _check_hover(setup: Node) -> void:
-	var fail := func(text: String) -> void: _failures.append("[smoke-hover] " + text)
+	var fail := func(text: String) -> void: failures.append("[smoke-hover] " + text)
 	var board: BoardDrag = setup.get_node("advanced_card_manager")
 	var cards: Array = setup.get_node("player_hand").player_hand
 	for card in cards:
@@ -1908,7 +1908,7 @@ func _check_hover(setup: Node) -> void:
 ## 右列按钮、选卡区顶栏的点击范围不小于 110、相邻的不重叠，勾选块排在顶栏里（屏幕窄时收进"筛选"按钮和面板，觉醒、我方 / 对方留在顶栏）；
 ## 右列不压住齿轮和选卡区（安全区上下多留一些也是）
 func _check_safe_area() -> void:
-	var fail := func(text: String) -> void: _failures.append("[smoke-safe] " + text)
+	var fail := func(text: String) -> void: failures.append("[smoke-safe] " + text)
 	var touch := global_var.touch
 	global_var.touch = true
 	SafeArea.simulated = SafeArea.MOCKUP
@@ -2258,7 +2258,7 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2, fail:
 func _expect_compact(scene: Node, on: bool, label: String) -> void:
 	var board: Node = scene.get_node("advanced_card_manager") if scene.has_node("advanced_card_manager") else scene.get_node("board")
 	if GameSettings.compact != on or board.lineup_look[1] != on:
-		_failures.append("[smoke-compact] %s：紧凑模式应是 %s，实际设置 %s、队列 %s" % [label, on, GameSettings.compact, board.lineup_look[1]])
+		failures.append("[smoke-compact] %s：紧凑模式应是 %s，实际设置 %s、队列 %s" % [label, on, GameSettings.compact, board.lineup_look[1]])
 
 
 ## 在页面的齿轮菜单里切紧凑模式：立刻存进设置文件
@@ -2266,7 +2266,7 @@ func _toggle_compact(page: Node) -> void:
 	var menu: GameMenu = page.open_menu()
 	var item: Button = menu.find_child("Compact", true, false)
 	if item == null:
-		_failures.append("[smoke-compact] %s 的菜单里应有紧凑模式" % page.name)
+		failures.append("[smoke-compact] %s 的菜单里应有紧凑模式" % page.name)
 		menu.close()
 		return
 	var on := not GameSettings.compact
@@ -2274,7 +2274,7 @@ func _toggle_compact(page: Node) -> void:
 	menu.close()
 	GameSettings.load()
 	if GameSettings.compact != on:
-		_failures.append("[smoke-compact] 菜单里切了紧凑模式应立刻存进设置文件")
+		failures.append("[smoke-compact] 菜单里切了紧凑模式应立刻存进设置文件")
 
 
 ## 关卡选择的已通关样式和存档一致
@@ -2283,7 +2283,7 @@ func _check_cleared_tiles(select: Node, label: String) -> void:
 	var tiles := select.find_children("*", "LevelTile", true, false)
 	for i in tiles.size():
 		if tiles[i].cleared != SaveData.is_cleared(ids[i]):
-			_failures.append("[smoke-records] %s：关卡 %s 的已通关样式和存档不一致" % [label, ids[i]])
+			failures.append("[smoke-records] %s：关卡 %s 的已通关样式和存档不一致" % [label, ids[i]])
 
 
 ## 细看面板打开后紧接着在同一位置再点一下（双击的第二下）
@@ -2306,13 +2306,13 @@ func _drag(setup: Node, card: Node, slot: Node) -> void:
 func _expect_zones(board: Node, slots: Array, expect: Dictionary, label: String) -> void:
 	var got := {}
 	if board.layer == null:
-		_failures.append("[smoke-drag] %s：没有打开拖动层" % label)
+		failures.append("[smoke-drag] %s：没有打开拖动层" % label)
 		return
 	for zone in board.layer.zones:
 		if zone.style != "":
 			got[slots.find(zone.target) if zone.target is CardSlot else zone.target] = zone.label
 	if got != expect:
-		_failures.append("[smoke-drag] %s：期望 %s，实际 %s" % [label, expect, got])
+		failures.append("[smoke-drag] %s：期望 %s，实际 %s" % [label, expect, got])
 
 
 func _hand_card(setup: Node, id: String) -> Node:
@@ -2327,7 +2327,7 @@ func _play_battle_and_return(manager: Node) -> int:
 	await _frames(2)
 	var battle_manager: Node = manager.get_node("main/battle_manager")
 	if battle_manager.battle_speed != GameSettings.speed:
-		_failures.append("[smoke-battle] 开战速度应是默认的 %s×，实际 %s×" % [GameSettings.speed, battle_manager.battle_speed])
+		failures.append("[smoke-battle] 开战速度应是默认的 %s×，实际 %s×" % [GameSettings.speed, battle_manager.battle_speed])
 	# 默认速度在上面的设置里改成了 0.5×；按一圈速度按钮回到 0.5×
 	var speed_button: Button = manager.get_node("main/Controls/SpeedButton")
 	var shown: Array[String] = []
@@ -2335,7 +2335,7 @@ func _play_battle_and_return(manager: Node) -> int:
 		battle_manager._on_speed_button_pressed()
 		shown.append(speed_button.text)
 	if shown != ["1×", "2×", "5×", "20×", "0.5×"] or battle_manager.battle_speed != 0.5:
-		_failures.append("[smoke-battle] 速度按钮应按 1×、2×、5×、20×、0.5× 循环，实际 %s" % [shown])
+		failures.append("[smoke-battle] 速度按钮应按 1×、2×、5×、20×、0.5× 循环，实际 %s" % [shown])
 	battle_manager._on_start_battle_pressed_battle()
 	await _frames(2)
 	battle_manager._on_skip_button_pressed()
@@ -2348,69 +2348,10 @@ func _play_battle_and_return(manager: Node) -> int:
 	return winner
 
 
-## 冒险模式的战斗：开始、跳过，打完点结束时的一个按钮（名字是翻译 key 的最后一段：Continue、Rewind、Retry、End；
-## End 的确认框点确定）；返回胜负，找不到这个按钮是 -1
-func _finish_battle(manager: Node, button: String) -> int:
-	await _frames(2)
-	var battle_manager: Node = manager.get_node("main/battle_manager")
-	battle_manager._on_start_battle_pressed_battle()
-	await _frames(2)
-	battle_manager._on_skip_button_pressed()
-	while battle_manager.winner == 0:
-		await process_frame
-	var winner: int = battle_manager.winner
-	var ui: Node = manager.get_node("main")
-	var found: Node = ui._buttons.find_child(button, false, false)
-	if found == null:
-		return -1
-	found.pressed.emit()
-	await _frames(1)
-	if is_instance_valid(ui):
-		for dialog in ui.find_children("*", "Dialog", true, false):
-			dialog._close(true)
-	await _frames(3)
-	return winner
-
-
-## 主菜单点"单人模式"，返回弹出来的选择框（SoloSelect）
-## 能点开细看的头像（UnitPortrait.unit，带着 unit 的标记）
-func units_in(node: Node) -> Array:
-	return node.find_children("*", "Control", true, false).filter(func(c): return c.has_meta("unit"))
-
-
-## 点一下头像（按下、松开）：打开的细看面板（在 page 里找；没打开是 null）
-func tap_unit(portrait: Control, page: Node) -> CardDetail:
-	for pressed in [true, false]:
-		var click := InputEventMouseButton.new()
-		click.button_index = MOUSE_BUTTON_LEFT
-		click.pressed = pressed
-		click.global_position = portrait.get_global_rect().get_center()
-		portrait.gui_input.emit(click)
-	var details := page.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
-	return details[0] if details.size() == 1 else null
-
-
-## 头像点开的细看面板对不对：角色带着装备、标签是记着的（认得的）
-func unit_detail_ok(detail: CardDetail, unit: Array) -> bool:
-	var tags := {"card": unit[2] if unit.size() > 2 else [], "equip": unit[3] if unit.size() > 3 else []}
-	return detail != null and [detail.card_id, detail.equip_id, detail.tags] == [unit[0], unit[1], tags]
-
-
 func solo_box(manager: Node) -> SoloSelect:
 	manager.get_node("MenuScene")._on_single_mode_pressed()
 	var boxes := manager.find_children("*", "SoloSelect", true, false)
 	return boxes[-1] if boxes else null
-
-
-## 单人模式的选择框里点冒险的按钮（Start、Continue、NewRun；存着的一局能继续时 NewRun 还要确认，confirm 为真时点"放弃并开始"）
-func press_adventure(manager: Node, button: String, confirm := false) -> void:
-	var box := solo_box(manager)
-	box.find_child(button, true, false).pressed.emit()
-	if confirm:
-		await _frames(1)
-		for dialog in box.find_children("*", "Dialog", true, false):
-			dialog._close(true)
-	await _frames(3)
 
 
 ## 单人模式的选择框里点闯关，进关卡选择（真的按下、松开，走 TilePanel 的点击）
@@ -2436,14 +2377,14 @@ func _frames(n: int) -> void:
 
 func _finish() -> void:
 	for e in _catcher.errors:
-		_failures.append("运行错误：" + e)
-	if _failures.is_empty():
+		failures.append("运行错误：" + e)
+	if failures.is_empty():
 		print("全部通过")
 		quit(0)
 	else:
-		for f in _failures:
+		for f in failures:
 			printerr(f)
-		printerr("失败 %d 项" % _failures.size())
+		printerr("失败 %d 项" % failures.size())
 		quit(1)
 
 
