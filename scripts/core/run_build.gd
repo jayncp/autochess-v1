@@ -27,9 +27,7 @@ static func run(script: Dictionary) -> Dictionary:
 	var difficulty: String = script.get("difficulty", "easy")
 	var adventure := AdventureRun.new(RunConfig.for_adventure(seed_value, difficulty))
 	adventure.begin()
-	var record := RunRecord.begin(adventure, false)
-	record.data.header.built = script.name
-	record.data.header.debug = true
+	var record := RunRecord.begin(adventure, false, {"built": script.name, "debug": true})
 	result.run = adventure
 	result.record = record
 	var steps: Array = script.steps

@@ -1,6 +1,6 @@
 class_name EventDB
 ## 特殊事件（docs/plans/events.md）：读取 data/events.json（字段见 data/README.md），加载时校验，出错报错。
-## 事件里的效果和天赋、效果牌共用 TalentEngine 的登记表："做什么"的一次性的那几种（run_problems、run）和"对着一张牌做"的那几种
+## 事件里的效果和天赋、效果牌共用 RunEffects 的登记表："做什么"的一次性的那几种（run_problems、run）和"对着一张牌做"的那几种
 ## （act_problems、aim、act）。随回合变的数写成 {"by_turn": [[从第几回合起, 值], ...]}（第一项从第 1 回合起），用的时候按回合
 ## 换成那个值（at_turn）。名字和说明在翻译表 event.<id>、event_desc.<id>，选项的名字 event_option.<事件>.<选项>。
 ## 怎么走（摆出两个、选、办一步、放弃或停下）在 RunState，抽哪两个、精英在 AdventureRun。
@@ -58,7 +58,7 @@ static func at_turn(value: Variant, turn: int) -> Variant:
 
 static func _load() -> void:
 	for raw in JSON.parse_string(FileAccess.get_file_as_string(PATH)):
-		var event: Dictionary = ItemDB._ints(raw)
+		var event: Dictionary = JsonIO.ints(raw)
 		var bad := problems(event)
 		if _events.has(event.get("id")):
 			bad.append("id 重复")
@@ -87,9 +87,9 @@ static func problems(event: Dictionary) -> Array:
 	for turn in turns:
 		var shown := "（第 %d 回合起）" % turn if turns.size() > 1 else ""
 		for e in _effects_of(at_turn(event, turn)):
-			bad.append_array(TalentEngine.run_problems(e).map(func(p): return p + shown))
+			bad.append_array(RunEffects.run_problems(e).map(func(p): return p + shown))
 		for act in _acts_of(at_turn(event, turn)):
-			bad.append_array(TalentEngine.act_problems(act).map(func(p): return p + shown))
+			bad.append_array(RunEffects.act_problems(act).map(func(p): return p + shown))
 	var options = event.get("options", [])
 	if not options is Array or options.any(func(o): return not o is Dictionary or not o.get("id") is String \
 			or o.keys().any(func(k): return not k in OPTION_KEYS) or o.has("act") == o.has("effects")):
@@ -121,8 +121,7 @@ static func _target_problems(target: Variant) -> Array:
 	types = types if types is Array else [types]
 	if types.is_empty() or types.any(func(t): return not t in CardDB.TYPES):
 		return ["target 的 type 要是 %s 里的一种或几种" % ", ".join(CardDB.TYPES)]
-	var star = target.get("star", 1)
-	if not (star in [1, 2, 3, 4, 5] or star is Array and star.size() == 2 and star.all(func(n): return n in [1, 2, 3, 4, 5]) and star[0] <= star[1]):
+	if not CardPool.star_ok(target.get("star", 1)):
 		return ["target 的 star 要是 1–5 或 [最低, 最高]"]
 	return [] if target.get("awakened", true) is bool else ["target 的 awakened 要写真假"]
 

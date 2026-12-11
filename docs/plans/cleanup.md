@@ -228,3 +228,72 @@ PR 4 的分工：`design/adventure.md` 和总纲里冒险的设计理念是设�
 - 全仓库没有只为转发留着的函数。
 - 行数：`run_tests.gd`、`capture.gd` 各到两百行以内；`build.gd` 到七百行上下；`run_state.gd` 到一千六百行上下。
 - 文档：冒险的规则只在 `adventure.md` 一处；`docs/plans/` 下只剩进行中和没做的。
+
+## 执行记录 · PR 1（核心逻辑和命令行，分支 `cleanup-core`）
+
+范围：3.1 全部，A7、A8，B6。每一类一个提交（19 个），每个提交之后测试通过、8 份演示和清理之前逐字相同。
+
+### 做了什么
+
+| 提交 | 内容 |
+|---|---|
+| 死代码 | `RunState.interest_gap`、`RunRecord.mixed`；`RunState.lose`、`replace` 两个入口（测试改调 `_lose`、`_replace`）；改数的条目里没人读的 `talent` 键、`RunRecord._add` 走不到的提前返回、`_aim` 多余的 `SHOP`；`AdventureRun.save_point` |
+| JSON 的整数 | 七份（六处加测试入口的 `_json_ints`）收成 `JsonIO.ints`；`from_dict` 里手工的 `int()` 改用它 |
+| 写文件、读 JSON | `JsonIO.write`（先写 `.tmp` 再改名，存档的带 `.bak`）、`JsonIO.parse`、`JsonIO.read_versioned`，`RunSave`、`SaveData`、`RunRecord` 共用 |
+| 随机数的存读 | `JsonIO.save_rng`、`load_rng`（`RunState`、`AdventureRun` 两个、`CardPool`） |
+| 合成、目标位置 | `RunState._mergeable`（`_would_merge`、`_triple`）、`_places`（`targets`、`_event_aimable`、`swapping_at`） |
+| `adventure.json` | 读一次缓存（整数已经变回整数），`load_adventure` 给副本；`adventure_stats` 改回 `RunConfig.for_adventure` |
+| 校验 | `CardPool.star_ok`、`filter_problems`（`ItemDB`、`EventDB`、效果的给牌各用一遍的） |
+| 对手的档 | `AdventureRun._foe_tier`、`_tier_bounds`（`_draw_foes`、`_draw_elite`） |
+| 战斗记录 | `RunRecord._fight_of`（边打边记、重演核对） |
+| 命令行 | `cli/common.gd`：胜平负和结束方式、读文件的参数、对手是哪一种、名字；`levels.gd` 的阵容用 `LineupCode.write` |
+| 别扭的小处 | `next_quality` 只收整数；`RunRecord.begin` 的 `from`、`debug` 改成文件头的几项；`CardDB` 的报错按实际的文件写 |
+| 注释 | 天赋的来源 `source`；已经是现状的"以后……"；待选的牌四种的列表；按玩家存的经济规则（没有东西改它） |
+| A7 | `RunStateCodec`（`run_state_codec.gd`）：`to_dict`、`from_dict`、`unknown`；格式的版本还是 `RunState.VERSION` |
+| A8 | 先在 Godot 4.7 里验证：新类里放函数的登记表互相引用（三个类的 `static var` 引用对方的函数、读对方的登记表），全部测试通过、演示逐字相同，才照计划拆 |
+| B6 | 对局记录只读当前格式；列表里别的格式的一行；去掉认旧格式的分支和默认值 |
+| 顺手做的 | `LineupCode._name`（只转发）；`RunConfig.for_saved`（按存档、记录里的种子和难度现读设定，四处） |
+
+### A8 拆成的三个类
+
+- `RunEffects`（`run_effects.gd`）：天赋、事件、效果牌共用的"做什么"。一次性的 `run(state, e, ctx)`，`ctx` 是 `RunEffects.Context`：`kind`（`talent`、`event`）、`source`（天赋或事件的 id）、`stage`（第几次天赋）、`event`（因为哪件事）、`talent`（天赋自己的那一项，记住的牌、存入的金币；不是天赋做的是 `{}`）。对着一张牌做的 `aim`、`act`，写法的校验 `run_problems`、`act_problems`、`amount_ok`，数量和给牌。
+- `TalentEngine`：只管天赋自己的：`WHENS`、触发和计数（`react`、`_triggers`、`_fire`）、拿到时（`take`）、一直生效的 `PASSIVES`（改数、金币的下限、不能做的操作、全队的加成有哪几条）和 `rebuild`、能不能摆出（`offerable`、`random_fits`）、天赋效果的写法（`problems`）。触发时把天赋自己的那一项装进 `Context` 交给 `RunEffects`。
+- `TeamBonus`（`team_bonus.gd`）：全队的加成：`UNIT_FILTERS`、`NEEDS`、按阵容现算的标签 `tags`，"给谁"、按档取标签也给 `RunEffects` 的打标签和按场上数量算的数量用。
+- 事件直接调效果那一层（`RunState._event_effects` 给每条效果造一个 `event` 的上下文），不再造假的天赋项。
+
+### 自己定的
+
+- 新类的名字：`JsonIO`、`RunStateCodec`、`RunEffects`（和 `RunEffects.Context`）、`TeamBonus`，命令行的 `cli/common.gd`（preload 进来用）。
+- 一直生效的"做什么"留在 `TalentEngine`（只有天赋有"一直生效"），一次性的和对着一张牌做的在 `RunEffects`。`TalentEngine.DEFAULTS` 是 `RunEffects.DEFAULTS` 加上时机的 `after`，说明的占位符照旧按它填。
+- `RunRecord.begin` 的文件头：照计划写成"调用的地方直接写文件头"会有一个漏洞：`begin` 里马上写一次 `current.json`，调用的地方事后再写 `from`，接出来之后什么都不做就退出时，读档接着记的记录里没有 `from`。所以改成 `begin(一局, 写不写, 文件头的几项)`，写之前并进去；`RunBuild` 的 `built`、`debug` 也这样给。
+- 清单里"全队的加成条目里没人读的 `talent` 键"实际在改数的条目（`modifiers`）里；全队的加成的 `talent` 有人读（标签的来源），留着。
+- B6：正在打的一局（`current.json`）是别的格式时，开新的一局照样把它写成放弃的文件（列表里是"来自旧版本"的一行，能删），不删掉；`just run-record` 读到别的格式时说是第几个格式。
+- 两处输出跟着变了：`just run-record` 的精英回合原来写"选了强的"，现在是"选了精英的"（同 `run-build`、`run-demo` 列对手时）；别的格式的记录只打一句"来自旧版本（记录格式 N，现在是 5）"。演示里选定精英时写"选定强的对手"没改（演示的输出要逐字相同）。
+- `CardPool.filter_problems` 顺带查条件里的 `star`（现在的数据都对）。
+- 测试：随机操作里的拿走、原地换改成先挑能做的（位置上有认得的牌、类型对得上）再调 `_lose`、`_replace`；只测公开入口的检查的几条（空位置、认不出的牌、角色换成装备）跟着入口删掉；"写错的认得出来"加一条 `next_quality` 写成范围的；B6 加了别的格式读不出来、列表里那一行的检查。
+
+### 没做的和原因
+
+- "打印一个回合"没有整个收成一个：`run-build` 每回合一行、`run-record` 每回合一段，打印的内容本来就不同；共用的是里面的几块（胜平负、结束方式、对手是哪一种、名字）。
+- 只转发的函数：核心和命令行里只剩几个有自己的意思的（`AdventureRun.begin` 是"进入第 1 回合"，`RunState.total_copies` 是界面问的数，`RunRecord._adventure` 带类型，`_now`），留着；`scenes/`、`tests/` 里的（`EventLayer.close`、`_remove_test_files` 等）在 PR 2、3 的清单里。
+- B3–B5 照计划没动，记进 `PROCESS.md`"留着的问题"（下次升 `RunState.VERSION` 时一起改）；效果牌的种类改成登记表也记在那里。
+
+### 行数
+
+| 文件 | 之前 | 之后 |
+|---|---|---|
+| `run_state.gd` | 1805 | 1628（存和读拆出去的 `run_state_codec.gd` 134） |
+| `talent_engine.gd` | 1013 | 244（`run_effects.gd` 614，`team_bonus.gd` 197） |
+| `run_record.gd` | 614 | 593 |
+| `adventure_run.gd` | 659 | 658 |
+| `item_db.gd`、`talent_db.gd`、`run_save.gd`、`save_data.gd` | 101、154、102、89 | 83、140、88、73 |
+| `card_pool.gd`、`run_config.gd` | 147、98 | 161、107（校验、缓存、`for_saved` 搬进来） |
+| `json_io.gd`、`cli/common.gd` | — | 61、26 |
+| `run_demo.gd`、`run_record.gd`（命令行）、`adventure_stats.gd` | 249、107、108 | 244、103、98 |
+
+### 验证
+
+- 基准在仓库外（`../基准/issue-85/`）：`run-demo` 种子 1–5、123、"1 20 strong"、"3 12" 八份，`adventure-stats 200`，构造的两份对局记录、玩家的五份记录、`run.json`、`current.json`，测试的汇总。
+- 演示八份逐字相同；统计除了用时那一行逐字相同；构造对局的输出相同；当前格式的记录、`current.json` 重演都对上，`run-record` 的输出除了上面说的精英那一行相同；`run.json` 读得出、读回来再写和文件里的一样。
+- 测试每一组的组数、条数（汇总行）和清理之前一样；`just tools-check`、`just rs-check` 通过；退出时的泄漏还是 2 个对象（加 1 个 CanvasItem 的 RID），和清理之前一样；`just diff-sim` 一百万场零差异。
+- 每个提交之后还跑了一遍：所有脚本都能加载（截图、命令行这些测试不跑的也编译一遍）。

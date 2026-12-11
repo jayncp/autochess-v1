@@ -328,7 +328,7 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 	line.add_child(mine)
 	var result := _icon(RunPlaque.icon_of("round_" + round.result) if round.result else null, 48)
 	result.name = "Result"
-	if round.get("debug", false):
+	if round.debug:
 		var mark := _icon(DEBUG, 24)
 		mark.name = "DebugMark"
 		mark.modulate = DEBUG_TINT
@@ -364,11 +364,11 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 		talents.add_child(badge)
 	line.add_child(talents)
 	# 这一回合的事件（选了的那个；放弃了的淡）
-	var event: Dictionary = round.get("event", {})
-	var event_icon := _icon(EventCard.icon(event.get("event", "")) if event.get("event", "") != "" else null, 48)
+	var event: Dictionary = round.event
+	var event_icon := _icon(EventCard.icon(event.event) if event.event != "" else null, 48)
 	event_icon.name = "Event"
-	event_icon.modulate.a = 0.45 if event.get("end", "") == "skip" else 1.0
-	if EventDB.has(event.get("event", "")):
+	event_icon.modulate.a = 0.45 if event.end == "skip" else 1.0
+	if EventDB.has(event.event):
 		_watch_popup(event_icon, _event_card.bind(event.event, int(round.turn)))
 	line.add_child(event_icon)
 	# 金币、等级、生命（开战时的，没开战的是回合开始时的）
@@ -382,7 +382,7 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 	actions.add_theme_constant_override("separation", int(HitButton.HIT - HitButton.PHONE_BUTTON) if touch else 6)
 	actions.custom_minimum_size.x = 150
 	actions.size_flags_vertical = SIZE_SHRINK_CENTER
-	if not round.get("debug", false):
+	if not round.debug:
 		var watch_button := _action_button("Watch", "ui.records.watch", dev)
 		watch_button.icon = PLAY
 		watch_button.disabled = RunRecord.watchable(record, round) != ""

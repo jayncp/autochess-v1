@@ -161,7 +161,7 @@ func _test_whole_run() -> void:
 	_same(RunRecord.effective(ops).map(func(e): return e.get("item", e.op)), ["use", "a", "pick_opponent", "d"], "被重来退回去的操作不算")
 
 
-## 版本、指纹不一样时拒绝重演；数据中途变了的标出来；改过的记录重演时报出是第几回合
+## 只读当前格式的记录；版本、指纹不一样时拒绝重演；数据中途变了的标出来；改过的记录重演时报出是第几回合
 func _test_refuse() -> void:
 	_groups += 1
 	var run := AdventureRun.new(RunConfig.for_adventure(43))
@@ -171,7 +171,6 @@ func _test_refuse() -> void:
 	var good := RunRecord.parse(JSON.stringify(record.data))
 	_same(RunRecord.replay(good).ok, true, "没写文件的记录（经过 JSON）也能重演")
 	var cases := [
-		["format", func(d): d.header.format = RunRecord.FORMAT + 1],
 		["battle", func(d): d.header.battle_version = BattleSim.VERSION - 1],
 		["state", func(d): d.header.state_version = RunState.VERSION - 1],
 		["content", func(d): d.header.content.append({"name": "mod", "version": "1", "fingerprint": "x"})],
@@ -184,16 +183,14 @@ func _test_refuse() -> void:
 		c[1].call(data)
 		var replayed := RunRecord.replay(data)
 		_same([RunRecord.replayable(data), replayed.ok], [c[0], false], "拒绝重演：" + c[0])
-	# 格式 1 的旧记录（单位是 [角色, 装备]）：阵容照样读得出，不能重演
-	var old := good.duplicate(true)
-	old.header.format = 1
-	for r in old.rounds:
-		r.lineup = RunRecord.lineup_of(r.lineup)
-	_same([RunRecord.replayable(old), RunRecord.lineup_of(old.rounds[3].lineup), RunRecord.lineup_of(good.rounds[3].lineup)],
-		["format", old.rounds[3].lineup, old.rounds[3].lineup], "格式 1 的旧记录：阵容读得出，不能重演")
+	# 别的格式的（来自旧版本、更新版本的）：只读当前格式的，读出来是 {}
+	for format in [1, RunRecord.FORMAT - 1, RunRecord.FORMAT + 1]:
+		var other := good.duplicate(true)
+		other.header.format = format
+		_same(RunRecord.parse(JSON.stringify(other)), {}, "只读当前格式的：格式 %d 的读不出来" % format)
 	var mixed := good.duplicate(true)
 	mixed.rounds[3].fingerprint = "0000"
-	_same([RunRecord.mixed(good), RunRecord.mixed(mixed), RunRecord.fingerprints(mixed)], [false, true, [GameVersion.fingerprint(), "0000"]],
+	_same([RunRecord.fingerprints(good), RunRecord.fingerprints(mixed)], [[GameVersion.fingerprint()], [GameVersion.fingerprint(), "0000"]],
 		"中途换过数据的一局标出来")
 	var bad_start := good.duplicate(true)
 	bad_start.rounds[2].start.player.gold += 1
@@ -406,7 +403,7 @@ func _test_limit() -> void:
 	var kept := [0, 50, RunRecord.LIMIT - 1]  # 都在超过 100 局之前标记
 	for i in count:
 		var ended := "2026-01-01T%02d:%02d:00" % [i / 60, i % 60]
-		var path := RunRecord._store({"header": {"end": "out", "ended": ended}, "rounds": [{"turn": 1, "ops": []}]})
+		var path := RunRecord._store({"header": {"format": RunRecord.FORMAT, "end": "out", "ended": ended}, "rounds": [{"turn": 1, "ops": []}]})
 		if i in kept:
 			RunRecord.set_kept(path, true)
 	var names := _finished()

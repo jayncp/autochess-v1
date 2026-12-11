@@ -9,7 +9,7 @@ class_name CardTags
 ##   千机之匣、千机魔女照样乘；merged 是合并之后再加，装备盖不掉；
 ## - apply(卡, tag, n)：作用一次（n 是数值的倍数，即 count），改的是传进来的那份；
 ## - fits(卡, tag)：这张卡自己（不看装备）能不能加上这条（可以不写，等于都能；基础技能的加成要卡上有能加的技能）。
-##   对着一张牌打标签的效果牌按它决定能不能用（TalentEngine 的 tags）；
+##   对着一张牌打标签的效果牌按它决定能不能用（RunEffects 的 tags）；
 ## - text(tag, n)：细看面板里写的一句（"战斗力 +5""狂暴 +2""附加：庇护1"）。加到卡本身的直接写数；合并之后最后给的（merged）
 ##   一律写"附加"（词条 keyword.attach，说明 keyword_desc.attach：加在角色和装备之外，不会被装备换掉或清空）。
 ## 牌本身的数（CardDB）永远不改：卡面、战斗用的都是 combine 每次现算的。
@@ -134,13 +134,7 @@ static func source_name(source: String) -> String:
 
 ## 认不认得这一条（存档、对局记录里来自以后版本的标签不认得）。经过 JSON 的整数（读回来是小数）也认
 static func known(tag: Variant) -> bool:
-	if not tag is Dictionary:
-		return false
-	var whole := {}
-	for key in tag:
-		var value = tag[key]
-		whole[key] = int(value) if value is float and value == floorf(value) else value
-	return problems(whole).is_empty()
+	return tag is Dictionary and problems(JsonIO.ints(tag)).is_empty()
 
 
 ## 一条标签的问题，没有则为空：认得的种类，正好是这些字段，来源是文字，次数是正整数，各自的参数

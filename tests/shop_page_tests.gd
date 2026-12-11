@@ -347,17 +347,24 @@ func _check_buttons() -> void:
 
 
 ## 对着目标用的效果牌（docs/plans/target-items.md 第 6、9 节）：拖的时候只亮场上能用的目标（写动作名）和手牌那一排，没有整屏的"用"；
+## 场上、手牌里的牌都拿走（回牌库），效果牌和认不出的直接去掉
+func _clear_cards() -> void:
+	for i in RunState.LINEUP_SIZE:
+		if state.lineup_slots[i]:
+			state._lose([RunState.LINEUP, i], CardPool.RETURN)
+	while state.hand:
+		if state._kind(state.hand[0]) == "":
+			state.hand.remove_at(0)
+		else:
+			state._lose([RunState.HAND, 0], CardPool.RETURN)
+
+
 ## 拖到场上的老虎上就用（打上标签、飘一个数）；点"使用"进入点选目标：场上、手牌里能用的都亮，Esc、点空白处取消，点手牌里的目标就用；
 ## 置换摆出几张、左边写"换掉 X"，选一张原地换掉
 func _check_target_items() -> void:
 	var L := RunState.LINEUP
 	var H := RunState.HAND
-	for i in RunState.LINEUP_SIZE:
-		if state.lineup_slots[i]:
-			state.lose([L, i])
-	while state.hand:
-		if state.lose([H, 0]).reason == "unknown":
-			state.hand.remove_at(0)
+	_clear_cards()
 	_give(["tiger", "soldier", "protein"])
 	state.drop([H, 0], [L, 0])
 	page.refresh()
@@ -441,12 +448,7 @@ func _check_pending_drag() -> void:
 	var H := RunState.HAND
 	while state.pending_cards:
 		page.choose_pending(0)
-	for i in RunState.LINEUP_SIZE:
-		if state.lineup_slots[i]:
-			state.lose([L, i])
-	while state.hand:
-		if state.lose([H, 0]).reason == "unknown":
-			state.hand.remove_at(0)
+	_clear_cards()
 	state.level = maxi(state.level, 3)
 	_give(["tiger"])
 	state.drop([H, 0], [L, 0])

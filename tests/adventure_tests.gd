@@ -65,10 +65,10 @@ func _run(seed_value := 1, rules := _rules(), persist := false) -> AdventureRun:
 func _field(state: RunState, ids: Array) -> void:
 	for i in RunState.LINEUP_SIZE:
 		if state.lineup_slots[i]:
-			state.lose([RunState.LINEUP, i])
+			state._lose([RunState.LINEUP, i], CardPool.RETURN)
 	for i in range(state.hand.size() - 1, -1, -1):
 		if not ItemDB.has(state.hand[i].card):
-			state.lose([RunState.HAND, i])
+			state._lose([RunState.HAND, i], CardPool.RETURN)
 	for i in mini(ids.size(), state.slots()):
 		state.gain(ids[i])
 		state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, i])
@@ -153,7 +153,7 @@ func _test_items() -> void:
 	_same(out.events, [{"type": "gain", "card": "beast_low", "to": [H, 0]}], "卡包进手牌")
 	state.gain("tiger")
 	state.gain("tiger")
-	_same([state.can_drop([H, 0], [L, 0]), state.can_sell([H, 0]), state.lose([H, 0]).reason, state.owned("beast_low")], ["unknown", "", "unknown", 0], "卡包不能上场、能卖、不算张数")
+	_same([state.can_drop([H, 0], [L, 0]), state.can_sell([H, 0]), state.owned("beast_low")], ["unknown", "", 0], "卡包不能上场、能卖、不算张数")
 	state.drop([H, 1], [L, 0])
 	_same(state.can_drop([H, 0], [L, 0]), "unknown", "卡包不能当装备")
 	state.drop([H, 0], [H, 1])
@@ -228,8 +228,8 @@ func _test_pending() -> void:
 	state.gain(top[0])
 	state.gain(top[0])
 	_conserved(state, "摆着两包")
-	var copy := RunState.from_dict(_json(state.to_dict()), state.config)
-	_same(_json(copy.to_dict()), _json(state.to_dict()), "待选的牌存读往返")
+	var copy := RunStateCodec.from_dict(_json(RunStateCodec.to_dict(state)), state.config)
+	_same(_json(RunStateCodec.to_dict(copy)), _json(RunStateCodec.to_dict(state)), "待选的牌存读往返")
 	_same([state.choose_card(-1).reason, state.choose_card(3).reason], ["invalid", "invalid"], "选的位置不对")
 	var counts := state.pool.counts.duplicate()
 	var out := state.choose_card(0)
@@ -272,8 +272,8 @@ func _test_pending_drops() -> void:
 	_offer(state, ["minotaur", "tiger", "venom_sac"])
 	_same([state.can_choose_card(0, [L, 5]), state.can_choose_card(2, [L, 1]), state.can_choose_card(0, [RunState.SHOP, 0]),
 		state.can_choose_card(5, [L, 1]), state.can_choose_card(0, [L])], ["locked_slot", "no_target", "invalid", "invalid", "invalid"], "放不下的地方")
-	var before: Variant = _json(state.to_dict())
-	_same([state.choose_card(0, [L, 5]).reason, _json(state.to_dict()), ops], ["locked_slot", before, []], "放不下：什么都不改、不记")
+	var before: Variant = _json(RunStateCodec.to_dict(state))
+	_same([state.choose_card(0, [L, 5]).reason, _json(RunStateCodec.to_dict(state)), ops], ["locked_slot", before, []], "放不下：什么都不改、不记")
 	var out := state.choose_card(0, [L, 1])
 	_same([state.lineup_slots[1], state.card_offer(), _types(out.events)], [_item("minotaur"), {}, ["choose", "gain"]], "拖到空卡位直接上场")
 	_same(out.events[1], {"type": "gain", "card": "minotaur", "to": [L, 1]}, "拿到的这一张落在卡位上")
@@ -331,15 +331,15 @@ func _test_draw_foes() -> void:
 	var run := _run(3)
 	run.used = []
 	for i in 20:
-		var foe := run._draw_foe(3, "a", 1, 4)
+		var foe := run._draw_foe(3, "a")
 		_same([foe.tier, foe.system], [4, "b"], "第 3 档只有 a 时放宽到第 4 档")
-		foe = run._draw_foe(3, "b", 1, 4)
+		foe = run._draw_foe(3, "b")
 		_check(foe.tier == 3, "第 3 档有别的体系时就在第 3 档")
 	run.used = ["soldier", "tiger"]
 	for i in 20:
-		_same(run._draw_foe(1, "", 1, 4).code, "soldier / soldier", "出现过的不再抽到")
+		_same(run._draw_foe(1, "").code, "soldier / soldier", "出现过的不再抽到")
 	run.used = LIBRARY.map(func(o): return o.code)
-	_check(run._draw_foe(1, "", 1, 4).tier == 1, "都出现过时照样抽得到")
+	_check(run._draw_foe(1, "").tier == 1, "都出现过时照样抽得到")
 	# 改数的条目、不超出对手库
 	run = _run(4)
 	run.used = []

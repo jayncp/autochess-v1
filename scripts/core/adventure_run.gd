@@ -9,7 +9,7 @@ extends RefCounted
 ## 操作和 RunState 一样：先检查（can_*），不能做什么都不改、返回带原因的 Outcome；能做就改状态，Outcome 带"发生了什么"。
 ## 备战那一半（买卖、摆阵、开卡包……）直接调 player 的操作。
 ##
-## 存档点：进入回合、选定天赋、选定事件和事件办完或放弃（玩家的操作里做成之后存一次的 SAVE_OPS，save_point）、选定对手。
+## 存档点：进入回合、选定天赋、选定事件和事件办完或放弃（玩家的操作里做成之后存一次的 SAVE_OPS，is_save_point）、选定对手。
 ## 每个存档点把全部状态记进 snapshot，persist 为真时写进 RunSave。选定天赋、事件的存档点在选定对手之前（有天赋、事件没处理完时
 ## 不能选对手），选定对手之后只有它自己。事件办到一半（办了一步、还没办完）时不存（is_save_point）。
 ## 平了、输了有两种重来：retry 读回 snapshot（选定对手那一刻，"重来这回合"）；rewind 读回开战那一刻（before_fight，"调整阵容"，
@@ -52,7 +52,7 @@ const RESULTS := {2: "win", 1: "loss", 3: "draw"}
 const FINALE_ROUNDS := 5
 ## 流程的操作（方法名）：做成之后调 on_op
 const FLOW_OPS := ["pick_opponent", "battle", "retry", "rewind", "settle", "debug_win", "debug_lose", "debug_bot"]
-## 玩家的操作（RunState.PLAYER_OPS）里做成之后存一次档的（save_point，条件见 is_save_point）：选定天赋、选定事件、事件办一步
+## 玩家的操作（RunState.PLAYER_OPS）里做成之后存一次档的（条件见 is_save_point）：选定天赋、选定事件、事件办一步
 ## （办完了才存）、放弃或停下事件。对局记录按 is_save_point 写 current.json、记下哪一步是存档点（RunRecord.effective 算读档退回到哪）
 const SAVE_OPS := ["choose_talent", "choose_event", "event_step", "skip_event"]
 
@@ -126,11 +126,11 @@ static func start(seed_value := randi(), difficulty_name := "easy", save := true
 static func start_from(record: Dictionary, round: Dictionary, file: String, redo := false) -> AdventureRun:
 	RunRecord.abandon()
 	RunSave.clear()
-	var config := RunConfig.for_adventure(str(record.header.seed).to_int(), record.header.difficulty)
+	var config := RunConfig.for_saved(record.header)
 	var run := AdventureRun.from_dict(round.start.duplicate(true), config)
 	run.persist = true
 	run._save()
-	RunRecord.begin(run, true, {"file": file, "turn": int(round.turn)}, record.header.get("debug", false) == true)
+	RunRecord.begin(run, true, {"from": {"file": file, "turn": int(round.turn)}, "debug": record.header.debug})
 	if redo:
 		for entry in RunRecord.redo_ops(round):
 			RunRecord.apply_op(run, entry.op, entry.args)
@@ -460,21 +460,21 @@ func to_dict() -> Dictionary:
 	return {
 		"seed": str(config.rng_seed),
 		"difficulty": config.difficulty,
-		"player": player.to_dict(),
+		"player": RunStateCodec.to_dict(player),
 		"foes": foes.duplicate(true),
 		"picked": picked,
 		"results": results.duplicate(),
 		"used": used.duplicate(),
-		"rng": {"seed": str(rng.seed), "state": str(rng.state)},
-		"event_rng": {"seed": str(event_rng.seed), "state": str(event_rng.state)},
+		"rng": JsonIO.save_rng(rng),
+		"event_rng": JsonIO.save_rng(event_rng),
 	}
 
 
-## 存档（to_dict 的结果）里认不得的：难度、对手的阵容里的卡、对手的卡包，加上玩家的（RunState.unknown）。有就不能接着打
+## 存档（to_dict 的结果）里认不得的：难度、对手的阵容里的卡、对手的卡包，加上玩家的（RunStateCodec.unknown）。有就不能接着打
 static func unknown(data: Dictionary) -> Array:
 	if not RunConfig.has_difficulty(data.difficulty):
 		return [data.difficulty]
-	var found := RunState.unknown(data.player, TalentDB.solo(), EventDB.all())
+	var found := RunStateCodec.unknown(data.player, TalentDB.solo(), EventDB.all())
 	for foe in data.foes:
 		if not LineupCode.read(foe.code).problems.is_empty():
 			found.append(foe.code)
@@ -512,17 +512,13 @@ func _start_round() -> RunState.Outcome:
 	return RunState.Outcome.new("", events)
 
 
-## 抽两个对手（3.4）：弱的在这个回合的档（回合表的 tier 加上天赋的补偿，再经过改数的条目，取整一次），
-## 强的再加 strong_gap 档、体系和弱的不同；那个档没有合适的就放宽到相邻的档。出现过的阵容不再抽到。
-## 这个回合的天赋在抽完对手之后才选，所以它的补偿从下一个回合起算
+## 抽两个对手（3.4）：弱的在这个回合的档（_foe_tier），强的再加 strong_gap 档、体系和弱的不同；那个档没有合适的就放宽到相邻的档。
+## 出现过的阵容不再抽到。这个回合的天赋在抽完对手之后才选，所以它的补偿从下一个回合起算
 func _draw_foes() -> Array:
 	var info := round_info()
-	var tiers: Array = config.opponents.map(func(o): return o.tier)
-	var low: int = tiers.min()
-	var high: int = tiers.max()
-	var tier := clampi(player.stat("opponent_tier", info.tier + talent_shift()), low, high)
-	var weak := _draw_foe(tier, "", low, high)
-	var strong := _draw_foe(mini(tier + int(config.adventure.strong_gap), high), weak.system, low, high)
+	var tier := _foe_tier(info.tier)
+	var weak := _draw_foe(tier, "")
+	var strong := _draw_foe(tier + int(config.adventure.strong_gap), weak.system)
 	weak.pack = _draw_pack(info.packs.weak)
 	strong.pack = _draw_pack(info.packs.strong)
 	weak.strong = false
@@ -531,9 +527,25 @@ func _draw_foes() -> Array:
 	return [weak, strong]
 
 
-## 在第 tier 档抽一套没出现过、体系不是 avoid 的阵容，没有就往两边放宽（先高一档、再低一档，依次往外）。
-## 整个库都没有合适的时，先不管体系，再不管出现过没有
-func _draw_foe(tier: int, avoid: String, low: int, high: int) -> Dictionary:
+## 对手的档：回合表的档 base 加上天赋的补偿，再经过改数的条目（取整一次），落在对手库有的档里
+func _foe_tier(base: int) -> int:
+	var bounds := _tier_bounds()
+	return clampi(player.stat("opponent_tier", base + talent_shift()), bounds[0], bounds[1])
+
+
+## 对手库里最低、最高的档
+func _tier_bounds() -> Array:
+	var tiers: Array = config.opponents.map(func(o): return o.tier)
+	return [tiers.min(), tiers.max()]
+
+
+## 在第 tier 档（高过对手库最高的档按最高的算）抽一套没出现过、体系不是 avoid 的阵容，没有就往两边放宽
+## （先高一档、再低一档，依次往外）。整个库都没有合适的时，先不管体系，再不管出现过没有
+func _draw_foe(tier: int, avoid: String) -> Dictionary:
+	var bounds := _tier_bounds()
+	var low: int = bounds[0]
+	var high: int = bounds[1]
+	tier = mini(tier, high)
 	for strict in [2, 1, 0]:
 		for d in high - low + 1:
 			for t in ([tier] if d == 0 else [tier + d, tier - d]):
@@ -565,16 +577,12 @@ func _elite_in(turn: int) -> String:
 	return ""
 
 
-## 精英：只有一个对手，从对手库里取往后几个回合的强对手（办精英的那个回合在回合表里写的 elite_ahead；那个回合的档同 _draw_foes：
-## 回合表的档加天赋的补偿、经过改数的条目，再加 strong_gap，不超过最后一个回合），没出现过的里抽一套。赢了给事件的 reward，没有卡包
+## 精英：只有一个对手，从对手库里取往后几个回合的强对手（办精英的那个回合在回合表里写的 elite_ahead，不超过最后一个回合；
+## 那个回合的档同 _draw_foes 的强对手：_foe_tier 再加 strong_gap），没出现过的里抽一套。赢了给事件的 reward，没有卡包
 func _draw_elite() -> Array:
 	var ahead := int(config.adventure.rounds[player.turn - 2].event.get("elite_ahead", 0))
 	var later: Dictionary = config.adventure.rounds[mini(player.turn - 1 + ahead, rounds() - 1)]
-	var tiers: Array = config.opponents.map(func(o): return o.tier)
-	var low: int = tiers.min()
-	var high: int = tiers.max()
-	var tier := clampi(player.stat("opponent_tier", later.tier + talent_shift()), low, high)
-	var foe := _draw_foe(mini(tier + int(config.adventure.strong_gap), high), "", low, high)
+	var foe := _draw_foe(_foe_tier(later.tier) + int(config.adventure.strong_gap), "")
 	foe.pack = ""
 	foe.strong = true
 	foe.elite = elite_event()
@@ -614,12 +622,7 @@ func is_save_point(op: String) -> bool:
 	return op in SAVE_OPS and picked < 0 and not player.event_in_progress()
 
 
-## 在这一刻存一次（存档点，is_save_point）：同进入回合、选定对手，记下全部状态，要写文件就写
-func save_point() -> void:
-	_save()
-
-
-## 存档点：记下全部状态，要写文件就写
+## 存档点（进入回合、选定对手，玩家的操作里 is_save_point 的那几步）：记下全部状态，要写文件就写
 func _save() -> void:
 	snapshot = to_dict()
 	_write()
@@ -639,21 +642,17 @@ func _done(op: String, args: Array, events: Array) -> RunState.Outcome:
 ## 玩家的操作（RunState.on_op）和流程的都从这里交给 on_op；是存档点的（is_save_point）先存一次
 func _forward(op: String, args: Array, events: Array) -> void:
 	if is_save_point(op):
-		save_point()
+		_save()
 	if on_op.is_valid():
 		on_op.call(op, args, events)
 
 
 func _restore(data: Dictionary) -> void:
-	player = RunState.from_dict(data.player, config)
+	player = RunStateCodec.from_dict(data.player, config)
 	player.on_op = _forward
-	foes = data.foes.duplicate(true)
-	for foe in foes:
-		foe.tier = int(foe.tier)
+	foes = JsonIO.ints(data.foes)
 	picked = int(data.picked)
 	results = data.results.duplicate()
 	used = data.used.duplicate()
-	rng.seed = str(data.rng.seed).to_int()
-	rng.state = str(data.rng.state).to_int()
-	event_rng.seed = str(data.event_rng.seed).to_int()
-	event_rng.state = str(data.event_rng.state).to_int()
+	JsonIO.load_rng(rng, data.rng)
+	JsonIO.load_rng(event_rng, data.event_rng)

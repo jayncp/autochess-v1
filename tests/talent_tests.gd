@@ -84,7 +84,7 @@ func _test_talent_data() -> void:
 		for turn in [1, 20]:
 			for e in EventDB._effects_of(EventDB.at_turn(event, turn)) + EventDB._acts_of(EventDB.at_turn(event, turn)):
 				dos[e.do] = true
-	_same(TalentEngine.DOS.keys().filter(func(d): return not dos.has(d)), [], "没有天赋、效果牌、事件用到的效果")
+	_same((RunEffects.DOS.keys() + TalentEngine.PASSIVES.keys()).filter(func(d): return not dos.has(d)), [], "没有天赋、效果牌、事件用到的效果")
 	var rules := RunConfig.load_adventure("easy")
 	var orders: Array = rules.talent_orders.duplicate()
 	orders.sort()
@@ -112,6 +112,7 @@ func _test_talent_data() -> void:
 		{"when": "round_start", "do": "gold", "amount": 1, "after": 0},
 		{"when": "reach_level", "do": "gold", "amount": 1},
 		{"when": "always", "do": "block", "ops": ["fly"]},
+		{"when": "now", "do": "next_quality", "amount": [1, 2]},
 	]
 	for e in wrong:
 		_check(not TalentEngine.problems(e).is_empty(), "写错的认得出来：%s" % e)
@@ -286,8 +287,8 @@ func _test_pending_both() -> void:
 	state.gain("beast_low")
 	state.use(state.hand.size() - 1)
 	_conserved(state, "天赋和卡包都摆着")
-	var copy := RunState.from_dict(_json(state.to_dict()), state.config)
-	_same(_json(copy.to_dict()), _json(state.to_dict()), "两样都有时存读往返")
+	var copy := RunStateCodec.from_dict(_json(RunStateCodec.to_dict(state)), state.config)
+	_same(_json(RunStateCodec.to_dict(copy)), _json(RunStateCodec.to_dict(state)), "两样都有时存读往返")
 	var steps := func(s: RunState) -> Array:
 		var log := []
 		log.append(_json(s.discard_talent(at.call(s, "other")).events))
@@ -299,7 +300,7 @@ func _test_pending_both() -> void:
 	var done: Array = steps.call(state)
 	_same(done[2], [["pack", "pick"], "pick"], "牌没选完时删天赋、选天赋；天赋给的选牌压在卡包上面")
 	_same(steps.call(copy), done, "读回来接着操作，发生的事一样")
-	_same(_json(copy.to_dict()), _json(state.to_dict()), "之后的状态一样")
+	_same(_json(RunStateCodec.to_dict(copy)), _json(RunStateCodec.to_dict(state)), "之后的状态一样")
 	_same([state.waiting(), state.pending_cards, state.pending_talents], ["", [], []], "都选完")
 	_conserved(state, "都选完之后")
 	# 按金币算的天赋：先卖牌凑金币再选，按选的那一刻的金币算
@@ -483,7 +484,7 @@ func _test_actions() -> void:
 	state.start_round()
 	_same([state.gold, state.blocked], [-6, ["buy", "refresh", "level_up"]], "发完钱还是 -6：这个回合不能买、刷新、升级")
 	_same([state.can_buy(0), state.can_buy_level(), state.interest()], ["blocked", "blocked", 0], "透支时")
-	var loaded := RunState.from_dict(_json(state.to_dict()), state.config)
+	var loaded := RunStateCodec.from_dict(_json(RunStateCodec.to_dict(state)), state.config)
 	_same([loaded.debt, loaded.gold_floor, loaded.blocked], [true, -10, ["buy", "refresh", "level_up"]], "读档之后现算：还是负债的回合")
 	_take(state, "gift")
 	_same([state.gold, state.blocked], [14, ["buy", "refresh", "level_up"]], "回合中途金币回正：这个回合还是不能（按回合开始时算）")
@@ -547,7 +548,7 @@ func _test_actions() -> void:
 	# 事件做的随机另一条天赋：记作那个事件给的，第几次天赋按自己选了几次算；补偿不算它
 	state = _tstate(pool)
 	_take(state, "s")
-	var got_talent := TalentEngine.run(state, {"do": "random_talent", "quality": 2}, "supply")
+	var got_talent := state._event_effects([{"do": "random_talent", "quality": 2}], "supply")
 	var supply := {"kind": "event", "id": "supply"}
 	_same([state.talents.map(func(e): return [e.id, e.stage, e.source]), got_talent[0], state.talent_stars()],
 		[[["s", 1, {}], ["g", 1, supply]], {"type": "talent", "talent": "g", "source": supply}, 1], "事件给的随机天赋")
@@ -679,13 +680,13 @@ func _test_talent_save() -> void:
 	state.refresh()
 	state.offer_talents(2)
 	state.discard_talent(1)
-	var copy := RunState.from_dict(_json(state.to_dict()), state.config)
-	_same(_json(copy.to_dict()), _json(state.to_dict()), "往返不变")
-	_same(["modifiers", "gold_floor", "blocked"].filter(func(k): return state.to_dict().has(k)), [], "算出来的不存档")
+	var copy := RunStateCodec.from_dict(_json(RunStateCodec.to_dict(state)), state.config)
+	_same(_json(RunStateCodec.to_dict(copy)), _json(RunStateCodec.to_dict(state)), "往返不变")
+	_same(["modifiers", "gold_floor", "blocked"].filter(func(k): return RunStateCodec.to_dict(state).has(k)), [], "算出来的不存档")
 	var passive := func(s: RunState) -> Array:
 		return [s.modifiers, s.gold_floor, s.blocked, s.interest_cap()]
 	_same(passive.call(copy), passive.call(state), "一直生效的读回来现算")
-	_same(passive.call(copy), [[{"stat": "interest_cap", "op": "add", "value": 2, "talent": "cap"}], -5, ["sell"], 4], "现算出来的（利息上限 2 + 2）")
+	_same(passive.call(copy), [[{"stat": "interest_cap", "op": "add", "value": 2}], -5, ["sell"], 4], "现算出来的（利息上限 2 + 2）")
 	var steps := func(s: RunState) -> Array:
 		var log := []
 		s.choose_talent(2)
@@ -695,13 +696,13 @@ func _test_talent_save() -> void:
 			log.append(_json(s.refresh().events))
 		return log
 	_same(steps.call(copy), steps.call(state), "读回来接着做，发生的事一样")
-	_same(_json(copy.to_dict()), _json(state.to_dict()), "之后的状态一样")
+	_same(_json(RunStateCodec.to_dict(copy)), _json(RunStateCodec.to_dict(state)), "之后的状态一样")
 	_same([copy.blocked, passive.call(copy)], [[], passive.call(state)], "限时的到期了，两边一样")
 	var tuned := RunConfig.new(state.config.rng_seed, state.config.economy, state.config.cards)
 	tuned.talents = talents.duplicate(true)
 	tuned.talents.cap.effects[0].value = 4
 	tuned.talent_order = state.config.talent_order
-	_same(RunState.from_dict(_json(state.to_dict()), tuned).interest_cap(), 6, "调了数值，读回来用新的（2 + 4）")
+	_same(RunStateCodec.from_dict(_json(RunStateCodec.to_dict(state)), tuned).interest_cap(), 6, "调了数值，读回来用新的（2 + 4）")
 
 
 ## 正式的每条天赋：正式数据开一局，在它能出的第一次天赋的回合拿到，机器人再打 6 个回合：不出错、张数守恒、

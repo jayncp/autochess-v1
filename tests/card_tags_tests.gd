@@ -200,11 +200,11 @@ func _test_state_tags() -> void:
 		"角色、单独的装备、没有标签的、没有牌")
 	state.drop([H, 0], [L, 0])
 	_same(state.lineup(), [["tiger", "lionheart", [own], [gear]]], "交给战斗的阵容")
-	var data: Dictionary = _json(state.to_dict())
-	_same(RunState.unknown(data, state.config.talents, state.config.events), [], "认得的标签")
+	var data: Dictionary = _json(RunStateCodec.to_dict(state))
+	_same(RunStateCodec.unknown(data, state.config.talents, state.config.events), [], "认得的标签")
 	data.hand[0].tags.append({"kind": "grow", "source": "t9"})
 	data.lineup[0].equip.tags.append({"kind": "strength"})
-	_same(RunState.unknown(data, state.config.talents, state.config.events), ["grow", "strength"], "认不得的标签（以后版本的）算认不得")
+	_same(RunStateCodec.unknown(data, state.config.talents, state.config.events), ["grow", "strength"], "认不得的标签（以后版本的）算认不得")
 
 
 ## 全队的加成：开一局，场上只放这几张（从卡位 0 起，空字符串是空着），拿到 effects 这条天赋（id 是 tt）
@@ -316,7 +316,7 @@ func _test_team_needs() -> void:
 	state.lineup_slots[2] = _item("soldier")
 	_same(kinds.call(state), [[], [], []], "多了一个只有人族的：没有同一个种族")
 	state = _team_state(same, [])
-	_same(TalentEngine.team_tags(state), {}, "场上没有角色")
+	_same(TeamBonus.tags(state), {}, "场上没有角色")
 
 
 ## "每回合开始时，场上的角色战斗力永久 +1"：存在牌上，次数往上加；下场了还带着；存读不丢
@@ -331,7 +331,7 @@ func _test_permanent() -> void:
 	_same([state.lineup_slots[0].tags, state.lineup_slots[1].tags, state.hand[0].tags], [[twice], [twice], []], "次数往上加，手牌里的没有")
 	state.drop([RunState.LINEUP, 0], [RunState.HAND, 0])
 	_same(state.hand[0].tags, [twice], "下场了还带着")
-	var saved := RunState.from_dict(_json(state.to_dict()), state.config)
+	var saved := RunStateCodec.from_dict(_json(RunStateCodec.to_dict(state)), state.config)
 	_same(saved.hand[0].tags, [twice], "存读不丢")
 
 

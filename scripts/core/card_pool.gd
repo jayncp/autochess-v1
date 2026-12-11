@@ -1,16 +1,18 @@
 class_name CardPool
 extends RefCounted
 ## 牌库（docs/plans/run-state.md 3.6）：每种牌还剩几张，带自己的随机数序列。纯逻辑。
-## 只认 id 和张数，不关心是不是卡牌（以后每个玩家的天赋池也用它）；按卡牌的条件过滤用 card_filter。
+## 只认 id 和张数，不关心是不是卡牌（每个玩家的天赋池也用它）；按卡牌的条件过滤用 card_filter。
 ## 所有进出都经过这里的函数，别处不直接加减 counts。
 ## - 张数可以是负数：拿出就减、放回就加，小于等于 0 抽不到；指定要一张、一次拿 3 张（觉醒）时照样给，不够就欠着，
 ##   放回时先填平。这样"牌库 + 移除的 + 拿出去的 = 总数"始终成立。显示用 left()，负数是 0。
 ## - 抽和拿分开：draw 只决定是哪一种（先过滤，再按剩余张数加权），拿几张由调用的地方 take。
-## - 摆出来等人选的牌（商店、以后的卡包）算已经拿出，没选的再 put 回来。
+## - 摆出来等人选的（商店、卡包、天赋）算已经拿出，没选的再 put 回来。
 
-## 放回时的去向：回牌库，或这一局移除（以后天赋的删除、销毁）
+## 放回时的去向：回牌库，或这一局移除（删掉的天赋）
 const RETURN := "return"
 const REMOVE := "remove"
+## 数据里（卡包、天赋给牌）写卡牌的条件能写的键（card_filter 的写法，exclude 只在代码里用）
+const FILTER_KEYS := ["type", "star", "races"]
 
 ## id -> 还剩几张（可以是负数）
 var counts := {}
@@ -78,7 +80,7 @@ func draw_distinct(count: int, keep := Callable(), weight := Callable()) -> Arra
 	return picked
 
 
-## 按一张权重表抽一项（商店的星级概率，以后的类型比例、天赋品质）：available(下标) 为假的项去掉，其余按原比例放大。
+## 按一张权重表抽一项（商店的星级概率）：available(下标) 为假的项去掉，其余按原比例放大。
 ## 返回下标，一项都抽不出返回 -1
 func draw_table(weights: Array, available := Callable()) -> int:
 	var kept := []
@@ -105,19 +107,31 @@ static func card_filter(where: Dictionary) -> Callable:
 		return not where.has("races") or c.get("races", []).any(func(r): return r in where.races)
 
 
+## 星级的写法：1 到 5 的一个数，或 [最低, 最高]
+static func star_ok(star: Variant) -> bool:
+	return star in [1, 2, 3, 4, 5] or star is Array and star.size() == 2 and star.all(func(n): return n in [1, 2, 3, 4, 5]) \
+		and star[0] <= star[1]
+
+
+## 数据里写的卡牌的条件（card_filter 的写法）的问题，没有则为空：只能写 FILTER_KEYS，类型、种族认得，星级见 star_ok
+static func filter_problems(filter: Variant) -> Array:
+	if not filter is Dictionary or filter.keys().any(func(k): return not k in FILTER_KEYS):
+		return ["filter 只能写 %s" % ", ".join(FILTER_KEYS)]
+	if filter.has("type") and not filter.type in CardDB.TYPES or filter.get("races", []).any(func(r): return not r in CardDB.RACES):
+		return ["filter 的类型或种族不认得"]
+	return [] if not filter.has("star") or star_ok(filter.star) else ["filter 的 star 要是 1–5 或 [最低, 最高]"]
+
+
 func to_dict() -> Dictionary:
-	return {"counts": counts.duplicate(), "removed": removed.duplicate(), "seed": str(rng.seed), "state": str(rng.state)}
+	return {"counts": counts.duplicate(), "removed": removed.duplicate()}.merged(JsonIO.save_rng(rng))
 
 
 ## 从 to_dict 的结果恢复（经过 JSON 的也行：数是浮点、随机数的状态是字符串）
 static func from_dict(data: Dictionary) -> CardPool:
 	var pool := CardPool.new()
-	for id in data.counts:
-		pool.counts[id] = int(data.counts[id])
-	for id in data.removed:
-		pool.removed[id] = int(data.removed[id])
-	pool.rng.seed = str(data.seed).to_int()
-	pool.rng.state = str(data.state).to_int()
+	pool.counts = JsonIO.ints(data.counts)
+	pool.removed = JsonIO.ints(data.removed)
+	JsonIO.load_rng(pool.rng, data)
 	return pool
 
 

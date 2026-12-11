@@ -22,7 +22,7 @@ static func write(lineup: Array) -> String:
 	for unit in lineup:
 		if unit.is_empty():
 			continue
-		parts.append(_name(unit[0]) + (JOIN + _name(unit[1]) if unit[1] != "" else ""))
+		parts.append(CardDB.card_name(unit[0]) + (JOIN + CardDB.card_name(unit[1]) if unit[1] != "" else ""))
 	return SEPARATOR.join(parts)
 
 
@@ -111,12 +111,8 @@ static func _plain(name: String) -> String:
 static func _lookup() -> Dictionary:
 	var lookup := {}
 	for id in CardDB.all().keys() + CardDB.all_derived().keys():
-		lookup[_name(id)] = id
+		lookup[CardDB.card_name(id)] = id
 		lookup[id] = id
 	for id in CardDB.all_awakened():
 		lookup[id] = id
 	return lookup
-
-
-static func _name(id: String) -> String:
-	return CardDB.card_name(id)

@@ -6,8 +6,9 @@ extends RefCounted
 ## 操作（refresh、buy、buy_level、sell、drop……）先检查能不能做：不能做什么都不改，返回的 Outcome 带原因；
 ## 能做就改状态，Outcome 带"发生了什么"的列表。查询（can_*、*_cost、interest……）不改状态；
 ## 界面显示的数、能不能的判断、实际扣的钱问的是同一个函数，改数的条目（3.7）只在 stat、weight 里算。
-## 摆阵的每种拖放都是 drop(从哪, 到哪)（docs/plans/run-state.md 3.3 的表）；以后卡包、天赋、事件给牌、收牌、
-## 换牌走 gain、lose、replace 这三个入口（3.8），买、卖也走它们里面的同一套。手里的牌变多之后都检查三张合成。
+## 摆阵的每种拖放都是 drop(从哪, 到哪)（docs/plans/run-state.md 3.3 的表）。给牌、收牌、换牌（3.8）是 _gain、_lose、_replace：
+## 不检查、不触发天赋，天赋、事件、效果牌在自己的效果里直接用，做完由那个操作一起触发；流程给牌（卡包、精英的奖励）走 gain。
+## 买、卖也走它们里面的同一套。手里的牌变多之后都检查三张合成。
 ##
 ## 一张牌（docs/plans/card-tags.md 第 4 节）：手牌和队列里的一项是字典。角色是 {card, tags, equip}，equip 是装着的那件装备，
 ## 自己也是一项 {card, tags}，没带装备是 {}；单独的装备、效果牌是 {card, tags}。tags 是跟着这张牌走的加成的标签（CardTags）。
@@ -15,7 +16,7 @@ extends RefCounted
 ## 效果牌（ItemDB：卡包、快速升级、清仓、对着目标用的；docs/plans/adventure-logic.md 3.6、target-items.md）也是手牌里的一项
 ## {card: 效果牌 id, tags: []}：只能待在手牌里挪顺序，不能上场、不能当装备、不参与合成，整理手牌时排在最后；可以卖出（丢掉：得 0 金币，
 ## 不算卖出价格的加成，不回牌库，清仓不管它）；use 用掉它，
-## 对着目标用的（kind 是 target）多给一个目标的位置（targets 列出能用的），做什么在 TalentEngine 的"对着一张牌做"里。
+## 对着目标用的（kind 是 target）多给一个目标的位置（targets 列出能用的），做什么在 RunEffects 的"对着一张牌做"里。
 ## 位置写成 [区域, 下标]，区域是 HAND、LINEUP、SHOP。放进手牌时下标是放好之后的位置，超出范围就放在末尾。
 ## 待选的牌最上面那项的第 i 张拖到场上、手牌里时（choose_card 带 to），它的位置是 [PENDING, i]（只出现在 equip 这件事的 from 里）。
 ## 角色身上装着的装备的位置写成 [区域, 下标, EQUIP]（效果牌的目标、原地换）。
@@ -23,22 +24,25 @@ extends RefCounted
 ## 待选的东西（docs/plans/talent-popup.md 第 2、3 节、docs/plans/events.md）：等玩家决定的事，分三样存，互不影响：
 ## - 待选的天赋 pending_talents：排队，先来的先选（单人里同一时间最多一个）。3 个位置，每个位置上面一张明的、下面盖着的；
 ##   discard_talent 删掉最上面那张，choose_talent 选最上面那张。没选时别的操作照常（商店也能用），只是不能选对手、开战；
-## - 待选的牌 pending_cards：后来的在上面，先选最上面的（choose_card）。两种：pack 打开了的卡包摆出来的几张，
-##   pick 天赋给的"从几张里选 1 张"（拿 gain 张）。没选完时商店用不了（刷新、买、锁定），摆阵、卖、升级、用效果牌照常。
-##   第三种：swap 置换（效果牌对着一个角色用了之后摆出的几张同星级的，选中的原地换掉它；事件"变化"也是它，item 是事件的 id）。
-##   被置换的那一项（角色身上的装备也行）带着 SWAPPING 的标记，搬动照常（标记跟着走），不能卖、不参与合成，选完去掉标记。
-##   第四种：event 事件给的"几张里选 1 张"（熔炼）；
+## - 待选的牌 pending_cards：后来的在上面，先选最上面的（choose_card）。四种：
+##   - pack：打开了的卡包摆出来的几张；
+##   - pick：天赋给的"从几张里选 1 张"（拿 gain 张）；
+##   - swap：置换（效果牌对着一个角色用了之后摆出的几张同星级的，选中的原地换掉它；事件"变化"也是它，item 是事件的 id）。
+##     被置换的那一项（角色身上的装备也行）带着 SWAPPING 的标记，搬动照常（标记跟着走），不能卖、不参与合成，选完去掉标记；
+##   - event：事件给的"几张里选 1 张"（熔炼）。
+##   没选完时商店用不了（刷新、买、锁定），摆阵、卖、升级、用效果牌照常。
 ##   选的时候可以直接放到场上、手牌里的某处（choose_card 的 to，同从商店拖）：置换的不行；正好凑够三张合成的只算选中，照常进手牌末尾；
 ##   天赋给的"获得 N 张"放下的是一张，其余进手牌末尾；
 ## - 待处理的事件 pending_events：排队，第一项是现在的：{offer: 摆出的两个事件,
 ##   event: 选了哪个（没选是 ""）, steps: 办了几步}。两个里必须选一个（choose_event）；选了之后一步一步办（event_step：选项、目标），
 ##   办够了（事件的 steps）自动办完；skip_event 是放弃（一步都没办，能放弃的才行）或停下（办过一步之后）。办完、放弃之后这一项去掉，
-##   记进 event_log。没处理完时别的操作照常（商店也能用），只是不能选对手、开战。事件的定义在设定里（RunConfig.events），效果在 TalentEngine。
+##   记进 event_log。没处理完时别的操作照常（商店也能用），只是不能选对手、开战。事件的定义在设定里（RunConfig.events），效果在 RunEffects。
 ## 摆出来的牌、天赋算已经从牌库、天赋池拿出，没选的放回。三样都会挡住选对手、开战（waiting 给原因，天赋、事件、牌的先后）。
 ## 生命（life、max_life）的上限和每次扣多少由流程（AdventureRun）给，打完一场之后的事在 after_battle 里。
 ## 玩家的操作（PLAYER_OPS）做成之后调 on_op（可以不给）：冒险模式的对局记录经 AdventureRun 接在这里，这里不认识记录。
+## 存和读（写成字典、读回来、查认不得的 id）在 RunStateCodec。
 ##
-## 天赋（3.9，定义和写法的校验在 TalentDB，效果在 TalentEngine）：每个玩家一个天赋池；流程在天赋的回合调 offer_talents
+## 天赋（3.9，定义和写法的校验在 TalentDB，触发在 TalentEngine，做什么在 RunEffects）：每个玩家一个天赋池；流程在天赋的回合调 offer_talents
 ## 摆出 6 张。这里只存天赋的状态（talents、talent_pool、talent_order），效果都在 TalentEngine：每个操作做完之后，
 ## 天赋看这个操作"发生了什么"（_finish → TalentEngine.react），该触发的做掉，做出来的事也接着看。
 ## 一直生效的（改数的条目、金币的下限、不能做的操作、全队的加成有哪几条）不存档，由 TalentEngine.rebuild 从选了的天赋现算：
@@ -102,7 +106,7 @@ extends RefCounted
 ##   界面只能给玩家看明的）；天赋给的 {kind: pick, talent, cards}、置换 {kind: swap, item, at, cards}、事件给的 {kind: event, event, cards}
 ##   （放在待选的牌的最上面）；事件 {kind: event, events}（排进待处理的事件）
 ## - discard {index, talent, next}：删掉第 index 个位置最上面的天赋（这一局移除），next 是露出来的那张（没有是 ""）
-## - talent {talent, from}：拿到一条天赋（from 是给它的那条天赋，自己选的是 ""）
+## - talent {talent, source}：拿到一条天赋（source 是来源 {kind, id}，见 talents；自己选的是 {}）
 ## - trigger {talent, effect}：一条天赋的第 effect 条效果触发了（拿到时立刻做的不记），之后是它做的事
 ## - gold {gold}：天赋给的（或拿走的）金币；调试控制台加的金币（debug_gold）
 ## - take {slot, card}：天赋从商店拿走第 slot 格（不花钱），之后是 gain
@@ -113,6 +117,7 @@ extends RefCounted
 ## - tag {at, card, tag}：天赋给场上 at 的牌打上一条标签（存在牌上，"每回合开始时永久 +1"这种）；效果牌打上的标签；
 ##   每回合开始时场上带着成长装备（CardDB.GROW）的角色加的战斗力
 
+## 存档的格式的版本（RunStateCodec 写进去、RunSave 和对局记录核对）
 const VERSION := 7
 const MAX_LEVEL := 7
 ## 队列固定 7 格，按等级解锁前几格
@@ -173,17 +178,17 @@ var turn := 0
 var gold := 0
 var xp := 0
 var level := 1
-## 按玩家存的数：开局时从设定里复制的经济规则（data/economy.json 的字段），规则只读这一份，以后天赋改它
+## 按玩家存的数：开局时从设定里复制的经济规则（data/economy.json 的字段），规则只读这一份。现在没有东西改它
+## （天赋改数走改数的条目 modifiers），只是跟着存档存着（PROCESS.md"留着的问题"：下次升 VERSION 时去掉）
 var economy := {}
 ## 下面三项由天赋现算（TalentEngine.rebuild），不存档：
 ## 金币的下限：花完不能低于它（平时 0，透支的天赋让它小于 0）
 var gold_floor := 0
-## 改数的条目（3.7）：每条 {stat, op, value, talent}，stat 见上面，op 是 add（加减）、mul（乘除）、set（变为固定值），
-## talent 是哪条天赋给的
+## 改数的条目（3.7）：每条 {stat, op, value}，stat 见上面，op 是 add（加减）、mul（乘除）、set（变为固定值）
 var modifiers: Array = []
 ## 这个回合不能做的操作：refresh、buy、level_up、sell（平时是空的）
 var blocked: Array = []
-## 全队的加成有哪几条：每条 {talent, effect}（天赋的 id、那一条效果），给场上的牌的标签由 TalentEngine.team_tags 按阵容现算
+## 全队的加成有哪几条：每条 {talent, effect}（天赋的 id、那一条效果），给场上的牌的标签由 TeamBonus.tags 按阵容现算
 var team: Array = []
 ## 负债：这个回合开始时（发完钱、回合开始时的天赋做完）金币小于 0。透支的天赋按它禁止操作
 var debt := false
@@ -217,7 +222,8 @@ var next_event := ""
 ## 调试控制台指定的下一次天赋（debug_next_talent）：下一次摆天赋时第一张是它（不管品质和这一次能不能出；那时已经不在天赋池里就不放），
 ## 摆的时候用掉；没有是 ""
 var next_talent := ""
-## 选了的天赋（按选的先后），每项 {id, turn: 第几回合选的, stage: 第几次天赋, from: 别的天赋给的是那条的 id、自己选的是 "",
+## 选了的天赋（按选的先后），每项 {id, turn: 第几回合选的, stage: 第几次天赋, source: 来源 {kind, id}（talent 别的天赋给的、event 事件给的、
+## debug 调试控制台给的，id 是那条天赋、那个事件；自己选的是 {}）,
 ## counts: 每条效果遇到了几次（every 用）, fired: 每条效果触发了几次（limit 用）, kept: 记住的牌, stored: 存入的金币}
 var talents: Array = []
 ## 天赋池：还能出现的天赋（每种 1 张，自己的随机数）。摆出来的算拿出，删掉的这一局移除，选了的不再放回
@@ -330,13 +336,6 @@ func interest() -> int:
 
 func interest_cap() -> int:
 	return stat("interest_cap", int(economy.interest_cap))
-
-
-## 离下一档利息还差几金币；已经到上限是 0
-func interest_gap() -> int:
-	var step := int(economy.interest_step)
-	var tiers := floori(maxi(gold, 0) / float(step))
-	return 0 if tiers >= interest_cap() else (tiers + 1) * step - gold
 
 
 ## 利息到了第几档（不超过上限；界面的利息金币亮几枚）
@@ -575,14 +574,14 @@ static func equip_id(item: Dictionary) -> String:
 ## 一个位置上的牌现在的全部标签（卡面、细看面板、战斗都按它算）：{card: 角色的, equip: 装备的}。角色的是牌自己的，
 ## 场上的再接上全队的加成现算的；单独的装备是 {card: [], equip: 它自己的}（同卡牌节点的 [角色 id, 装备 id]）；没有牌、效果牌是两个空的
 func tags_at(at: Array) -> Dictionary:
-	var team := TalentEngine.team_tags(self) if at[0] == LINEUP else {}
+	var team := TeamBonus.tags(self) if at[0] == LINEUP else {}
 	return _tags_of(item_at(at), team.get(at[1], []))
 
 
 ## 交给战斗：BattleSim 要的 [[角色 id, 装备 id, 角色的标签, 装备的标签], ...]（标签见 tags_at），只算解锁了的卡位，
 ## 空格去掉、后面的往前补
 func lineup() -> Array:
-	var team := TalentEngine.team_tags(self)
+	var team := TeamBonus.tags(self)
 	var units := []
 	for i in slots():
 		var unit: Dictionary = lineup_slots[i]
@@ -785,31 +784,8 @@ func gain(id: String) -> Outcome:
 	return _finish(_gain(id))
 
 
-## 拿走一张牌（3.8）：从手牌或场上去掉，按去向（CardPool.RETURN 回牌库、CardPool.REMOVE 这一局移除）处理；
-## 带着的装备留在手牌
-func lose(at: Array, to := CardPool.RETURN) -> Outcome:
-	var item := item_at(at)
-	if item.is_empty() or at[0] == SHOP:
-		return Outcome.new("empty")
-	if _kind(item) == "":
-		return Outcome.new("unknown")
-	return _finish(_lose(at, to))
-
-
-## 原地换一张牌（3.8）：位置、装备、标签不变，旧的按去向处理，新的从牌库拿出；觉醒的换完仍是觉醒的
-## （旧的还 3 张、新的拿 3 张）；换完检查合成。id 给原卡或觉醒牌都行；at 可以是角色身上的装备 [区域, 下标, EQUIP]
-func replace(at: Array, id: String, to := CardPool.RETURN) -> Outcome:
-	var item := item_at(at)
-	if item.is_empty() or at[0] == SHOP:
-		return Outcome.new("empty")
-	if _kind(item) == "" or not CardDB.has(id):
-		return Outcome.new("unknown")
-	if CardDB.card(id).type != _kind(item):
-		return Outcome.new("wrong_type")
-	return _finish(_replace(at, id, to))
-
-
-## 原地换（replace 的里面，不检查、不触发天赋）
+## 原地换一张牌（3.8，不检查、不触发天赋）：位置、装备、标签不变，旧的按去向处理，新的从牌库拿出；觉醒的换完仍是觉醒的
+## （旧的还 3 张、新的拿 3 张）；换完检查合成。id 给原卡或觉醒牌都行（同类型）；at 可以是角色身上的装备 [区域, 下标, EQUIP]
 func _replace(at: Array, id: String, to := CardPool.RETURN) -> Array:
 	var item := item_at(at)
 	var old: String = item.card
@@ -854,19 +830,13 @@ func targets(i: int) -> Array:
 	if item.is_empty() or not ItemDB.has(item.card) or ItemDB.item(item.card).kind != "target":
 		return []
 	var def := ItemDB.item(item.card)
-	var found := []
-	for zone in [LINEUP, HAND]:
-		for k in _zone(zone).size():
-			for at in [[zone, k], [zone, k, EQUIP]]:
-				if not (zone == HAND and k == i) and _aim(def.target, def, at) == "":
-					found.append(at)
-	return found
+	return _places().filter(func(at): return not (at[0] == HAND and at[1] == i) and _aim(def.target, def, at) == "")
 
 
 ## 对着一张牌做的 act（效果牌、事件的）能不能对 at 的牌做：先看 target 写的类型（一种或几种）、星级的范围、觉醒的行不行
-## （awakened 为 false 时不行），再问这种效果自己的条件（TalentEngine.aim）
+## （awakened 为 false 时不行），再问这种效果自己的条件（RunEffects.aim）
 func _aim(target: Dictionary, act: Dictionary, at: Array) -> String:
-	if at.size() < 2 or at[0] == SHOP or not at[0] in [HAND, LINEUP] or not at[1] is int \
+	if at.size() < 2 or not at[0] in [HAND, LINEUP] or not at[1] is int \
 			or at.size() > 3 or at.size() > 2 and at[2] != EQUIP:
 		return "invalid"
 	var item := item_at(at)
@@ -877,12 +847,12 @@ func _aim(target: Dictionary, act: Dictionary, at: Array) -> String:
 	var stars: Array = target.star if target.get("star") is Array else [target.get("star", 1), target.get("star", 5)]
 	if star < stars[0] or star > stars[1]:
 		return "invalid"
-	return TalentEngine.aim(self, act, at)
+	return RunEffects.aim(self, act, at)
 
 
 ## 用掉手牌第 i 张效果牌。卡包是打开：按条件从牌库抽几种不同的（按剩余张数和星级的倍数加权，不够有几张出几张），
 ## 拿出牌库，放在待选的牌的最上面（已经有没选完的也能开）。快速升级：立即升 1 级（经验留着）。清仓：场上的角色和装备都按原价卖出。
-## 对着目标用的：at 是目标（用之前的位置），先拿掉这张效果牌，再对目标做（TalentEngine.act）
+## 对着目标用的：at 是目标（用之前的位置），先拿掉这张效果牌，再对目标做（RunEffects.act）
 func use(i: int, at := []) -> Outcome:
 	var why := can_use(i, at)
 	if why:
@@ -913,7 +883,7 @@ func use(i: int, at := []) -> Outcome:
 			if target[0] == HAND and target[1] > i:
 				target[1] -= 1
 			used["at"] = target
-			events.append_array(TalentEngine.act(self, def, target, id))
+			events.append_array(RunEffects.act(self, def, target, id))
 	return _done("use", [i, at] if def.kind == "target" else [i], _finish(events))
 
 
@@ -970,23 +940,19 @@ func choose_card(index: int, to := []) -> Outcome:
 	return _done("choose_card", [index, to] if to else [index], _finish(events))
 
 
-## 再拿到一张 id 会不会正好凑够三张合成：场上加手牌已经有两张同样的普通角色（被置换、等着选的不算，同 _triple）
+## 再拿到一张 id 会不会正好凑够三张合成：它能参与合成，场上加手牌已经有两张同样的（_mergeable）
 func _would_merge(id: String) -> bool:
-	if not CardDB.has(id) or CardDB.card(id).type != "character" or CardDB.is_awakened(id) or CardDB.awakened_id(id) == "":
+	if not _mergeable(new_item(id)):
 		return false
-	return (hand + lineup_slots).filter(func(item): return item.get("card", "") == id and not item.get(SWAPPING, false)).size() >= 2
+	return (hand + lineup_slots).filter(func(item): return _mergeable(item) and item.card == id).size() >= 2
 
 
 ## 带着置换标记（被置换、等着选）的那一项的位置（场上、手牌；角色身上的装备是 [区域, 下标, EQUIP]），没有是 []；
 ## 页面在待选的那一块写"换掉 X"
 func swapping_at() -> Array:
-	for zone in [LINEUP, HAND]:
-		var list := _zone(zone)
-		for k in list.size():
-			if list[k] is Dictionary and list[k].get(SWAPPING, false):
-				return [zone, k]
-			if list[k] is Dictionary and list[k].get("equip", {}).get(SWAPPING, false):
-				return [zone, k, EQUIP]
+	for at in _places():
+		if item_at(at).get(SWAPPING, false):
+			return at
 	return []
 
 
@@ -1056,7 +1022,7 @@ func choose_talent(index: int) -> Outcome:
 	return _done("choose_talent", [index], _finish(events))
 
 
-# ---- 特殊事件（docs/plans/events.md；定义在 RunConfig.events，效果在 TalentEngine）----
+# ---- 特殊事件（docs/plans/events.md；定义在 RunConfig.events，效果在 RunEffects）----
 
 ## 现在要处理的事件（待处理的事件的第一项），没有是 {}
 func event_offer() -> Dictionary:
@@ -1100,8 +1066,7 @@ func choose_event(index: int) -> Outcome:
 	head.event = id
 	var def := event_def()
 	var events: Array = [{"type": "choose", "kind": "event", "index": index, "event": id}]
-	for e in def.get("effects", []):
-		events.append_array(TalentEngine.run(self, e, id))
+	events.append_array(_event_effects(def.get("effects", []), id))
 	if def.steps == 0:
 		events.append_array(_end_event("done"))
 	return _done("choose_event", [index], _finish(events))
@@ -1129,7 +1094,7 @@ func can_event_step(option: int, targets: Array = []) -> String:
 		if targets:
 			return "invalid"
 		for e in opt.effects:
-			var ready := TalentEngine.ready(self, e)
+			var ready := RunEffects.ready(self, e)
 			if ready:
 				return ready
 		return "" if can_afford(event_price(option)) else "no_gold"
@@ -1162,7 +1127,7 @@ func event_price(option: int, targets: Array = []) -> int:
 	return int(price)
 
 
-## 办一步：付钱，做这个选项的效果（不对着牌做的）或对着目标做（熔炼这种 pair 的把两张一起给 TalentEngine.act）；
+## 办一步：付钱，做这个选项的效果（不对着牌做的）或对着目标做（熔炼这种 pair 的把两张一起给 RunEffects.act）；
 ## 办够了（事件的 steps）就办完
 func event_step(option: int, targets: Array = []) -> Outcome:
 	var why := can_event_step(option, targets)
@@ -1175,10 +1140,9 @@ func event_step(option: int, targets: Array = []) -> Outcome:
 	gold -= cost
 	var events: Array = [{"type": "event_step", "event": head.event, "option": option, "at": targets.duplicate(true), "cost": cost}]
 	if opt.has("effects"):
-		for e in opt.effects:
-			events.append_array(TalentEngine.run(self, e, head.event))
+		events.append_array(_event_effects(opt.effects, head.event))
 	else:
-		events.append_array(TalentEngine.act(self, opt.act, targets if def.get("pair", false) else targets[0], head.event))
+		events.append_array(RunEffects.act(self, opt.act, targets if def.get("pair", false) else targets[0], head.event))
 	head.steps += 1
 	if head.steps >= def.steps:
 		events.append_array(_end_event("done"))
@@ -1235,15 +1199,9 @@ func _event_ready(option: int) -> String:
 func _event_aimable(option: int, chosen: Array) -> Array:
 	var def := event_def()
 	var act: Dictionary = _event_option(option).get("act", {})
-	var found := []
 	if act.is_empty():
-		return found
-	for zone in [LINEUP, HAND]:
-		for k in _zone(zone).size():
-			for at in [[zone, k], [zone, k, EQUIP]]:
-				if _event_aim(def, act, at, chosen) == "":
-					found.append(at)
-	return found
+		return []
+	return _places().filter(func(at): return _event_aim(def, act, at, chosen) == "")
 
 
 ## 事件的 act 能不能对 at 做：target 的条件和效果自己的条件（_aim）；不能和 chosen 里的重复；pair 的第二张要和第一张同类型、同星级
@@ -1267,10 +1225,15 @@ func _end_event(end: String) -> Array:
 
 ## 直接做几条事件的效果（流程调：精英赢了给的 reward；source 是事件的 id），做完天赋看一遍
 func run_effects(effects: Array, source: String) -> Outcome:
+	return _finish(_event_effects(effects, source))
+
+
+## 事件 id 做几条一次性的效果（RunEffects.run；第几次天赋按自己选了几次算）：返回发生了什么，不触发天赋
+func _event_effects(effects: Array, id: String) -> Array:
 	var events := []
 	for e in effects:
-		events.append_array(TalentEngine.run(self, e, source))
-	return _finish(events)
+		events.append_array(RunEffects.run(self, e, RunEffects.Context.new("event", id, talent_picks())))
+	return events
 
 
 ## 调试控制台的入口：直接加金币（不触发天赋；对局记录里看得出用过）
@@ -1357,7 +1320,7 @@ func talent_picks() -> int:
 
 
 ## 打完一场之后玩家身上发生的事（3.7）：result 是 win、draw、loss；财富的金币入账，扣 life_loss 点生命（不低于 0）。
-## 给多少、扣多少由流程定（冒险模式输了扣 1，以后多人按公式）；以后"赢了 / 输了"的天赋也从这里触发
+## 给多少、扣多少由流程定（冒险模式输了扣 1，以后多人按公式）；战斗结束时的天赋（battle_end）听这里的 result
 func after_battle(result: String, fortune: int, life_loss: int) -> Outcome:
 	var events: Array = [{"type": "result", "result": result}]
 	if fortune > 0:
@@ -1369,162 +1332,16 @@ func after_battle(result: String, fortune: int, life_loss: int) -> Outcome:
 	return _finish(events)
 
 
-# ---- 存和读（3.5）----
-
-## 全部状态（含牌库和玩家的随机数、按玩家存的数），可以直接写成 JSON。设定（RunConfig）不在里面，读的时候另给；
-## 天赋一直生效的（改数的条目、金币的下限、不能做的操作）不在里面，读的时候按设定里的天赋现算
-func to_dict() -> Dictionary:
-	return {
-		"version": VERSION,
-		"turn": turn,
-		"gold": gold,
-		"xp": xp,
-		"level": level,
-		"economy": economy.duplicate(true),
-		"debt": debt,
-		"pool": pool.to_dict(),
-		"shop": shop.duplicate(),
-		"shop_stock": shop_stock.duplicate(),
-		"locked": locked,
-		"free_refreshes": free_refreshes,
-		"hand": hand.duplicate(true),
-		"lineup": lineup_slots.duplicate(true),
-		"life": life,
-		"max_life": max_life,
-		"pending_talents": pending_talents.duplicate(true),
-		"pending_cards": pending_cards.duplicate(true),
-		"pending_events": pending_events.duplicate(true),
-		"event_log": event_log.duplicate(true),
-		"next_event": next_event,
-		"next_talent": next_talent,
-		"talents": talents.duplicate(true),
-		"talent_pool": talent_pool.to_dict(),
-		"talent_order": talent_order.duplicate(),
-		"rng": {"seed": str(rng.seed), "state": str(rng.state)},
-	}
-
-
-## 从 to_dict 的结果恢复（经过 JSON 的也行）；读回来接着操作，结果和没存过的一样。版本要是 VERSION（旧的由 RunSave 挡掉），
-## 里面的卡、天赋、效果牌都要认得（unknown，同样由 RunSave 挡掉）；只是数值变了的照读
-static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
-	var state := RunState.new(run_config)
-	state.turn = int(data.turn)
-	state.gold = int(data.gold)
-	state.xp = int(data.xp)
-	state.level = int(data.level)
-	state.economy = data.economy.duplicate(true)
-	state.debt = data.debt
-	state.pool = CardPool.from_dict(data.pool)
-	state.shop = data.shop.duplicate()
-	state.shop_stock = data.shop_stock.map(func(n): return int(n))
-	state.locked = data.locked
-	state.free_refreshes = int(data.free_refreshes)
-	state.hand = _ints(data.hand)
-	state.lineup_slots = _ints(data.lineup)
-	state.life = int(data.life)
-	state.max_life = int(data.max_life)
-	state.pending_talents = data.pending_talents.duplicate(true)
-	for entry in state.pending_talents:
-		for key in ["stage", "quality"]:
-			entry[key] = int(entry[key])
-	state.pending_cards = data.pending_cards.duplicate(true)
-	for entry in state.pending_cards:
-		if entry.has("gain"):
-			entry.gain = int(entry.gain)
-	state.pending_events = _ints(data.pending_events)
-	state.event_log = _ints(data.event_log)
-	state.next_event = data.next_event
-	state.next_talent = data.next_talent
-	for raw in data.talents:
-		var entry: Dictionary = raw.duplicate(true)
-		for key in ["turn", "stage", "stored"]:
-			entry[key] = int(entry[key])
-		# 天赋的效果条数在新版本里变了：计数按现在的条数补 0 或截掉
-		var effects: int = run_config.talents[entry.id].effects.size()
-		for key in ["counts", "fired"]:
-			var counts: Array = entry[key].map(func(n): return int(n))
-			counts.resize(mini(counts.size(), effects))
-			while counts.size() < effects:
-				counts.append(0)
-			entry[key] = counts
-		state.talents.append(entry)
-	state.talent_pool = CardPool.from_dict(data.talent_pool)
-	state.talent_order = data.talent_order.map(func(q): return int(q))
-	state.rng.seed = str(data.rng.seed).to_int()
-	state.rng.state = str(data.rng.state).to_int()
-	TalentEngine.rebuild(state)
-	return state
-
-
-## 存档（to_dict 的结果）里认不得的 id：牌库、商店、手牌、队列、待选的牌里的卡和效果牌，记住的牌，
-## 选了的、待选的、天赋池里的天赋（talents 是现在的天赋定义，单人的是 TalentDB.solo()），牌上认不得的标签（写它的 kind），
-## 待处理的、处理过的事件（events 是现在的事件定义）。读档的宽松规则：有认不得的这一局作废
-static func unknown(data: Dictionary, talents: Dictionary, events: Dictionary) -> Array:
-	var cards: Array = data.pool.counts.keys() + data.pool.removed.keys() + data.shop.filter(func(id): return id != "")
-	var talent_ids: Array = data.talent_pool.counts.keys() + data.talent_pool.removed.keys()
-	var found := []
-	var tags := []
-	for item in data.hand:
-		if not CardDB.has(item.card) and not ItemDB.has(item.card):
-			found.append(item.card)
-		if equip_id(item) != "":
-			cards.append(equip_id(item))
-	for unit in data.lineup:
-		if unit:
-			cards.append_array([unit.card] + ([equip_id(unit)] if equip_id(unit) != "" else []))
-	for item in data.hand + data.lineup:
-		if item:
-			tags.append_array(item.get("tags", []) + item.get("equip", {}).get("tags", []))
-	found.append_array(tags.filter(func(tag): return not CardTags.known(tag)).map(func(tag): return str(tag.get("kind", "")) if tag is Dictionary else str(tag)))
-	var event_ids := []
-	for offer in data.pending_cards:
-		cards.append_array(offer.cards)
-		if offer.kind == "pack" and not ItemDB.has(offer.item) or offer.kind == "swap" and not (ItemDB.has(offer.item) or events.has(offer.item)):
-			found.append(offer.item)
-		elif offer.kind == "pick":
-			talent_ids.append(offer.talent)
-		elif offer.kind == "event":
-			event_ids.append(offer.event)
-	for offer in data.pending_events:
-		event_ids.append_array(offer.offer + ([offer.event] if offer.event != "" else []))
-	for entry in data.event_log:
-		event_ids.append(entry.event)
-	for entry in data.talents:
-		if entry.source.get("kind") == "event":
-			event_ids.append(entry.source.id)
-	if data.next_event != "":
-		event_ids.append(data.next_event)
-	found.append_array(event_ids.filter(func(id): return not events.has(id)))
-	for offer in data.pending_talents:
-		for slot in offer.slots:
-			talent_ids.append_array(slot)
-	if data.next_talent != "":
-		talent_ids.append(data.next_talent)
-	for entry in data.talents:
-		talent_ids.append(entry.id)
-		if entry.source.get("kind") == "talent":
-			talent_ids.append(entry.source.id)
-		if entry.kept != "":
-			cards.append(entry.kept)
-	found.append_array(cards.filter(func(id): return not CardDB.has(id)))
-	found.append_array(talent_ids.filter(func(id): return not talents.has(id)))
-	return found
-
-
 # ---- 内部 ----
 
-## 经过 JSON 的整数（读回来是小数）变回整数：牌的标签里的数
-static func _ints(value: Variant) -> Variant:
-	if value is float and value == floorf(value):
-		return int(value)
-	if value is Array:
-		return value.map(_ints)
-	if value is Dictionary:
-		var out := {}
-		for key in value:
-			out[key] = _ints(value[key])
-		return out
-	return value
+## 场上、手牌里每一项和它身上装备的位置（效果牌、事件能对着做的都在里面）：场上的卡位从前往后、再手牌里的从前往后，
+## 每一项先是 [区域, 下标]、再是 [区域, 下标, EQUIP]；空的、没带装备的也列着，由调用的地方筛
+func _places() -> Array:
+	var found := []
+	for zone in [LINEUP, HAND]:
+		for k in _zone(zone).size():
+			found.append_array([[zone, k], [zone, k, EQUIP]])
+	return found
 
 
 func _zone(zone: String) -> Array:
@@ -1641,7 +1458,8 @@ func _gain(id: String, owe := true) -> Array:
 	return events
 
 
-## 把一张牌从手牌或场上拿走（标签跟着没了），按去向放回牌库或这一局移除（觉醒的 3 张）；带着的装备（带着自己的标签）留在手牌：
+## 拿走一张牌（3.8，不检查、不触发天赋）：从手牌或场上去掉（标签跟着没了），按去向（CardPool.RETURN 回牌库、CardPool.REMOVE
+## 这一局移除）放回牌库或移除（觉醒的 3 张）；带着的装备（带着自己的标签）留在手牌：
 ## 原来在手牌的放在原处，在场上的放在手牌末尾。at 是角色身上的装备（[区域, 下标, EQUIP]）时只拿走那件装备，角色留着
 func _lose(at: Array, to: String) -> Array:
 	var item := item_at(at)
@@ -1756,14 +1574,19 @@ func _triple() -> Array:
 		var list := _zone(zone)
 		for i in list.size():
 			var item: Dictionary = list[i]
-			if _kind(item) == "character" and not CardDB.is_awakened(item.card) and CardDB.awakened_id(item.card) != "" \
-					and not item.get(SWAPPING, false):
+			if _mergeable(item):
 				if not found.has(item.card):
 					found[item.card] = []
 				found[item.card].append([zone, i])
 				if found[item.card].size() == 3:
 					return found[item.card]
 	return []
+
+
+## 能参与三张合成的一项：有觉醒版的普通角色，没带置换的标记（被置换、等着选的不算）
+func _mergeable(item: Dictionary) -> bool:
+	return _kind(item) == "character" and not CardDB.is_awakened(item.card) and CardDB.awakened_id(item.card) != "" \
+		and not item.get(SWAPPING, false)
 
 
 ## 把这几个区域里的角色和装备（含角色带的）都按原价卖出，牌回牌库；效果牌留着。从后往前卖，手牌的下标按卖的时候算

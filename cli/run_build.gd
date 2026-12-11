@@ -4,17 +4,15 @@ extends SceneTree
 ## 哪一步没做成就停下，报是第几步、为什么，不写文件（退出码 1）；读不了脚本退出码 2。
 ## 用法：just run-build <脚本.json>（相对路径从运行命令的目录算；tests/builds/ 里有几份）
 
-const RESULTS := {"win": "胜", "draw": "平", "loss": "负", "": "（没打完）"}
-const ENDS := {"out": "出局", "clear": "通关", "stop": "止步", "abandon": "停在回合里（没打完）"}
+const Common := preload("res://cli/common.gd")
 
 
 func _initialize() -> void:
-	var args := OS.get_cmdline_user_args()
-	if args.size() < 2 or args[1] == "":
+	var path := Common.path_arg(OS.get_cmdline_user_args())
+	if path == "":
 		print("用法：just run-build <脚本.json>")
 		quit(2)
 		return
-	var path: String = args[1] if args[1].is_absolute_path() else args[0].path_join(args[1])
 	var script = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
 	if not script is Dictionary:
 		printerr("读不了这个脚本（没有、不是 JSON 的对象）：%s" % path)
@@ -31,7 +29,8 @@ func _initialize() -> void:
 		printerr("对局记录写不成")
 		quit(1)
 		return
-	print("构造对局：%s（种子 %s，%s）" % [record.header.built, record.header.seed, ENDS.get(record.header.end, record.header.end)])
+	var end: String = "停在回合里（没打完）" if record.header.end == "abandon" else Common.ENDS[record.header.end]
+	print("构造对局：%s（种子 %s，%s）" % [record.header.built, record.header.seed, end])
 	print("对局记录：%s（标了留着）\n" % ProjectSettings.globalize_path(file))
 	for round in record.rounds:
 		_print_round(round)
@@ -44,9 +43,9 @@ func _initialize() -> void:
 
 func _print_round(round: Dictionary) -> void:
 	var picked: int = round.picked
-	var foe: String = ("选了%s的" % ("精英" if round.foes[picked].get("elite", "") else "强" if round.foes[picked].strong else "弱")) if picked >= 0 else "还没选对手"
+	var foe: String = "选了%s的" % Common.foe_kind(round.foes[picked]) if picked >= 0 else "还没选对手"
 	var marks := []
-	if round.get("debug", false):
+	if round.debug:
 		marks.append("调试的结果，没开战")
 	if round.talents:
 		marks.append("天赋 " + "、".join(round.talents))
@@ -55,7 +54,7 @@ func _print_round(round: Dictionary) -> void:
 	elif round.event.offer:
 		marks.append("事件摆出 %s" % "、".join(round.event.offer.map(EventDB.event_name)))
 	var a: Dictionary = round.at_start
-	print("第 %d 回合：%s → %s；开始时金币 %d、%d 级、生命 %d；操作 %d 步%s" % [round.turn, foe, RESULTS.get(round.result, round.result),
+	print("第 %d 回合：%s → %s；开始时金币 %d、%d 级、生命 %d；操作 %d 步%s" % [round.turn, foe, Common.RESULTS[round.result],
 		a.gold, a.level, a.life, round.ops.size(), "；" + "；".join(marks) if marks else ""])
 
 
