@@ -51,7 +51,7 @@ func _gained(events: Array) -> Array:
 	return _values(events, "gain", "card")
 
 
-## 正式数据：每个事件的写法都认得；随回合的梯度（补给的牌包和装备、魔鬼交易的奖励）；事件的回合是第 5、9、13、15 回合；写错的认得出来
+## 正式数据：每个事件的写法都认得；随回合的梯度（补给的卡包和装备、魔鬼交易的奖励）；事件的回合是第 5、9、13、15 回合；写错的认得出来
 func _test_event_data() -> void:
 	_groups += 1
 	var bad := []
@@ -63,7 +63,7 @@ func _test_event_data() -> void:
 	var supply := EventDB.event("supply")
 	var at := func(turn: int, option: int) -> Dictionary: return EventDB.at_turn(supply, turn).options[option].effects[0]
 	_same([5, 9, 13, 15].map(func(t): return at.call(t, 0).packs), [["race_low", "equip_low"], ["star_3"], ["race_high", "star_4"], ["race_high", "star_4"]],
-		"补给的牌包随回合")
+		"补给的卡包随回合")
 	_same([5, 9, 13, 15].map(func(t): return at.call(t, 4).star), [[3, 4], 4, 5, 5], "补给的装备的星级随回合")
 	var devil := func(turn: int) -> Array:
 		var effects: Array = EventDB.at_turn(EventDB.event("devil"), turn).effects
@@ -216,7 +216,7 @@ func _test_copy() -> void:
 func _test_training() -> void:
 	_groups += 1
 	_same(EventCard.lines(EventDB.event("training"))[0][0], "战斗力 · 基础技能 · 时机", "特训卡下面只列名字（数在弹窗右边的选项上）")
-	_same(EventCard.lines(EventDB.event("supply"))[0][0], "牌包 · 生命 · 刷新 · 经验 · 装备", "补给卡下面列名字")
+	_same(EventCard.lines(EventDB.event("supply"))[0][0], "卡包 · 生命 · 刷新 · 经验 · 装备", "补给卡下面列名字")
 	var L := RunState.LINEUP
 	for option in 3:
 		var state := _chosen("training", [_item("lionheart")], {0: _item("tiger"), 1: _item("pixie")})

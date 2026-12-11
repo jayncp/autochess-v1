@@ -189,7 +189,7 @@ def write_usage(book: openpyxl.Workbook, report: Path) -> None:
         f"由脚本从整局模拟的报告 {report.name} 生成（just workbook），不要手改。"
         "上场率：一局里上场带过这张牌（角色含觉醒版）的玩家占比（%）；名次：这些玩家最后的平均名次"
         "（8 人局，全体平均 4.5，不到 200 人的不列）；进前一半：这些玩家进前四的比例（%）；后期：第 11 回合以后。"
-        "怎么读、局限见 docs/plans/route-sim.md。"
+        "怎么读、局限见 docs/plans/archive/route-sim.md。"
     )
     sheet.cell(1, 6).comment = Comment(note, "workbook")
     sheet.freeze_panes = "D2"
