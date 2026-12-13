@@ -1036,11 +1036,11 @@ func event_offer() -> Dictionary:
 	return pending_events[0] if pending_events else {}
 
 
-## 一个事件（不给是现在选了的那个）在这个回合的定义：随回合变的数已经换好（EventDB.at_turn）；没有是 {}
+## 一个事件（不给是现在选了的那个）在这个回合的定义：随回合变的数已经换好（EventDB.on_turn：精英赢了给的按下一回合）；没有是 {}
 func event_def(id := "") -> Dictionary:
 	if id == "":
 		id = event_offer().get("event", "")
-	return EventDB.at_turn(config.events[id], turn) if config.events.has(id) else {}
+	return EventDB.on_turn(config.events[id], turn) if config.events.has(id) else {}
 
 
 ## 办过的事件（这一局不再出）

@@ -457,9 +457,9 @@ func close_popup() -> void:
 	_popup_source = null
 
 
-## 事件卡（第 turn 回合的数）：不接收输入
+## 事件卡（第 turn 回合的数；精英赢了给的按下一回合）：不接收输入
 func _event_card(id: String, turn: int) -> EventCard:
-	var card := EventCard.make(EventDB.at_turn(EventDB.event(id), turn))
+	var card := EventCard.make(EventDB.on_turn(EventDB.event(id), turn))
 	card.name = "EventPopup"
 	card.mouse_filter = MOUSE_FILTER_IGNORE
 	card.custom_minimum_size = Vector2(TalentCard.ASPECT, 1) * EVENT_CARD

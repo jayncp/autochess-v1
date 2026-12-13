@@ -133,7 +133,7 @@ func _build_row(i: int) -> Dictionary:
 	text.add_child(UiLabel.make(tr("ui.adventure.win_gives"), UiStyle.SANS_MEDIUM, 18, Color(1, 0.94, 0.84, 0.6)))
 	var title := tr("ui.adventure.elite_reward") if elite else ItemDB.item_name(foe.pack)
 	text.add_child(UiLabel.make(title, UiStyle.SERIF_HEAVY, 30, Color("ffcf6a")))
-	var about := EventCard.reward_text(run.player.event_def(elite)) if elite else tr("item_desc." + foe.pack)
+	var about := EventCard.reward_text({"reward": run.elite_reward()}) if elite else tr("item_desc." + foe.pack)
 	var desc := UiLabel.make(about, UiStyle.SANS_MEDIUM, 19, Color(1, 0.94, 0.84, 0.8))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size.x = INFO[touch] - PACK[touch] - 14

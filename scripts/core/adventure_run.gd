@@ -390,7 +390,7 @@ func rewind() -> RunState.Outcome:
 	return _done("rewind", [], [{"type": "rewind"}])
 
 
-## 结算（赢了，或者平了、输了选"继续"）：财富的金币入账，输了扣 1 点生命，赢了这个对手的卡包进手牌（精英给事件的 reward）；
+## 结算（赢了，或者平了、输了选"继续"）：财富的金币入账，输了扣 1 点生命，赢了这个对手的卡包进手牌（精英给事件的 reward：elite_reward）；
 ## 生命到 0 出局，打赢最后一个回合通关，最后一个回合平了、输了是止步（不扣生命）：这一局结束，删掉存档文件。
 ## 否则进入下一回合（存档）
 func settle() -> RunState.Outcome:
@@ -452,8 +452,7 @@ func _settle() -> Array:
 			RunSave.clear()
 		return events
 	if result == "win" and foes[picked].get("elite", "") != "":
-		var elite: String = foes[picked].elite
-		events.append_array(player.run_effects(player.event_def(elite).reward, elite).events)
+		events.append_array(player.run_effects(elite_reward(), foes[picked].elite).events)
 	elif result == "win":
 		events.append_array(player.gain(foes[picked].pack).events)
 	events.append_array(_start_round().events)
@@ -570,6 +569,12 @@ static func _rating_below(a: Variant, b: Variant) -> bool:
 ## 这个回合是不是精英（docs/design/adventure.md 第 7 节）：上一回合办了精英（事件的定义里 elite 为真）就是，给那个事件的 id；不是是 ""
 func elite_event() -> String:
 	return _elite_in(player.turn - 1)
+
+
+## 这一回合的精英赢了给的（事件的 reward，按这一回合取）；这一回合不是精英是 []
+func elite_reward() -> Array:
+	var elite := elite_event()
+	return EventDB.at_turn(config.events[elite].reward, player.turn) if elite != "" else []
 
 
 ## 第 turn 回合办了的精英事件的 id，没有是 ""

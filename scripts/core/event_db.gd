@@ -2,7 +2,7 @@ class_name EventDB
 ## 特殊事件（docs/design/adventure.md 第 7 节）：读取 data/events.json（字段见 data/README.md），加载时校验，出错报错。
 ## 事件里的效果和天赋、效果牌共用 RunEffects 的登记表："做什么"的一次性的那几种（run_problems、run）和"对着一张牌做"的那几种
 ## （act_problems、aim、act）。随回合变的数写成 {"by_turn": [[从第几回合起, 值], ...]}（第一项从第 1 回合起），用的时候按回合
-## 换成那个值（at_turn）。名字和说明在翻译表 event.<id>、event_desc.<id>，选项的名字 event_option.<事件>.<选项>。
+## 换成那个值（at_turn；精英赢了给的按打精英的那个回合，on_turn）。名字和说明在翻译表 event.<id>、event_desc.<id>，选项的名字 event_option.<事件>.<选项>。
 ## 怎么走（摆出两个、选、办一步、放弃或停下）在 RunState，抽哪两个、精英在 AdventureRun。
 
 const PATH := "res://data/events.json"
@@ -36,6 +36,15 @@ static func event(id: String) -> Dictionary:
 ## 名字（当前语言）
 static func event_name(id: String) -> String:
 	return String(TranslationServer.translate("event." + id))
+
+
+## 一个事件在第 turn 回合（摆出来、办的那个回合）的定义：随回合变的数换好（at_turn）；精英赢了给的（reward）是下一回合打精英时给的，
+## 按下一回合取
+static func on_turn(event: Dictionary, turn: int) -> Dictionary:
+	var out: Dictionary = at_turn(event, turn)
+	if event.has("reward"):
+		out.reward = at_turn(event.reward, turn + 1)
+	return out
 
 
 ## 一个值在第 turn 回合是多少：{"by_turn": [[从第几回合起, 值], ...]} 取起始回合不超过 turn 的最后一项，字典、数组里的逐层换掉
