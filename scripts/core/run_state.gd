@@ -116,8 +116,8 @@ extends RefCounted
 ## - tag {at, card, tag}：天赋给场上 at 的牌打上一条标签（存在牌上，"每回合开始时永久 +1"这种）；效果牌打上的标签；
 ##   每回合开始时场上带着成长装备（CardDB.GROW）的角色加的战斗力
 
-## 存档的格式的版本（RunStateCodec 写进去、RunSave 和对局记录核对）
-const VERSION := 7
+## 存档的格式的版本（RunStateCodec 写进去、RunSave 和对局记录核对）；8：对手按强度分、原价卖出（旧的一局读不出来，开新的一局）
+const VERSION := 8
 const MAX_LEVEL := 7
 ## 队列固定 7 格，按等级解锁前几格
 const LINEUP_SIZE := 7

@@ -24,8 +24,9 @@ extends RefCounted
 ## 构造出来的写的时候就带着），不删，也不算在 LIMIT 局里；清理只看文件名，不读文件。
 
 ## 记录格式的版本：文件的结构变了加一（2：阵容的单位是一项 {card, equip}；3：单位带标签，对局状态里的牌是 {card, tags, equip}；
-## 4：特殊事件：回合的 event，存档点的那一笔带 save；5：调试工具：回合的 debug（调试的赢、输，没有战斗），文件头的 from、built）
-const FORMAT := 5
+## 4：特殊事件：回合的 event，存档点的那一笔带 save；5：调试工具：回合的 debug（调试的赢、输，没有战斗），文件头的 from、built；
+## 6：对手按强度分：对手的字段 {code, rating, kind, pack, gold, strong}）
+const FORMAT := 6
 ## 留最近几局（标记了"留着"的不算）
 const LIMIT := 100
 const CURRENT := "current.json"
