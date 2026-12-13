@@ -13,6 +13,7 @@
   uv run --group balance python -m autochess_tools.balance.enrich vary --count 20000 --out 候选.json
   uv run --group balance python -m autochess_tools.balance.enrich theme [--only 主题,…] --out 候选.json
   uv run --group balance python -m autochess_tools.balance.enrich add 候选.json … [--keep 8]
+  uv run --group balance python -m autochess_tools.balance.enrich shift 各来源好打多少.json
   uv run --group balance python -m autochess_tools.balance.enrich show
 """
 
@@ -214,10 +215,27 @@ def add(args: argparse.Namespace) -> None:
         for (_, source, _), rows in cells.items()
         for i in (rows if source == "meta" or len(rows) <= args.keep else rng.sample(rows, args.keep))
     )
-    pool = {key: [values[i] for i in kept] for key, values in pool.items()}
+    pool = {key: [values[i] for i in kept] if isinstance(values, list) else values for key, values in pool.items()}
     args.pool.write_text(json.dumps(pool))
     print(f"对手池 {n} → 加 {len(keys)} → 削薄后 {len(kept)} 套")
     show(args)
+
+
+def shift(args: argparse.Namespace) -> None:
+    """按来源挪强度分。强度分量的是"对标准的那一组对手打得怎么样"；主题搜出来的阵容路数单一，玩家针对着好打，
+    同样的强度分实际更容易。files 是一份 {来源: 好打多少（强度分）}（从带来源的对局里量出来的，见 tools/README.md），
+    这个来源的阵容都减去这么多；挪过多少累计记在池的 shift 里。"""
+    pool = json.loads(args.pool.read_text())
+    delta = json.loads(args.files[0].read_text())
+    done = pool.setdefault("shift", {})
+    for i, source in enumerate(pool["source"]):
+        if source in THEMES and source in delta:
+            pool["rating"][i] = round(pool["rating"][i] - delta[source], 3)
+    for source in THEMES:
+        if source in delta:
+            done[source] = round(done.get(source, 0.0) + delta[source], 2)
+    args.pool.write_text(json.dumps(pool, ensure_ascii=False))
+    print("累计挪了：" + "，".join(f"{k} {v:+.2f}" for k, v in done.items()))
 
 
 def show(args: argparse.Namespace) -> None:
@@ -233,7 +251,7 @@ def show(args: argparse.Namespace) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["runs", "vary", "theme", "add", "show"])
+    parser.add_argument("command", choices=["runs", "vary", "theme", "add", "shift", "show"])
     parser.add_argument("files", nargs="*", type=Path, help="runs：对局的文件；add：候选的文件")
     parser.add_argument("--tiers", type=Path, default=OUT)
     parser.add_argument("--pool", type=Path, default=ADVENTURE / "pool.json")
@@ -246,8 +264,8 @@ def main() -> None:
     parser.add_argument("--finals", type=int, default=24, help="theme：每档每个主题留几套")
     parser.add_argument("--keep", type=int, default=8, help="add：同一类、同一个来源、同一格强度分里最多留几套")
     args = parser.parse_args()
-    if args.command in ("add", "show"):
-        (add if args.command == "add" else show)(args)
+    if args.command in ("add", "shift", "show"):
+        {"add": add, "shift": shift, "show": show}[args.command](args)
         return
     found = {"runs": from_runs, "vary": vary, "theme": theme}[args.command](args)
     args.out.write_text(json.dumps(found))
