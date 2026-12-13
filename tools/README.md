@@ -103,6 +103,24 @@
 
 要用到按金币搜索的存盘（`balance/runs/gold/`，当过渡阵容和目标阵容的来源）和 `docs/design/economic-system.xlsx`；在服务器上跑的注意事项同上一节。
 
+## 冒险的对手曲线
+
+冒险模式每回合的对手要多强、给什么奖励、三档难度差在哪，是按真实规则打的模拟定的。方法、结论、踩过的坑见 [`docs/plans/opponent-model.md`](../docs/plans/opponent-model.md)。三个模块（`just balance <模块>`）：
+
+| 模块 | 内容 |
+|---|---|
+| `tiers run <预算> [--slots N]` | 按价值的预算搜各档的均衡阵容（做法同按金币的搜索），每档一个文件，存在 `balance/runs/tiers/`；`tables` 算档和档之间的胜率 |
+| `trial pool [对局.jsonl …]` | 做对手池：各档的均衡阵容，加上机器人打出来的阵容，每套量一个强度分 |
+| `trial fit [对局.jsonl …] --curve 旧 --out 新` | 定曲线：按机器人第一次打的胜率和目标的差，挪每回合弱、强对手的强度分 |
+| `trial run --runs N [--set 名=值 …]` | 按曲线打：三种打法的机器人从第 1 回合打到通关或出局，每回合一条记录。`--harder`、`--elite`、`--prize`、`--bonus`、`--share`、`--choose`、`--mix`、`--gear` 见 `--help`；`--set` 里的 `life`、`mask`、`income` 是难度和经济 |
+| `pacing` | 一局里钱怎么花的动态规划。它高估玩家，只用来比较经济参数，不用来定曲线 |
+
+- 定下来的对手池和曲线在 `balance/adventure/`（`pool.json`、`curve.json`），`trial` 默认读它们；`run` 只要这两个文件。
+- `pool`、`fit` 还要各档的均衡阵容（`balance/runs/tiers/`，不进 git，约 60 MB）。没有了要重搜：118 档，集群上 100 多个核心要几个小时。
+- 卡牌数值改了强度分就不准了：重新做对手池、重新导出游戏的对手库。小改动不用重定曲线。
+- 一次 `run` 几百局在笔记本上几分钟（`--workers` 给一半核心，线程数的环境变量设成 1）；定曲线一轮要几千局，放集群。
+- 用到定下来的规则时的参数：`--bonus 2 --choose 3 --gear --mix 0.33 --set income=10 life=5`（中等 `life=4 mask=0.5 --harder 0.15`，困难 `life=3 mask=0.5 --harder 0.25`）。
+
 ## 数值试验
 
 按对局阶段搜索互相克制后的均衡阵容，看每张卡的出场率和带卡得分。方法、指标的读法和踩过的坑见 [`docs/plans/archive/balance-tuning.md`](../docs/plans/archive/balance-tuning.md)，调数值的经验见 [`docs/design/balance-notes.md`](../docs/design/balance-notes.md)。
@@ -122,6 +140,7 @@
 
 - `trial.json`：试验数值里和正式数据不同的卡（整张卡的数组）。搜索默认用它；想测别的改动，另写一份用 `--change` 指定。上一轮的候选数值已经写进正式数据，现在是 `[]`。
 - `pools/`：上一轮留下的阵容，作为搜索的起点。
+- `adventure/`：冒险模式定下来的对手池和曲线（见"冒险的对手曲线"）。
 - `runs/`：每一轮的结果，不进 git。
 
 **一轮的流程**

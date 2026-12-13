@@ -159,6 +159,26 @@ impl Engine {
         Ok(matrix.into_pyarray(py))
     }
 
+    /// 财富的矩阵（试验）：mine 里每套对 theirs 里每套打一场，mine 这边得的财富。阵容数组的格式同 simulate_ids
+    fn wealth<'py>(
+        &self,
+        py: Python<'py>,
+        mine: PyReadonlyArray3<'py, i32>,
+        theirs: PyReadonlyArray3<'py, i32>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let (a, b) = (self.lineups(&mine)?, self.lineups(&theirs)?);
+        let deck = &self.deck;
+        let (rows, columns) = (a.len(), b.len());
+        let gold = py.detach(|| {
+            let other = b.iter().map(|l| search::picks(deck, l)).collect::<Result<Vec<_>, _>>()?;
+            let row = |l: &search::Lineup| Ok(search::earned(deck, &search::picks(deck, l)?, &other));
+            a.par_iter().map(row).collect::<Result<Vec<_>, String>>()
+        });
+        let flat: Vec<f64> = gold.map_err(PyValueError::new_err)?.into_iter().flatten().collect();
+        let matrix = Array2::from_shape_vec((rows, columns), flat).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(matrix.into_pyarray(py))
+    }
+
     /// 整局模拟（试验，见 lobby.rs）：量每种 target 打法，把它放进一局，其余玩家按 weights 抽，各打 games 局。
     /// policies 每项是（过渡阵容 [[角色, 装备]]，目标阵容几套，第几回合转向，留多少金币，第几回合起不留，
     /// 第几回合起要升到 2…7 级，凑几回合不到一半就换备选）；points[名次 - 1] 是这个名次的得分。
@@ -242,7 +262,7 @@ impl Engine {
     /// gold 给了就按金币约束（limit、options、max_equips 不用）：（经济系统, 预算, 各卡的原卡编号, 角色的另一个形态或 -1, 算已有的觉醒牌的最高星级）。
     /// 返回（各起点最后的阵容，摊平成一维、每套 7×2 格、空位 -1；各起点的得分）
     #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-    #[pyo3(signature = (starts, keeps, opponents, weights, steps, mutations, seed, chars, equips, star, limit, options, max_equips, gold=None))]
+    #[pyo3(signature = (starts, keeps, opponents, weights, steps, mutations, seed, chars, equips, star, limit, options, max_equips, gold=None, plain=None))]
     fn climb<'py>(
         &self,
         py: Python<'py>,
@@ -260,6 +280,7 @@ impl Engine {
         options: Vec<(usize, i32)>,
         max_equips: usize,
         gold: Option<(Bound<'py, Prices>, f64, Vec<i32>, Vec<i32>)>,
+        plain: Option<(usize, f64)>,
     ) -> PyResult<(Bound<'py, PyArray1<i32>>, Bound<'py, PyArray1<f64>>)> {
         let (starts, opponents) = (self.lineups(&starts)?, self.lineups(&opponents)?);
         if keeps.len() != starts.len() || weights.len() != opponents.len() {
@@ -270,6 +291,7 @@ impl Engine {
             budget: *budget,
             base: base.clone(),
             twin: twin.clone(),
+            plain,
         });
         let space = search::Space { chars, equips, star, limit, options, max_equips, gold };
         let deck = &self.deck;

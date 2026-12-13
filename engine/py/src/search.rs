@@ -21,6 +21,9 @@ pub struct Gold<'a> {
     pub base: Vec<i32>,
     /// 角色的另一个形态（普通 ↔ 觉醒），没有是 -1
     pub twin: Vec<i32>,
+    /// 按价值约束（上阵人数的上限, 装备的折算）：价值是角色的星级之和（觉醒的算 3 张）加装备的星级之和乘折算，
+    /// 不超过预算；给了就不算期望花费
+    pub plain: Option<(usize, f64)>,
 }
 
 impl Gold<'_> {
@@ -63,6 +66,11 @@ impl Gold<'_> {
         let Some(wants) = self.wants(star, lineup) else {
             return false;
         };
+        if let Some((slots, equip)) = self.plain {
+            let value: f64 =
+                wants.iter().map(|w| f64::from(w.1) * f64::from(w.2) * if w.0 == 1 { equip } else { 1.0 }).sum();
+            return lineup.len() <= slots && value <= self.budget + 1e-9;
+        }
         let price: f64 = wants.iter().map(|w| f64::from(w.1) * f64::from(w.2)).sum();
         price <= self.budget && self.economy.cost(&wants, lineup.len()) <= self.budget
     }
@@ -178,6 +186,7 @@ impl Space<'_> {
         let normal = |pool: &[i32], star: i32| -> Vec<i32> {
             pool.iter().copied().filter(|&x| self.star(x) < star && gold.base[x as usize] == x).collect()
         };
+        let cap = gold.plain.map_or(MAX_UNITS, |p| p.0);
         for _ in 0..80 {
             if self.legal(&units) {
                 return Some(units);
@@ -188,7 +197,7 @@ impl Space<'_> {
             let i = rng.below(units.len());
             let [c, e] = units[i];
             let action = rng.unit();
-            if units.len() <= MAX_UNITS && gold.wants(&self.star, &units).is_none() {
+            if units.len() <= cap && gold.wants(&self.star, &units).is_none() {
                 let same: Vec<i32> = self.chars.iter().copied().filter(|&x| self.star(x) == self.star(c)).collect();
                 if c != keep && !same.is_empty() {
                     units[i] = [rng.choice(&same), e];
@@ -196,7 +205,7 @@ impl Space<'_> {
                 continue;
             }
             let (fixed, twin) = (keep == c || keep == e, gold.twin[c as usize]);
-            if units.len() > MAX_UNITS || (action < 0.15 && units.len() > 1) {
+            if units.len() > cap || (action < 0.15 && units.len() > 1) {
                 if !fixed {
                     units.remove(i);
                 }
@@ -219,6 +228,7 @@ impl Space<'_> {
 
     /// 随机改一两处：换角色、换或去掉装备、换位置、换装备的宿主、增减角色。改不出合法的就原样返回
     fn mutate(&self, lineup: &[Unit], keep: i32, rng: &mut Rng) -> Lineup {
+        let cap = self.gold.as_ref().and_then(|g| g.plain).map_or(MAX_UNITS, |p| p.0);
         for _ in 0..8 {
             let mut units = lineup.to_vec();
             for _ in 0..(if rng.unit() < 0.7 { 1 } else { 2 }) {
@@ -256,7 +266,7 @@ impl Space<'_> {
                     units.insert(rng.below(n).min(units.len()), unit);
                 } else if action < 0.94 && n > 1 {
                     units.remove(i);
-                } else if n < MAX_UNITS {
+                } else if n < cap {
                     units.insert(rng.below(n + 1), [rng.choice(&self.chars), -1]);
                 }
             }
@@ -283,6 +293,11 @@ pub fn row(deck: &Deck, mine: &[Pick], theirs: &[Vec<Pick>]) -> Vec<f64> {
         _ => 0.0,
     };
     theirs.iter().map(score).collect()
+}
+
+/// 一套阵容对一批对手各打一场，自己这边得的财富
+pub fn earned(deck: &Deck, mine: &[Pick], theirs: &[Vec<Pick>]) -> Vec<f64> {
+    theirs.iter().map(|other| f64::from(simulate(deck, mine, other).wealth[0])).collect()
 }
 
 /// 每个起点做爬山：每步试 mutations 个变异，对这批对手的加权得分不降就换过去。keeps 是各起点必须带的卡（-1 不限）。

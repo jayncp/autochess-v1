@@ -5,7 +5,7 @@
 
 ## 现状
 
-- **做到哪了**：做完的有卡牌（87 张角色、57 件装备，1★–5★，数据已定版）和卡图、两版战斗结算和战斗演出、设置和存档、阵容码、卡牌觉醒、冒险模式（一局的流程、商店、对手、卡包和效果牌、179 条天赋、加成的标签、特殊事件、存档点和重来）、对局记录和主菜单的单人模式（0.2.0）、调试工具、系统性的审查和清理。现在在路线图的阶段二（冒险的内容，0.3.0），下一步是第二批的其余天赋和天赋的名字，然后调一轮。每一件做了什么、对应的计划和 issue 见 `PROCESS.md`，接下来的安排见 `docs/roadmap.md`，文档的索引见 `docs/README.md`；仓库 `main`，远程 `jayncp/autochess-v1`（公开）。
+- **做到哪了**：做完的有卡牌（87 张角色、57 件装备，1★–5★，数据已定版）和卡图、两版战斗结算和战斗演出、设置和存档、阵容码、卡牌觉醒、冒险模式（一局的流程、商店、对手、卡包和效果牌、179 条天赋、加成的标签、特殊事件、存档点和重来）、对局记录和主菜单的单人模式（0.2.0）、调试工具、系统性的审查和清理。现在在路线图的阶段二（冒险的内容，0.3.0），对手和奖励的模型已经用模拟定了（`docs/plans/opponent-model.md`），下一步是把它做进游戏（`docs/plans/opponent-model-dev.md`），再是第二批的其余天赋和天赋的名字，然后调一轮。每一件做了什么、对应的计划和 issue 见 `PROCESS.md`，接下来的安排见 `docs/roadmap.md`，文档的索引见 `docs/README.md`；仓库 `main`，远程 `jayncp/autochess-v1`（公开）。
 - **可用**（规则见各份设计文档，界面和交互见 `docs/design/ui.md`）：
   - 主菜单五项：单人模式（选择框里是冒险、闯关、对局记录）、多人模式（未开放）、科研模式、图鉴、设置。
   - 科研模式：自由摆双方阵容对战，可以用觉醒牌，阵容码导出、导入。
@@ -56,7 +56,7 @@
 - `assets/`：`cards/<id>.png`（卡图，透明底 512×512，由仓库外的 `../design-workspace/cards/` 生成，不要手改；以后新加的卡没有卡图时，卡面上显示淡显的种族图标）、`items/<id>.png`（卡包的卡图，同样是仓库外的 `../design-workspace/packs/` 生成，不要手改）、`backgrounds/`、`ui/`（主题 `theme.tres`、图标、卡牌边框和法阵、控件贴图、飘字的饰板 `ui/fx/`、冒险模式的图标 `ui/adventure/`、别的效果牌的卡图 `ui/items/`、事件的图标 `ui/events/`、天赋的图标和天赋卡 `ui/talents/`，都由脚本生成）、`fonts/`（子集化的字体和字体变体）
 - `tests/`：测试（入口 `run_tests.gd` 只管调度；逻辑测试共用的 `run_harness.gd`、页面测试（和截图）共用的 `page_harness.gd`、战斗用例的工具 `battle_harness.gd`、临时文件的目录 `test_files.gd`；数据检查 `data_tests.gd`、阵容码 `lineup_code_tests.gd`、对局状态 `run_state_tests.gd`、冒险模式的流程 `adventure_tests.gd`、对局记录 `run_record_tests.gd`、天赋 `talent_tests.gd`、加成的标签 `card_tags_tests.gd`、对着目标用的效果牌 `target_items_tests.gd`、特殊事件 `event_tests.gd`、调试工具 `debug_tools_tests.gd`、战斗用例和规则的单元测试 `battle_tests.gd`、卡面文字 `card_text_tests.gd`、存档 `save_tests.gd`、回放检查 `replay_tests.gd`；冒烟流程 `smoke_tests.gd` 串起各页面测试：科研模式 `sandbox_page_tests.gd`、闯关 `level_page_tests.gd`、图鉴 `book_page_tests.gd`、冒险模式备战页面的商店那一半 `shop_page_tests.gd`、一局的流程（选对手、卡包、重来、天赋、事件、存档、结算页）`adventure_page_tests.gd`、主菜单和对局记录的页面 `records_page_tests.gd`、调试工具的页面 `debug_page_tests.gd`、手机的安全区 `safe_area_tests.gd`）；截图在 `tests/tools/`（入口 `capture.gd`，按组分在 `capture_*.gd`）；构造对局的脚本在 `tests/builds/`。规则用例和测试卡在 `tests/cases/`（规则用例只用测试卡，Rust 版共用；阵容码的用例用正式卡），说明见 `tests/README.md`
 - `engine/`：Rust 版结算（Cargo 工作区，带 `.gdignore`），和 GDScript 版逐函数对应、逐场一致，说明见 `engine/README.md`
-- `tools/`：Python 分析和平衡实验、美术素材生成（uv 管理，带 `.gdignore`；批量模拟通过 Rust 版的 Python 绑定，第一次运行时自动编译），说明见 `tools/README.md`；数值试验（分阶段的阵容搜索）在 `tools/autochess_tools/balance/`，数据在 `tools/balance/`；经济系统的估算在 `tools/autochess_tools/economy/`；卡牌觉醒的生成在 `tools/autochess_tools/awaken.py`（觉醒牌只在这里生成）；文档的链接检查 `tools/autochess_tools/doc_links.py`（`just doc-links`）
+- `tools/`：Python 分析和平衡实验、美术素材生成（uv 管理，带 `.gdignore`；批量模拟通过 Rust 版的 Python 绑定，第一次运行时自动编译），说明见 `tools/README.md`；数值试验（分阶段的阵容搜索）在 `tools/autochess_tools/balance/`，数据在 `tools/balance/`；冒险的对手曲线的模拟也在那里（`tiers.py`、`trial.py`、`pacing.py`，定下来的对手池和曲线在 `tools/balance/adventure/`）；经济系统的估算在 `tools/autochess_tools/economy/`；卡牌觉醒的生成在 `tools/autochess_tools/awaken.py`（觉醒牌只在这里生成）；文档的链接检查 `tools/autochess_tools/doc_links.py`（`just doc-links`）
 
 ## 命令
 

@@ -68,6 +68,9 @@ class Engine:
     def cross(self, mine: npt.NDArray[np.int32], theirs: npt.NDArray[np.int32]) -> npt.NDArray[np.float64]:
         """得分矩阵（试验）：mine 里每套对 theirs 里每套，胜 1、平 0.5、负 0。阵容数组的格式同 simulate_ids。"""
 
+    def wealth(self, mine: npt.NDArray[np.int32], theirs: npt.NDArray[np.int32]) -> npt.NDArray[np.float64]:
+        """财富的矩阵（试验）：mine 里每套对 theirs 里每套打一场，mine 这边得的财富。阵容数组的格式同 simulate_ids。"""
+
     def climb(
         self,
         starts: npt.NDArray[np.int32],
@@ -84,9 +87,11 @@ class Engine:
         options: list[tuple[int, int]],
         max_equips: int,
         gold: tuple[Prices, float, list[int], list[int]] | None = None,
+        plain: tuple[int, float] | None = None,
     ) -> tuple[npt.NDArray[np.int32], npt.NDArray[np.float64]]:
         """并行爬山（试验）：返回（各起点最后的阵容，一维、每套 7×2 格、空位 -1；各起点的得分）。
-        gold 给了就按金币约束（limit、options、max_equips 不用）：（经济系统, 预算, 各卡的原卡编号, 角色的另一个形态或 -1）。"""
+        gold 给了就按金币约束（limit、options、max_equips 不用）：（经济系统, 预算, 各卡的原卡编号, 角色的另一个形态或 -1）。
+        plain 再给了就按价值约束（上阵人数的上限, 装备的折算）：价值不超过预算，不算期望花费。"""
 
 type PolicyRow = tuple[
     Sequence[Sequence[int]], Sequence[Sequence[Sequence[int]]], int, int, int, Sequence[int], int
