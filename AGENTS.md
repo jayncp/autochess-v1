@@ -5,7 +5,7 @@
 
 ## 现状
 
-- **做到哪了**：做完的有卡牌（87 张角色、57 件装备，1★–5★，数据已定版）和卡图、两版战斗结算和战斗演出、设置和存档、阵容码、卡牌觉醒、冒险模式（一局的流程、商店、对手、卡包和效果牌、179 条天赋、加成的标签、特殊事件、存档点和重来）、对局记录和主菜单的单人模式（0.2.0）、调试工具、系统性的审查和清理。现在在路线图的阶段二（冒险的内容，0.3.0），对手和奖励的模型已经用模拟定了（`docs/plans/opponent-model.md`），下一步是把它做进游戏（`docs/plans/opponent-model-dev.md`），再是第二批的其余天赋和天赋的名字，然后调一轮。每一件做了什么、对应的计划和 issue 见 `PROCESS.md`，接下来的安排见 `docs/roadmap.md`，文档的索引见 `docs/README.md`；仓库 `main`，远程 `jayncp/autochess-v1`（公开）。
+- **做到哪了**：做完的有卡牌（87 张角色、57 件装备，1★–5★，数据已定版）和卡图、两版战斗结算和战斗演出、设置和存档、阵容码、卡牌觉醒、冒险模式（一局的流程、商店、对手、卡包和效果牌、176 条天赋、加成的标签、特殊事件、存档点和重来）、对局记录和主菜单的单人模式（0.2.0）、调试工具、系统性的审查和清理。现在在路线图的阶段二（冒险的内容，0.3.0），对手和奖励的模型已经用模拟定了（`docs/plans/opponent-model.md`），正在做进游戏（`docs/plans/opponent-model-dev.md`）：第一个 PR（#94，按强度分抽对手、强对手的金币、卡包、精英、原价卖出）做完待审，第二个（#95）是三档难度；再是第二批的其余天赋和天赋的名字，然后调一轮。每一件做了什么、对应的计划和 issue 见 `PROCESS.md`，接下来的安排见 `docs/roadmap.md`，文档的索引见 `docs/README.md`；仓库 `main`，远程 `jayncp/autochess-v1`（公开）。
 - **可用**（规则见各份设计文档，界面和交互见 `docs/design/ui.md`）：
   - 主菜单五项：单人模式（选择框里是冒险、闯关、对局记录）、多人模式（未开放）、科研模式、图鉴、设置。
   - 科研模式：自由摆双方阵容对战，可以用觉醒牌，阵容码导出、导入。
@@ -45,7 +45,7 @@
 
 ## 目录
 
-- `data/`：`cards.json`（一卡一行）、衍生卡 `derived.json`（成长装备，不进牌库、图鉴不列）、特殊事件 `events.json`、觉醒牌 `awakened.json`（`just awaken` 按各卡的方案 `awaken-templates.json` 生成，不要手改）、经济规则 `economy.json`（`just economy export` 从经济表导出，不要手改）、`levels.json`、冒险模式的回合表 `adventure.json`、对手库 `opponents.json`（`just balance lobby opponents` 生成，不要手改）、效果牌 `items.json`、天赋 `talents.json`（改了要跑 `just talents`），字段见 `data/README.md`
+- `data/`：`cards.json`（一卡一行）、衍生卡 `derived.json`（成长装备，不进牌库、图鉴不列）、特殊事件 `events.json`、觉醒牌 `awakened.json`（`just awaken` 按各卡的方案 `awaken-templates.json` 生成，不要手改）、经济规则 `economy.json`（`just economy export` 从经济表导出，不要手改）、`levels.json`、冒险模式的回合表 `adventure.json`、对手库 `opponents.json`（`just balance trial export` 生成，不要手改）、效果牌 `items.json`、天赋 `talents.json`（改了要跑 `just talents`），字段见 `data/README.md`
 - `i18n/`：翻译表 `data.csv`（卡牌 `card.<id>`、`race.<id>`、`timing.<id>`、`timing_desc.<id>`（时机说明）、`keyword.<id>`、`keyword_desc.<id>`（词条说明）、`effect.<id>`（描述型特殊技能的整句）和它用的 `scope.`、`target.`、`times.`；关卡 `level.<id>`；效果牌 `item.<id>`、`item_desc.<id>`；天赋 `talent_desc.<id>`、`talent_category.<类别>`；加成的标签 `tag.<种类>`；事件 `event.<id>`、`event_desc.<id>`、`event_option.<事件>.<选项>`，事件卡上列的短名字 `event_option_short.<事件>.<选项>`（可以没有））、`ui.csv`（`ui.<场景>.<名称>`）
 - `scenes/`：场景和脚本放在一起
   - `app/`：启动场景
@@ -60,7 +60,7 @@
 
 ## 命令
 
-- 运行：`just run`，在电脑上按手机的样子运行：`just run-phone [窗口大小]`（手机比例的窗口、按手机操作、模拟安全区）；冒险模式的演示：`just run-demo [种子] [回合数] [strong]`（机器人从第 1 回合打到通关或出局，打印每一步：对手、天赋、事件、开卡包、买卖摆阵、战斗、结算；中途存读一次并核对）；冒险模式的统计：`just adventure-stats [局数]`（机器人按四种打法各打几百局，每个回合的胜率、生命，出局的回合、通关的比例；只看曲线的形状）；对手库：`just opponents [档 …]`（按档、体系列出来，卡名是中文）；对局记录：`just run-record <文件>`（打印一局的概要；版本和数据指纹都和现在的游戏一样时重演一遍，每回合核对，对不上报是第几回合）；构造对局：`just run-build <脚本.json>`（按脚本代打、赢输、做游戏里的操作，写成一份对局记录放进玩家的对局记录目录、标上"留着"；`tests/builds/` 有几份）；测试：`just test`（Godot 的测试约 45 秒，最后跑 Rust 版的测试；说明和维护方法见 `tests/README.md`）；用例的维护：`just record`（重录规则用例的期望值）、`just gen-random`（重新生成冒烟用例里的随机对局）、`just levels`（枚举关卡的全部解写进冒烟用例）；文档的链接检查：`just doc-links`（相对链接、锚点、反引号里的仓库内路径、代码里写的 `docs/` 路径；存档里断的单独列出）
+- 运行：`just run`，在电脑上按手机的样子运行：`just run-phone [窗口大小]`（手机比例的窗口、按手机操作、模拟安全区）；冒险模式的演示：`just run-demo [种子] [回合数] [strong]`（机器人从第 1 回合打到通关或出局，打印每一步：对手、天赋、事件、开卡包、买卖摆阵、战斗、结算；中途存读一次并核对）；冒险模式的统计：`just adventure-stats [局数]`（机器人按四种打法各打几百局，每个回合的胜率、生命，出局的回合、通关的比例；只看曲线的形状）；对手库：`just opponents [段 …]`（按强度分的段和类别列出来，卡名是中文）；对局记录：`just run-record <文件>`（打印一局的概要；版本和数据指纹都和现在的游戏一样时重演一遍，每回合核对，对不上报是第几回合）；构造对局：`just run-build <脚本.json>`（按脚本代打、赢输、做游戏里的操作，写成一份对局记录放进玩家的对局记录目录、标上"留着"；`tests/builds/` 有几份）；测试：`just test`（Godot 的测试约 45 秒，最后跑 Rust 版的测试；说明和维护方法见 `tests/README.md`）；用例的维护：`just record`（重录规则用例的期望值）、`just gen-random`（重新生成冒烟用例里的随机对局）、`just levels`（枚举关卡的全部解写进冒烟用例）；文档的链接检查：`just doc-links`（相对链接、锚点、反引号里的仓库内路径、代码里写的 `docs/` 路径；存档里断的单独列出）
 - Rust 版：`just rs-test`（测试，含共用用例）、`just rs-check`（`cargo fmt --check` 和 `cargo clippy`，含 Python 绑定，警告当错误）
 - 批量模拟：`just sim <输入.jsonl> <输出.jsonl> [--cards <额外卡牌.json>] [--trace] [--threads N]`（Rust 版，单线程约 57 万场/秒，默认用全部核心）；`just sim-godot`（Godot 版 `cli/sim.gd`，格式相同，单进程约 4300 场/秒，`--log` 带事件日志）
 - 对拍和测速：`just diff-sim [场数] [--cards 额外卡牌.json]`（同一批随机对局分别用 Godot 和 Rust 跑，逐场比较，默认 100 万场）、`just bench`；`just rs-build` 构建 Rust 版的命令行并更新 Python 绑定（上面几条会自动先做）

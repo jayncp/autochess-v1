@@ -53,7 +53,7 @@ run-record file:
 run-build file:
     {{limit}} {{godot}} --headless --path . --script res://cli/run_build.gd -- "{{invocation_directory()}}" "{{file}}"
 
-# 冒险模式的对手库（data/opponents.json）：按档、体系列出来，卡名是中文
+# 冒险模式的对手库（data/opponents.json）：按强度分的段和类别列出来，卡名是中文；给了段（强度分取整后的下限）列出这几段的阵容
 opponents *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/opponents.gd -- {{args}}
 

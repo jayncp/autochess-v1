@@ -65,20 +65,19 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 冒险模式正在打的一局（规则见 [adventure.md](adventure.md) 第 9 节）。和进度分开，**只有一份**：
 
-- 存档点：进入回合、选定天赋、选定事件、事件办完或放弃（停下也算办完）、选定对手。选定天赋、事件这类玩家的操作在 `AdventureRun.SAVE_OPS` 里（`choose_talent`、`choose_event`、`event_step`、`skip_event`），做成之后由 `is_save_point` 判断这一刻是不是存档点：还没选定对手，事件也没有办到一半（办了一步、还没办完：变化、熔炼做了一次还没停）。每个存档点整份覆盖。存的是做成之后的状态，连同这之前的买卖、摆阵、用掉的效果牌；删天赋、办到一半的那一步不存。魔鬼交易选定就成交并存档，退出重进救不回来。有天赋、事件没处理完时不能选对手，所以这些存档点总在选定对手之前；选定对手之后不再存，开战也不存档（只把 `attempt` 加一写进去），所以战斗中途退出、"重来"读到的都是选定对手那一刻。
+- 存档点：进入回合、选定天赋、选定事件、事件办完或放弃（停下也算办完）、选定对手。选定天赋、事件这类玩家的操作在 `AdventureRun.SAVE_OPS` 里（`choose_talent`、`choose_event`、`event_step`、`skip_event`），做成之后由 `is_save_point` 判断这一刻是不是存档点：还没选定对手，事件也没有办到一半（办了一步、还没办完：变化、熔炼做了一次还没停）。每个存档点整份覆盖。存的是做成之后的状态，连同这之前的买卖、摆阵、用掉的效果牌；删天赋、办到一半的那一步不存。魔鬼交易选定就成交并存档，退出重进救不回来。有天赋、事件没处理完时不能选对手，所以这些存档点总在选定对手之前；选定对手之后不再存，开战也不存档，所以战斗中途退出、"重来"读到的都是选定对手那一刻。
 - 随机的结果不另外存档：用效果牌（进化、重铸、置换、呼朋引伴、见机行事）、开卡包之后退出再进来，回到最近的存档点，换一个操作顺序会得到不一样的随机结果，允许。
 - 一局结束（出局、通关、止步）时删掉。这一局的对局记录另存（第 5 节）。
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "battle_version": 12,
-  "attempt": 0,
   "run": {
     "seed": "123", "difficulty": "easy",
-    "player": {"version": 7, "turn": 5, "gold": 14, "life": 5, "max_life": 5, "pending_talents": [], "pending_cards": [],
+    "player": {"version": 8, "turn": 5, "gold": 14, "life": 5, "max_life": 5, "pending_talents": [], "pending_cards": [],
       "pending_events": [{"offer": ["supply", "copy"], "event": "", "steps": 0}], "event_log": [], "next_event": "", "next_talent": "", "hand": [...], ...},
-    "foes": [{"code": "soldier / angel", "tier": 1, "system": "mixed", "pack": "star_2", "strong": false}, {...}],
+    "foes": [{"code": "soldier / angel", "rating": -22.15, "kind": "built", "pack": "star_1", "gold": 0, "strong": false}, {...}],
     "picked": -1, "results": ["win", "loss"], "used": ["..."],
     "rng": {"seed": "...", "state": "..."}, "event_rng": {"seed": "...", "state": "..."}
   }
@@ -87,28 +86,26 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 | 字段 | 说明 |
 |---|---|
-| `version` | 文件格式的版本，现在是 1 |
+| `version` | 文件格式的版本，现在是 2（2：去掉"第几次打这个对手"） |
 | `battle_version` | 写的时候的 `BattleSim.VERSION`：战斗规则变了，对手库的强度不再作数 |
-| `attempt` | 这是第几次打这个对手（开战时加一，选定对手时清零）；不在 `run` 里，"重来"不退回 |
-| `run.seed`、`run.difficulty` | 种子（字符串）和难度；读的时候按难度现读回合表、对手库、天赋和事件（`data/adventure.json`、`data/opponents.json`、`data/talents.json`、`data/events.json`），三次天赋的品质顺序按种子重新抽（和开局时一样） |
+| `run.seed`、`run.difficulty` | 种子（字符串）和难度；读的时候按难度现读回合表、对手库、天赋和事件（`data/adventure.json`、`data/opponents.json`、`data/talents.json`、`data/events.json`）和经济规则（`data/economy.json`），三次天赋的品质顺序按种子重新抽（和开局时一样） |
 | `run.player` | 玩家的对局状态 `RunStateCodec.to_dict(玩家)`，字段见下 |
-| `run.foes` | 这个回合的两个对手（弱的在前）：阵容码（英文 id）、档、体系、赢了给的卡包、是不是强的；精英的回合只有一个，`pack` 是 `""`，`elite` 是办了的精英事件的 id |
+| `run.foes` | 这个回合的两个对手（弱的在前）：`code` 阵容码（英文 id）、`rating` 强度分、`kind` 哪一类（`meta` 均衡的、`built` 凑出来的）、`pack` 赢了给的卡包、`gold` 赢了另给的金币（弱的是 0）、`strong` 是不是强的；精英的回合只有一个，`pack` 是 `""`、`gold` 是 0，`elite` 是办了的精英事件的 id |
 | `run.picked` | 选定了第几个，没选是 -1 |
 | `run.results` | 打过的每个回合的结果：`win`、`draw`、`loss` |
 | `run.used` | 这一局出现过的对手的阵容码（不再抽到） |
 | `run.rng` | 对手和卡包的抽取用的随机数（种子和状态都是字符串，64 位整数经过 JSON 会丢精度） |
 | `run.event_rng` | 事件的抽取用的随机数（同上），不占对手的 |
 
-`run.player` 的字段（`RunState.VERSION` 现在是 7）：
+`run.player` 的字段（`RunState.VERSION` 现在是 8）：
 
 | 字段 | 说明 |
 |---|---|
 | `version` | `RunState.VERSION` |
 | `turn`、`gold`、`xp`、`level` | 回合、金币、经验、等级 |
-| `economy` | 按玩家存的经济规则（开局时复制进来，现在没有东西改它） |
 | `debt` | 这个回合是不是负债（回合开始时发完钱金币还小于 0） |
 | `pool` | 牌库（每种牌剩几张，含随机数） |
-| `shop`、`shop_stock`、`locked`、`free_refreshes` | 商店的牌、这一批刷出来时牌库里各有几张（界面不用了，下次升版本时去掉）、锁没锁、免费刷新的次数 |
+| `shop`、`locked`、`free_refreshes` | 商店的牌、锁没锁、免费刷新的次数 |
 | `hand`、`lineup` | 手牌（含效果牌）、队列，一张牌是一项（见下） |
 | `life`、`max_life` | 生命和上限 |
 | `pending_talents` | 待选的天赋，排队，先来的先选：`{stage, quality, slots}`，摆出来的 6 张，每个位置明的和盖着的 |
@@ -123,14 +120,14 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 **一张牌**：角色是 `{card, tags, equip}`，`equip` 是装着的装备，自己也是一项 `{card, tags}`，没带是 `{}`；单独的装备、效果牌是 `{card, tags}`。`tags` 是跟着这张牌走的加成的标签（[adventure.md](adventure.md) 第 6 节）。成长装备是衍生卡 `growth_gear_1`、`growth_gear_2`，每回合加的战斗力是带着它的角色身上一条普通的战斗力标签，来源是这件装备。
 
-**待选的牌**（`pending_cards` 的一项）：
+**待选的牌**（`pending_cards` 的一项）：`{kind, source, cards}`，`source` 是它从哪来，`cards` 是摆出来的几张：
 
-| `kind` | 是什么 | 别的键 |
+| `kind` | 是什么 | `source` 和别的键 |
 |---|---|---|
-| `pack` | 打开了的卡包摆出来的几张 | `item` 卡包，`cards` |
-| `pick` | 天赋给的"从几张里选 1 张" | `talent`，`cards`，`gain` 拿几张 |
-| `swap` | 置换、事件"变化"摆出来的几张 | `item` 效果牌或事件的 id，`cards`；被换的那一项身上带着 `swapping: true`（角色身上的装备也可以） |
-| `event` | 事件"熔炼"摆出来的几张 | `event`，`cards` |
+| `pack` | 打开了的卡包摆出来的几张 | 卡包 |
+| `pick` | 天赋给的"从几张里选 1 张" | 天赋；`gain` 拿几张 |
+| `swap` | 置换、事件"变化"摆出来的几张 | 效果牌或事件的 id；被换的那一项身上带着 `swapping: true`（角色身上的装备也可以） |
+| `event` | 事件"熔炼"摆出来的几张 | 事件 |
 
 **拿到的天赋**（`talents` 的一项）：`{id, turn, stage, source, counts, fired, kept, stored}`：拿到的回合、第几次天赋、来源，每条效果遇到几次（`counts`，"每几次"按它数）、触发了几次（`fired`，次数上限按它数），记住的牌（`kept`）、存入的金币（`stored`）。来源 `source` 是 `{kind, id}`：`talent`（别的天赋给的，`id` 是那条天赋）、`event`（事件给的，`id` 是那个事件）、`debug`（调试控制台拿的，`id` 是空的），以后加新来源只加 `kind`；自己选的是 `{}`、占天赋的座，有来源的是额外的天赋。
 
@@ -195,7 +192,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 ```json
 {
   "header": {
-    "format": 5, "game_version": "0.2.0", "battle_version": 12, "state_version": 7,
+    "format": 6, "game_version": "0.2.0", "battle_version": 12, "state_version": 8,
     "content": [{"name": "base", "version": "0.2.0", "fingerprint": "31c57d96f3604fdc"}],
     "mode": "adventure", "started": "2026-12-10T21:02:11", "ended": "2026-12-10T21:35:40",
     "seed": "123", "difficulty": "easy", "end": "clear", "platform": "pc", "debug": false, "from": {}, "built": ""
@@ -203,7 +200,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
   "rounds": [
     {
       "turn": 1, "fingerprint": "31c57d96f3604fdc",
-      "foes": [{"code": "soldier / tiger", "tier": 1, "system": "mixed", "pack": "star_2", "strong": false}, {"...": "..."}],
+      "foes": [{"code": "soldier / tiger", "rating": -23.5, "kind": "built", "pack": "star_1", "gold": 0, "strong": false}, {"...": "..."}],
       "picked": 0, "result": "win", "debug": false, "rewinds": 0, "retries": 0,
       "at_start": {"gold": 4, "level": 1, "xp": 0, "life": 5}, "at_battle": {"gold": 0, "level": 1, "xp": 0, "life": 5},
       "lineup": [{"card": "tiger", "equip": "", "tags": [{"kind": "strength", "amount": 5, "source": "t139"}], "equip_tags": []}, {"...": "..."}], "talents": [], "packs": [{"item": "star_2", "card": "porcupine"}],
@@ -224,7 +221,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 | 字段 | 说明 |
 |---|---|
-| `format` | 记录格式的版本，现在是 5。只读这个格式的记录，别的格式的见下面"版本" |
+| `format` | 记录格式的版本，现在是 6。只读这个格式的记录，别的格式的见下面"版本" |
 | `game_version` | 开始记的时候游戏的版本（项目设置里的 `application/config/version`） |
 | `battle_version`、`state_version` | `BattleSim.VERSION`、`RunState.VERSION`。一局中途不会变（变了 `run.json` 读不了） |
 | `content` | 内容来源，一项一个：名字、版本、数据的指纹。现在只有 `base`（游戏自带的数据）；以后有模组就多几项 |
@@ -243,7 +240,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 |---|---|
 | `turn` | 第几回合 |
 | `fingerprint` | 这个回合开始时的数据指纹 |
-| `foes` | 两个对手，同 `run.json` 的 `foes`（阵容码、档、体系、赢了给的卡包、是不是强的；精英的回合只有一个） |
+| `foes` | 两个对手，同 `run.json` 的 `foes`（阵容码、强度分、哪一类、赢了给的卡包和金币、是不是强的；精英的回合只有一个） |
 | `picked` | 选了哪个，没选是 -1 |
 | `result` | 结算了的结果 `win`、`draw`、`loss`，没结算是 `""` |
 | `debug` | 结果是调试的赢、输这一回合（不开战，`battles` 里没有这一场）：对局记录的页面上这一行有调试的标记、没有"看战斗" |
@@ -257,7 +254,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `ops` | 这个回合做成了的每一步操作，按先后（见下） |
 | `battles` | 每次开战：选的第几个对手、双方的阵容（`enemy` 对手、`mine` 我方，单位同 `lineup`）、结果、财富的金币。战斗的过程不存，按阵容和标签重算（看战斗、重演） |
 
-**操作** `ops[]`：`op` 是方法名，`args` 是调用时的参数原样（位置是 `[区域, 下标]`，区域是 `hand`、`lineup`、`shop`）；操作针对的牌或天赋另记 id：`card`（买、卖、摆的牌（卖掉的可以是效果牌，得 0 金币），用掉的效果牌，选的牌）、`item`（选的牌来自哪个卡包）、`talent`（选的、删的天赋，天赋给的选牌）、`event`（选的、办的、放弃的事件，事件摆出来的选牌）。做成之后是存档点的那一笔带 `save: true`（`AdventureRun.is_save_point`：选定天赋、选定事件、事件办完或放弃）。没做成的操作不记。
+**操作** `ops[]`：`op` 是方法名，`args` 是调用时的参数原样（位置是 `[区域, 下标]`，区域是 `hand`、`lineup`、`shop`）；操作针对的牌或天赋另记 id：`card`（买、卖、摆的牌（卖掉的可以是效果牌，得 0 金币），用掉的效果牌，选的牌）、`source`（选的牌从哪来：卡包、天赋、置换的效果牌或事件）、`talent`（选的、删的天赋）、`event`（选的、办的、放弃的事件）。做成之后是存档点的那一笔带 `save: true`（`AdventureRun.is_save_point`：选定天赋、选定事件、事件办完或放弃）。没做成的操作不记。
 
 | 种类 | 操作 |
 |---|---|
