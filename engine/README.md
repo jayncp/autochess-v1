@@ -80,7 +80,8 @@ rust.simulate([([["tiger_man", ""]], [["vulture", "iron_sword"]])])  # [(2, 'wip
 - `simulate_ids(p1, p2, threads=0)`：按编号传 numpy 数组，形状 `(场数, 位置数 ≤7, 2)`，每格 `[角色编号, 装备编号]`，`-1` 表示空位、不带装备；编号见 `ids()`、`index(id)`。
   返回 `winner`、`reason`（0 = 全灭、1 = 连续无人阵亡）和双方幸存者的战斗力（`(场数, 7)`，后面补 0）四个数组。大批量时用它：省掉 Python 字符串的转换，快 5 倍以上。
 - `cross(mine, theirs)`：两批阵容（编号数组）两两对战的得分矩阵，胜 1、平 0.5、负 0。
-- `climb(...)`：数值试验的爬山（`tools/autochess_tools/balance/meta.py` 的 `Meta.climb` 调它，参数见 `autochess_engine.pyi`）：每个起点反复试几个变异，对一批带权重的对手得分不降就换过去。给了 `gold` 就按金币约束（期望花费不超过预算，觉醒的角色按 3 张原卡算；`balance/gold.py` 用）。
+- `climb(...)`：数值试验的爬山（`tools/autochess_tools/balance/meta.py` 的 `Meta.climb` 调它，参数见 `autochess_engine.pyi`）：每个起点反复试几个变异，对一批带权重的对手得分不降就换过去。给了 `gold` 就按金币约束（期望花费不超过预算，觉醒的角色按 3 张原卡算；`balance/gold.py` 用）；再给了 `plain` 就按价值约束（上阵人数的上限、装备的折算，不算期望花费；`balance/tiers.py` 用）。
+- `wealth(mine, theirs)`：每套对每套打一场，`mine` 这边得的财富（冒险的对手曲线的模拟用）。
 - `Prices(...)`：经济系统的期望花费（动态规划，和 `tools/autochess_tools/economy/model.py` 的 `Plan.cost` 一致），`costs(阵容要的卡)` 一次算一批。
 - 结算时释放 GIL、多核并行，结果顺序和输入一致；`threads` 为 0 时用全部核心。阵容或卡牌数据有误时报 `ValueError`。
 

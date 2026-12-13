@@ -51,7 +51,7 @@
 |---|---|
 | [roadmap.md](roadmap.md) | 路线图：接下来的安排、各阶段的细节、功能待办 |
 | [../PROCESS.md](../PROCESS.md) | 进度：做完的（每一件的计划和 issue）、进行中、留着的问题 |
-| [plans/](plans/) | 进行中和没做的计划，每个阶段开工前写一份，用户确认后开 issue。现在有：[plans/opponent-model.md](plans/opponent-model.md)（对手和奖励的模型，模拟阶段，等用户确认） |
+| [plans/](plans/) | 进行中和没做的计划，每个阶段开工前写一份，用户确认后开 issue。现在有：[plans/opponent-model.md](plans/opponent-model.md)（对手和奖励的模型：模拟的方法和结论）、[plans/opponent-model-dev.md](plans/opponent-model-dev.md)（把结论做进游戏的开发计划） |
 
 ## 存档（不再更新）
 
