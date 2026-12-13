@@ -128,10 +128,11 @@
 
 - 定下来的对手池和曲线在 `balance/adventure/`（`pool.json`、`curve.json`），`trial` 默认读它们；`run` 只要这两个文件。
 - `pool`、`fit` 还要各档的均衡阵容（`balance/runs/tiers/`，不进 git，约 60 MB）。没有了要重搜：118 档，集群上 100 多个核心要几个小时。
+- 给对手池加阵容用 `enrich`（`just balance enrich <命令>`）：`runs 对局.jsonl …`（对局里上场的）、`vary --count N`（池里的阵容改一两处）、`theme [--only 主题,…]`（按 5 个种族、7 个体系搜）各写一份候选（`--out`）；`add 候选.json …` 量强度分、并进池、按"来源 × 强度分的格子"削薄；`show` 看各来源各强度段有多少。主题搜出来的阵容玩家针对着好打，并进去之后要挪分：用新的池跑一批带 `--shadow` 的对局（记录里有每个对手的来源 `source`），比同一格里各来源和原有阵容的首次胜率，差写成 `{来源: 强度分}`，`shift 差.json` 减掉。`theme` 和对局放集群（12 个主题各一个进程，150 核十几分钟），别的本地就行。做完 `trial export` 重新导出，再跑三档难度复核通关率。
 - 卡牌数值改了强度分就不准了：重新量强度分（`trial pool`）、重新导出游戏的对手库（`trial export`）。小改动不用重定曲线。
 - 试玩之后调回合表的目标分：直接改 `data/adventure.json`，再跑 `trial export` 更新对手库（测试核对每个目标分附近两类都够）。
 - 一次 `run` 几百局在笔记本上几分钟（`--workers` 给一半核心，线程数的环境变量设成 1）；定曲线一轮要几千局，放集群。
-- 用到定下来的规则时的参数：`--bonus 2 --choose 3 --gear --mix 0.33 --set income=10 life=5`（中等 `life=4 mask=0.5 --harder 0.15`，困难 `life=3 mask=0.5 --harder 0.25`）。
+- 用到定下来的规则时的参数：`--bonus 2 --choose 3 --gear --mix 0.33 --set income=10 life=5`（中等 `life=4 mask=0.5 --harder 0.25`，困难 `life=3 mask=0.5 --harder 0.35`）。
 
 ## 数值试验
 

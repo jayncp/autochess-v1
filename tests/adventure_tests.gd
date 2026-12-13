@@ -83,7 +83,7 @@ func _test_formal_data() -> void:
 	_groups += 1
 	var library := RunConfig.load_opponents()
 	# 三档难度：生命、第 4 回合起对手的上调、对手的信息
-	var levels := {"easy": [5, 0.0, ["all"]], "medium": [4, 0.15, ["half"]], "hard": [3, 0.25, ["equip", "order", "half"]]}
+	var levels := {"easy": [5, 0.0, ["all"]], "medium": [4, 0.25, ["half"]], "hard": [3, 0.35, ["equip", "order", "half"]]}
 	_same(RunConfig.difficulties(), levels.keys(), "难度和先后")
 	for level in levels:
 		var rules := RunConfig.load_adventure(level)

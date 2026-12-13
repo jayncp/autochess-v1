@@ -8,8 +8,8 @@
   "talent_orders": [[3, 3, 1], [3, 1, 3], [1, 3, 3], [3, 2, 2], [2, 3, 2], [2, 2, 3]],
   "difficulties": {
     "easy": {"life": 5, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0, "talent_comp": 0, "mask": ["all"]},
-    "medium": {"life": 4, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0.15, "talent_comp": 0, "mask": ["half"]},
-    "hard": {"life": 3, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0.25, "talent_comp": 0, "mask": ["equip", "order", "half"]}
+    "medium": {"life": 4, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0.25, "talent_comp": 0, "mask": ["half"]},
+    "hard": {"life": 3, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0.35, "talent_comp": 0, "mask": ["equip", "order", "half"]}
   },
   "rounds": [
     {"weak": -28.0, "strong": -20.052, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},

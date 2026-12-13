@@ -151,6 +151,9 @@ class World:
         cards = self.cards
         found = json.loads(pool.read_text())
         self.curve = json.loads(curve.read_text())
+        names = found.get("source") or [KINDS[k] for k in found["kind"]]
+        self.source = {tuple(tuple(u) for u in x): name for x, name in zip(found["lineups"], names, strict=True)}
+        """池里每套阵容的来源（原有的均衡阵容、对局里的、变异的、各个主题）"""
         self.kinds = []  # 均衡的、凑出来的：各自按强度分排好的（分, 阵容, 出自第几回合）
         for kind in (0, 1):
             rows = sorted(
@@ -609,6 +612,7 @@ class Player:
             "refresh": self.rolls - before, "wealth": earned, "plain": [stars[(k, False)] for k in range(1, 6)],
             "awake": [stars[(k, True)] for k in range(1, 6)], "age": age, "lineup": [list(u) for u in lineup],
             "foe": self.value(rivals[pick]), "kind": [x[1] for x in drawn], "elite": elite,
+            "source": [world.source[x[0]] for x in drawn],
         })  # fmt: skip
         gain = earned
         if result == 1 and world.elite_take and r in ELITE:  # 精英：两个高级种族包和 10 金币
@@ -781,8 +785,10 @@ KINDS = ("meta", "built")
 """对手池里的 kind 0、1 在游戏里的名字：均衡的、凑出来的"""
 STRONG_BONUS = 2
 """游戏里强对手的金币是 STRONG_GOLD 的几倍（定曲线时的 --bonus）"""
-KEEP_EACH = 40
+KEEP_EACH = 150
 """导出：每个目标分、每一类最多留几套"""
+SAME = 2
+"""导出：角色完全一样（只是顺序、装备不同）的阵容，每个目标分、每一类最多留几套"""
 WIDTH = 0.15
 """抽对手时先取目标分上下这么多以内的，不到 FEW 套就把范围翻倍（游戏里同样：AdventureRun._draw_foe）"""
 FEW = 6
@@ -834,9 +840,36 @@ def write_rules(path: Path, rules: dict) -> None:
     path.write_text("{\n" + ",\n".join(blocks) + "\n}\n", encoding="utf-8")
 
 
+def spread(near: list[int], source: list[str], lineups: list, rng: random.Random) -> list[int]:
+    """从一批阵容（池里的下标）里留 KEEP_EACH 套：各个来源轮着取一套，角色完全一样的最多留 SAME 套。"""
+    groups: dict[str, list[int]] = {}
+    for i in near:
+        groups.setdefault(source[i], []).append(i)
+    for rows in groups.values():
+        rng.shuffle(rows)
+    same: Counter[tuple] = Counter()
+    kept: list[int] = []
+    while groups and len(kept) < KEEP_EACH:
+        for name in sorted(groups):
+            rows = groups[name]
+            while rows:
+                i = rows.pop()
+                key = tuple(sorted(c for c, _ in lineups[i]))
+                if same[key] < SAME:
+                    same[key] += 1
+                    kept.append(i)
+                    break
+            if not rows:
+                del groups[name]
+            if len(kept) == KEEP_EACH:
+                break
+    return kept
+
+
 def export(args: argparse.Namespace) -> None:
     """导出游戏的对手库 data/opponents.json：对手池里只留回合表用得到的强度分附近的。
-    每个目标分、每一类：先取上下 WIDTH 以内的（不到 FEW 套就翻倍），再随机留 KEEP_EACH 套；去掉重复，按强度分排。
+    每个目标分、每一类：先取上下 WIDTH 以内的（不到 FEW 套就翻倍），再留 KEEP_EACH 套：各个来源（池的 source：
+    原有的均衡阵容、对局里的、变异的、各个主题）轮着取，角色完全一样的最多留 SAME 套；去掉重复，按强度分排。
     --rounds：先把曲线（--curve）的强度分和强对手的金币写进回合表 data/adventure.json。"""
     rules_path = GAME / "adventure.json"
     rules = json.loads(rules_path.read_text())
@@ -847,6 +880,7 @@ def export(args: argparse.Namespace) -> None:
             info["gold"] = upto(STRONG_GOLD, r) * STRONG_BONUS
         write_rules(rules_path, rules)
     found = json.loads(args.pool.read_text())
+    source = found.get("source") or [KINDS[k] for k in found["kind"]]
     cards = GoldCards(TEMPLATES, economy=True)
     kinds: list[tuple[np.ndarray, list[int]]] = []
     for kind in (0, 1):
@@ -862,8 +896,7 @@ def export(args: argparse.Namespace) -> None:
             if hi - lo >= FEW or (lo == 0 and hi == len(scores)):
                 break
             width *= 2
-        near = index[lo:hi]
-        keep.update(rng.sample(near, min(len(near), KEEP_EACH)))
+        keep.update(spread(index[lo:hi], source, found["lineups"], rng))
     rows = []
     for i in sorted(keep, key=lambda i: (found["rating"][i], i)):
         lineup = tuple((int(c), int(e)) for c, e in found["lineups"][i])
