@@ -156,7 +156,7 @@ func run(manager: Node) -> void:
 	await _frames(4)
 	await runner.shot("adv_pack_two")
 	# 天赋给的"几张里选 1 张"一次拿 2 张
-	run.player.pending_cards[-1] = {"kind": "pick", "talent": "t085", "cards": ["tiger", "porcupine", "alpha_wolf"], "gain": 2}
+	run.player.pending_cards[-1] = {"kind": "pick", "source": "t085", "cards": ["tiger", "porcupine", "alpha_wolf"], "gain": 2}
 	run.player.pool.take("alpha_wolf")
 	page.refresh()
 	await _frames(4)

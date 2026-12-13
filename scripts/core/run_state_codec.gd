@@ -4,7 +4,7 @@ class_name RunStateCodec
 ## 格式的版本是 RunState.VERSION，字段见 docs/design/save-data.md。
 
 
-## 全部状态（含牌库和玩家的随机数、按玩家存的数），可以直接写成 JSON。设定（RunConfig）不在里面，读的时候另给；
+## 全部状态（含牌库和玩家的随机数），可以直接写成 JSON。设定（RunConfig，含经济规则）不在里面，读的时候另给；
 ## 天赋一直生效的（改数的条目、金币的下限、不能做的操作）不在里面，读的时候按设定里的天赋现算
 static func to_dict(state: RunState) -> Dictionary:
 	return {
@@ -13,11 +13,9 @@ static func to_dict(state: RunState) -> Dictionary:
 		"gold": state.gold,
 		"xp": state.xp,
 		"level": state.level,
-		"economy": state.economy.duplicate(true),
 		"debt": state.debt,
 		"pool": state.pool.to_dict(),
 		"shop": state.shop.duplicate(),
-		"shop_stock": state.shop_stock.duplicate(),
 		"locked": state.locked,
 		"free_refreshes": state.free_refreshes,
 		"hand": state.hand.duplicate(true),
@@ -46,11 +44,9 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
 	state.gold = d.gold
 	state.xp = d.xp
 	state.level = d.level
-	state.economy = data.economy.duplicate(true)  # 经济规则里的数照原样（概率的权重是小数）
 	state.debt = d.debt
 	state.pool = CardPool.from_dict(data.pool)
 	state.shop = d.shop
-	state.shop_stock = d.shop_stock
 	state.locked = d.locked
 	state.free_refreshes = d.free_refreshes
 	state.hand = d.hand
@@ -102,12 +98,12 @@ static func unknown(data: Dictionary, talents: Dictionary, events: Dictionary) -
 	var event_ids := []
 	for offer in data.pending_cards:
 		cards.append_array(offer.cards)
-		if offer.kind == "pack" and not ItemDB.has(offer.item) or offer.kind == "swap" and not (ItemDB.has(offer.item) or events.has(offer.item)):
-			found.append(offer.item)
+		if offer.kind == "pack" and not ItemDB.has(offer.source) or offer.kind == "swap" and not (ItemDB.has(offer.source) or events.has(offer.source)):
+			found.append(offer.source)
 		elif offer.kind == "pick":
-			talent_ids.append(offer.talent)
+			talent_ids.append(offer.source)
 		elif offer.kind == "event":
-			event_ids.append(offer.event)
+			event_ids.append(offer.source)
 	for offer in data.pending_events:
 		event_ids.append_array(offer.offer + ([offer.event] if offer.event != "" else []))
 	for entry in data.event_log:

@@ -242,7 +242,7 @@ func _test_change() -> void:
 	state.lineup_slots[0].tags.append({"kind": "strength", "amount": 5, "source": "x"})
 	var out := state.event_step(0, [[L, 0]])
 	var offer := state.card_offer()
-	_same([offer.kind, offer.item, offer.cards.size(), state.gold], ["swap", "change", 3, 50], "变化摆出三张、不收钱")
+	_same([offer.kind, offer.source, offer.cards.size(), state.gold], ["swap", "change", 3, 50], "变化摆出三张、不收钱")
 	_check(offer.cards.all(func(id): return CardDB.is_awakened(id) and CardDB.card(id).star == 3 and id != "minotaur_awakened"),
 		"觉醒的换成同星级的觉醒版：%s" % [offer.cards])
 	_same([state.can_event_option(0), state.event_step(0, [[L, 0]]).reason], ["pending_cards", "pending_cards"], "三张没选之前不能办下一步")
@@ -279,7 +279,7 @@ func _test_smelt() -> void:
 	_same(state.can_event_step(0, [[L, 0], [H, 3]]), "invalid", "角色和装备不能一起熔炼")
 	var out := state.event_step(0, [[L, 0], [H, 0]])
 	var offer := state.card_offer()
-	_same([_values(out.events, "lose", "card"), offer.kind, offer.event, state.gold], [["soldier", "tiger"], "event", "smelt", 50], "两张回牌库，摆出高 1 星的")
+	_same([_values(out.events, "lose", "card"), offer.kind, offer.source, state.gold], [["soldier", "tiger"], "event", "smelt", 50], "两张回牌库，摆出高 1 星的")
 	_check(offer.cards.size() == 3 and offer.cards.all(func(id): return CardDB.card(id).type == "character" and CardDB.card(id).star == 2), "三张 2★ 角色：%s" % [offer.cards])
 	_same([state.hand.size(), RunState.equip_id(state.hand[-1])], [4, ""], "场上的角色带的装备回手牌")
 	_same(state.can_event_step(0, [[H, 2], [H, 3]]), "pending_cards", "三张没选之前不能办下一步")

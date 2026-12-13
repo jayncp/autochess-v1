@@ -411,7 +411,7 @@ func choose_pending(i: int, to := []) -> bool:
 	if i >= board.pending_cards.size():
 		return false
 	var head := state.card_offer()
-	var from_event: bool = head.get("kind", "") == "event" or head.get("kind", "") == "swap" and EventDB.has(head.get("item", ""))
+	var from_event: bool = head.get("kind", "") == "event" or head.get("kind", "") == "swap" and EventDB.has(head.get("source", ""))
 	board.gain_origin = board.pending_cards[i].position
 	var done := apply(state.choose_card(i, to))
 	board.gain_origin = size / 2

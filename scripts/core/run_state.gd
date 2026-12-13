@@ -24,10 +24,10 @@ extends RefCounted
 ## 待选的东西（docs/design/adventure.md 4.2、第 5 节、第 7 节）：等玩家决定的事，分三样存，互不影响：
 ## - 待选的天赋 pending_talents：排队，先来的先选（单人里同一时间最多一个）。3 个位置，每个位置上面一张明的、下面盖着的；
 ##   discard_talent 删掉最上面那张，choose_talent 选最上面那张。没选时别的操作照常（商店也能用），只是不能选对手、开战；
-## - 待选的牌 pending_cards：后来的在上面，先选最上面的（choose_card）。四种：
+## - 待选的牌 pending_cards：后来的在上面，先选最上面的（choose_card）。四种（source 是它从哪来：卡包、天赋、效果牌或事件的 id）：
 ##   - pack：打开了的卡包摆出来的几张；
 ##   - pick：天赋给的"从几张里选 1 张"（拿 gain 张）；
-##   - swap：置换（效果牌对着一个角色用了之后摆出的几张同星级的，选中的原地换掉它；事件"变化"也是它，item 是事件的 id）。
+##   - swap：置换（效果牌对着一个角色用了之后摆出的几张同星级的，选中的原地换掉它；事件"变化"也是它，source 是事件的 id）。
 ##     被置换的那一项（角色身上的装备也行）带着 SWAPPING 的标记，搬动照常（标记跟着走），不能卖、不参与合成，选完去掉标记；
 ##   - event：事件给的"几张里选 1 张"（熔炼）。
 ##   没选完时商店用不了（刷新、买、锁定），摆阵、卖、升级、用效果牌照常。
@@ -93,16 +93,16 @@ extends RefCounted
 ## - use {card, from, cards, at}：用掉手牌 from 的效果牌 card；卡包是打开，cards 是摆出来的几张（放在待选的牌的最上面），
 ##   对着目标用的 at 是目标（去掉这张效果牌之后的位置），别的效果牌没有这两项；之后是它做的事（升级、卖出、复制的 gain、
 ##   变掉的 replace、打标签的 tag、置换摆出来的 offer）
-## - choose {kind, index, card, item | talent | event}：选了待选的第 index 个。卡包（pack）：item 是哪个卡包，card 是选中的牌，
-##   之后是它的 gain（放到场上、手牌里某处时同从商店拖：gain，装备是 gain 和 equip，被换下的 move、unequip），其余放回牌库；天赋给的（pick）：talent 是哪条天赋，之后是 gain（几张）；置换（swap）：item 是哪张效果牌
-##   （或哪个事件），之后是被置换的那张的 replace；事件给的（event）：event 是哪个事件，之后是 gain；
-##   天赋（talent）：talent 是选中的天赋，之后是它的 talent 和拿到时的效果，其余放回天赋池；
-##   事件（kind 是 event、没有 card）：event 是选中的事件，之后是选定时做的事（魔鬼交易的代价和奖励），不用办的接着是 event_end
+## - choose {kind, index, card, source}：选了待选的牌的第 index 张（source 同待选的那一项）。卡包（pack）：card 是选中的牌，
+##   之后是它的 gain（放到场上、手牌里某处时同从商店拖：gain，装备是 gain 和 equip，被换下的 move、unequip），其余放回牌库；
+##   天赋给的（pick）：之后是 gain（几张）；置换（swap）：之后是被置换的那张的 replace；事件给的（event）：之后是 gain；
+##   choose {kind, index, talent | event}：选了天赋（talent）：talent 是选中的天赋，之后是它的 talent 和拿到时的效果，其余放回天赋池；
+##   选了事件（kind 是 event、没有 card）：event 是选中的事件，之后是选定时做的事（魔鬼交易的代价和奖励），不用办的接着是 event_end
 ## - event_step {event, option, at, cost}：事件办了一步：第 option 个选项，at 是目标的位置（几个），cost 花了多少；之后是它做的事，
 ##   办够了接着是 event_end
 ## - event_end {event, end}：事件处理完了：done 办过（哪怕只办了一步；不用办的选了就是）、skip 一步都没办就放弃了
 ## - offer {kind, …}：来了一项待选的。天赋 {kind: talent, stage, quality, slots}（排进待选的天赋；slots 每个位置 [明的, 盖着的]，
-##   界面只能给玩家看明的）；天赋给的 {kind: pick, talent, cards}、置换 {kind: swap, item, at, cards}、事件给的 {kind: event, event, cards}
+##   界面只能给玩家看明的）；天赋给的 {kind: pick, source, cards}、置换 {kind: swap, source, at, cards}、事件给的 {kind: event, source, cards}
 ##   （放在待选的牌的最上面）；事件 {kind: event, events}（排进待处理的事件）
 ## - discard {index, talent, next}：删掉第 index 个位置最上面的天赋（这一局移除），next 是露出来的那张（没有是 ""）
 ## - talent {talent, source}：拿到一条天赋（source 是来源 {kind, id}，见 talents；自己选的是 {}）
@@ -177,9 +177,6 @@ var turn := 0
 var gold := 0
 var xp := 0
 var level := 1
-## 按玩家存的数：开局时从设定里复制的经济规则（data/economy.json 的字段），规则只读这一份。现在没有东西改它
-## （天赋改数走改数的条目 modifiers），只是跟着存档存着（PROCESS.md"留着的问题"：下次升 VERSION 时去掉）
-var economy := {}
 ## 下面三项由天赋现算（TalentEngine.rebuild），不存档：
 ## 金币的下限：花完不能低于它（平时 0，透支的天赋让它小于 0）
 var gold_floor := 0
@@ -194,8 +191,6 @@ var debt := false
 var pool: CardPool
 ## 商店：角色格在前、装备格在后，每格是卡牌 id 或 ""（买走了、刷不出）
 var shop: Array = []
-## 这一批刷出来时每格这种牌在牌库里的张数（含商店里的，买了不变）。界面不用了（"▮B/C"的 B 是 stock），下次升 VERSION 时去掉
-var shop_stock: Array = []
 var locked := false
 ## 免费刷新的次数，手动刷新时先用它
 var free_refreshes := 0
@@ -208,9 +203,9 @@ var life := 0
 var max_life := 0
 ## 待选的天赋（见文件开头）：排队，第一项是现在要选的；每项 {stage: 第几次, quality, slots: 3 个位置，每个 [最上面的, 下面的]}
 var pending_talents: Array = []
-## 待选的牌（见文件开头）：后来的在后面，最后一项是现在要选的；
-## 卡包 {kind: "pack", item: 卡包 id, cards: 摆出来的几张}；天赋给的 {kind: "pick", talent, cards, gain: 选中的拿几张}；
-## 置换 {kind: "swap", item: 效果牌或事件的 id, cards}；事件给的 {kind: "event", event, cards}
+## 待选的牌（见文件开头）：后来的在后面，最后一项是现在要选的；每项 {kind, source: 从哪来, cards: 摆出来的几张}：
+## 卡包 {kind: "pack", source: 卡包 id}；天赋给的 {kind: "pick", source: 天赋 id, gain: 选中的拿几张}；
+## 置换 {kind: "swap", source: 效果牌或事件的 id}；事件给的 {kind: "event", source: 事件 id}
 var pending_cards: Array = []
 ## 待处理的事件（见文件开头）：排队，第一项是现在的；每项 {offer: [两个事件的 id], event: 选了哪个（没选是 ""）, steps: 办了几步}
 var pending_events: Array = []
@@ -237,8 +232,7 @@ var on_op := Callable()
 
 func _init(run_config: RunConfig) -> void:
 	config = run_config
-	economy = config.economy.duplicate(true)
-	gold = int(economy.start_gold)
+	gold = int(config.economy.start_gold)
 	pool = CardPool.new(config.full_pool(), hash([config.rng_seed, "pool"]))
 	rng.seed = hash([config.rng_seed, "player"])
 	var ids := {}
@@ -309,7 +303,7 @@ func sell_price(id: String) -> int:
 
 ## 手动刷新一次的价格；有免费次数时是 0
 func refresh_cost() -> int:
-	return 0 if free_refreshes > 0 else stat("refresh_cost", int(economy.refresh))
+	return 0 if free_refreshes > 0 else stat("refresh_cost", int(config.economy.refresh))
 
 
 ## 升一级的价格：升到下一级还差的经验（1 金币 1 点）；满级是 0
@@ -324,21 +318,21 @@ func xp_needed() -> int:
 
 ## 从 lv 级升到下一级要的经验（满级是 0；概率表用）
 func xp_to_next(lv: int) -> int:
-	return 0 if lv >= MAX_LEVEL else stat("xp_to_%d" % (lv + 1), int(economy.xp[lv - 1]))
+	return 0 if lv >= MAX_LEVEL else stat("xp_to_%d" % (lv + 1), int(config.economy.xp[lv - 1]))
 
 
 ## 进入下一回合时的利息（按现在手里的金币）：每满 interest_step 给 1 个，不超过上限
 func interest() -> int:
-	return stat("interest", mini(floori(maxi(gold, 0) / float(economy.interest_step)), interest_cap()))
+	return stat("interest", mini(floori(maxi(gold, 0) / float(config.economy.interest_step)), interest_cap()))
 
 
 func interest_cap() -> int:
-	return stat("interest_cap", int(economy.interest_cap))
+	return stat("interest_cap", int(config.economy.interest_cap))
 
 
 ## 利息到了第几档（不超过上限；界面的利息金币亮几枚）
 func interest_tier() -> int:
-	return mini(floori(maxi(gold, 0) / float(economy.interest_step)), interest_cap())
+	return mini(floori(maxi(gold, 0) / float(config.economy.interest_step)), interest_cap())
 
 
 ## 一档给几个利息（平时 1；利息翻倍的天赋是 2，界面上每枚利息金币画成叠着的两枚）
@@ -350,18 +344,18 @@ func interest_per_tier() -> int:
 func interest_progress() -> float:
 	if interest_tier() >= interest_cap():
 		return 0.0
-	var step := float(economy.interest_step)
+	var step := float(config.economy.interest_step)
 	return (maxi(gold, 0) - interest_tier() * step) / step
 
 
 ## 每回合给的金币
 func round_gold() -> int:
-	return stat("round_gold", int(economy.round_gold))
+	return stat("round_gold", int(config.economy.round_gold))
 
 
 ## 每回合给的经验（满级不再给）
 func round_xp() -> int:
-	return 0 if level >= MAX_LEVEL else stat("round_xp", int(economy.round_xp))
+	return 0 if level >= MAX_LEVEL else stat("round_xp", int(config.economy.round_xp))
 
 
 ## 上阵人数：解锁了队列的前几格
@@ -371,7 +365,7 @@ func slots() -> int:
 
 ## lv 级的上阵人数（概率表用）
 func slots_at(lv: int) -> int:
-	return clampi(stat("slots", int(economy.slots[lv - 1])), 0, LINEUP_SIZE)
+	return clampi(stat("slots", int(config.economy.slots[lv - 1])), 0, LINEUP_SIZE)
 
 
 ## 第 i 个卡位（从 0 数）几级解锁（按现在的上阵人数的算法）；到满级也解锁不了是 0
@@ -391,7 +385,7 @@ func shop_odds() -> Array:
 ## 高过满级的每一级，5★ 的概率再加 OVER_LEVEL_5STAR（别的星级按比例少）
 func odds_at(lv: int) -> Array:
 	var shifted := lv + stat("shop_level", 0)
-	var row: Array = economy.odds[clampi(shifted, 1, MAX_LEVEL) - 1]
+	var row: Array = config.economy.odds[clampi(shifted, 1, MAX_LEVEL) - 1]
 	var odds := []
 	for star in 5:
 		odds.append(weight(ODDS[star], row[star]))
@@ -866,7 +860,7 @@ func use(i: int, at := []) -> Outcome:
 			var cards := pool.draw_distinct(def.count, CardPool.card_filter(def.filter), func(c): return float(stars[CardDB.card(c).star - 1]))
 			for c in cards:
 				pool.take(c)
-			pending_cards.append({"kind": "pack", "item": id, "cards": cards})
+			pending_cards.append({"kind": "pack", "source": id, "cards": cards})
 			used["cards"] = cards.duplicate()
 		"level":
 			level += 1
@@ -909,15 +903,7 @@ func choose_card(index: int, to := []) -> Outcome:
 	for c in head.cards:
 		pool.put(CardDB.base_id(c), _copies(c))
 	var card: String = head.cards[index]
-	var chosen := {"type": "choose", "kind": head.kind, "index": index, "card": card}
-	match head.kind:
-		"pack", "swap":
-			chosen["item"] = head.item
-		"pick":
-			chosen["talent"] = head.talent
-		"event":
-			chosen["event"] = head.event
-	var events: Array = [chosen]
+	var events: Array = [{"type": "choose", "kind": head.kind, "index": index, "card": card, "source": head.source}]
 	var marked := swapping_at()
 	var count: int = head.get("gain", 1)
 	if head.kind == "swap" and marked:
@@ -1184,7 +1170,7 @@ func _event_ready(option: int) -> String:
 	if _event_option(option).is_empty():
 		return "invalid"
 	var id: String = head.event
-	if pending_cards.any(func(o): return o.kind == "swap" and o.item == id or o.kind == "event" and o.event == id):
+	if pending_cards.any(func(o): return o.kind in ["swap", "event"] and o.source == id):
 		return "pending_cards"
 	return ""
 
@@ -1373,13 +1359,12 @@ func _refill(only := 0) -> void:
 	shop = []
 	var odds := shop_odds()
 	for type in CardDB.TYPES:
-		for i in int(economy.shop[type]):
+		for i in int(config.economy.shop[type]):
 			var star := only if only > 0 else pool.draw_table(odds, func(s): return pool.has_any(CardPool.card_filter({"type": type, "star": s + 1}))) + 1
 			var id := pool.draw(CardPool.card_filter({"type": type, "star": star})) if star > 0 else ""
 			if id != "":
 				pool.take(id)
 			shop.append(id)
-	shop_stock = shop.map(func(id): return pool.left(id) + shop.count(id) if id != "" else 0)
 
 
 ## 得到经验，够了自动升级（可以连升几级）

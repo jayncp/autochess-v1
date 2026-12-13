@@ -423,12 +423,12 @@ func _on_op(op: String, args: Array, events: Array) -> void:
 		_save()
 
 
-## 记一笔：操作名、参数，操作针对的牌、天赋或事件（第一件事里的 card、talent、item、event：买的、卖的、摆的牌，用的效果牌，
-## 选的牌和哪个卡包，选的、删的天赋，选的、办的事件）。返回记下的这一笔
+## 记一笔：操作名、参数，操作针对的牌、天赋或事件（第一件事里的 card、talent、event、source：买的、卖的、摆的牌，用的效果牌，
+## 选的牌和它从哪来（卡包、天赋、置换、事件），选的、删的天赋，选的、办的事件）。返回记下的这一笔
 func _add(op: String, args: Array, events: Array) -> Dictionary:
 	var entry := {"op": op, "args": args.duplicate(true)}
 	if events:
-		for key in ["card", "talent", "item", "event"]:
+		for key in ["card", "talent", "event", "source"]:
 			var id = events[0].get(key)
 			if id is String and id != "":
 				entry[key] = id
@@ -488,8 +488,8 @@ func _summarize(round: Dictionary) -> void:
 	round.event.event = info.event
 	round.event.end = info.end
 	round.event.steps = int(info.steps)
-	var opened := effective(round.ops).filter(func(entry): return entry.op == "choose_card" and ItemDB.has(entry.get("item", "")))
-	round.packs = opened.filter(func(entry): return ItemDB.item(entry.item).kind == "pack").map(func(entry): return {"item": entry.item, "card": entry.card})
+	var opened := effective(round.ops).filter(func(entry): return entry.op == "choose_card" and ItemDB.has(entry.get("source", "")))
+	round.packs = opened.filter(func(entry): return ItemDB.item(entry.source).kind == "pack").map(func(entry): return {"item": entry.source, "card": entry.card})
 
 
 ## 写 current.json

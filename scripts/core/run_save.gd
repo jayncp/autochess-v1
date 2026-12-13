@@ -6,15 +6,16 @@ class_name RunSave
 ## 或者战斗规则的版本（BattleSim.VERSION）不一样，这一局不能继续，由界面提示后 clear()。
 ## 数据用宽松的规则：这一局里的卡、天赋、效果牌有认不得的（AdventureRun.unknown）才作废，按来自旧版本（old）提示；只是数值变了的接着打。
 
-const VERSION := 1
+## 文件的格式（2：去掉"第几次打这个对手"）
+const VERSION := 2
 
 ## 文件路径；测试和截图改成各自的文件
 static var path := "user://run.json"
 
 
-## 写一个存档点：AdventureRun 的全部状态（to_dict）和"第几次打这个对手"
-static func write(run: Dictionary, attempt: int) -> void:
-	var data := {"version": VERSION, "battle_version": BattleSim.VERSION, "attempt": attempt, "run": run}
+## 写一个存档点：AdventureRun 的全部状态（to_dict）
+static func write(run: Dictionary) -> void:
+	var data := {"version": VERSION, "battle_version": BattleSim.VERSION, "run": run}
 	JsonIO.write(path, JSON.stringify(data, "\t").to_utf8_buffer(), true)
 
 
@@ -36,19 +37,14 @@ static func load_run() -> AdventureRun:
 		return null
 	var data: Dictionary = loaded[1]
 	var run := AdventureRun.from_dict(data.run, RunConfig.for_saved(data.run))
-	run.attempt = int(data.attempt)
 	run.persist = true
 	return run
 
 
-## 存着的一局的概要（入口的对话框用，不放进 AdventureRun.current）：AdventureRun.summary() 加上"第几次"；不能继续时是 {}
+## 存着的一局的概要（入口的对话框用，不放进 AdventureRun.current）：AdventureRun.summary()；不能继续时是 {}
 static func summary() -> Dictionary:
 	var run := load_run()
-	if run == null:
-		return {}
-	var info := run.summary()
-	info.attempt = run.attempt
-	return info
+	return run.summary() if run else {}
 
 
 ## 删掉存档（一局结束、放弃、不能继续时）
@@ -79,10 +75,9 @@ static func _load() -> Array:
 	return ["", data]
 
 
-## 读一个存档文件：不存在、不是合法的 JSON、缺字段时返回 null（现在只有版本 1，没有升级代码）
+## 读一个存档文件：不存在、不是合法的 JSON、缺字段时返回 null（不升级：旧格式的一局由对局状态的版本挡掉）
 static func _read(file_path: String) -> Variant:
 	var data = JsonIO.read_versioned(file_path)
-	if data == null or not (data.get("battle_version") is float and data.get("attempt") is float and data.get("run") is Dictionary
-			and data.run.get("player") is Dictionary):
+	if data == null or not (data.get("battle_version") is float and data.get("run") is Dictionary and data.run.get("player") is Dictionary):
 		return null
 	return data

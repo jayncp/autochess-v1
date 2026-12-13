@@ -82,8 +82,6 @@ var rng := RandomNumberGenerator.new()
 var event_rng := RandomNumberGenerator.new()
 ## 这一局结束了没有：""、out、clear、stop
 var end := ""
-## 这是第几次打这个对手（开战时加一，选定对手时清零）。在存档文件里，不在状态里：重来不退回
-var attempt := 0
 ## 打完还没结算的这一场：{foe, result, fortune, sim}，sim 是 BattleSim.simulate 的结果（界面拿去回放）；没有是 {}。不存
 var fight := {}
 ## 存档点要不要写存档文件（RunSave）
@@ -349,12 +347,11 @@ func pick_opponent(i: int) -> RunState.Outcome:
 	if why:
 		return RunState.Outcome.new(why)
 	picked = i
-	attempt = 0
 	_save()
 	return _done("pick_opponent", [i], [{"type": "pick", "foe": i}])
 
 
-## 开战：用 BattleSim 算出结果和事件日志（fight.sim，界面拿去回放；对手是第 1 方）。不存档，只把"第几次"写进存档文件
+## 开战：用 BattleSim 算出结果和事件日志（fight.sim，界面拿去回放；对手是第 1 方）。不存档
 func battle() -> RunState.Outcome:
 	var why := can_battle()
 	if why:
@@ -363,8 +360,6 @@ func battle() -> RunState.Outcome:
 	var sim := BattleSim.simulate(foe_lineup(picked), player.lineup())
 	var result: String = RESULTS[sim.winner]
 	fight = {"foe": picked, "result": result, "fortune": int(sim.wealth[1]), "sim": sim}
-	attempt += 1
-	_write()
 	return _done("battle", [], [{"type": "battle", "foe": picked, "result": result, "fortune": fight.fortune}])
 
 
@@ -464,7 +459,7 @@ func _settle() -> Array:
 
 # ---- 存和读 ----
 
-## 全部状态，可以直接写成 JSON（"第几次"不在里面，见 attempt）
+## 全部状态，可以直接写成 JSON
 func to_dict() -> Dictionary:
 	return {
 		"seed": str(config.rng_seed),
@@ -515,7 +510,6 @@ func _start_round() -> RunState.Outcome:
 			events.append_array(player.offer_events(ids).events)
 	foes = _draw_elite() if elite_event() != "" else _draw_foes()
 	picked = -1
-	attempt = 0
 	events.append({"type": "foes", "foes": foes.duplicate(true)})
 	_save()
 	return RunState.Outcome.new("", events)
@@ -630,12 +624,8 @@ func is_save_point(op: String) -> bool:
 ## 存档点（进入回合、选定对手，玩家的操作里 is_save_point 的那几步）：记下全部状态，要写文件就写
 func _save() -> void:
 	snapshot = to_dict()
-	_write()
-
-
-func _write() -> void:
 	if persist:
-		RunSave.write(snapshot, attempt)
+		RunSave.write(snapshot)
 
 
 ## 流程的一个操作做成了：告诉 on_op，返回 Outcome

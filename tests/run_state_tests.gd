@@ -237,7 +237,7 @@ func _test_rounds() -> void:
 	state.gold = 50
 	state.modifiers = [{"stat": "interest_cap", "op": "set", "value": 4}, {"stat": "interest", "op": "mul", "value": 2}]
 	_same([state.interest(), state.interest_per_tier()], [8, 2], "利息上限提高到 4、利息翻倍（一档 2 个）")
-	state.economy.interest_step = 5
+	state.config.economy.interest_step = 5
 	state.modifiers = []
 	state.gold = 7
 	_same(state.interest(), 1, "利息的档改成每 5 金币 1 个（改按玩家存的数）")
@@ -268,7 +268,6 @@ func _test_refresh() -> void:
 			break
 	# 1 级的 1★ 角色只有 tiger、soldier 各 3 张：两格摆着 2 张，每次都先放回再抽，不会越抽越少
 	_conserved(state, "刷新 30 次之后")
-	_same(state.shop_stock.slice(0, 2).map(func(n): return n >= 2), [true, true], "牌库的张数含商店里的")
 	state.level = 2  # 1★、2★ 各半
 	# 1★ 角色都被买走了：商店的角色格买空，牌库里一张不剩
 	state.shop[0] = ""
@@ -344,13 +343,12 @@ func _test_buy() -> void:
 	while CardDB.card(state.shop[0]).star != 2:
 		state.refresh()
 	var id: String = state.shop[0]
-	var stock := state.shop_stock.duplicate()
 	state.gold = 1
 	_same([state.buy_cost(id), state.can_buy(0), state.buy(0).reason, state.shop[0], state.gold, state.hand], [2, "no_gold", "no_gold", id, 1, []], "钱不够不买")
 	state.gold = 5
 	var out := state.buy(0)
 	_same(out.events, [{"type": "buy", "slot": 0, "card": id, "cost": 2}, {"type": "gain", "card": id, "to": [RunState.HAND, 0]}], "买")
-	_same([state.gold, state.shop[0], state.hand, state.shop_stock], [3, "", [_item(id)], stock], "买走的格子空着，牌库的张数不变")
+	_same([state.gold, state.shop[0], state.hand], [3, "", [_item(id)]], "买走的格子空着")
 	_same([state.buy(0).reason, state.can_buy(9)], ["empty", "empty"], "空格、没有的格子不能买")
 	state.blocked = ["buy"]
 	_same(state.buy(1).reason, "blocked", "不能购买的回合")
@@ -736,7 +734,7 @@ func _test_save() -> void:
 	_groups += 1
 	var state := _state(31)
 	state.gold = 40
-	state.economy.interest_step = 5
+	state.config.economy.interest_step = 5
 	state.free_refreshes = 2
 	state.set_locked(true)
 	state.buy(0)

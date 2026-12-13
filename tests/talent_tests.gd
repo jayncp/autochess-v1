@@ -292,7 +292,7 @@ func _test_pending_both() -> void:
 		var log := []
 		log.append(_json(s.discard_talent(at.call(s, "other")).events))
 		log.append(_json(s.choose_talent(at.call(s, "pick")).events))
-		log.append([s.pending_cards.map(func(p): return p.kind), s.card_offer().get("talent", "")])
+		log.append([s.pending_cards.map(func(p): return p.kind), s.card_offer().get("source", "")])
 		log.append(_json(s.choose_card(1).events))
 		log.append(_json(s.choose_card(0).events))
 		return log
@@ -586,7 +586,7 @@ func _test_cards() -> void:
 	_conserved(state, "摆着等选")
 	var card: String = head.cards[1]
 	out = state.choose_card(1)
-	_same([out.events[0].talent, _values(out.events, "gain", "card"), state.pending_cards], ["pick", [card, card], []], "选一张拿 2 张")
+	_same([out.events[0].source, _values(out.events, "gain", "card"), state.pending_cards], ["pick", [card, card], []], "选一张拿 2 张")
 	_conserved(state, "选完")
 	state = _tstate({"pick": _t([{"when": "now", "do": "pick", "filter": {"type": "character", "star": 2}, "count": 3, "awakened": true}])})
 	_take(state, "pick")

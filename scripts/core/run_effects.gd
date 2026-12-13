@@ -222,8 +222,8 @@ static func _do_pick(state: RunState, ctx: Context, e: Dictionary) -> Array:
 		var id: String = CardDB.awakened_id(c) if awakened else c
 		state.pool.take(c, state._copies(id))
 		shown.append(id)
-	state.pending_cards.append({"kind": "pick", "talent": ctx.source, "cards": shown, "gain": e.get("gain", DEFAULTS.gain)})
-	return [{"type": "offer", "kind": "pick", "talent": ctx.source, "cards": shown.duplicate()}]
+	state.pending_cards.append({"kind": "pick", "source": ctx.source, "cards": shown, "gain": e.get("gain", DEFAULTS.gain)})
+	return [{"type": "offer", "kind": "pick", "source": ctx.source, "cards": shown.duplicate()}]
 
 
 ## 刷一次商店，都是 star 星（不算刷新）
@@ -433,8 +433,8 @@ static func _act_swap(state: RunState, e: Dictionary, at: Array, source: String)
 		state.pool.take(c, state._pooled(id))
 		shown.append(id)
 	item[RunState.SWAPPING] = true
-	state.pending_cards.append({"kind": "swap", "item": source, "cards": shown})
-	return [{"type": "offer", "kind": "swap", "item": source, "at": at, "cards": shown.duplicate()}]
+	state.pending_cards.append({"kind": "swap", "source": source, "cards": shown})
+	return [{"type": "offer", "kind": "swap", "source": source, "at": at, "cards": shown.duplicate()}]
 
 
 ## 熔炼（事件，pair）：两张同类型、同星级的牌换成高 1 星的 count 选 1：两张回牌库（角色身上的装备卸掉，角色留着），
@@ -458,8 +458,8 @@ static func _act_smelt(state: RunState, e: Dictionary, at: Array, source: String
 	var cards := state.pool.draw_distinct(e.count, CardPool.card_filter({"type": card.type, "star": card.star + 1}))
 	for c in cards:
 		state.pool.take(c)
-	state.pending_cards.append({"kind": "event", "event": source, "cards": cards})
-	events.append({"type": "offer", "kind": "event", "event": source, "cards": cards.duplicate()})
+	state.pending_cards.append({"kind": "event", "source": source, "cards": cards})
+	events.append({"type": "offer", "kind": "event", "source": source, "cards": cards.duplicate()})
 	return events
 
 

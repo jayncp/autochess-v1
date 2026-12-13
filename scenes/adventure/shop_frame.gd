@@ -93,7 +93,7 @@ func layout(x0: float, econ_rect: Rect2, touch: bool) -> void:
 	var x := left + PAD.x + (room - count * card_w - (count - 1) * gap) / 2
 	var top := shop_rect.position.y + PAD.top + (shop_h - PAD.top - PAD.bottom - offer_h) / 2
 	var centers := []
-	var characters := int(state.economy.shop.character)
+	var characters := int(state.config.economy.shop.character)
 	for i in count:
 		if i == characters:
 			_separator_x = x - gap + (SEP + gap) / 2
@@ -121,7 +121,7 @@ func layout_bar(x0: float, right: float, top: float, touch: bool) -> void:
 	econ.size = Vector2(econ_w, bar.size.y)
 	econ.position = Vector2(bar.get_rect().end.x - BAR_PAD - econ_w, bar.position.y)
 	var count := minis.size()
-	var characters := int(state.economy.shop.character)
+	var characters := int(state.config.economy.shop.character)
 	var room := econ.position.x - MINI_GAP - bar.position.x - BAR_PAD - (count - 1) * MINI_GAP - ShopMini.SEPARATOR
 	var width := room / count
 	var height: float = EconPanel.BAR_BUTTON[touch]

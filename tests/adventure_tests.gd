@@ -233,9 +233,9 @@ func _test_pending() -> void:
 	state.gain("beast_low")
 	state.gain("human_low")
 	state.use(0)
-	_same([state.waiting(), state.card_offer().item], ["pending_cards", "beast_low"], "开了没选完")
+	_same([state.waiting(), state.card_offer().source], ["pending_cards", "beast_low"], "开了没选完")
 	_same(state.use(0).reason, "", "没选完也能再开一包")
-	_same([state.pending_cards.map(func(p): return p.item), state.card_offer().item], [["beast_low", "human_low"], "human_low"],
+	_same([state.pending_cards.map(func(p): return p.source), state.card_offer().source], [["beast_low", "human_low"], "human_low"],
 		"后开的在上面")
 	var slot: int = range(state.shop.size()).filter(func(i): return state.shop[i] != "")[0]
 	_same([state.can_refresh(), state.refresh().reason, state.can_buy(slot), state.buy(slot).reason, state.set_locked(true).reason, state.can_drop([RunState.SHOP, slot], [H, 0])],
@@ -253,10 +253,10 @@ func _test_pending() -> void:
 	var counts := state.pool.counts.duplicate()
 	var out := state.choose_card(0)
 	_same(_types(out.events), ["choose", "gain", "awaken"], "选了第三张接着合成")
-	_same(out.events[0], {"type": "choose", "kind": "pack", "item": "human_low", "index": 0, "card": top[0]}, "先选的是后开的那包")
+	_same(out.events[0], {"type": "choose", "kind": "pack", "index": 0, "card": top[0], "source": "human_low"}, "先选的是后开的那包")
 	for c in top:
 		_same(state.pool.counts[c], counts[c] + (0 if c == top[0] else 1), "选完 %s 的牌库" % c)
-	_same([state.pending_cards.map(func(p): return p.item), state.card_offer().cards], [["beast_low"], below], "选完露出先开的那包")
+	_same([state.pending_cards.map(func(p): return p.source), state.card_offer().cards], [["beast_low"], below], "选完露出先开的那包")
 	_conserved(state, "选了一张之后")
 	state.choose_card(0)
 	_check(state.waiting() == "" and state.can_refresh() == "" and state.can_buy(slot) == "", "选完商店能用了")
@@ -268,11 +268,9 @@ func _test_pending() -> void:
 func _offer(state: RunState, cards: Array, kind := "pack", gain := 1) -> void:
 	for c in cards:
 		state.pool.take(c)
-	var entry := {"kind": kind, "cards": cards}
+	var entry := {"kind": kind, "cards": cards, "source": "t001" if kind == "pick" else "beast_low"}
 	if kind == "pick":
-		entry.merge({"talent": "t001", "gain": gain})
-	else:
-		entry["item"] = "beast_low"
+		entry["gain"] = gain
 	state.pending_cards.append(entry)
 
 
@@ -511,7 +509,7 @@ func _test_settle() -> void:
 
 
 ## 重来：回到选定对手那一刻（阵容、金币、商店、随机数、手牌里没开的卡包都是那时的，之后的操作都没了）；
-## 之后按同样的顺序操作，刷出来、开出来的一样；"第几次"一直往上数
+## 之后按同样的顺序操作，刷出来、开出来的一样
 func _test_retry() -> void:
 	_groups += 1
 	var run := _run(11, _rules(4, 3))
@@ -534,16 +532,14 @@ func _test_retry() -> void:
 		return shops
 	var first: Array = steps.call(state)
 	run.battle()
-	_same([run.fight.result, run.attempt], ["loss", 1], "第一次")
+	_same(run.fight.result, "loss", "第一次")
 	var out := run.retry()
 	_same(_types(out.events), ["retry"], "重来记一条")
 	_same(_json(run.to_dict()), picked, "重来回到选定对手那一刻")
 	_check(run.fight.is_empty() and run.player.hand.any(func(i): return i.card == "star_1"), "开了的卡包退回成没开的那张牌")
 	_same(steps.call(run.player), first, "重来之后同样的操作，刷出来、开出来的一样")
 	run.battle()
-	_same(run.attempt, 2, "第二次")
 	run.retry()
-	_same(run.attempt, 2, "重来不退回第几次")
 	_same(run.settle().reason, "not_fought", "重来之后要再打一次才能结算")
 
 
@@ -570,7 +566,7 @@ func _test_rewind() -> void:
 	_same(_json(run.snapshot), picked, "调整阵容不动存档点")
 	_same([run.fight, run.settle().reason], [{}, "not_fought"], "调整阵容之后要再打一次才能结算")
 	run.battle()
-	_same([run.fight.result, run.fight.fortune, run.attempt], [first.result, first.fortune, 2], "同样的阵容再开战结果相同，第几次接着数")
+	_same([run.fight.result, run.fight.fortune], [first.result, first.fortune], "同样的阵容再开战结果相同")
 	run.rewind()
 	_same(_json(run.to_dict()), at_battle, "再调整阵容又回到开战那一刻")
 	var after := func(r: AdventureRun) -> Array:
@@ -616,7 +612,7 @@ func _test_save_points() -> void:
 	_same([_json(copy.to_dict()), copy.results, copy.end], [_json(run.to_dict()), run.results, run.end], "读回来接着打到底，结果逐项相同")
 
 
-## 存档文件（RunSave）：每个存档点写文件、读回来一样，"第几次"在文件里；概要；正式文件坏了读备份；
+## 存档文件（RunSave）：每个存档点写文件、读回来一样，开战不写；概要；正式文件坏了读备份；
 ## 版本比游戏新、战斗规则变了、读不了的不能继续；一局结束删掉
 func _test_save_file() -> void:
 	_groups += 1
@@ -629,7 +625,7 @@ func _test_save_file() -> void:
 	_same(RunSave.check(), "", "进入回合时写了存档")
 	var loaded := RunSave.load_run()
 	_same(_json(loaded.to_dict()), _json(run.to_dict()), "读回来的一局和进入回合时一样")
-	_check(loaded.persist and loaded.config.difficulty == "easy" and loaded.config.opponents.size() == config.opponents.size(), "读回来的设定按难度现读")
+	_check(loaded.persist and loaded.config.difficulty == "easy" and loaded.config.opponents.meta.size() == config.opponents.meta.size(), "读回来的设定按难度现读")
 	_field(run.player, ["erlang"])
 	run.pick_opponent(0)
 	var at_pick: Variant = _json(run.to_dict())
@@ -637,13 +633,12 @@ func _test_save_file() -> void:
 	run.battle()
 	run.battle()
 	_same(_json(RunSave.load_run().to_dict()), at_pick, "开战不存档：读到的是选定对手那一刻")
-	_same(RunSave.load_run().attempt, 1, "第几次写在文件里")
 	var info := RunSave.summary()
-	_same([info.turn, info.life, info.max_life, info.life_cap, info.lineup, info.results, info.attempt], [1, 5, 5, 5, [["erlang", "", [], []]], [], 1], "概要")
-	# 正式文件坏了读备份（上一次写的：选定对手时，第 0 次）
+	_same([info.turn, info.life, info.max_life, info.life_cap, info.lineup, info.results], [1, 5, 5, 5, [["erlang", "", [], []]], []], "概要")
+	# 正式文件坏了读备份（上一次写的：进入回合时，还没选对手）
 	var good: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(RunSave.path))
-	FileAccess.open(RunSave.path, FileAccess.WRITE).store_string("{\"version\": 1, \"run\": ")
-	_same([RunSave.check(), RunSave.load_run().picked, RunSave.load_run().attempt], ["", 0, 0], "正式文件坏了读备份")
+	FileAccess.open(RunSave.path, FileAccess.WRITE).store_string("{\"version\": 2, \"run\": ")
+	_same([RunSave.check(), RunSave.load_run().picked], ["", -1], "正式文件坏了读备份")
 	var cases := [["newer", func(d): d.version = 9], ["newer", func(d): d.run.player.version = 99],
 		["old", func(d): d.run.player.version = RunState.VERSION - 1], ["rules", func(d): d.battle_version = 0],
 		["broken", func(d): d.erase("run")]]

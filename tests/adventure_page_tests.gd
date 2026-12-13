@@ -628,7 +628,7 @@ func _check_talent() -> void:
 	var cards := _unowned(3)
 	for c in cards:
 		state.pool.take(c)
-	state.pending_cards.append({"kind": "pick", "talent": "t123", "cards": cards, "gain": 2})
+	state.pending_cards.append({"kind": "pick", "source": "t123", "cards": cards, "gain": 2})
 	page.refresh()
 	await _frames(1)
 	if page.pending_panel.gain() != 2:
