@@ -453,7 +453,7 @@ func _start_battle() -> void:
 
 
 ## 战斗结束时战斗页面放什么（battle.gd 的 options.ending，docs/design/ui.md 6.9）：
-## - 赢："继续"，原因后面是赢到的卡包（精英是事件的图标：精英的奖励）；
+## - 赢："继续"，原因后面是赢到的卡包和另给的金币（精英是事件的图标：精英的奖励）；
 ## - 输：金色的"调整阵容"（回到开战前）、"重来这回合"（回到选定对手时）和"继续 ♥−1"；平：同样，卡包灰掉、划掉，"继续"不扣生命；
 ##   两种重来下面各一句回到哪一刻；
 ## - 只剩 1 点生命时输了："继续"换成红色的"结束这一局"，确认一次；
@@ -464,8 +464,10 @@ func battle_ending(_winner: int) -> Dictionary:
 	var foe: Dictionary = run.foes[run.fight.foe]
 	var pack: String = foe.get("elite", "") if foe.get("elite", "") else foe.pack
 	var art: Texture2D = EventCard.icon(pack) if foe.get("elite", "") else null
+	var gold := int(foe.gold)
 	if result == "win":
-		return {"reward": pack, "reward_art": art, "buttons": [{"text": "ui.adventure.continue", "icon": PLAY_ICON, "style": "primary", "on_press": _settle}]}
+		return {"reward": pack, "reward_art": art, "reward_gold": gold,
+			"buttons": [{"text": "ui.adventure.continue", "icon": PLAY_ICON, "style": "primary", "on_press": _settle}]}
 	var buttons := [{"text": "ui.adventure.rewind", "icon": REWIND_ICON, "style": "primary", "note": tr("ui.adventure.rewind_note"),
 		"on_press": _rewind}, {"text": "ui.adventure.retry", "icon": RETRY_ICON, "style": "plain", "note": tr("ui.adventure.retry_note"),
 		"on_press": _retry}]
@@ -473,6 +475,7 @@ func battle_ending(_winner: int) -> Dictionary:
 	if result == "draw":
 		ending.reward = pack
 		ending.reward_art = art
+		ending.reward_gold = gold
 		ending.reward_lost = true
 	if run.final_round():
 		ending.mark = "round_final"

@@ -108,7 +108,7 @@ extends RefCounted
 ## - discard {index, talent, next}：删掉第 index 个位置最上面的天赋（这一局移除），next 是露出来的那张（没有是 ""）
 ## - talent {talent, source}：拿到一条天赋（source 是来源 {kind, id}，见 talents；自己选的是 {}）
 ## - trigger {talent, effect}：一条天赋的第 effect 条效果触发了（拿到时立刻做的不记），之后是它做的事
-## - gold {gold}：天赋给的（或拿走的）金币；调试控制台加的金币（debug_gold）
+## - gold {gold}：天赋、事件给的（或拿走的）金币；强对手、精英赢了另给的金币；调试控制台加的金币（debug_gold）
 ## - take {slot, card}：天赋从商店拿走第 slot 格（不花钱），之后是 gain
 ## - talent_quality {stage, quality}：第 stage 次天赋的品质改了
 ## - result {result}：打完一场，win、draw、loss
@@ -1230,7 +1230,7 @@ func _end_event(end: String) -> Array:
 	return [{"type": "event_end", "event": head.event, "end": end}]
 
 
-## 直接做几条事件的效果（流程调：精英赢了给的 reward；source 是事件的 id），做完天赋看一遍
+## 直接做几条事件的效果（流程调：精英赢了给的 reward，source 是事件的 id；强对手赢了另给的金币，source 是 ""），做完天赋看一遍
 func run_effects(effects: Array, source: String) -> Outcome:
 	return _finish(_event_effects(effects, source))
 

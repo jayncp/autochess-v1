@@ -390,7 +390,8 @@ func rewind() -> RunState.Outcome:
 	return _done("rewind", [], [{"type": "rewind"}])
 
 
-## 结算（赢了，或者平了、输了选"继续"）：财富的金币入账，输了扣 1 点生命，赢了这个对手的卡包进手牌（精英给事件的 reward：elite_reward）；
+## 结算（赢了，或者平了、输了选"继续"）：财富的金币入账，输了扣 1 点生命，赢了这个对手的卡包进手牌、另给它的金币（强对手；
+## 和事件的金币一样走 RunEffects 的 gold），精英给事件的 reward（elite_reward）；
 ## 生命到 0 出局，打赢最后一个回合通关，最后一个回合平了、输了是止步（不扣生命）：这一局结束，删掉存档文件。
 ## 否则进入下一回合（存档）
 func settle() -> RunState.Outcome:
@@ -455,6 +456,8 @@ func _settle() -> Array:
 		events.append_array(player.run_effects(elite_reward(), foes[picked].elite).events)
 	elif result == "win":
 		events.append_array(player.gain(foes[picked].pack).events)
+		if int(foes[picked].gold) > 0:
+			events.append_array(player.run_effects([{"do": "gold", "amount": int(foes[picked].gold)}], "").events)
 	events.append_array(_start_round().events)
 	return events
 

@@ -3,7 +3,7 @@ extends Modal
 ## 选对手（docs/design/ui.md 6.9，样稿 mockups/adventure/pick_*.png）：盖在备战页面上的整屏的一层，左上角返回（Esc 也是）。
 ## - 两个对手上下两排（精英的回合只有一排：牌子写"精英"，奖励是精英的图标和赢了给什么），位置对齐（交战位都在最左）：
 ##   左边强弱的牌子（普通钢蓝、强敌暗红，整排的边框和底色跟着变）、赢了给的卡包
-##   （图、"赢了给"、名字、说明）、"选这个"；右边 7 个位置的完整卡，空的位置是虚线框。每张牌点开细看、PC 悬停快看（allow_peek）。
+##   （图、"赢了给"、名字（强敌的后面是另给的金币）、说明）、"选这个"；右边 7 个位置的完整卡，空的位置是虚线框。每张牌点开细看、PC 悬停快看（allow_peek）。
 ## - 最下面一行是我方现在的阵容（头像，点一下是细看，带着加成的标签）。标题旁边只写"第 N 回合"。
 ## - 点"选这个"就是选定（chose 交给页面去调 AdventureRun.pick_opponent），不再确认。有东西没选完时（AdventureRun.can_pick 的原因）
 ##   "选这个"灰着，下面写一句"先选天赋""先处理事件"或"先选完牌"：这时这一层只能看。
@@ -132,7 +132,14 @@ func _build_row(i: int) -> Dictionary:
 	text.add_theme_constant_override("separation", 2)
 	text.add_child(UiLabel.make(tr("ui.adventure.win_gives"), UiStyle.SANS_MEDIUM, 18, Color(1, 0.94, 0.84, 0.6)))
 	var title := tr("ui.adventure.elite_reward") if elite else ItemDB.item_name(foe.pack)
-	text.add_child(UiLabel.make(title, UiStyle.SERIF_HEAVY, 30, Color("ffcf6a")))
+	var title_row := HBoxContainer.new()
+	title_row.mouse_filter = MOUSE_FILTER_IGNORE
+	title_row.add_theme_constant_override("separation", 10)
+	title_row.add_child(UiLabel.make(title, UiStyle.SERIF_HEAVY, 30, Color("ffcf6a")))
+	var gold := FoeRow.gold_tag(foe)
+	if gold:
+		title_row.add_child(gold)
+	text.add_child(title_row)
 	var about := EventCard.reward_text({"reward": run.elite_reward()}) if elite else tr("item_desc." + foe.pack)
 	var desc := UiLabel.make(about, UiStyle.SANS_MEDIUM, 19, Color(1, 0.94, 0.84, 0.8))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

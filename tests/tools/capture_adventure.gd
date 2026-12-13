@@ -215,10 +215,10 @@ func run(manager: Node) -> void:
 	sheet.free()
 	# 战斗之后
 	await _adventure_battle(manager, "fight", [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]], 1)
-	await _adventure_battle(manager, "win", [["erlang", ""], ["erlang", ""]], 0)
+	await _adventure_battle(manager, "win", [["erlang", ""], ["erlang", ""]], 1)
 	await _adventure_battle(manager, "loss", [["soldier", ""], ["pixie", ""]], 1)
 	await _adventure_battle(manager, "last", [["soldier", ""]], 1)
-	await _adventure_battle(manager, "draw", [["soldier", ""]], 0, "soldier")
+	await _adventure_battle(manager, "draw", [["soldier", ""]], 1, "soldier")
 	await _adventure_battle(manager, "final", [["soldier", ""]], 1)
 	await _bonus_shots(manager)
 	await _target_item_shots(manager)

@@ -106,11 +106,12 @@ func _battle(button: String) -> int:
 	return await _finish_battle(manager, button)
 
 
-## 第 1 回合：主按钮是"选对手"、对手那一行是两个卡包；选弱的，按钮变成"开始战斗"；打赢点"继续"：第 2 回合、卡包进手牌
+## 第 1 回合：主按钮是"选对手"、对手那一行是两个卡包（强的另有金币）；选弱的，按钮变成"开始战斗"；打赢点"继续"：第 2 回合、卡包进手牌
 func _check_win() -> void:
 	_set_foes()
-	if page.battle.start_button.text != "ui.adventure.pick" or page.battle.foe_row.get_child_count() != 4 or page.plaque.run != run:
-		_fail("还没选对手：主按钮应是“选对手”、对手那一行是“赢了给 A 或 B”")
+	if page.battle.start_button.text != "ui.adventure.pick" or page.battle.foe_row.get_child_count() != 5 \
+			or page.battle.foe_row.get_child(4).name != "Gold" or page.plaque.run != run:
+		_fail("还没选对手：主按钮应是“选对手”、对手那一行是“赢了给 A 或 B”，强的后面是金币")
 	# 没选时点对手那一行等于点"选对手"
 	page.battle.foe_row.pressed.emit()
 	await _frames(1)

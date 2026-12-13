@@ -25,8 +25,8 @@ const BUTTON_H := {false: 86.0, true: HitButton.PHONE_PRIMARY}
 ## - level：来自哪个关卡（闯关，我方打赢了记通关），不给是别的模式；
 ## - sim：算好的结算（BattleSim.simulate 的结果，对手是第 1 方），不给就按 lineups 现算；
 ## - ending：Callable(winner) -> 结束时放什么 {mark: 结果上面的图标（assets/ui/adventure/ 的名字）, reward: 原因后面的卡包,
-##   reward_art: 卡包以外的奖励的图（精英的奖励：事件的图标；有它时不用卡包的卡图）,
-##   reward_lost: 卡包灰掉、划掉（平局）, buttons: [{text, icon, style（primary 金色、plain、danger 红色）, note: 按钮里的一句说明,
+##   reward_art: 卡包以外的奖励的图（精英的奖励：事件的图标；有它时不用卡包的卡图）, reward_gold: 卡包后面另给的金币（0 是没有）,
+##   reward_lost: 卡包和金币灰掉、卡包划掉（平局）, buttons: [{text, icon, style（primary 金色、plain、danger 红色）, note: 按钮里的一句说明,
 ##   life: 按钮上的生命变化（−1 画"♥ −1"）, confirm: {title, ok, emblem}（点了先确认一次）, on_press}]}。
 ##   点了按钮先执行 on_press，再回到开战前的页面。不给就是"返回"；
 ## - menu_back：齿轮菜单里"返回"那一项换成什么（见 open_menu）
@@ -42,10 +42,11 @@ var _rows := {1: 0.0, 2: 0.0}  # 两排卡的中心 y
 var _enemy_tag := SideTag.new(tr("ui.board.enemy"), true)
 var _ally_tag := SideTag.new(tr("ui.board.ally"), false)
 var _peek := CardPeek.new()
-## 结束时：结果上面的图标、原因后面的卡包（和原因排在一行）、开战的一方给的按钮
+## 结束时：结果上面的图标、原因后面的卡包和金币（和原因排在一行）、开战的一方给的按钮
 var _mark := TextureRect.new()
 var _sub_row := HBoxContainer.new()
 var _reward := TextureRect.new()
+var _gold := HBoxContainer.new()
 var _buttons := HBoxContainer.new()
 
 @onready var _manager = $battle_manager
@@ -155,6 +156,11 @@ func show_result(winner: int, sub: String) -> void:
 		_reward.modulate = Color(0.55, 0.55, 0.6, 0.8) if ending.get("reward_lost", false) else Color.WHITE
 		_reward.queue_redraw()
 		_reward.get_child(0).queue_redraw()
+	for child in _gold.get_children():
+		child.queue_free()
+	_gold.visible = _reward.visible and ending.get("reward_gold", 0) > 0
+	if _gold.visible:
+		_gold.add_child(Coin.tag(ending.reward_gold, 14, 30, ending.get("reward_lost", false)))
 	if ending.has("buttons"):
 		_fill_buttons(ending.buttons)
 		shown.append(_buttons)
@@ -212,6 +218,9 @@ func _build_ending() -> void:
 				glow.draw_circle(r / 2, r.x * (0.7 - i * 0.12), Color(1, 0.84, 0.47, 0.1 + i * 0.05)))
 	_reward.add_child(glow)
 	_sub_row.add_child(_reward)
+	_gold.mouse_filter = MOUSE_FILTER_IGNORE
+	_gold.visible = false
+	_sub_row.add_child(_gold)
 	_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	_buttons.add_theme_constant_override("separation", 48)
 	_buttons.mouse_filter = MOUSE_FILTER_IGNORE

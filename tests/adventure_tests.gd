@@ -417,7 +417,7 @@ func _test_flow_checks() -> void:
 	_same([run.can_battle(), run.can_retry(), run.can_settle()], ["fought", "", ""], "打完了等结算")
 
 
-## 结算：赢了卡包进手牌、不扣生命，进入下一回合；平了什么都没有；输了继续扣 1；生命到 0 出局；
+## 结算：赢了卡包进手牌（强的另给金币）、不扣生命，进入下一回合；平了什么都没有；输了继续扣 1；生命到 0 出局；
 ## 最后一个回合打赢通关，平了、输了是止步、不扣生命；财富的金币只在结算时给一次；每个回合的结果记下来
 func _test_settle() -> void:
 	_groups += 1
@@ -475,6 +475,16 @@ func _test_settle() -> void:
 		run.battle()
 		out = run.settle()
 	_same([run.end, run.results, run.summary().lineup, _types(out.events)], ["clear", ["win", "win"], [["erlang", "", [], []]], ["result", "end"]], "打赢最后一个回合通关，不再给卡包")
+	# 强的赢了：卡包之外另给金币（走事件的金币，记 gold）
+	run = _run(12, _rules(3, 2))
+	_field(run.player, ["erlang"])
+	run.foes[1].code = "soldier"
+	run.pick_opponent(1)
+	run.battle()
+	gold = run.player.gold
+	out = run.settle()
+	_same([_types(out.events).slice(0, 4), out.events[2].gold], [["result", "gain", "gold", "round"], 3], "强的赢了：卡包、另给 3 金币，再进入下一回合")
+	_check(run.player.gold >= gold + 3, "金币入账")
 
 
 ## 重来：回到选定对手那一刻（阵容、金币、商店、随机数、手牌里没开的卡包都是那时的，之后的操作都没了）；

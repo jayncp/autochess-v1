@@ -1,8 +1,9 @@
 class_name FoeRow
 extends HBoxContainer
 ## 备战页面战斗区上面一行：这一回合的对手（docs/design/ui.md 6.8，样稿 mockups/adventure/build_states_*.png）。
-## - 还没选：两个对手各自赢了给的卡包，"赢了给 A 或 B"；精英的回合（只有一个）是"精英"的小标签、"赢了给"和精英的图标；
-## - 选了：一块圆角的牌子（强弱的小标签、阵容的头像叠着排）→ 赢了给的卡包（精英是精英的图标）。普通是钢蓝，强敌、精英是暗红。
+## - 还没选：两个对手各自赢了给的卡包，"赢了给 A 或 B"，强的卡包旁边是另给的金币（金币加数字）；精英的回合（只有一个）是"精英"的小标签、
+##   "赢了给"和精英的图标；
+## - 选了：一块圆角的牌子（强弱的小标签、阵容的头像叠着排）→ 赢了给的卡包和金币（精英是精英的图标）。普通是钢蓝，强敌、精英是暗红。
 ## 整行能点（pressed）：选了之后是查看对手，没选时打开选对手的那一层（有东西没选完时那一层只能看）；这一局结束了（disabled）没有反应。
 ## 点击范围是内容的范围，手机上扩到 110 高（往上、往下各伸多少由页面按旁边的按钮定：hit_up、hit_down）、至少 110 宽。
 ## 数都问 AdventureRun（show_run），这里只排。
@@ -12,6 +13,9 @@ signal pressed
 ## 卡包的图、头像的直径（PC、手机）
 const PACK := {false: 60.0, true: 72.0}
 const PORTRAIT := {false: 34.0, true: 40.0}
+## 金币的半径、数字的字号（PC、手机）
+const COIN := {false: 11.0, true: 13.0}
+const COIN_FONT := {false: 22, true: 26}
 
 ## 一共能占多宽（头像多时叠得紧一点）
 var room := 340.0
@@ -101,8 +105,10 @@ func show_run(run: AdventureRun) -> void:
 	if run.picked < 0:
 		add_child(_text("ui.adventure.win_gives"))
 		add_child(pack_image(run.foes[0].pack, PACK[touch]))
+		_add_gold(run.foes[0])
 		add_child(_text("ui.adventure.or"))
 		add_child(pack_image(run.foes[1].pack, PACK[touch]))
+		_add_gold(run.foes[1])
 		return
 	var foe: Dictionary = run.foes[run.picked]
 	var pill := PanelContainer.new()
@@ -129,8 +135,9 @@ func show_run(run: AdventureRun) -> void:
 	units.mouse_filter = MOUSE_FILTER_IGNORE
 	var lineup := AdventureRun.lineup_of(foe.code)
 	var size_: float = PORTRAIT[touch]
-	# 头像叠着排：放不下时叠得紧一点
-	var free_w: float = room - PACK[touch] - 40 - 80
+	# 头像叠着排：放不下时叠得紧一点（另给金币时让出金币的宽）
+	var gold := gold_tag(foe)
+	var free_w: float = room - PACK[touch] - 40 - 80 - (gold.custom_minimum_size.x if gold else 0.0)
 	var step := clampf((free_w - size_) / maxf(1, lineup.size() - 1), size_ * 0.45, size_ - 7)
 	units.add_theme_constant_override("separation", int(step - size_))
 	for unit in lineup:
@@ -145,6 +152,20 @@ func show_run(run: AdventureRun) -> void:
 	arrow.draw.connect(func(): arrow.draw_colored_polygon(PackedVector2Array([Vector2(1, 1), Vector2(13, 10), Vector2(1, 19)]), UiStyle.GOLD))
 	add_child(arrow)
 	add_child(reward_image(foe, PACK[touch]))
+	if gold:
+		add_child(gold)
+
+
+## 赢了另给的金币（金币加数字），没有（弱的、精英）是 null
+static func gold_tag(foe: Dictionary, dim := false) -> Control:
+	var touch: bool = global_var.touch
+	return Coin.tag(int(foe.gold), COIN[touch], COIN_FONT[touch], dim) if int(foe.get("gold", 0)) > 0 else null
+
+
+func _add_gold(foe: Dictionary) -> void:
+	var gold := gold_tag(foe)
+	if gold:
+		add_child(gold)
 
 
 ## 一个对手赢了给的：卡包的图，精英是事件的图标
