@@ -16,7 +16,6 @@
   "round_gold": 10,
   "round_xp": 3,
   "refresh": 1,
-  "sell": 1,
   "interest_step": 10,
   "interest_cap": 3
 }

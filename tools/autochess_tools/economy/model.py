@@ -53,8 +53,6 @@ class Economy:
     round_gold: int
     start_gold: int
     refresh: int
-    sell: int
-    """一张牌卖多少钱"""
     interest: tuple[tuple[int, int], ...]
     """利息：(手里的金币达到多少, 回合结束多给几个)，从低到高"""
     auctions: tuple[tuple[int, int, int], ...]
@@ -140,7 +138,6 @@ def load(path: Path = WORKBOOK) -> Economy:
         round_gold=ws.cell(labels["每回合金币"], 2).value,
         start_gold=ws.cell(labels["初始金币"], 2).value,
         refresh=ws.cell(labels["刷新价格"], 2).value,
-        sell=ws.cell(labels["卖出价格"], 2).value,
         interest=tuple(interest),
         auctions=auctions,
         talents=talents,

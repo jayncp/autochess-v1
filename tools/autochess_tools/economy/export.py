@@ -40,7 +40,6 @@ def economy(eco: Economy) -> dict:
         "round_gold": eco.round_gold,
         "round_xp": eco.round_xp,
         "refresh": eco.refresh,
-        "sell": eco.sell,
         "interest_step": step,
         "interest_cap": cap,
     }

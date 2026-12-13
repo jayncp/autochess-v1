@@ -43,7 +43,6 @@ static var DOS := {
 	"pick": {"check": _check_pick, "run": _do_pick},
 	"shop": {"check": _check_shop, "run": _do_shop},
 	"shop_card": {"run": _do_shop_card},
-	"sell_all": {"run": _do_sell_all},
 	"deposit": {"run": _do_deposit},
 	"random_talent": {"check": _check_random_talent, "run": _do_random_talent},
 	"next_quality": {"check": _check_next_quality, "run": _do_next_quality},
@@ -249,11 +248,6 @@ static func _do_shop_card(state: RunState, _ctx: Context, _e: Dictionary) -> Arr
 	var events: Array = [{"type": "take", "slot": slot, "card": id}, {"type": "gain", "card": id, "to": [RunState.HAND, state.hand.size() - 1]}]
 	events.append_array(state._merge())
 	return events
-
-
-## 场上和手牌的角色和装备全部按原价卖出
-static func _do_sell_all(state: RunState, _ctx: Context, _e: Dictionary) -> Array:
-	return state._sell_at_cost([RunState.LINEUP, RunState.HAND])
 
 
 ## 存入：手里的金币全部存进这条天赋（天赋自己的那一项的 stored），取回由 amount 的 {of: stored} 算

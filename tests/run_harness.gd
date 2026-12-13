@@ -17,7 +17,6 @@ const ECONOMY := {
 	"round_gold": 4,
 	"round_xp": 2,
 	"refresh": 1,
-	"sell": 1,
 	"interest_step": 10,
 	"interest_cap": 2,
 }

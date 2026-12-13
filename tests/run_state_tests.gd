@@ -184,10 +184,10 @@ func _test_stats() -> void:
 		{"stat": "buy_cost", "op": "set", "value": 2},
 		{"stat": "buy_cost", "op": "add", "value": 10},
 		{"stat": "buy_cost", "op": "set", "value": 1},
-		{"stat": "sell_price", "op": "set", "value": 2},
-		{"stat": "sell_price", "op": "set", "value": 5},
+		{"stat": "round_gold", "op": "set", "value": 2},
+		{"stat": "round_gold", "op": "set", "value": 5},
 	]
-	_same([state.stat("buy_cost", 3), state.stat("sell_price", 1)], [1, 5], "几个固定值：花费取小的，收入取大的，盖掉加减")
+	_same([state.stat("buy_cost", 3), state.stat("round_gold", 1)], [1, 5], "几个固定值：花费取小的，收入取大的，盖掉加减")
 	_same(state.stat("refresh_cost", 1), 1, "别的数不受影响")
 	state.modifiers = [{"stat": "odds_2", "op": "mul", "value": 2.5}, {"stat": "odds_3", "op": "set", "value": 0.25}]
 	_same([state.weight("odds_2", 0.3), state.weight("odds_3", 0.1)], [0.75, 0.25], "权重不取整")
@@ -390,7 +390,7 @@ func _test_level() -> void:
 	_same(state.slots(), RunState.LINEUP_SIZE, "上阵人数不超过队列的格数")
 
 
-## 卖：普通牌、觉醒的（3 倍、回牌库 3 张）、带装备的（装备留下变成手牌）
+## 卖：按原价（星级），角色、装备一样；觉醒的（3 倍、回牌库 3 张）、带装备的（只卖角色，装备留下变成手牌）
 func _test_sell() -> void:
 	_groups += 1
 	var state := _state()
@@ -403,15 +403,19 @@ func _test_sell() -> void:
 	var tiger: int = state.pool.counts.tiger
 	var out := state.sell([RunState.HAND, 0])
 	_same(out.events, [{"type": "sell", "card": "tiger", "from": [RunState.HAND, 0], "price": 1}, {"type": "lose", "card": "tiger", "from": [RunState.HAND, 0], "to": CardPool.RETURN}], "卖一张普通牌")
-	_same([state.gold - gold, state.pool.counts.tiger - tiger, state.hand.size()], [1, 1, 2], "卖普通牌得 1、回牌库 1 张")
+	_same([state.gold - gold, state.pool.counts.tiger - tiger, state.hand.size()], [1, 1, 2], "卖 1★ 得 1、回牌库 1 张")
 	out = state.sell([RunState.HAND, 0])
 	_same(state.hand, [_item("lionheart"), _item("lionheart")], "卖手牌里带装备的角色：装备留在原处")
 	_check({"type": "unequip", "card": "lionheart", "from": [RunState.HAND, 0], "to": [RunState.HAND, 0]} in out.events, "装备回手牌记了一条")
 	gold = state.gold
 	var minotaur: int = state.pool.counts.minotaur
-	_same(state.sell_price("minotaur_awakened"), 3, "觉醒的卖 3 倍")
+	var star: int = CardDB.card("minotaur").star
+	_same([state.sell_price("minotaur"), state.sell_price("minotaur_awakened"), state.sell_price("erlang")], [star, star * 3, 5],
+		"按原价卖：星级，觉醒的 3 倍")
+	_same(state.sell_price("lionheart"), CardDB.card("lionheart").star, "装备也按原价")
 	out = state.sell([RunState.LINEUP, 1])
-	_same([state.gold - gold, state.pool.counts.minotaur - minotaur, state.lineup_slots[1], state.hand[-1]], [3, 3, {}, _item("venom_sac")], "卖场上觉醒的带装备的角色：得 3、回牌库 3 张、装备在手牌末尾")
+	_same([state.gold - gold, state.pool.counts.minotaur - minotaur, state.lineup_slots[1], state.hand[-1]], [star * 3, 3, {}, _item("venom_sac")],
+		"卖场上觉醒的带装备的角色：得原价的 3 倍、回牌库 3 张、装备在手牌末尾")
 	_same(_types(out.events), ["sell", "lose", "unequip"], "卖场上带装备的角色记的事")
 	_same([state.sell([RunState.LINEUP, 1]).reason, state.sell([RunState.SHOP, 0]).reason], ["empty", "empty"], "空卡位、商店的牌不能卖")
 	state.hand.append({"note": "道具牌"})

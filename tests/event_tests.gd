@@ -434,7 +434,7 @@ func _test_event_saves() -> void:
 	_same(_json(run.to_dict()), round_start, "选定事件之前退出：回到回合开始")
 	var supply: int = run.player.event_offer().offer.find("supply")
 	run.player.debug_gold(30)
-	run.player.debug_item("clearance")
+	run.player.debug_item("level_up")
 	_check(run.player.choose_event(supply).ok(), "选补给")
 	var chosen: Variant = _json(run.to_dict())
 	_same([_json(run.snapshot), _json(RunSave.load_run().to_dict())], [chosen, chosen], "选定事件时存档，连同之前的操作")

@@ -13,9 +13,9 @@ extends RefCounted
 ## 一张牌（docs/design/save-data.md 第 2 节）：手牌和队列里的一项是字典。角色是 {card, tags, equip}，equip 是装着的那件装备，
 ## 自己也是一项 {card, tags}，没带装备是 {}；单独的装备、效果牌是 {card, tags}。tags 是跟着这张牌走的加成的标签（CardTags）。
 ## 搬动时整项搬，装备带着自己的标签走（new_item 生成一张新的，equip_id 取装备的 id）。觉醒的牌存的就是 xxx_awakened 这个 id。
-## 效果牌（ItemDB：卡包、快速升级、清仓、对着目标用的；docs/design/adventure.md 第 4 节）也是手牌里的一项
+## 效果牌（ItemDB：卡包、快速升级、对着目标用的；docs/design/adventure.md 第 4 节）也是手牌里的一项
 ## {card: 效果牌 id, tags: []}：只能待在手牌里挪顺序，不能上场、不能当装备、不参与合成，整理手牌时排在最后；可以卖出（丢掉：得 0 金币，
-## 不算卖出价格的加成，不回牌库，清仓不管它）；use 用掉它，
+## 不回牌库）；use 用掉它，
 ## 对着目标用的（kind 是 target）多给一个目标的位置（targets 列出能用的），做什么在 RunEffects 的"对着一张牌做"里。
 ## 位置写成 [区域, 下标]，区域是 HAND、LINEUP、SHOP。放进手牌时下标是放好之后的位置，超出范围就放在末尾。
 ## 待选的牌最上面那项的第 i 张拖到场上、手牌里时（choose_card 带 to），它的位置是 [PENDING, i]（只出现在 equip 这件事的 from 里）。
@@ -60,7 +60,6 @@ extends RefCounted
 ## - pending_cards：有待选的牌没选完（商店用不了；不能选对手、开战）；事件的这一步摆出来的牌没选（不能办下一步）
 ## - full：生命满了（事件的"恢复 1 点生命"）
 ## - no_cards：卡包的条件在牌库里一张都抽不出（牌不消耗）；天赋池里没有这一次能出的
-## - no_units：场上没有角色（清仓）
 ## - last：天赋只剩 1 张，不能删
 ## - unavailable：调试控制台拿不到这条天赋（已经有了、正摆着、这一局删掉了；指定下一次天赋：已经有了、删掉了）
 ## - same：已经是这样了（放回原处）
@@ -135,9 +134,9 @@ const EQUIP := "equip"
 const SWAPPING := "swapping"
 ## 改数的条目能改的数（3.7）：
 ## - 花费（取整后不低于 0，几个固定值取小的）：COSTS；
-## - 收入和别的整数（几个固定值取大的）：sell_price、round_gold、round_xp、interest、interest_cap、slots，
+## - 收入和别的整数（几个固定值取大的）：round_gold、round_xp、interest、interest_cap、slots，
 ##   round_free_refreshes（每回合给几次免费刷新，平时 0）、shop_level（商店按高几级的概率出牌，平时 0）、
-##   sell_at_cost（大于 0 时按原价卖出，平时 0）、xp_to_2 … xp_to_7（升到这一级要的经验）；
+##   xp_to_2 … xp_to_7（升到这一级要的经验）；
 ## - 对手的强度分 opponent_rating（冒险模式，不取整，几个固定值取小的；amount）；
 ## - 权重（不取整）：ODDS，商店一格出各星级的权重。
 const COSTS := ["refresh_cost", "level_cost", "buy_cost"]
@@ -145,8 +144,8 @@ const ODDS := ["odds_1", "odds_2", "odds_3", "odds_4", "odds_5"]
 ## 几个固定值时取小的（对玩家有利）
 const LOWER_BETTER := ["refresh_cost", "level_cost", "buy_cost", "opponent_rating"]
 ## 全部能改的数（天赋的写法检查用）
-const STATS := ["refresh_cost", "level_cost", "buy_cost", "sell_price", "round_gold", "round_xp", "interest", "interest_cap",
-	"slots", "round_free_refreshes", "shop_level", "sell_at_cost", "xp_to_2", "xp_to_3", "xp_to_4", "xp_to_5", "xp_to_6",
+const STATS := ["refresh_cost", "level_cost", "buy_cost", "round_gold", "round_xp", "interest", "interest_cap",
+	"slots", "round_free_refreshes", "shop_level", "xp_to_2", "xp_to_3", "xp_to_4", "xp_to_5", "xp_to_6",
 	"xp_to_7", "opponent_rating", "odds_1", "odds_2", "odds_3", "odds_4", "odds_5"]
 ## 商店按高于满级的概率出牌时，每高一级 5★ 的概率加多少（别的星级按比例少）
 const OVER_LEVEL_5STAR := 0.1
@@ -303,17 +302,9 @@ func buy_cost(id: String) -> int:
 	return stat("buy_cost", CardDB.card(id).star)
 
 
-## 卖一张牌得多少（觉醒的是 3 倍；有"按原价卖出"的天赋时是原价）；效果牌是 0（卖出价格的加成也不算）
+## 卖一张牌得多少：原价，星级（觉醒的 3 倍），角色、装备一样；效果牌是 0
 func sell_price(id: String) -> int:
-	if ItemDB.has(id):
-		return 0
-	var each: int = CardDB.card(id).star if stat("sell_at_cost", 0) > 0 else int(economy.sell)
-	return stat("sell_price", each * _copies(id))
-
-
-## 原价：星级（觉醒的 3 倍），清仓按它卖
-func cost_price(id: String) -> int:
-	return CardDB.card(id).star * _copies(id)
+	return 0 if ItemDB.has(id) else CardDB.card(id).star * _copies(id)
 
 
 ## 手动刷新一次的价格；有免费次数时是 0
@@ -806,7 +797,7 @@ func _replace(at: Array, id: String, to := CardPool.RETURN) -> Array:
 
 
 ## 能不能用手牌第 i 张效果牌：卡包要在牌库里抽得出至少一张；快速升级要没满级、没超过能用的等级、这个回合能升级；
-## 清仓要场上有角色；对着目标用的：没给目标 at 时看有没有能用的目标（targets，没有是 no_target），给了时看能不能对它用（invalid）
+## 对着目标用的：没给目标 at 时看有没有能用的目标（targets，没有是 no_target），给了时看能不能对它用（invalid）
 func can_use(i: int, at := []) -> String:
 	var item := item_at([HAND, i])
 	if item.is_empty():
@@ -821,8 +812,6 @@ func can_use(i: int, at := []) -> String:
 			if "level_up" in blocked:
 				return "blocked"
 			return "max_level" if level >= MAX_LEVEL or level > def.max_level else ""
-		"clearance":
-			return "" if lineup() else "no_units"
 		"target":
 			if at.is_empty():
 				return "" if targets(i) else "no_target"
@@ -858,7 +847,7 @@ func _aim(target: Dictionary, act: Dictionary, at: Array) -> String:
 
 
 ## 用掉手牌第 i 张效果牌。卡包是打开：按条件从牌库抽几种不同的（按剩余张数和星级的倍数加权，不够有几张出几张），
-## 拿出牌库，放在待选的牌的最上面（已经有没选完的也能开）。快速升级：立即升 1 级（经验留着）。清仓：场上的角色和装备都按原价卖出。
+## 拿出牌库，放在待选的牌的最上面（已经有没选完的也能开）。快速升级：立即升 1 级（经验留着）。
 ## 对着目标用的：at 是目标（用之前的位置），先拿掉这张效果牌，再对目标做（RunEffects.act）
 func use(i: int, at := []) -> Outcome:
 	var why := can_use(i, at)
@@ -883,8 +872,6 @@ func use(i: int, at := []) -> Outcome:
 			level += 1
 			events.append({"type": "level_up", "level": level, "source": "item", "cost": 0})
 			events.append_array(_xp_levels())
-		"clearance":
-			events.append_array(_sell_at_cost([LINEUP]))
 		"target":
 			var target: Array = at.duplicate()
 			if target[0] == HAND and target[1] > i:
@@ -1594,30 +1581,6 @@ func _triple() -> Array:
 func _mergeable(item: Dictionary) -> bool:
 	return _kind(item) == "character" and not CardDB.is_awakened(item.card) and CardDB.awakened_id(item.card) != "" \
 		and not item.get(SWAPPING, false)
-
-
-## 把这几个区域里的角色和装备（含角色带的）都按原价卖出，牌回牌库；效果牌留着。从后往前卖，手牌的下标按卖的时候算
-## （清仓、天赋的"全部按原价卖出"）
-func _sell_at_cost(zones: Array) -> Array:
-	var events := []
-	for zone in zones:
-		var list := _zone(zone)
-		for i in range(list.size() - 1, -1, -1):
-			var item: Dictionary = list[i]
-			if _kind(item) == "" or item.get(SWAPPING, false):
-				continue
-			for id in [item.card, equip_id(item)]:
-				if id == "":
-					continue
-				var price := cost_price(id)
-				gold += price
-				pool.put(CardDB.base_id(id), _pooled(id))
-				events.append({"type": "sell", "card": id, "from": [zone, i], "price": price})
-			if zone == LINEUP:
-				lineup_slots[i] = {}
-			else:
-				hand.remove_at(i)
-	return events
 
 
 # ---- 天赋（3.9，效果在 TalentEngine）----

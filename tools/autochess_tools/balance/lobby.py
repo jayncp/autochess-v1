@@ -147,7 +147,6 @@ class World:
             eco.round_gold,
             eco.start_gold,
             eco.refresh,
-            eco.sell,
             list(eco.interest),
             list(eco.auctions),
             list(eco.talents),

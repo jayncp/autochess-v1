@@ -18,7 +18,6 @@
 {"id": "star_5", "kind": "pack", "filter": {"star": 5}, "count": 3, "star_weights": [1, 1, 1, 1, 1]},
 {"id": "level_up", "kind": "level", "max_level": 7},
 {"id": "level_up_low", "kind": "level", "max_level": 5},
-{"id": "clearance", "kind": "clearance"},
 {"id": "copier_low", "kind": "target", "target": {"type": "character", "star": [1, 3]}, "do": "copy"},
 {"id": "copier_high", "kind": "target", "target": {"type": "character"}, "do": "copy"},
 {"id": "equip_copier", "kind": "target", "target": {"type": "equipment"}, "do": "copy"},

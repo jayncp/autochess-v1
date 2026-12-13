@@ -430,7 +430,7 @@ func _react_last(state: RunState, id: String) -> Array:
 
 
 ## 效果：金币（固定、范围、骰子、按手里的金币）、经验、免费刷新、改数、金币的下限（透支）、不能做的操作、
-## 刷商店、从商店拿、全部按原价卖出、存入取回、随机另一条天赋、下一个天赋的品质和出现的条件
+## 刷商店、从商店拿、存入取回、随机另一条天赋、下一个天赋的品质和出现的条件
 func _test_actions() -> void:
 	_groups += 1
 	var once := func(effect: Dictionary, seed_value := 1) -> Array:
@@ -511,13 +511,6 @@ func _test_actions() -> void:
 	_same([taken.size(), state.shop.count(""), state.hand.map(func(i): return i.card), state.gold - gold],
 		[1, 1, taken, 4], "从商店拿走一张")
 	_conserved(state, "从商店拿")
-	# 全部按原价卖出：场上、手牌的角色和装备（含带的），效果牌留着
-	state = _tstate({"sell": _t([{"when": "now", "do": "sell_all"}])})
-	_deal(state, [_item("tiger_man", "venom_sac"), _item("minotaur_awakened"), _item("star_1")], {0: _item("soldier", "lionheart")})
-	state.gold = 0
-	_take(state, "sell")
-	_same([state.gold, state.hand, state.lineup()], [2 + 2 + 9 + 1 + 1, [_item("star_1")], []], "全部按原价卖出")
-	_conserved(state, "全部卖出")
 	# 存入：失去手里全部金币，3 个回合后取回 2 倍（最多 40）
 	for start in [15, 30]:
 		state = _tstate({"bank": _t([{"when": "now", "do": "deposit"},
@@ -603,8 +596,8 @@ func _test_cards() -> void:
 	_conserved(state, "选了觉醒的")
 
 
-## 效果牌：快速升级（经验留着；满级、超过能用的等级、这个回合不能升级时用不了），清仓（场上的角色和装备按原价卖出）；
-## 改数：按原价卖出、商店按高 1 级的概率（满级再高：5★ 加 10%）、升到 7 级的经验减半
+## 效果牌：快速升级（经验留着；满级、超过能用的等级、这个回合不能升级时用不了）；
+## 改数：商店按高 1 级的概率（满级再高：5★ 加 10%）、升到 7 级的经验减半
 func _test_items_and_stats() -> void:
 	_groups += 1
 	var state := _tstate({})
@@ -624,16 +617,6 @@ func _test_items_and_stats() -> void:
 	state.level = RunState.MAX_LEVEL
 	_same(state.can_use(0), "max_level", "满级")
 	state = _tstate({})
-	state.gain("clearance")
-	_same(state.can_use(0), "no_units", "场上没有角色不能清仓")
-	_deal(state, [_item("clearance"), _item("tiger")], {0: _item("tiger_man", "venom_sac"), 1: _item("soldier")})
-	state.gold = 0
-	out = state.use(0)
-	_same([state.gold, state.lineup(), state.hand, _values(out.events, "sell", "card").size()], [5, [], [_item("tiger")], 3], "清仓")
-	_conserved(state, "清仓")
-	state = _tstate({})
-	state.modifiers = [{"stat": "sell_at_cost", "op": "set", "value": 1}]
-	_same([state.sell_price("tiger"), state.sell_price("minotaur"), state.sell_price("tiger_man_awakened")], [1, 3, 6], "按原价卖出")
 	state.modifiers = [{"stat": "shop_level", "op": "add", "value": 1}]
 	_same([state.odds_at(1), state.odds_at(2)], [[0.5, 0.5, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0, 0.0]], "商店按高 1 级的概率")
 	var top: Array = state.odds_at(7)

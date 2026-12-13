@@ -36,7 +36,6 @@ pub struct Market {
     pub round_gold: i32,
     pub start_gold: i32,
     pub refresh: i32,
-    pub sell: i32,
     /// 利息：（手里的金币达到多少, 多给几个），从低到高
     pub interest: Vec<(i32, i32)>,
     /// 拍卖：（第几回合, 类型 0 角色 / 1 装备, 星级）
@@ -376,7 +375,7 @@ impl<'a> Seat<'a> {
         self.benched
     }
 
-    /// 备战席放不下时卖掉最不值钱的、计划里用不上的牌（没有用不上的就卖以后才用的，再没有就卖计划里的）
+    /// 备战席放不下时卖掉最不值钱的、计划里用不上的牌（没有用不上的就卖以后才用的，再没有就卖计划里的），按原价卖
     fn tidy(&mut self, pool: &mut Pool, catalog: &Catalog, market: &Market) {
         while self.arrange(catalog, market) > market.bench {
             let fielded = |k: usize, a: bool| {
@@ -405,9 +404,8 @@ impl<'a> Seat<'a> {
                 self.have[k] -= 1;
             }
             self.dirty = true;
-            let copies = if a { 3 } else { 1 };
-            pool.remaining[k] += copies;
-            self.gold += market.sell * copies;
+            pool.remaining[k] += if a { 3 } else { 1 };
+            self.gold += Self::worth(catalog, k, a) as i32; // 原价卖出（觉醒的 3 倍）
         }
     }
 
