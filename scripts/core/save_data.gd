@@ -6,8 +6,7 @@ class_name SaveData
 ## - 版本：读到比游戏新的版本（旧游戏打开新存档）时只读不写，免得覆盖新内容。
 ## 读取时遇到的问题记在 notice（翻译 key），由主菜单弹一次通知。
 
-## 格式的版本（2：冒险每一档难度的战绩 adventure）
-const VERSION := 2
+const VERSION := 1
 
 ## 文件路径；测试里改成测试专用的文件
 static var path := "user://save.json"
@@ -36,10 +35,9 @@ static func load() -> void:
 	if data.version > VERSION:
 		read_only = true
 		notice = "ui.save.newer"
-	# 按版本号逐级升级旧存档
-	if data.version < 2:
+	# 以后改格式时，在这里按版本号逐级升级旧存档（现在只有版本 1）；后来加的字段，旧存档没有时用默认值
+	if not data.get("adventure") is Dictionary:
 		data["adventure"] = {}
-		data["version"] = 2
 	_data = data
 
 
@@ -104,9 +102,7 @@ static func _empty() -> Dictionary:
 	return {"version": VERSION, "levels": {}, "adventure": {}}
 
 
-## 读一个存档文件：不存在、不是合法的 JSON、缺版本号、关卡记录或冒险的战绩（版本 2 起）时返回 null
+## 读一个存档文件：不存在、不是合法的 JSON、缺版本号或关卡记录时返回 null
 static func _read(file_path: String) -> Variant:
 	var data = JsonIO.read_versioned(file_path)
-	if data == null or not data.get("levels") is Dictionary:
-		return null
-	return data if data.version < 2 or data.get("adventure") is Dictionary else null
+	return data if data != null and data.get("levels") is Dictionary else null

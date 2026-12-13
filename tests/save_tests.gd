@@ -1,5 +1,5 @@
 extends RefCounted
-## 设置和进度存档：读写往返、不合法的值、备份恢复、新版本只读、旧版本升级、冒险的战绩。
+## 设置和进度存档：读写往返、不合法的值、备份恢复、新版本只读、后来加的字段、冒险的战绩。
 ## 由 run_tests.gd 调用；设置、进度的文件是入口设好的这个进程的临时目录里的，做完清空目录、读回默认。
 
 const TestFiles := preload("res://tests/test_files.gd")
@@ -63,12 +63,12 @@ func run() -> Array[String]:
 	if FileAccess.get_file_as_string(path) != newer:
 		fail.call("newer", "新版本的存档不应被改写")
 
-	# 版本 1（只有闯关）：读的时候升级，冒险的战绩是空的；战绩：开局、进入回合（比最远的远才写）、通关
+	# 没有冒险的战绩（加这个字段之前的存档）：照常读，战绩是空的；战绩：开局、进入回合（比最远的远才写）、通关
 	TestFiles.write(path, "{\"version\": 1, \"levels\": {\"boar_rush\": {\"cleared\": true}}}")
 	SaveData.load()
 	var zero := {"played": 0, "cleared": 0, "best": 0}
 	if SaveData.notice or not SaveData.is_cleared("boar_rush") or SaveData.adventure_stats("easy") != zero:
-		fail.call("upgrade", "版本 1 应升级成 2、通关记录还在、战绩是空的，通知 %s" % SaveData.notice)
+		fail.call("missing", "没有冒险的战绩时照常读、通关记录还在、战绩是空的，通知 %s" % SaveData.notice)
 	SaveData.note_run_start("easy", 1)
 	SaveData.note_turn("easy", 6)
 	SaveData.note_run_start("easy", 1)
@@ -78,7 +78,7 @@ func run() -> Array[String]:
 	SaveData.load()
 	var stats := [SaveData.adventure_stats("easy"), SaveData.adventure_stats("hard"), SaveData.adventure_stats("medium"), int(_read_json(path).version)]
 	if stats != [{"played": 2, "cleared": 1, "best": 6}, {"played": 1, "cleared": 0, "best": 9}, zero, SaveData.VERSION]:
-		fail.call("adventure", "战绩应是简单 2 局 1 通关最远 6、困难 1 局最远 9、中等没打过，写成新版本，实际 %s" % [stats])
+		fail.call("adventure", "战绩应是简单 2 局 1 通关最远 6、困难 1 局最远 9、中等没打过，版本不变，实际 %s" % [stats])
 
 	TestFiles.reset()
 	GameSettings.load()
