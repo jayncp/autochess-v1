@@ -105,7 +105,7 @@
     "easy": {"life": 5, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0, "talent_comp": 0}
   },
   "rounds": [
-    {"weak": -24.138, "strong": -20.052, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
+    {"weak": -28.0, "strong": -20.052, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
     {"weak": -7.876, "strong": -5.527, "gold": 4, "talent": false, "event": {"count": 2, "elite_plus": 0.3}, "packs": {...}},
     ...
   ]

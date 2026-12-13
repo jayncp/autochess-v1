@@ -10,7 +10,7 @@
     "easy": {"life": 5, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0, "talent_comp": 0}
   },
   "rounds": [
-    {"weak": -24.138, "strong": -20.052, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
+    {"weak": -28.0, "strong": -20.052, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
     {"weak": -20.413, "strong": -16.892, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
     {"weak": -16.369, "strong": -12.28, "gold": 2, "talent": true, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
     {"weak": -11.609, "strong": -8.183, "gold": 4, "talent": false, "event": {}, "packs": {"weak": ["mix_2"], "strong": ["mix_2"]}},
