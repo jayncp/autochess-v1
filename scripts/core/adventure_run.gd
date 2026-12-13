@@ -1,7 +1,8 @@
 class_name AdventureRun
 extends RefCounted
 ## 冒险模式（单人）的一局（规则见 docs/design/adventure.md）：玩家的 RunState 加上一局的流程：
-## 进入回合时抽两个对手（一弱一强，按强度分从对手库里抽，各带一个卡包；上一回合办了精英的只有一个精英），天赋的回合摆出天赋，事件的回合摆出两个事件；
+## 进入回合时抽两个对手（一弱一强，按强度分从对手库里抽，各带一个卡包，按难度定下玩家看得到多少（看法 view）；上一回合办了精英的只有一个精英），
+## 天赋的回合摆出天赋，事件的回合摆出两个事件；
 ## 选定一个对手，开战，结算，下一回合；
 ## 生命、出局、通关；存档点和"重来"。纯逻辑，不依赖场景。多人以后是另一个流程，共用 RunState。
 ## 开局时抽这一局三次天赋的品质（设定里的 talent_order）；对手的强度分按拿到的天赋补偿（talent_shift，现在补偿的比例是 0）。
@@ -55,6 +56,9 @@ const HARDER_FROM := 4
 ## 抽对手：先取目标分上下这么多以内的，没出现过的不到 FEW_FOES 套就把范围翻倍
 const FOE_WIDTH := 0.15
 const FEW_FOES := 6
+## 对手的信息的看法（docs/design/adventure.md 第 8 节）：all 全部、half 前一半（后面的是未知的牌）、equip 装备未知、order 顺序未知。
+## 难度的 mask 是这几种里的一种或几种，每个对手从里面随机一种
+const VIEWS := ["all", "half", "equip", "order"]
 ## 流程的操作（方法名）：做成之后调 on_op
 const FLOW_OPS := ["pick_opponent", "battle", "retry", "rewind", "settle", "debug_win", "debug_lose", "debug_bot"]
 ## 玩家的操作（RunState.PLAYER_OPS）里做成之后存一次档的（条件见 is_save_point）：选定天赋、选定事件、事件办一步
@@ -67,7 +71,8 @@ static var current: AdventureRun
 var config: RunConfig
 var player: RunState
 ## 这个回合的两个对手：[弱的, 强的]，每个 {code: 阵容码（英文 id）, rating: 强度分, kind: 哪一类（meta 均衡的、built 凑出来的）,
-## pack: 赢了给的卡包, gold: 赢了另给的金币（弱的是 0）, strong: 是不是强的}；
+## pack: 赢了给的卡包, gold: 赢了另给的金币（弱的是 0）, strong: 是不是强的, view: 玩家看得到多少（VIEWS）}，
+## 顺序未知的另有 order（打乱的顺序：第 k 个位置摆阵容里的第 order[k] 个）；
 ## 精英的回合只有一个 [精英]，pack 是 ""、gold 是 0，elite 是办了的那个事件的 id（赢了给它的 reward）
 var foes: Array = []
 ## 选定了第几个对手，没选是 -1
@@ -109,10 +114,12 @@ func _init(run_config: RunConfig) -> void:
 	event_rng.seed = hash([config.rng_seed, "events"])
 
 
-## 开一局并进入第 1 回合，放进 current；save 为真时每个存档点写存档文件，并开一份对局记录（没打完的上一局记成放弃）
+## 开一局并进入第 1 回合，放进 current；save 为真时每个存档点写存档文件，开一份对局记录（没打完的上一局记成放弃），
+## 这一档难度的战绩记一局（SaveData）
 static func start(seed_value := randi(), difficulty_name := "easy", save := true) -> AdventureRun:
 	if save:
 		RunRecord.abandon()
+		SaveData.note_run_start(difficulty_name, 1)
 	var run := AdventureRun.new(RunConfig.for_adventure(seed_value, difficulty_name))
 	run.persist = save
 	run.begin()
@@ -124,7 +131,7 @@ static func start(seed_value := randi(), difficulty_name := "easy", save := true
 
 ## 从对局记录的一个回合开始的那一刻接着打（调试）：读这个回合的 start（file 是记录的文件名），
 ## 写存档，开一份新的对局记录（文件头的 from 记原记录的文件名和第几回合；原记录用过调试的，debug 也是真），放进 current；
-## 正在打的那一局记成放弃。
+## 正在打的那一局记成放弃。这一档难度的战绩照常记一局。
 ## redo 为真时（"接着打"）再把这个回合算数的操作（RunRecord.redo_ops）重做一遍（记进新的记录），回到记录停下的那一刻。
 ## 能不能接先用 RunRecord.can_continue 查，重做得下去先用 RunRecord.redoable 查
 static func start_from(record: Dictionary, round: Dictionary, file: String, redo := false) -> AdventureRun:
@@ -134,6 +141,7 @@ static func start_from(record: Dictionary, round: Dictionary, file: String, redo
 	var run := AdventureRun.from_dict(round.start.duplicate(true), config)
 	run.persist = true
 	run._save()
+	SaveData.note_run_start(config.difficulty, run.player.turn)
 	RunRecord.begin(run, true, {"from": {"file": file, "turn": int(round.turn)}, "debug": record.header.debug})
 	if redo:
 		for entry in RunRecord.redo_ops(round):
@@ -319,10 +327,11 @@ func can_debug_result() -> String:
 	return player.waiting()
 
 
-## 一局的小结（结算页、入口的对话框）：打到第几回合、每个回合的结果、赢了几场、生命（和一开始的上限）、
+## 一局的小结（结算页、入口的对话框）：难度、打到第几回合、每个回合的结果、赢了几场、生命（和一开始的上限）、
 ## 拿到的天赋（id，含额外的）、有天赋的回合和天赋的座（talent_seats）、额外的天赋（id，按先后）、最后的阵容（BattleSim 的格式）、怎么结束的
 func summary() -> Dictionary:
 	return {
+		"difficulty": config.difficulty,
 		"turn": player.turn,
 		"rounds": rounds(),
 		"results": results.duplicate(),
@@ -387,8 +396,8 @@ func rewind() -> RunState.Outcome:
 
 ## 结算（赢了，或者平了、输了选"继续"）：财富的金币入账，输了扣 1 点生命，赢了这个对手的卡包进手牌、另给它的金币（强对手；
 ## 和事件的金币一样走 RunEffects 的 gold），精英给事件的 reward（elite_reward）；
-## 生命到 0 出局，打赢最后一个回合通关，最后一个回合平了、输了是止步（不扣生命）：这一局结束，删掉存档文件。
-## 否则进入下一回合（存档）
+## 生命到 0 出局，打赢最后一个回合通关（这一档难度的战绩记一次通关），最后一个回合平了、输了是止步（不扣生命）：
+## 这一局结束，删掉存档文件。否则进入下一回合（存档）
 func settle() -> RunState.Outcome:
 	var why := can_settle()
 	if why:
@@ -446,6 +455,8 @@ func _settle() -> Array:
 		events.append({"type": "end", "end": end})
 		if persist:
 			RunSave.clear()
+			if end == "clear":
+				SaveData.note_clear(config.difficulty)
 		return events
 	if result == "win" and foes[picked].get("elite", "") != "":
 		events.append_array(player.run_effects(elite_reward(), foes[picked].elite).events)
@@ -499,7 +510,8 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> AdventureRun:
 
 # ---- 内部 ----
 
-## 进入下一回合：玩家进入回合（发钱、利息、商店），天赋的回合摆出天赋，事件的回合摆出事件，抽两个对手和各自的卡包。存档
+## 进入下一回合：玩家进入回合（发钱、利息、商店），天赋的回合摆出天赋，事件的回合摆出事件，抽两个对手和各自的卡包。
+## 存档，这一档难度最远的回合跟着更新
 func _start_round() -> RunState.Outcome:
 	var events := player.start_round().events
 	if round_info().talent:
@@ -512,11 +524,13 @@ func _start_round() -> RunState.Outcome:
 	picked = -1
 	events.append({"type": "foes", "foes": foes.duplicate(true)})
 	_save()
+	if persist:
+		SaveData.note_turn(config.difficulty, player.turn)
 	return RunState.Outcome.new("", events)
 
 
 ## 抽两个对手（3.4）：弱的、强的各按这一回合的目标分（_target）抽一套（_draw_foe），各带一个卡包（强的尽量和弱的不一样），
-## 强的另带赢了给的金币。
+## 强的另带赢了给的金币，再各自定下看法（_set_view）。
 ## 出现过的阵容不再抽到。这个回合的天赋在抽完对手之后才选，所以它的补偿从下一个回合起算
 func _draw_foes() -> Array:
 	var info := round_info()
@@ -524,8 +538,26 @@ func _draw_foes() -> Array:
 	var strong := _draw_foe(_target(float(info.strong)), _kind_for("strong"))
 	weak.merge({"pack": _draw_pack(info.packs.weak), "gold": 0, "strong": false})
 	strong.merge({"pack": _draw_pack(info.packs.strong, weak.pack), "gold": int(info.gold), "strong": true})
+	_set_view(weak)
+	_set_view(strong)
 	used.append_array([weak.code, strong.code])
 	return [weak, strong]
+
+
+## 定下玩家看这个对手看得到多少：难度的 mask 里随机一种（只有一种时不用随机数）；顺序未知的另记打乱的顺序 order。
+## 写进对手的字典，进存档和对局记录，重来不变
+func _set_view(foe: Dictionary) -> void:
+	var mask: Array = config.adventure.mask
+	foe["view"] = mask[0] if mask.size() == 1 else mask[rng.randi_range(0, mask.size() - 1)]
+	if foe.view != "order":
+		return
+	var order := range(lineup_of(foe.code).size())
+	for k in range(order.size() - 1, 0, -1):
+		var j := rng.randi_range(0, k)
+		var other: int = order[j]
+		order[j] = order[k]
+		order[k] = other
+	foe["order"] = order
 
 
 ## 这一回合的目标强度分：回合表的数 base，第 HARDER_FROM 回合起加上难度的 harder，加上天赋的补偿，再经过改数的条目
@@ -584,11 +616,12 @@ func _elite_in(turn: int) -> String:
 
 
 ## 精英：只有一个对手，目标分是这一回合强对手的目标分加上办精英的那个回合在回合表里写的 elite_plus，只从均衡的里抽，
-## 没出现过的里抽一套。赢了给事件的 reward，没有卡包
+## 没出现过的里抽一套，看法同普通的对手。赢了给事件的 reward，没有卡包
 func _draw_elite() -> Array:
 	var plus := float(config.adventure.rounds[player.turn - 2].event.get("elite_plus", 0.0))
 	var foe := _draw_foe(_target(float(round_info().strong) + plus), "meta")
 	foe.merge({"pack": "", "gold": 0, "strong": true, "elite": elite_event()})
+	_set_view(foe)
 	used.append(foe.code)
 	return [foe]
 

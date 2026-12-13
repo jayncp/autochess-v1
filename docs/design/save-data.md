@@ -47,6 +47,10 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
   "version": 1,
   "levels": {
     "boar_rush": {"cleared": true, "first_cleared": "2026-11-11T16:52:25"}
+  },
+  "adventure": {
+    "easy": {"played": 5, "cleared": 2, "best": 20},
+    "medium": {"played": 1, "cleared": 0, "best": 13}
   }
 }
 ```
@@ -57,9 +61,14 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `levels` | 闯关记录：关卡 id → 记录。没有记录的关卡不出现 |
 | `levels.<id>.cleared` | 已通关。只有我方胜才算，平局、失败不算；科研模式的战斗不记 |
 | `levels.<id>.first_cleared` | 第一次通关的本地时间，不显示；再次通关不改 |
+| `adventure` | 冒险每一档难度的战绩：难度 id → 记录。没打过的难度不出现；加这个字段之前的存档没有它，读的时候当空的 |
+| `adventure.<id>.played` | 开了几局：开新的一局时加一（中途放弃的也算；开发模式下从对局记录接着打的也算） |
+| `adventure.<id>.cleared` | 通关几次 |
+| `adventure.<id>.best` | 最远到第几回合：每进入一个回合时更新 |
 
 - 关卡选择里已通关的关卡显示绿框和右上角的绿色对号。不做解锁，所有关卡一直都能进。
-- 设置页面的"清除闯关记录"清空 `levels`，不动设置。
+- 设置页面的"清除闯关记录"清空 `levels`，不动设置和冒险的战绩。
+- 冒险的难度解锁不另存开关，看上一档的 `cleared`（[adventure.md](adventure.md) 第 8 节）；选难度的那一层写这一档的战绩。只有写存档的一局记（游戏里开的局；测试、机器人的统计、`just run-build` 不记），开发模式下打的局照常记。
 
 ### run.json
 
@@ -77,7 +86,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
     "seed": "123", "difficulty": "easy",
     "player": {"version": 8, "turn": 5, "gold": 14, "life": 5, "max_life": 5, "pending_talents": [], "pending_cards": [],
       "pending_events": [{"offer": ["supply", "copy"], "event": "", "steps": 0}], "event_log": [], "next_event": "", "next_talent": "", "hand": [...], ...},
-    "foes": [{"code": "soldier / angel", "rating": -22.15, "kind": "built", "pack": "star_1", "gold": 0, "strong": false}, {...}],
+    "foes": [{"code": "soldier / angel", "rating": -22.15, "kind": "built", "pack": "star_1", "gold": 0, "strong": false, "view": "all"}, {...}],
     "picked": -1, "results": ["win", "loss"], "used": ["..."],
     "rng": {"seed": "...", "state": "..."}, "event_rng": {"seed": "...", "state": "..."}
   }
@@ -86,11 +95,11 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 | 字段 | 说明 |
 |---|---|
-| `version` | 文件格式的版本，现在是 2（2：去掉"第几次打这个对手"） |
+| `version` | 文件格式的版本，现在是 3（2：去掉"第几次打这个对手"；3：对手带看法 `view`） |
 | `battle_version` | 写的时候的 `BattleSim.VERSION`：战斗规则变了，对手库的强度不再作数 |
 | `run.seed`、`run.difficulty` | 种子（字符串）和难度；读的时候按难度现读回合表、对手库、天赋和事件（`data/adventure.json`、`data/opponents.json`、`data/talents.json`、`data/events.json`）和经济规则（`data/economy.json`），三次天赋的品质顺序按种子重新抽（和开局时一样） |
 | `run.player` | 玩家的对局状态 `RunStateCodec.to_dict(玩家)`，字段见下 |
-| `run.foes` | 这个回合的两个对手（弱的在前）：`code` 阵容码（英文 id）、`rating` 强度分、`kind` 哪一类（`meta` 均衡的、`built` 凑出来的）、`pack` 赢了给的卡包、`gold` 赢了另给的金币（弱的是 0）、`strong` 是不是强的；精英的回合只有一个，`pack` 是 `""`、`gold` 是 0，`elite` 是办了的精英事件的 id |
+| `run.foes` | 这个回合的两个对手（弱的在前）：`code` 阵容码（英文 id）、`rating` 强度分、`kind` 哪一类（`meta` 均衡的、`built` 凑出来的）、`pack` 赢了给的卡包、`gold` 赢了另给的金币（弱的是 0）、`strong` 是不是强的、`view` 玩家看得到多少（`all` 全部、`half` 前一半、`equip` 装备未知、`order` 顺序未知；顺序未知的另有 `order`：打乱的顺序，第 k 个位置摆阵容里的第 `order[k]` 个）；精英的回合只有一个，`pack` 是 `""`、`gold` 是 0，`elite` 是办了的精英事件的 id |
 | `run.picked` | 选定了第几个，没选是 -1 |
 | `run.results` | 打过的每个回合的结果：`win`、`draw`、`loss` |
 | `run.used` | 这一局出现过的对手的阵容码（不再抽到） |
@@ -142,11 +151,11 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | 没有存档 | `none` |
 | 读不了、缺字段（先试 `.bak`） | `broken` |
 | `version` 比游戏新，或 `run.player.version` 比 `RunState.VERSION` 新 | `newer` |
-| `run.player.version` 比 `RunState.VERSION` 旧 | `old` |
+| `version` 比游戏旧，或 `run.player.version` 比 `RunState.VERSION` 旧 | `old` |
 | `battle_version` 和现在的不一样 | `rules` |
 | 这一局里有认不得的卡、天赋、效果牌或难度（`AdventureRun.unknown`） | `old` |
 
-后四种这一局不能继续，由界面提示之后 `RunSave.clear()` 删掉。写法和 `save.json` 一样（先写 `.tmp`、留 `.bak`）。一局的存档不做升级：`RunState` 的格式改了（`RunState.VERSION` 加一），旧的直接作废（`old`）。
+后四种这一局不能继续，由界面提示之后 `RunSave.clear()` 删掉。写法和 `save.json` 一样（先写 `.tmp`、留 `.bak`）。一局的存档不做升级：文件的格式（`RunSave.VERSION`）或 `RunState` 的格式（`RunState.VERSION`）改了，旧的直接作废（`old`）。
 
 **数据用宽松的规则**：卡、天赋、效果牌、对手库、回合表、经济规则的数值变了，存着的一局照样接着打（数值按现在的数据算；经济规则是开局时复制进 `run.player.economy` 的那份）。只有这一局里用到的 id 认不得时作废：牌库、商店、手牌、队列、待选的牌里的卡和效果牌，记住的牌，选了的、待选的、天赋池里的天赋（单人的），待处理的、处理过的事件，两个对手的阵容和卡包（精英的事件），难度，牌上认不得的标签（以后版本的种类）。标签里存的是打上去时的数，调了数值也不变。天赋的效果条数变了时，它的计数（`counts`、`fired`）按现在的条数补 0 或截掉。中途换过数据的一局在对局记录里看得出来（第 5 节）。
 
@@ -167,7 +176,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 ## 4. 加新内容
 
 1. 能加字段就加字段，旧存档缺这个字段时用默认值，不用升版本。
-2. 改了已有字段的含义或结构时 `VERSION` 加 1，在 `SaveData.load()` 里按版本号逐级升级旧存档（1 → 2 → 3），下次保存时写成新版本。现在只有版本 1，还没有升级代码。`run.json` 不升级：`RunState.VERSION` 加 1 之后，旧格式的一局直接作废（`old`，见上面）。
+2. 改了已有字段的含义或结构时 `VERSION` 加 1，在 `SaveData.load()` 里按版本号逐级升级旧存档（1 → 2 → 3），下次保存时写成新版本。现在只有版本 1，还没有升级代码。`run.json` 不升级：`RunSave.VERSION` 或 `RunState.VERSION` 加 1 之后，旧格式的一局直接作废（`old`，见上面）。
 3. 更新本文档的字段表，测试里加旧版本升级的用例。
 
 以后可能要存的：局外货币和解锁的天赋（进 `save.json`）。到时再定。
@@ -192,7 +201,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 ```json
 {
   "header": {
-    "format": 6, "game_version": "0.2.0", "battle_version": 12, "state_version": 8,
+    "format": 7, "game_version": "0.2.0", "battle_version": 12, "state_version": 8,
     "content": [{"name": "base", "version": "0.2.0", "fingerprint": "31c57d96f3604fdc"}],
     "mode": "adventure", "started": "2026-12-10T21:02:11", "ended": "2026-12-10T21:35:40",
     "seed": "123", "difficulty": "easy", "end": "clear", "platform": "pc", "debug": false, "from": {}, "built": ""
@@ -221,7 +230,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 | 字段 | 说明 |
 |---|---|
-| `format` | 记录格式的版本，现在是 6。只读这个格式的记录，别的格式的见下面"版本" |
+| `format` | 记录格式的版本，现在是 7。只读这个格式的记录，别的格式的见下面"版本" |
 | `game_version` | 开始记的时候游戏的版本（项目设置里的 `application/config/version`） |
 | `battle_version`、`state_version` | `BattleSim.VERSION`、`RunState.VERSION`。一局中途不会变（变了 `run.json` 读不了） |
 | `content` | 内容来源，一项一个：名字、版本、数据的指纹。现在只有 `base`（游戏自带的数据）；以后有模组就多几项 |

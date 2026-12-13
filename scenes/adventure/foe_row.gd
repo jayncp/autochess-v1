@@ -3,7 +3,8 @@ extends HBoxContainer
 ## 备战页面战斗区上面一行：这一回合的对手（docs/design/ui.md 6.8，样稿 mockups/adventure/build_states_*.png）。
 ## - 还没选：两个对手各自赢了给的卡包，"赢了给 A 或 B"，强的卡包旁边是另给的金币（金币加数字）；精英的回合（只有一个）是"精英"的小标签、
 ##   "赢了给"和精英的图标；
-## - 选了：一块圆角的牌子（强弱的小标签、阵容的头像叠着排）→ 赢了给的卡包和金币（精英是精英的图标）。普通是钢蓝，强敌、精英是暗红。
+## - 选了：一块圆角的牌子（强弱的小标签、阵容的头像叠着排，按对手的看法画：seen）→ 赢了给的卡包和金币（精英是精英的图标）。
+##   普通是钢蓝，强敌、精英是暗红。
 ## 整行能点（pressed）：选了之后是查看对手，没选时打开选对手的那一层（有东西没选完时那一层只能看）；这一局结束了（disabled）没有反应。
 ## 点击范围是内容的范围，手机上扩到 110 高（往上、往下各伸多少由页面按旁边的按钮定：hit_up、hit_down）、至少 110 宽。
 ## 数都问 AdventureRun（show_run），这里只排。
@@ -13,6 +14,10 @@ signal pressed
 ## 卡包的图、头像的直径（PC、手机）
 const PACK := {false: 60.0, true: 72.0}
 const PORTRAIT := {false: 34.0, true: 40.0}
+## 对手的看法的图标（全部可见的没有）和它们的颜色：选对手那一层的"顺序未知"、对局记录、选难度
+const VIEW_ICONS := {"half": preload("res://assets/ui/icons/view_half.png"), "equip": preload("res://assets/ui/icons/view_equip.png"),
+	"order": preload("res://assets/ui/icons/view_order.png")}
+const VIEW_TINT := Color("b9c4e6")
 ## 金币的半径、数字的字号（PC、手机）
 const COIN := {false: 11.0, true: 13.0}
 const COIN_FONT := {false: 22, true: 26}
@@ -133,7 +138,7 @@ func show_run(run: AdventureRun) -> void:
 	inside.add_child(TierBadge.make(bool(foe.strong), 18, false, foe.get("elite", "") != ""))
 	var units := HBoxContainer.new()
 	units.mouse_filter = MOUSE_FILTER_IGNORE
-	var lineup := AdventureRun.lineup_of(foe.code)
+	var lineup := seen(foe)
 	var size_: float = PORTRAIT[touch]
 	# 头像叠着排：放不下时叠得紧一点（另给金币时让出金币的宽）
 	var gold := gold_tag(foe)
@@ -154,6 +159,25 @@ func show_run(run: AdventureRun) -> void:
 	add_child(reward_image(foe, PACK[touch]))
 	if gold:
 		add_child(gold)
+
+
+## 玩家看得到的阵容（按对手的看法 view，docs/design/adventure.md 第 8 节），同 AdventureRun.lineup_of 的格式，看不到的 id 写
+## CardFace.UNKNOWN：前一半（half）是前 ceil(N/2) 个照常、后面的角色和装备都未知（人数看得出来）；装备未知（equip）是带着的装备
+## 未知；顺序未知（order）按打乱的顺序摆；全部（all）照原样。战斗里、战斗后、对局记录里看得到全部，不用这个
+static func seen(foe: Dictionary) -> Array:
+	var lineup := AdventureRun.lineup_of(foe.code)
+	match foe.view:
+		"half":
+			var shown := ceili(lineup.size() / 2.0)
+			for k in range(shown, lineup.size()):
+				lineup[k] = [CardFace.UNKNOWN, ""]
+		"equip":
+			for unit in lineup:
+				if unit[1] != "":
+					unit[1] = CardFace.UNKNOWN
+		"order":
+			return foe.order.map(func(k): return lineup[k])
+	return lineup
 
 
 ## 赢了另给的金币（金币加数字），没有（弱的、精英）是 null

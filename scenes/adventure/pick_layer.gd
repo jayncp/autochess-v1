@@ -4,6 +4,7 @@ extends Modal
 ## - 两个对手上下两排（精英的回合只有一排：牌子写"精英"，奖励是精英的图标和赢了给什么），位置对齐（交战位都在最左）：
 ##   左边强弱的牌子（普通钢蓝、强敌暗红，整排的边框和底色跟着变）、赢了给的卡包
 ##   （图、"赢了给"、名字（强敌的后面是另给的金币）、说明）、"选这个"；右边 7 个位置的完整卡，空的位置是虚线框。每张牌点开细看、PC 悬停快看（allow_peek）。
+##   卡按对手的看法画（FoeRow.seen）：看不到的是未知的牌（没有快看，点了抖一下）；第一张上面标"交战位"，顺序未知时换成"顺序未知"。
 ## - 最下面一行是我方现在的阵容（头像，点一下是细看，带着加成的标签）。标题旁边只写"第 N 回合"。
 ## - 点"选这个"就是选定（chose 交给页面去调 AdventureRun.pick_opponent），不再确认。有东西没选完时（AdventureRun.can_pick 的原因）
 ##   "选这个"灰着，下面写一句"先选天赋""先处理事件"或"先选完牌"：这时这一层只能看。
@@ -165,7 +166,7 @@ func _build_row(i: int) -> Dictionary:
 	add_child(info)
 
 	var cards := []
-	var lineup := AdventureRun.lineup_of(foe.code)
+	var lineup := FoeRow.seen(foe)
 	for k in RunState.LINEUP_SIZE:
 		if k >= lineup.size():
 			cards.append(null)
@@ -177,11 +178,13 @@ func _build_row(i: int) -> Dictionary:
 		holder.add_child(face)
 		holder.set_meta("face", face)
 		var ids: Array = lineup[k]
-		var detail := func(): CardDetail.open(self, ids[0], ids[1])
+		var detail := func():
+			if CardDetail.open(self, ids[0], ids[1]) == null:
+				UiDraw.shake(face)
 		peek.watch(holder, ids[0], ids[1], detail)
 		add_child(holder)
 		cards.append(holder)
-	var front := _front_mark()
+	var front := _front_mark(foe.view == "order")
 	add_child(front)
 	return {"index": i, "panel": panel, "info": info, "cards": cards, "front": front}
 
@@ -256,20 +259,20 @@ func _picked_tag() -> Label:
 	return label
 
 
-## "交战位"：图标加字，标在第一张上面
-func _front_mark() -> HBoxContainer:
+## "交战位"：图标加字，标在第一张上面；顺序未知（shuffled）时是"顺序未知"和交叉的箭头
+func _front_mark(shuffled: bool) -> HBoxContainer:
 	var mark := HBoxContainer.new()
 	mark.mouse_filter = MOUSE_FILTER_IGNORE
 	mark.add_theme_constant_override("separation", 6)
 	var icon := TextureRect.new()
-	icon.texture = preload("res://assets/ui/icons/on_engage.png")
+	icon.texture = FoeRow.VIEW_ICONS.order if shuffled else preload("res://assets/ui/icons/on_engage.png")
 	icon.self_modulate = Color("ff7a62")
 	icon.custom_minimum_size = Vector2(24, 24)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.size_flags_vertical = SIZE_SHRINK_CENTER
 	mark.add_child(icon)
 	var label := Label.new()
-	label.text = "ui.board.front"
+	label.text = "ui.difficulty.view_order" if shuffled else "ui.board.front"
 	label.theme_type_variation = &"GroupLabel"
 	label.add_theme_color_override("font_color", Color("ffb3a6"))
 	label.add_theme_font_size_override("font_size", 20)

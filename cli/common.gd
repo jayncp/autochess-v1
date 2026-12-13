@@ -1,4 +1,4 @@
-## 命令行脚本共用的小工具（preload 进来用，不是一个命令）：胜平负和结束方式的中文、读文件的参数、对手是哪一种、
+## 命令行脚本共用的小工具（preload 进来用，不是一个命令）：胜平负和结束方式的中文、读文件的参数、对手是哪一种、对手的看法、
 ## 效果牌或卡牌的名字
 
 ## 一个回合的结果（"" 是还没打完）
@@ -19,6 +19,11 @@ static func path_arg(args: PackedStringArray) -> String:
 ## 对手是精英、强的还是弱的
 static func foe_kind(foe: Dictionary) -> String:
 	return "精英" if foe.get("elite", "") else "强" if foe.strong else "弱"
+
+
+## 对手的看法（当时玩家看得到多少）：全部是 ""，别的是"· 只看得到前一半"这样的一段
+static func view_note(foe: Dictionary) -> String:
+	return "" if foe.view == "all" else " · " + TranslationServer.translate("ui.difficulty.view_" + foe.view)
 
 
 ## 效果牌或卡牌的名字（当前语言；不认得的写原样）

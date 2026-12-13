@@ -13,8 +13,8 @@ extends "res://tests/page_harness.gd"
 ## 开局的种子：点"开始"、"再来一局"开的一局由它定（商店、天赋、事件、卡包每次一样，不看运气）
 const SEED := 1
 ## 弱的打得过（士兵），强的打不过（三个二郎神）
-const WEAK := {"code": "soldier", "rating": -1.0, "kind": "built", "pack": "beast_low", "gold": 0, "strong": false}
-const STRONG := {"code": "erlang / erlang / erlang", "rating": 3.0, "kind": "meta", "pack": "star_3", "gold": 4, "strong": true}
+const WEAK := {"code": "soldier", "rating": -1.0, "kind": "built", "pack": "beast_low", "gold": 0, "strong": false, "view": "all"}
+const STRONG := {"code": "erlang / erlang / erlang", "rating": 3.0, "kind": "meta", "pack": "star_3", "gold": 4, "strong": true, "view": "all"}
 
 var manager: Node
 var page: Control
@@ -32,6 +32,7 @@ func run_all(manager_: Node) -> void:
 	manager = manager_
 	RunSave.path = TestFiles.path("adventure_run.json")
 	RunSave.clear()
+	await _check_difficulty_select()
 	var box: SoloSelect = _solo_box(manager)
 	if box == null or box.find_child("Start", true, false) == null or box.find_child("Continue", true, false) != null \
 			or not tr("ui.solo.no_run") in box.find_children("Note", "Label", true, false).map(func(l): return l.text):
@@ -39,12 +40,16 @@ func run_all(manager_: Node) -> void:
 		return
 	seed(SEED)
 	box.find_child("Start", true, false).pressed.emit()
-	await _frames(3)
+	await _frames(1)
+	if manager.find_children("*", "DifficultySelect", true, false).size() != 1 or not is_instance_valid(box) or box.is_queued_for_deletion():
+		_fail("点“开始”应在单人模式的选择框上面打开选难度的一层")
+	await _choose_difficulty(manager)
 	page = manager.current_scene
 	run = AdventureRun.current
 	if run == null or not page.has_method("apply") or run.player.turn != 1:
 		_fail("点“开始”应开始第 1 回合")
 		return
+	await _check_masked()
 	await _check_win()
 	await _check_pack()
 	await _check_item_drag()
@@ -59,6 +64,104 @@ func run_all(manager_: Node) -> void:
 	await _check_out()
 	await _check_clear()
 	RunSave.clear()
+
+
+## 选难度的一层：三块按先后；中等、困难锁着（暗着、写怎么解锁、点了不选）；简单通关过一次中等就能选，开发模式下都能选；
+## 战绩（通关几次 / 开了几局、最远的回合）没打过不写；点一块是选它、这一层关掉
+func _check_difficulty_select() -> void:
+	var saved := FileAccess.get_file_as_string(SaveData.path) if FileAccess.file_exists(SaveData.path) else ""
+	TestFiles.write(SaveData.path, JSON.stringify({"version": SaveData.VERSION, "levels": {}, "adventure": {"easy": {"played": 3, "cleared": 0, "best": 12}}}))
+	SaveData.load()
+	var dev := GameSettings.dev_mode
+	GameSettings.dev_mode = false
+	var tiles := func(box: DifficultySelect) -> Array:
+		return ["Easy", "Medium", "Hard"].map(func(n): return box.find_child(n, true, false))
+	var box := DifficultySelect.open(manager)
+	await _frames(2)
+	var found: Array = tiles.call(box)
+	var open_ := found.map(func(t): return t != null and t.clickable)
+	var locks := found.map(func(t): return t != null and t.find_child("Lock", true, false) != null)
+	var hearts := found.map(func(t): return t.find_child("Hearts", true, false).get_child_count() if t else 0)
+	var stats: Array = found.map(func(t): return t.find_child("Stats", true, false).get_child_count() if t and t.clickable else -1)
+	if open_ != [true, false, false] or locks != [false, true, true] or hearts != [5, 4, 3] or stats[0] != 2:
+		_fail("选难度：只有简单能选、中等和困难锁着，心 5、4、3，简单写战绩：%s %s %s %s" % [open_, locks, hearts, stats])
+	if found[2] and found[2].find_child("Views", true, false).get_child_count() != 4:
+		_fail("困难的对手信息：“每个对手随机一种”和三种看法各一行")
+	box.free()
+	SaveData.note_clear("easy")
+	box = DifficultySelect.open(manager)
+	await _frames(2)
+	found = tiles.call(box)
+	open_ = found.map(func(t): return t.clickable)
+	if open_ != [true, true, false] or found[1].find_child("Stats", true, false).get_child_count() != 0:
+		_fail("简单通关过一次：中等能选（没打过不写战绩），困难还锁着：%s" % [open_])
+	var picked := []
+	box.chosen.connect(func(id): picked.append(id))
+	found[1].pressed.emit()
+	await _frames(1)
+	if picked != ["medium"] or is_instance_valid(box) and not box.is_queued_for_deletion():
+		_fail("点中等应选中等、关掉这一层：%s" % [picked])
+	GameSettings.dev_mode = true
+	box = DifficultySelect.open(manager)
+	await _frames(2)
+	if tiles.call(box).any(func(t): return not t.clickable):
+		_fail("开发模式下三档都能选")
+	box.free()
+	GameSettings.dev_mode = dev
+	if saved:
+		TestFiles.write(SaveData.path, saved)
+	else:
+		DirAccess.remove_absolute(SaveData.path)
+	SaveData.load()
+
+
+## 对手的信息遮住了：玩家看得到的阵容（FoeRow.seen）、选对手的一层（未知的牌、"顺序未知"）、选了之后对手那一行的头像
+func _check_masked() -> void:
+	var five := "tiger+wooden_sword / soldier / pixie+halo / sludge / butterfly+halo"
+	var full := AdventureRun.lineup_of(five)
+	var foe := {"code": five, "view": "half"}
+	var hidden := [CardFace.UNKNOWN, ""]
+	if FoeRow.seen(foe) != full.slice(0, 3) + [hidden, hidden]:
+		_fail("前一半：5 个人看得到前 3 个，后 2 个是未知的牌：%s" % [FoeRow.seen(foe)])
+	if FoeRow.seen({"code": "soldier / pixie", "view": "half"}) != [["soldier", ""], hidden]:
+		_fail("前一半：2 个人看得到前 1 个")
+	foe["view"] = "equip"
+	var equips := FoeRow.seen(foe).map(func(u): return u[1])
+	if equips != [CardFace.UNKNOWN, "", CardFace.UNKNOWN, "", CardFace.UNKNOWN] or FoeRow.seen(foe)[0][0] != "tiger":
+		_fail("装备未知：带着装备的装备是未知，角色照常：%s" % [equips])
+	foe.merge({"view": "order", "order": [4, 2, 0, 3, 1]}, true)
+	if FoeRow.seen(foe) != [full[4], full[2], full[0], full[3], full[1]]:
+		_fail("顺序未知：按打乱的顺序摆")
+	foe["view"] = "all"
+	if FoeRow.seen(foe) != full:
+		_fail("全部：照原样")
+	# 选对手的一层：弱的前一半、强的顺序未知
+	run.foes = [WEAK.duplicate(), STRONG.duplicate()]
+	run.foes[0].merge({"code": five, "view": "half"}, true)
+	run.foes[1].merge({"view": "order", "order": [2, 0, 1]}, true)
+	page.refresh()
+	page._on_start_pressed()
+	await _frames(2)
+	var layers := page.find_children("*", "PickLayer", true, false)
+	if layers.size() != 1:
+		_fail("点“选对手”应打开选对手的一层")
+		return
+	var rows: Array = layers[0]._rows
+	var unknown: Array = rows.map(func(row): return row.cards.filter(func(c): return c and c.get_meta("face").is_unknown()).size())
+	var fronts: Array = rows.map(func(row): return row.front.get_child(1).text)
+	if unknown != [2, 0] or fronts != ["ui.board.front", "ui.difficulty.view_order"]:
+		_fail("选对手的一层：前一半的后 2 张是未知的牌，顺序未知的第一张上面写“顺序未知”：%s %s" % [unknown, fronts])
+	for layer in layers:
+		layer.free()
+	run.picked = 0
+	page.refresh()
+	await _frames(1)
+	var pill: Control = page.battle.foe_row.get_child(0)
+	var units: Array = pill.get_child(0).get_child(1).get_children()
+	if units.size() != 5:
+		_fail("选了之后对手那一行的头像：5 个（人数看得出来），实际 %d" % units.size())
+	run.picked = -1
+	run._save()
 
 
 ## 这个回合的两个对手换成数得清的（存进存档点，重来、读档都是它们）
@@ -894,7 +997,8 @@ func _check_clear() -> void:
 		return
 	seed(SEED)
 	summary.find_child("Again", true, false).pressed.emit()
-	await _frames(3)
+	await _frames(1)
+	await _choose_difficulty(manager)
 	run = AdventureRun.current
 	page = manager.current_scene
 	if run == null or state.turn != 1 or not page.has_method("apply"):

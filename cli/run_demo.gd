@@ -6,7 +6,7 @@ extends SceneTree
 ## 回合开始和开战前打印商店、手牌、队列。
 ## 规则见 docs/design/adventure.md。
 ## 中途（第 rounds/2 回合开始时）存一次档（经过 JSON）读回来，接着用同样的打法打，最后核对和不存读的那一局逐项相同。
-## 用法：just run-demo [种子] [回合数（默认打完）] [strong（打得过就选强的；默认一直选弱的）]
+## 用法：just run-demo [种子] [回合数（默认打完）] [strong（打得过就选强的；默认一直选弱的）] [难度（easy、medium、hard；默认 easy）]
 
 const Common := preload("res://cli/common.gd")
 const QUALITY := {1: "银", 2: "金", 3: "彩"}
@@ -19,12 +19,15 @@ var _step := 0
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var seed_value := int(args[0]) if args.size() > 0 else 1
-	run = AdventureRun.new(RunConfig.for_adventure(seed_value))
+	var levels := Array(args).filter(func(a): return RunConfig.has_difficulty(a))
+	var difficulty: String = levels[0] if levels else "easy"
+	run = AdventureRun.new(RunConfig.for_adventure(seed_value, difficulty))
 	var rounds := int(args[1]) if args.size() > 1 else run.rounds()
 	bot = RunBot.new(run.player, _do)
 	bot.on_fight = func(_r: AdventureRun) -> void: _print_board()
 	bot.pick_mode = RunBot.STRONG if "strong" in args else RunBot.WEAK
-	print("冒险模式的演示：种子 %d，简单难度，%d 条命，最多 %d 个回合；选对手：%s" % [seed_value, run.player.max_life, rounds,
+	print("冒险模式的演示：种子 %d，%s难度，%d 条命，最多 %d 个回合；选对手：%s" % [seed_value, tr("ui.records.difficulty_" + difficulty),
+		run.player.max_life, rounds,
 		"打得过就选强的" if bot.pick_mode == RunBot.STRONG else "一直选弱的"])
 	print("（对手库 %d 套，正式的经济规则，全部 %d 种原卡，天赋 %d 条；这一局三次天赋的品质：%s）" % [run.config.opponents.meta.size()
 		+ run.config.opponents.built.size(),
@@ -37,7 +40,7 @@ func _initialize() -> void:
 	while run.end == "" and run.player.turn <= rounds:
 		if copy == null and run.player.turn == save_at:
 			var data = JSON.parse_string(JSON.stringify(run.to_dict()))
-			copy = AdventureRun.from_dict(data, RunConfig.for_adventure(seed_value))
+			copy = AdventureRun.from_dict(data, RunConfig.for_adventure(seed_value, difficulty))
 			copy_bot = RunBot.new(copy.player)
 			copy_bot.pick_mode = bot.pick_mode
 			print("\n  【存档】第 %d 回合开始时存一次（经过 JSON）读回来，之后用同样的打法再打一遍，最后核对" % save_at)
@@ -202,7 +205,7 @@ func _print_foes() -> void:
 	for i in run.foes.size():
 		var foe: Dictionary = run.foes[i]
 		var reward := "精英的奖励" if foe.get("elite", "") else Common.name_of(foe.pack) + ("、%d 金币" % foe.gold if foe.gold else "")
-		print("    %s · %.2f 分 · %s · 赢了给 %s：%s" % [Common.foe_kind(foe), foe.rating, Common.KINDS[foe.kind],
+		print("    %s · %.2f 分 · %s%s · 赢了给 %s：%s" % [Common.foe_kind(foe), foe.rating, Common.KINDS[foe.kind], Common.view_note(foe),
 			reward, LineupCode.write(AdventureRun.lineup_of(foe.code))])
 
 
