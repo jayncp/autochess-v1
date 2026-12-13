@@ -31,6 +31,14 @@ def gear(teeth: int = 8, outer: float = 21.5, inner: float = 16.5, hole: float =
     return f'<path fill-rule="evenodd" d="{ring} {circle}"/>'
 
 
+# 问号（24 网格，未知的装备、看不到的牌）
+QUESTION = (
+    '<path d="M11.07 12.85c.77-1.39 2.25-2.21 3.11-3.44.91-1.29.4-3.7-2.18-3.7-1.69 0-2.52 1.28-2.87 2.34L6.54 6.96'
+    "C7.25 4.83 9.18 3 11.99 3c2.35 0 3.96 1.07 4.78 2.41.7 1.15 1.11 3.3.03 4.9-1.2 1.77-2.35 2.31-2.97 3.45"
+    '-.25.46-.35.76-.35 2.24h-2.89c-.01-.78-.13-2.05.49-3.15zM14 20c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2z"/>'
+)
+
+
 def _x2(body: str) -> str:
     """24 网格的图标放到 48 网格"""
     return f'<g transform="scale(2)">{body}</g>'
@@ -139,6 +147,22 @@ ICONS = {
         '<path fill="none" stroke="currentColor" stroke-width="2" d="M8.7 10.6 15.3 6.4M8.7 13.4l6.6 4.2"/>'
     ),
     "record": _x2('<path fill-rule="evenodd" d="M5 2h10l4 4v16H5zm3 4v2h5V6zm0 4v2h8v-2zm0 4v2h8v-2z"/>'),
+    # 对手的信息的三种看法（冒险的难度）：前一半（一张实心的牌、一张空心带问号的牌）、装备未知（装备的六边形框里一个问号）、
+    # 顺序未知（交叉的箭头）
+    "view_half": _x2(
+        '<rect x="2" y="4" width="8.6" height="16" rx="1.6"/>'
+        '<path fill-rule="evenodd" d="M14.6 4h5.8a1.6 1.6 0 0 1 1.6 1.6v12.8a1.6 1.6 0 0 1-1.6 1.6h-5.8a1.6 1.6 0 0 1-1.6-1.6'
+        'V5.6A1.6 1.6 0 0 1 14.6 4zm.2 1.8v12.4h5.4V5.8z"/>'
+        f'<g transform="translate(17.5 12) scale(.36) translate(-12 -12.5)">{QUESTION}</g>'
+    ),
+    "view_equip": _x2(
+        '<path fill-rule="evenodd" d="M12 1.5 21.1 6.75v10.5L12 22.5 2.9 17.25V6.75zm0 2.3L4.9 7.9v8.2l7.1 4.1 7.1-4.1V7.9z"/>'
+        f'<g transform="translate(12 12) scale(.5) translate(-12 -12.5)">{QUESTION}</g>'
+    ),
+    "view_order": _x2(
+        '<path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4zm.33 9.41-1.41 1.41'
+        ' 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04z"/>'
+    ),
     # 调试（开发模式的控制台、对局记录里用过调试的标记）：一只虫子
     "debug": _x2(
         '<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M7 11H3M7 15H2.5M7.6 18.6 4.5 21'

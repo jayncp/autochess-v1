@@ -14,11 +14,12 @@ func _init(test_runner) -> void:
 
 
 ## 对局记录：列表（records）、一局的页面（record，弹出天赋的小牌子 record_talent、事件卡 record_event，往下滚 record_end）、
-## 旧版本的（record_old）；手机另有 records_safe、record_safe。记录由机器人打出来（打得过就选强的，输了的回合两种重来各一次）：三局打完、
-## 一局第 5 回合放弃，标记一局留着。最后是调试工具（_debug_shots）
+## 旧版本的（record_old）；手机另有 records_safe、record_safe。记录由机器人打出来（打得过就选强的，输了的回合两种重来各一次）：三局打完
+## （简单、中等、困难；一局的页面是困难的那一局，对手旁边有当时的看法）、一局第 5 回合放弃，标记一局留着。最后是调试工具（_debug_shots）
 func run(manager: Node) -> void:
-	for seed_value in [21, 22, 23, 24]:
-		var run := AdventureRun.start(seed_value, "easy", true)
+	var levels := {21: "easy", 22: "medium", 23: "hard", 24: "easy"}
+	for seed_value in levels:
+		var run := AdventureRun.start(seed_value, levels[seed_value], true)
 		var bot := RunBot.new(run.player)
 		bot.pick_mode = RunBot.STRONG
 		while run.end == "" and not (seed_value == 24 and run.player.turn == 5):

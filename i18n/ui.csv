@@ -309,6 +309,17 @@ ui.solo.no_run,没有正在进行的对局
 ui.solo.levels,闯关
 ui.solo.cleared,已通关 %d / %d
 ui.solo.records,%d 局
+ui.difficulty.title,选择难度
+ui.difficulty.view_all,对手的阵容全部看得到
+ui.difficulty.view_half,只看得到前一半
+ui.difficulty.view_equip,装备未知
+ui.difficulty.view_order,顺序未知
+ui.difficulty.random_view,每个对手随机一种：
+ui.difficulty.stronger_medium,对手稍强
+ui.difficulty.stronger_hard,对手更强
+ui.difficulty.cleared,通关 %d / %d 局
+ui.difficulty.best,最远第 %d 回合
+ui.difficulty.locked,通关%s后解锁
 ui.records.title,对局记录
 ui.records.empty,还没有对局记录
 ui.records.open_folder,打开文件夹
@@ -318,6 +329,8 @@ ui.records.abandon,未完成
 ui.records.broken,这一局的记录读不了
 ui.records.outdated,来自旧版本
 ui.records.difficulty_easy,简单
+ui.records.difficulty_medium,中等
+ui.records.difficulty_hard,困难
 ui.records.share,分享
 ui.records.share_failed,这台设备上不能分享
 ui.records.old,来自旧版本，不能重看战斗

@@ -87,14 +87,26 @@ func _solo_box(manager: Node) -> SoloSelect:
 	return boxes[-1] if boxes else null
 
 
-## 单人模式的选择框里点冒险的按钮（Start、Continue、NewRun；存着的一局能继续时 NewRun 还要确认，confirm 为真时点"放弃并开始"）
-func _press_adventure(manager: Node, button: String, confirm := false) -> void:
+## 单人模式的选择框里点冒险的按钮（Start、Continue、NewRun；存着的一局能继续时 NewRun 还要确认，confirm 为真时点"放弃并开始"）；
+## 开新的一局的（Start、NewRun）接着在选难度的一层里选 difficulty
+func _press_adventure(manager: Node, button: String, confirm := false, difficulty := "easy") -> void:
 	var box := _solo_box(manager)
 	box.find_child(button, true, false).pressed.emit()
 	if confirm:
 		await _frames(1)
 		for dialog in box.find_children("*", "Dialog", true, false):
 			dialog._close(true)
+	await _frames(1)
+	if button != "Continue":
+		await _choose_difficulty(manager, difficulty)
+	await _frames(3)
+
+
+## 选难度的一层（最上面那个 DifficultySelect）里点一档；没有这一层时什么都不做
+func _choose_difficulty(manager: Node, difficulty := "easy") -> void:
+	var boxes := manager.find_children("*", "DifficultySelect", true, false)
+	if boxes:
+		boxes[-1].find_child(difficulty.capitalize(), true, false).pressed.emit()
 	await _frames(3)
 
 

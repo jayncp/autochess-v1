@@ -129,6 +129,14 @@ func _check_record_page() -> void:
 		_fail("每个回合一行：%s" % [round_rows.map(func(r): return r.name)])
 	if page.find_child("OldNote", true, false) != null:
 		_fail("版本一样的记录不写“来自旧版本”")
+	# 简单难度的对手全部看得到：强弱的牌子下面没有看法的图标
+	if round_rows.any(func(r): return r.find_child("View", true, false) != null):
+		_fail("全部看得到的对手不画看法的图标")
+	var tier: VBoxContainer = page._tier({"strong": true, "view": "order"})
+	var view: TextureRect = tier.find_child("View", false, false)
+	if view == null or view.texture != FoeRow.VIEW_ICONS.order or view.tooltip_text != tr("ui.difficulty.view_order"):
+		_fail("当时看不全的对手：牌子下面是那时的看法的图标，悬停写是哪一种")
+	tier.free()
 	# 头像：点一下是这个单位（角色带着装备、带着当时的加成）的细看；没有快看（悬停不接）
 	var units: Array = _units_in(round_rows[0])
 	if units.is_empty() or not units.all(func(u): return u.mouse_filter == Control.MOUSE_FILTER_PASS and u.mouse_entered.get_connections().is_empty()):

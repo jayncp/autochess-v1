@@ -5,10 +5,11 @@ extends Modal
 ## 以后加挑战模式就是 TILES 里多一块。
 ## - 冒险：大小不变，下面一行按钮，金色的一直在右边。上面按存着的一局（RunSave.check）画三种：
 ##   没有（none）：徽记和"没有正在进行的对局"，金色的"开始"；
-##   能继续（""）：回合、生命、三个天赋的徽章、阵容的头像，金色的"继续"，左边普通的"新的一局"（确认一次：放弃这一局）；
+##   能继续（""）：标题旁边是难度，回合、生命、三个天赋的徽章、阵容的头像，金色的"继续"，左边普通的"新的一局"（确认一次：放弃这一局）；
 ##   不能继续（broken、newer、old、rules）：徽记和一行红字说明原因，金色的"新的一局"（不用确认）。
 ## - 闯关、对局记录：整块能点，写"已通关 N / M"、"N 局"。
-## 点了什么交给 SceneManager（信号），这一层先关掉。"开始""新的一局"都是 start_run：开新的一局走 SceneManager 的入口（以后在那里插选难度）。
+## 点了什么交给 SceneManager（信号），这一层先关掉；"开始""新的一局"都是 start_run，这一层不关：SceneManager 在上面打开选难度的一层
+## （DifficultySelect），关掉它回到这里。
 
 signal start_run
 signal continue_run
@@ -111,7 +112,16 @@ func _fill_adventure(tile: TilePanel) -> void:
 	var column := VBoxContainer.new()
 	column.mouse_filter = MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 12)
-	column.add_child(UiLabel.make(tr("ui.menu.adventure"), UiStyle.SERIF_HEAVY, 36, UiStyle.GOLD))
+	var title := HBoxContainer.new()
+	title.mouse_filter = MOUSE_FILTER_IGNORE
+	title.add_theme_constant_override("separation", 16)
+	title.add_child(UiLabel.make(tr("ui.menu.adventure"), UiStyle.SERIF_HEAVY, 36, UiStyle.GOLD))
+	if reason == "":
+		var level := UiLabel.make(RecordList.difficulty_name(info.difficulty), UiStyle.SANS_BOLD, 26, Color(1, 0.94, 0.84, 0.75))
+		level.name = "Difficulty"
+		level.size_flags_vertical = SIZE_SHRINK_END
+		title.add_child(level)
+	column.add_child(title)
 	var middle := CenterContainer.new()
 	middle.name = "Content"
 	middle.mouse_filter = MOUSE_FILTER_IGNORE
@@ -233,9 +243,8 @@ func _glance() -> VBoxContainer:
 	return box
 
 
-## 开始（没有存着的一局）、新的一局（存着的一局不能继续）：直接开始
+## 开始（没有存着的一局）、新的一局（存着的一局不能继续）：去选难度
 func _start() -> void:
-	close()
 	start_run.emit()
 
 

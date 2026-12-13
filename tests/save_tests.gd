@@ -1,5 +1,5 @@
 extends RefCounted
-## 设置和进度存档：读写往返、不合法的值、备份恢复、新版本只读。
+## 设置和进度存档：读写往返、不合法的值、备份恢复、新版本只读、后来加的字段、冒险的战绩。
 ## 由 run_tests.gd 调用；设置、进度的文件是入口设好的这个进程的临时目录里的，做完清空目录、读回默认。
 
 const TestFiles := preload("res://tests/test_files.gd")
@@ -52,20 +52,38 @@ func run() -> Array[String]:
 		fail.call("reset", "备份也坏了应从空进度开始，通知 %s" % SaveData.notice)
 
 	# 比游戏新的版本：能读，但只读不写
-	var newer := "{\"version\": 2, \"levels\": {\"boar_rush\": {\"cleared\": true}}, \"coins\": 5}"
+	var newer := "{\"version\": %d, \"levels\": {\"boar_rush\": {\"cleared\": true}}, \"adventure\": {}, \"coins\": 5}" % (SaveData.VERSION + 1)
 	TestFiles.write(path, newer)
 	SaveData.load()
 	if SaveData.notice != "ui.save.newer" or not SaveData.read_only or not SaveData.is_cleared("boar_rush"):
 		fail.call("newer", "新版本的存档应该能读、只读，通知 %s" % SaveData.notice)
 	SaveData.mark_cleared("tiger_gale")
 	SaveData.clear_levels()
+	SaveData.note_run_start("easy", 1)
 	if FileAccess.get_file_as_string(path) != newer:
 		fail.call("newer", "新版本的存档不应被改写")
+
+	# 没有冒险的战绩（加这个字段之前的存档）：照常读，战绩是空的；战绩：开局、进入回合（比最远的远才写）、通关
+	TestFiles.write(path, "{\"version\": 1, \"levels\": {\"boar_rush\": {\"cleared\": true}}}")
+	SaveData.load()
+	var zero := {"played": 0, "cleared": 0, "best": 0}
+	if SaveData.notice or not SaveData.is_cleared("boar_rush") or SaveData.adventure_stats("easy") != zero:
+		fail.call("missing", "没有冒险的战绩时照常读、通关记录还在、战绩是空的，通知 %s" % SaveData.notice)
+	SaveData.note_run_start("easy", 1)
+	SaveData.note_turn("easy", 6)
+	SaveData.note_run_start("easy", 1)
+	SaveData.note_turn("easy", 4)
+	SaveData.note_clear("easy")
+	SaveData.note_run_start("hard", 9)
+	SaveData.load()
+	var stats := [SaveData.adventure_stats("easy"), SaveData.adventure_stats("hard"), SaveData.adventure_stats("medium"), int(_read_json(path).version)]
+	if stats != [{"played": 2, "cleared": 1, "best": 6}, {"played": 1, "cleared": 0, "best": 9}, zero, SaveData.VERSION]:
+		fail.call("adventure", "战绩应是简单 2 局 1 通关最远 6、困难 1 局最远 9、中等没打过，版本不变，实际 %s" % [stats])
 
 	TestFiles.reset()
 	GameSettings.load()
 	SaveData.load()
-	print("存档测试：6 组")
+	print("存档测试：8 组")
 	return failures
 
 

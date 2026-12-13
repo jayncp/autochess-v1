@@ -132,7 +132,7 @@
 - 卡牌数值改了强度分就不准了：重新量强度分（`trial pool`）、重新导出游戏的对手库（`trial export`）。小改动不用重定曲线。
 - 试玩之后调回合表的目标分：直接改 `data/adventure.json`，再跑 `trial export` 更新对手库（测试核对每个目标分附近两类都够）。
 - 一次 `run` 几百局在笔记本上几分钟（`--workers` 给一半核心，线程数的环境变量设成 1）；定曲线一轮要几千局，放集群。
-- 用到定下来的规则时的参数：`--bonus 2 --choose 3 --gear --mix 0.33 --set income=10 life=5`（中等 `life=4 mask=0.5 --harder 0.15`，困难 `life=3 mask=0.5 --harder 0.25`）。
+- 用到定下来的规则时的参数：`--bonus 2 --choose 3 --gear --mix 0.33 --set income=10 life=5`（中等 `life=4 mask=0.5 --harder 0.25`，困难 `life=3 mask=0.5 --harder 0.35`）。
 
 ## 数值试验
 

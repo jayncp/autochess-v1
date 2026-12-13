@@ -25,8 +25,8 @@ extends RefCounted
 
 ## 记录格式的版本：文件的结构变了加一（2：阵容的单位是一项 {card, equip}；3：单位带标签，对局状态里的牌是 {card, tags, equip}；
 ## 4：特殊事件：回合的 event，存档点的那一笔带 save；5：调试工具：回合的 debug（调试的赢、输，没有战斗），文件头的 from、built；
-## 6：对手按强度分：对手的字段 {code, rating, kind, pack, gold, strong}）
-const FORMAT := 6
+## 6：对手按强度分：对手的字段 {code, rating, kind, pack, gold, strong}；7：对手的看法 view，顺序未知的另有 order）
+const FORMAT := 7
 ## 留最近几局（标记了"留着"的不算）
 const LIMIT := 100
 const CURRENT := "current.json"
