@@ -138,16 +138,16 @@ const SWAPPING := "swapping"
 ## - 收入和别的整数（几个固定值取大的）：sell_price、round_gold、round_xp、interest、interest_cap、slots，
 ##   round_free_refreshes（每回合给几次免费刷新，平时 0）、shop_level（商店按高几级的概率出牌，平时 0）、
 ##   sell_at_cost（大于 0 时按原价卖出，平时 0）、xp_to_2 … xp_to_7（升到这一级要的经验）；
-## - 对手的档 opponent_tier（冒险模式，几个固定值取小的）；
+## - 对手的强度分 opponent_rating（冒险模式，不取整，几个固定值取小的；amount）；
 ## - 权重（不取整）：ODDS，商店一格出各星级的权重。
 const COSTS := ["refresh_cost", "level_cost", "buy_cost"]
 const ODDS := ["odds_1", "odds_2", "odds_3", "odds_4", "odds_5"]
 ## 几个固定值时取小的（对玩家有利）
-const LOWER_BETTER := ["refresh_cost", "level_cost", "buy_cost", "opponent_tier"]
+const LOWER_BETTER := ["refresh_cost", "level_cost", "buy_cost", "opponent_rating"]
 ## 全部能改的数（天赋的写法检查用）
 const STATS := ["refresh_cost", "level_cost", "buy_cost", "sell_price", "round_gold", "round_xp", "interest", "interest_cap",
 	"slots", "round_free_refreshes", "shop_level", "sell_at_cost", "xp_to_2", "xp_to_3", "xp_to_4", "xp_to_5", "xp_to_6",
-	"xp_to_7", "opponent_tier", "odds_1", "odds_2", "odds_3", "odds_4", "odds_5"]
+	"xp_to_7", "opponent_rating", "odds_1", "odds_2", "odds_3", "odds_4", "odds_5"]
 ## 商店按高于满级的概率出牌时，每高一级 5★ 的概率加多少（别的星级按比例少）
 const OVER_LEVEL_5STAR := 0.1
 ## 天赋一次摆几个位置、一共几张（每个位置明的一张、盖着的一张）
@@ -254,7 +254,7 @@ func _init(run_config: RunConfig) -> void:
 # ---- 数值（3.7）----
 
 ## 一个整数被改过之后是多少：先加减、再乘除、取整一次（四舍五入、半数进一；花费最低是 0），
-## 有"变为固定值"的最后盖掉（几个时取对玩家有利的：花费、对手的档取小的，别的取大的）。和条目的先后无关
+## 有"变为固定值"的最后盖掉（几个时取对玩家有利的：花费、对手的强度分取小的，别的取大的）。和条目的先后无关
 func stat(name: String, base: float) -> int:
 	var parts := _modified(name, base)
 	var value := floori(parts[0] + 0.5 + 1e-9)
@@ -265,10 +265,17 @@ func stat(name: String, base: float) -> int:
 	return value
 
 
-## 一个权重被改过之后是多少：同 stat，但不取整，不低于 0
+## 一个权重被改过之后是多少：同 amount，不低于 0
 func weight(name: String, base: float) -> float:
+	return maxf(amount(name, base), 0.0)
+
+
+## 一个不取整的数被改过之后是多少（对手的强度分）：同 stat，但不取整
+func amount(name: String, base: float) -> float:
 	var parts := _modified(name, base)
-	return maxf(parts[1].max() if parts[1] else parts[0], 0.0)
+	if parts[1]:
+		return float(parts[1].min() if name in LOWER_BETTER else parts[1].max())
+	return parts[0]
 
 
 ## [加减、乘除之后的数, 固定值的列表]

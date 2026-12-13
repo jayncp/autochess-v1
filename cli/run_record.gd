@@ -73,7 +73,8 @@ func _print_round(round: Dictionary) -> void:
 	var foe := ""
 	if picked >= 0:
 		var f: Dictionary = round.foes[picked]
-		foe = "选了%s的（第 %d 档 · %s · 卡包 %s）" % [Common.foe_kind(f), f.tier, f.system, Common.name_of(f.pack)]
+		foe = "选了%s的（%.2f 分 · %s · 卡包 %s%s）" % [Common.foe_kind(f), f.rating, Common.KINDS[f.kind], Common.name_of(f.pack),
+			"、%d 金币" % f.gold if f.gold else ""]
 	else:
 		foe = "还没选对手"
 	var again := []

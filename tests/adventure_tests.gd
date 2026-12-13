@@ -4,22 +4,29 @@ extends "res://tests/run_state_tests.gd"
 ## 由 run_tests.gd 调用。规则的检查用 run_harness.gd 的小经济规则和小卡池，加一张小回合表和小对手库（数得清）；
 ## 正式数据只查"读得进来、互相对得上"。存档文件用测试专用的（这个进程的临时目录里的 run.json）。
 
-## 小对手库：第 1 档是打得过的，第 2 档起有二郎神（打不过）；体系只有 a、b
-const LIBRARY := [
-	{"code": "soldier", "tier": 1, "system": "a"},
-	{"code": "soldier / soldier", "tier": 1, "system": "b"},
-	{"code": "tiger", "tier": 1, "system": "a"},
-	{"code": "erlang", "tier": 2, "system": "a"},
-	{"code": "erlang / tiger", "tier": 2, "system": "b"},
-	{"code": "erlang / erlang", "tier": 3, "system": "a"},
-	{"code": "erlang / erlang / tiger", "tier": 3, "system": "a"},
-	{"code": "erlang / erlang / erlang", "tier": 4, "system": "b"},
-]
-const SYSTEMS := ["corrode", "shield", "rage", "rally", "inspire", "assist", "lethal", "big", "mixed"]
+## 小对手库的强度分：-1 附近是打得过的（一两个 1★），1、2、3 是一个、两个、三个二郎神（打不过），各带几种 1★ 的变体
+const LOW := ["soldier", "tiger", "pixie", "butterfly"]
 
 
 func _init(prefix := "[adventure] ") -> void:
 	super(prefix)
+
+
+## 小对手库（RunConfig.by_kind 排好的）：每个强度分两类轮着放，-1 附近 20 套，1、2、3 各 9 套
+func _library() -> Dictionary:
+	var list := []
+	for a in LOW:
+		for b in [""] + LOW:
+			list.append({"code": a + (" / " + b if b else ""), "rating": -1.0 + 0.01 * (list.size() % 5)})
+	for n in [1, 2, 3]:
+		var erlangs := " / ".join(range(n).map(func(_i): return "erlang"))
+		list.append({"code": erlangs, "rating": float(n)})
+		for x in LOW:
+			list.append({"code": erlangs + " / " + x, "rating": float(n)})
+			list.append({"code": x + " / " + erlangs, "rating": float(n)})
+	for i in list.size():
+		list[i]["kind"] = RunConfig.OPPONENT_KINDS[i % 2]
+	return RunConfig.by_kind(list)
 
 
 func run() -> Array[String]:
@@ -44,12 +51,16 @@ func run() -> Array[String]:
 	return failures
 
 
-## 小回合表：rounds 个回合，档 1、1、2、3……，弱的给 1★ 包、强的给种族包（分组）
+## 小回合表：rounds 个回合，弱、强的目标分 -1、1，-1、1，1、2，2、3……，强的赢了给 3 金币；弱的给 1★ 包、强的给种族包（分组）；
+## 凑出来的占一半，不加难度
 func _rules(rounds := 4, life := 2) -> Dictionary:
 	var list := []
 	for i in rounds:
-		list.append({"tier": [1, 1, 2, 3][mini(i, 3)], "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["race"]}})
-	return {"life": life, "strong_gap": 1, "talent_comp": 0.5, "pack_groups": {"race": ["beast_low", "human_low"]}, "rounds": list}
+		var weak: float = [-1.0, -1.0, 1.0, 2.0][mini(i, 3)]
+		list.append({"weak": weak, "strong": maxf(weak + 1, 1.0), "gold": 3, "talent": false, "event": {},
+			"packs": {"weak": ["star_1"], "strong": ["race"]}})
+	return {"life": life, "share": {"weak": 0.5, "strong": 0.5}, "harder": 0, "talent_comp": 0.5,
+		"pack_groups": {"race": ["beast_low", "human_low"]}, "rounds": list}
 
 
 ## 用小经济规则、小卡池、小回合表、小对手库开一局，进入第 1 回合
@@ -57,42 +68,50 @@ func _run(seed_value := 1, rules := _rules(), persist := false) -> AdventureRun:
 	var config := RunConfig.new(seed_value, ECONOMY.duplicate(true), CARDS)
 	config.difficulty = "test"
 	config.adventure = rules
-	config.opponents = LIBRARY
+	config.opponents = _library()
 	var run := AdventureRun.new(config)
 	run.persist = persist
 	run.begin()
 	return run
 
 
-## 正式数据：回合表 20 项、每个回合用到的档在对手库里至少有两个体系、卡包和分组都认得；
-## 对手库每条阵容码都认得、档和体系合法；效果牌的 id 不和卡牌重复，卡包的条件在满牌库里至少抽得出 count 种
+## 正式数据：回合表 20 项，每个回合弱的目标分不比强的高、强的金币不是负的，目标分附近两类对手各至少 FEW_FOES 套
+## （前 3 回合的阵容稀，放宽到 5 分；精英只看均衡的），卡包和分组都认得；
+## 对手库每条阵容码都认得、类别合法、按强度分排好；效果牌的 id 不和卡牌重复，卡包的条件在满牌库里至少抽得出 count 种
 func _test_formal_data() -> void:
 	_groups += 1
 	var rules := RunConfig.load_adventure("easy")
 	var library := RunConfig.load_opponents()
 	_same(rules.rounds.size(), 20, "回合表的回合数")
-	_check(rules.life > 0 and rules.strong_gap >= 0, "生命、强弱的差")
+	_check(rules.life > 0 and rules.share.weak >= 0 and rules.share.strong <= 1 and rules.harder >= 0, "生命、两类的比例、难度的上调")
+	var near := func(target: float, kind: String, r: int) -> int:
+		var width := 0.6 if r >= AdventureRun.HARDER_FROM else 5.0
+		return library[kind].filter(func(o): return absf(o.rating - target) <= width).size()
 	var talents := []
 	for r in rules.rounds.size():
 		var info: Dictionary = rules.rounds[r]
 		if info.talent:
 			talents.append(r + 1)
-		for tier in [info.tier, info.tier + rules.strong_gap]:
-			var systems := {}
-			for foe in library:
-				if foe.tier == clampi(tier, 1, 20):
-					systems[foe.system] = true
-			_check(systems.size() >= 2, "第 %d 回合用到的第 %d 档只有 %s" % [r + 1, tier, systems.keys()])
+		_check(info.weak <= info.strong and info.gold >= 0, "第 %d 回合：弱 %s、强 %s、金币 %s" % [r + 1, info.weak, info.strong, info.gold])
 		for side in ["weak", "strong"]:
+			for kind in RunConfig.OPPONENT_KINDS:
+				_check(near.call(float(info[side]), kind, r + 1) >= AdventureRun.FEW_FOES, "第 %d 回合 %s 附近的 %s 太少" % [r + 1, side, kind])
 			for pack in info.packs[side]:
 				var members: Array = rules.pack_groups.get(pack, [pack])
 				_check(members.all(func(p): return ItemDB.has(p) and ItemDB.item(p).kind == "pack"), "第 %d 回合的卡包 %s 不认得" % [r + 1, pack])
+		if info.event.has("elite_plus") and r + 1 < rules.rounds.size():
+			var elite := float(rules.rounds[r + 1].strong) + float(info.event.elite_plus)
+			_check(near.call(elite, "meta", r + 2) >= AdventureRun.FEW_FOES, "第 %d 回合的精英附近的均衡阵容太少" % [r + 2])
 	_same(talents, [3, 7, 11], "有天赋的回合")
 	var bad := []
-	for foe in library:
-		var read := LineupCode.read(foe.code)
-		if read.problems or AdventureRun.lineup_of(foe.code).is_empty() or not foe.system in SYSTEMS or foe.tier < 1 or foe.tier > 20:
-			bad.append(foe.code)
+	for kind in RunConfig.OPPONENT_KINDS:
+		var ratings: Array = library[kind].map(func(o): return o.rating)
+		var sorted := ratings.duplicate()
+		sorted.sort()
+		_check(ratings == sorted and ratings.size() > 0, "对手库的 %s 按强度分排好" % kind)
+		for foe in library[kind]:
+			if LineupCode.read(foe.code).problems or AdventureRun.lineup_of(foe.code).is_empty() or not foe.rating is float:
+				bad.append(foe.code)
 	_same(bad, [], "对手库里有问题的阵容")
 	var pool := CardPool.new(RunConfig.new().full_pool())
 	for id in ItemDB.all():
@@ -110,7 +129,7 @@ func _test_round_marks() -> void:
 	_groups += 1
 	var rules := _rules(8)
 	rules.rounds[1].talent = true
-	rules.rounds[2].event = {"count": 2, "elite_ahead": 4}
+	rules.rounds[2].event = {"count": 2, "elite_plus": 0.3}
 	var run := _run(1, rules)
 	_same(range(1, 9).map(func(r): return run.round_mark(r)), ["", "talent", "event", "", "", "", "", "final"], "回合标记")
 	_same(range(1, 9).filter(func(r): return run.is_finale(r)), [4, 5, 6, 7, 8], "收尾的回合")
@@ -303,43 +322,60 @@ func _test_pending_drops() -> void:
 	_conserved(state, "都选完之后")
 
 
-## 对手的抽法：弱的在这个回合的档，强的高 strong_gap 档、体系不同；没有就放宽到相邻的档；
-## 档走改数的条目、不超出对手库；出现过的不再抽到；同一个种子抽到的一样；卡包从回合表给的里抽，分组再抽一次
+## 对手的抽法：弱的、强的各按这一回合的目标分抽，强的带金币；同一个种子抽到的一样；卡包从回合表给的里抽，分组再抽一次；
+## 取目标分附近的，不够 FEW_FOES 套就放宽、出现过的不再抽到（都出现过时照样抽得到）、一类空着就用另一类；
+## 两类按难度的 share 抽；目标分第 HARDER_FROM 回合起加难度的 harder，走改数的条目
 func _test_draw_foes() -> void:
 	_groups += 1
 	var packs := {}
+	var kinds := {}
 	for seed_value in 30:
 		var run := _run(seed_value)
 		var weak: Dictionary = run.foes[0]
 		var strong: Dictionary = run.foes[1]
-		_check(weak.tier == 1 and strong.tier == 2 and weak.system != strong.system and strong.strong and not weak.strong, "种子 %d 第 1 回合的对手：%s" % [seed_value, run.foes])
+		_check(absf(weak.rating + 1) < 0.1 and strong.rating >= 1.0 and strong.strong and not weak.strong, "种子 %d 第 1 回合的对手：%s" % [seed_value, run.foes])
+		_same([weak.keys(), weak.gold, strong.gold], [["code", "rating", "kind", "pack", "gold", "strong"], 0, 3], "对手的字段、强的金币")
 		_check(weak.pack == "star_1" and strong.pack in ["beast_low", "human_low"], "卡包：%s、%s" % [weak.pack, strong.pack])
 		packs[strong.pack] = true
+		kinds[weak.kind] = true
 		_same(_run(seed_value).foes, run.foes, "同一个种子抽到的对手")
-	_same(packs.size(), 2, "种族包的分组两种都抽到过")
-	# 强的那一档只有体系 a：弱的也是 a 时放宽到相邻的档（先高一档）
+	_same([packs.size(), kinds.size()], [2, 2], "种族包的分组两种、对手的两类都抽到过")
+	# 一类 100 套，强度分 0.00–0.99
 	var run := _run(3)
+	var list := []
+	for i in 100:
+		for kind in RunConfig.OPPONENT_KINDS:
+			list.append({"code": "%s%d" % [kind, i], "rating": i / 100.0, "kind": kind})
+	run.config.opponents = RunConfig.by_kind(list)
 	run.used = []
 	for i in 20:
-		var foe := run._draw_foe(3, "a")
-		_same([foe.tier, foe.system], [4, "b"], "第 3 档只有 a 时放宽到第 4 档")
-		foe = run._draw_foe(3, "b")
-		_check(foe.tier == 3, "第 3 档有别的体系时就在第 3 档")
-	run.used = ["soldier", "tiger"]
+		var foe := run._draw_foe(0.5, "meta")
+		_check(foe.kind == "meta" and absf(foe.rating - 0.5) <= 0.15 + 1e-6, "取目标分上下 0.15 以内的：%s" % [foe])
+		_check(run._draw_foe(2.0, "built").rating >= 0.8 - 1e-6, "附近没有就放宽，直到够 %d 套" % AdventureRun.FEW_FOES)
+	run.used = range(35, 66).filter(func(i): return i != 50).map(func(i): return "meta%d" % i)
 	for i in 20:
-		_same(run._draw_foe(1, "").code, "soldier / soldier", "出现过的不再抽到")
-	run.used = LIBRARY.map(func(o): return o.code)
-	_check(run._draw_foe(1, "").tier == 1, "都出现过时照样抽得到")
-	# 改数的条目、不超出对手库
+		var foe := run._draw_foe(0.5, "meta")
+		_check(not foe.code in run.used and absf(foe.rating - 0.5) <= 0.3 + 1e-6, "出现过的不再抽到，不够就放宽一倍：%s" % [foe])
+	run.used = list.map(func(o): return o.code)
+	_check(run._draw_foe(0.5, "meta").kind == "meta", "都出现过时照样抽得到")
+	run.config.opponents = RunConfig.by_kind(list.filter(func(o): return o.kind == "meta"))
+	_same(run._draw_foe(0.5, "built").kind, "meta", "一类空着就用另一类")
+	# 两类的比例、难度的上调、改数
 	run = _run(4)
-	run.used = []
-	run.player.modifiers = [{"stat": "opponent_tier", "op": "add", "value": 1}]
-	run.foes = run._draw_foes()
-	_check(run.foes[0].tier == 2 and run.foes[1].tier in [3, 4], "对手的档 +1：%s" % [run.foes])
-	run.used = []
-	run.player.modifiers = [{"stat": "opponent_tier", "op": "add", "value": 10}]
-	run.foes = run._draw_foes()
-	_check(run.foes[0].tier == 4 and run.foes[1].tier <= 4, "档不超出对手库：%s" % [run.foes])
+	run.config.adventure.share = {"weak": 1.0, "strong": 0.0}
+	for i in 10:
+		run.used = []
+		run.foes = run._draw_foes()
+		_same([run.foes[0].kind, run.foes[1].kind], ["built", "meta"], "弱的全是凑出来的、强的全是均衡的")
+	run.config.adventure.harder = 0.5
+	run.player.turn = AdventureRun.HARDER_FROM - 1
+	_same(run._target(1.0), 1.0, "第 %d 回合之前不加难度" % AdventureRun.HARDER_FROM)
+	run.player.turn = AdventureRun.HARDER_FROM
+	_same(run._target(1.0), 1.5, "第 %d 回合起加难度" % AdventureRun.HARDER_FROM)
+	run.player.modifiers = [{"stat": "opponent_rating", "op": "add", "value": 0.25}]
+	_same(run._target(1.0), 1.75, "改数加在目标分上，不取整")
+	run.player.modifiers = [{"stat": "opponent_rating", "op": "set", "value": 3}, {"stat": "opponent_rating", "op": "set", "value": 0.5}]
+	_same(run._target(1.0), 0.5, "几个固定值取小的")
 	# 一局里两个对手都记下来，不再出现
 	run = _run(6, _rules(4, 9))
 	var seen := []

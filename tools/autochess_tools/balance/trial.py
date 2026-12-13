@@ -11,6 +11,7 @@ plain（随便打：按星级买牌、不看搭配、不带财富牌，当下限
   uv run --group balance python -m autochess_tools.balance.trial pool [对局.jsonl …]
   uv run --group balance python -m autochess_tools.balance.trial fit [对局.jsonl …] --curve 旧 --out 新
   uv run --group balance python -m autochess_tools.balance.trial run --runs 200 --curve 曲线 --set 名=值 …
+  uv run --group balance python -m autochess_tools.balance.trial export [--rounds]
 """
 
 import argparse
@@ -112,10 +113,14 @@ class Ruler:
         return np.concatenate(out) if out else np.zeros(0)
 
     def value(self, lineup: Lineup) -> float:
-        cards = self.cards
-        return sum(
-            cards.star[c] * (3 if cards.awake(c) else 1) + (cards.star[e] * EQUIP if e >= 0 else 0) for c, e in lineup
-        )
+        return worth(self.cards, lineup)
+
+
+def worth(cards: GoldCards, lineup: Lineup) -> float:
+    """阵容的价值：角色的星级之和（觉醒的算 3 倍）加装备的星级之和乘 EQUIP。"""
+    return sum(
+        cards.star[c] * (3 if cards.awake(c) else 1) + (cards.star[e] * EQUIP if e >= 0 else 0) for c, e in lineup
+    )
 
 
 class World:
@@ -203,10 +208,7 @@ class Player:
 
     # —— 牌 ——
     def value(self, lineup: Lineup) -> float:
-        cards = self.world.cards
-        return sum(
-            cards.star[c] * (3 if cards.awake(c) else 1) + (cards.star[e] * EQUIP if e >= 0 else 0) for c, e in lineup
-        )
+        return worth(self.world.cards, lineup)
 
     def owns(self, lineup: Lineup) -> bool:
         cards = self.world.cards
@@ -773,9 +775,111 @@ def fit(args: argparse.Namespace) -> None:
         print(name, "强度", " ".join(f"{x:.1f}" for x in out[name]), file=sys.stderr)
 
 
+GAME = DATA.parents[1] / "data"
+"""游戏的数据目录：回合表 adventure.json、对手库 opponents.json"""
+KINDS = ("meta", "built")
+"""对手池里的 kind 0、1 在游戏里的名字：均衡的、凑出来的"""
+STRONG_BONUS = 2
+"""游戏里强对手的金币是 STRONG_GOLD 的几倍（定曲线时的 --bonus）"""
+KEEP_EACH = 40
+"""导出：每个目标分、每一类最多留几套"""
+WIDTH = 0.15
+"""抽对手时先取目标分上下这么多以内的，不到 FEW 套就把范围翻倍（游戏里同样：AdventureRun._draw_foe）"""
+FEW = 6
+
+
+def code(ids: list[str], lineup: Lineup) -> str:
+    """阵容码，用英文 id 写（觉醒牌是原卡的 id 加 *）。"""
+
+    def one(k: int) -> str:
+        return ids[k].removesuffix("_awakened") + "*" if ids[k].endswith("_awakened") else ids[k]
+
+    return " / ".join(one(c) + (f"+{one(e)}" if e >= 0 else "") for c, e in lineup)
+
+
+def targets(rules: dict) -> set[tuple[float, int]]:
+    """回合表里各难度、各回合用得到的（目标强度分, 哪一类）：弱、强对手各一个分（第 4 回合起加上难度的 harder），
+    两类里按 share 抽得到的都要；精英是事件下一回合强对手的分加 elite_plus，只从均衡的里抽。"""
+    found = set()
+    rounds = rules["rounds"]
+    for level in rules["difficulties"].values():
+        for r, info in enumerate(rounds, 1):
+            plus = level["harder"] if r >= 4 else 0.0
+            for pick in ("weak", "strong"):
+                share = level["share"][pick]
+                found.update((info[pick] + plus, kind) for kind in (0, 1) if (share if kind else 1 - share) > 0)
+            elite = info["event"].get("elite_plus")
+            if elite is not None and r < len(rounds):
+                later = rounds[r]["strong"] + (level["harder"] if r + 1 >= 4 else 0.0)
+                found.add((later + elite, 0))
+    return found
+
+
+def write_rules(path: Path, rules: dict) -> None:
+    """回合表写回去：第二层的每一项一行（每个回合、每个难度、每个分组）。"""
+
+    def one(value: object) -> str:
+        return json.dumps(value, ensure_ascii=False)
+
+    blocks = []
+    for key, value in rules.items():
+        if isinstance(value, dict):
+            inner = ",\n".join(f"    {one(k)}: {one(v)}" for k, v in value.items())
+            blocks.append(f"  {one(key)}: {{\n{inner}\n  }}")
+        elif key == "rounds":
+            inner = ",\n".join(f"    {one(v)}" for v in value)
+            blocks.append(f"  {one(key)}: [\n{inner}\n  ]")
+        else:
+            blocks.append(f"  {one(key)}: {one(value)}")
+    path.write_text("{\n" + ",\n".join(blocks) + "\n}\n", encoding="utf-8")
+
+
+def export(args: argparse.Namespace) -> None:
+    """导出游戏的对手库 data/opponents.json：对手池里只留回合表用得到的强度分附近的。
+    每个目标分、每一类：先取上下 WIDTH 以内的（不到 FEW 套就翻倍），再随机留 KEEP_EACH 套；去掉重复，按强度分排。
+    --rounds：先把曲线（--curve）的强度分和强对手的金币写进回合表 data/adventure.json。"""
+    rules_path = GAME / "adventure.json"
+    rules = json.loads(rules_path.read_text())
+    if args.rounds:
+        curve = json.loads(args.curve.read_text())
+        for r, info in enumerate(rules["rounds"], 1):
+            info["weak"], info["strong"] = curve["weak"][r - 1], curve["strong"][r - 1]
+            info["gold"] = upto(STRONG_GOLD, r) * STRONG_BONUS
+        write_rules(rules_path, rules)
+    found = json.loads(args.pool.read_text())
+    cards = GoldCards(TEMPLATES, economy=True)
+    kinds: list[tuple[np.ndarray, list[int]]] = []
+    for kind in (0, 1):
+        rows = sorted((s, i) for i, (s, k) in enumerate(zip(found["rating"], found["kind"], strict=True)) if k == kind)
+        kinds.append((np.array([s for s, _ in rows]), [i for _, i in rows]))
+    rng = random.Random(0)
+    keep: set[int] = set()
+    for want, kind in sorted(targets(rules)):
+        scores, index = kinds[kind]
+        width = WIDTH
+        while True:
+            lo, hi = (int(x) for x in np.searchsorted(scores, [want - width, want + width]))
+            if hi - lo >= FEW or (lo == 0 and hi == len(scores)):
+                break
+            width *= 2
+        near = index[lo:hi]
+        keep.update(rng.sample(near, min(len(near), KEEP_EACH)))
+    rows = []
+    for i in sorted(keep, key=lambda i: (found["rating"][i], i)):
+        lineup = tuple((int(c), int(e)) for c, e in found["lineups"][i])
+        if abs(worth(cards, lineup) - found["value"][i]) > 0.06:
+            sys.exit(f"对手池和现在的卡牌对不上（{code(cards.ids, lineup)}），先重新量强度分（trial pool）")
+        rating, kind = round(found["rating"][i], 2), KINDS[found["kind"][i]]
+        rows.append({"code": code(cards.ids, lineup), "rating": rating, "kind": kind})
+    out = GAME / "opponents.json"
+    out.write_text("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False) for x in rows) + "\n]\n", encoding="utf-8")
+    counts = Counter(x["kind"] for x in rows)
+    print(f"对手库 {len(rows)} 套（{'、'.join(f'{k} {counts[k]}' for k in KINDS)}），{len(targets(rules))} 个目标分")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["run", "pool", "fit"])
+    parser.add_argument("command", choices=["run", "pool", "fit", "export"])
     parser.add_argument("runs_in", nargs="*", type=Path, help="pool、fit：对局的文件")
     parser.add_argument("--tiers", type=Path, default=OUT)
     parser.add_argument("--runs", type=int, default=20)
@@ -804,9 +908,12 @@ def main() -> None:
     parser.add_argument("--step", type=float, default=2.0, help="fit：一次最多挪多少")
     parser.add_argument("--out", type=Path, default=OUT / "trial.jsonl")
     parser.add_argument("--set", nargs="*", default=[])
+    parser.add_argument("--rounds", action="store_true", help="export：先把曲线的强度分和强对手的金币写进回合表")
     args = parser.parse_args()
     if args.command == "run":
         run(args)
+    elif args.command == "export":
+        export(args)
     else:
         args.runs = args.runs_in
         (pool if args.command == "pool" else fit)(args)

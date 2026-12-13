@@ -228,7 +228,7 @@ func _test_offer_flow() -> void:
 	rules.rounds[1].talent = true
 	var config := RunConfig.new(3, ECONOMY.duplicate(true), CARDS)
 	config.adventure = rules
-	config.opponents = LIBRARY
+	config.opponents = _library()
 	var talents := {}
 	for q in [1, 2, 3]:
 		for i in 6:
@@ -312,7 +312,7 @@ func _test_pending_both() -> void:
 
 
 ## 对手的补偿：拿到的星数减去平均应有的（7/3），乘以 0.5；先拿彩色的高、拿银的低，三次拿完是 0；
-## 别的天赋给的不算；补偿加在档上再取整；对手的档有几个固定值时取小的
+## 别的天赋给的不算；补偿加在目标强度分上；比例是 0 时（正式的规则）没有补偿
 func _test_compensation() -> void:
 	_groups += 1
 	var talents := {"s": _t([], 1), "g": _t([], 2), "c": _t([], 3), "c2": _t([], 3)}
@@ -324,9 +324,9 @@ func _test_compensation() -> void:
 	var add := func(id: String, source := {}):
 		run.player.talents.append({"id": id, "turn": 1, "stage": 1, "source": source, "counts": [], "fired": [], "kept": "", "stored": 0})
 	add.call("c")
-	_check(is_equal_approx(run.talent_shift(), 1.0 / 3), "先拿彩色：+1/3 档")
+	_check(is_equal_approx(run.talent_shift(), 1.0 / 3), "先拿彩色：+1/3 分")
 	add.call("c2")
-	_check(is_equal_approx(run.talent_shift(), 2.0 / 3), "彩彩：+2/3 档")
+	_check(is_equal_approx(run.talent_shift(), 2.0 / 3), "彩彩：+2/3 分")
 	add.call("g", {"kind": "talent", "id": "c"})
 	_check(is_equal_approx(run.talent_shift(), 2.0 / 3), "别的天赋给的不算")
 	add.call("g", {"kind": "event", "id": "supply"})
@@ -336,18 +336,11 @@ func _test_compensation() -> void:
 	_check(is_equal_approx(run.talent_shift(), 0.0), "三次拿完是 0")
 	run.player.talents = []
 	add.call("s")
-	_check(is_equal_approx(run.talent_shift(), -2.0 / 3), "先拿银色：-2/3 档")
-	run.used = []
-	run.player.turn = 3  # 这个回合的档是 2，减 2/3 取整是 1
-	_same(run._draw_foes()[0].tier, 1, "补偿加在档上再取整")
-	run.player.talents = []
-	add.call("c")
-	add.call("c2")
-	run.player.turn = 1  # 档 1 加 2/3 取整是 2
-	run.used = []
-	_same(run._draw_foes()[0].tier, 2, "补偿往上")
-	run.player.modifiers = [{"stat": "opponent_tier", "op": "set", "value": 3}, {"stat": "opponent_tier", "op": "set", "value": 1}]
-	_same(run.player.stat("opponent_tier", 5), 1, "对手的档几个固定值取小的")
+	_check(is_equal_approx(run.talent_shift(), -2.0 / 3), "先拿银色：-2/3 分")
+	run.player.turn = 3
+	_check(is_equal_approx(run._target(1.0), 1.0 - 2.0 / 3), "补偿加在目标分上")
+	run.config.adventure.talent_comp = 0
+	_same([run.talent_shift(), RunConfig.load_adventure("easy").talent_comp], [0.0, 0], "补偿的比例是 0 时没有补偿（正式的规则现在关掉）")
 
 
 ## 时机和计数：每回合开始时（不含选的那个回合；after、turns、limit）、等级到了（已经到了就立刻、只一次）、升级、

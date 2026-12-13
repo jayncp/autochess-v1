@@ -1,10 +1,10 @@
 class_name AdventureRun
 extends RefCounted
 ## 冒险模式（单人）的一局（规则见 docs/design/adventure.md）：玩家的 RunState 加上一局的流程：
-## 进入回合时抽两个对手（一弱一强、体系不同，各带一个卡包；上一回合办了精英的只有一个精英），天赋的回合摆出天赋，事件的回合摆出两个事件；
+## 进入回合时抽两个对手（一弱一强，按强度分从对手库里抽，各带一个卡包；上一回合办了精英的只有一个精英），天赋的回合摆出天赋，事件的回合摆出两个事件；
 ## 选定一个对手，开战，结算，下一回合；
 ## 生命、出局、通关；存档点和"重来"。纯逻辑，不依赖场景。多人以后是另一个流程，共用 RunState。
-## 开局时抽这一局三次天赋的品质（设定里的 talent_order）；对手的档按拿到的天赋补偿（talent_shift）。
+## 开局时抽这一局三次天赋的品质（设定里的 talent_order）；对手的强度分按拿到的天赋补偿（talent_shift，现在补偿的比例是 0）。
 ##
 ## 操作和 RunState 一样：先检查（can_*），不能做什么都不改、返回带原因的 Outcome；能做就改状态，Outcome 带"发生了什么"。
 ## 备战那一半（买卖、摆阵、开卡包……）直接调 player 的操作。
@@ -50,6 +50,11 @@ extends RefCounted
 const RESULTS := {2: "win", 1: "loss", 3: "draw"}
 ## 最后几个回合是收尾（docs/design/adventure.md 第 1 节：第 16–20 回合）：界面上牌子和回合进度那一段变暗红
 const FINALE_ROUNDS := 5
+## 难度的 harder（对手的强度分整体加多少）从第几回合起算
+const HARDER_FROM := 4
+## 抽对手：先取目标分上下这么多以内的，没出现过的不到 FEW_FOES 套就把范围翻倍
+const FOE_WIDTH := 0.15
+const FEW_FOES := 6
 ## 流程的操作（方法名）：做成之后调 on_op
 const FLOW_OPS := ["pick_opponent", "battle", "retry", "rewind", "settle", "debug_win", "debug_lose", "debug_bot"]
 ## 玩家的操作（RunState.PLAYER_OPS）里做成之后存一次档的（条件见 is_save_point）：选定天赋、选定事件、事件办一步
@@ -61,8 +66,9 @@ static var current: AdventureRun
 
 var config: RunConfig
 var player: RunState
-## 这个回合的两个对手：[弱的, 强的]，每个 {code: 阵容码（英文 id）, tier: 档, system: 体系, pack: 赢了给的卡包, strong: 是不是强的}；
-## 精英的回合只有一个 [精英]，pack 是 ""，elite 是办了的那个事件的 id（赢了给它的 reward）
+## 这个回合的两个对手：[弱的, 强的]，每个 {code: 阵容码（英文 id）, rating: 强度分, kind: 哪一类（meta 均衡的、built 凑出来的）,
+## pack: 赢了给的卡包, gold: 赢了另给的金币（弱的是 0）, strong: 是不是强的}；
+## 精英的回合只有一个 [精英]，pack 是 ""、gold 是 0，elite 是办了的那个事件的 id（赢了给它的 reward）
 var foes: Array = []
 ## 选定了第几个对手，没选是 -1
 var picked := -1
@@ -159,7 +165,8 @@ func rounds() -> int:
 	return config.adventure.rounds.size()
 
 
-## 这个回合在回合表里的那一项：{tier, talent, event, packs}；event 是 {count: 摆出几个事件, elite_ahead: 精英往后取几个回合}，没有事件是 {}
+## 这个回合在回合表里的那一项：{weak, strong, gold, talent, event, packs}；event 是 {count: 摆出几个事件, elite_plus: 精英比下一回合的强对手高多少}，
+## 没有事件是 {}
 func round_info() -> Dictionary:
 	return config.adventure.rounds[player.turn - 1]
 
@@ -245,8 +252,8 @@ func talent_stage() -> int:
 	return count
 
 
-## 天赋的补偿（3.4）：拿到的天赋星数减去平均应有的（每次是几种品质顺序的平均），乘以补偿的比例，折成档数（可以有小数）。
-## 抽对手时加在这个回合的档上；三次都拿完、品质没被改过时是 0
+## 天赋的补偿（3.4）：拿到的天赋星数减去平均应有的（每次是几种品质顺序的平均），乘以补偿的比例（talent_comp），折成强度分。
+## 抽对手时加在这个回合的目标分上；三次都拿完、品质没被改过时是 0。现在补偿的比例是 0（关掉）
 func talent_shift() -> float:
 	var orders: Array = config.adventure.get("talent_orders", [])
 	if orders.is_empty():
@@ -512,56 +519,52 @@ func _start_round() -> RunState.Outcome:
 	return RunState.Outcome.new("", events)
 
 
-## 抽两个对手（3.4）：弱的在这个回合的档（_foe_tier），强的再加 strong_gap 档、体系和弱的不同；那个档没有合适的就放宽到相邻的档。
+## 抽两个对手（3.4）：弱的、强的各按这一回合的目标分（_target）抽一套（_draw_foe），各带一个卡包，强的另带赢了给的金币。
 ## 出现过的阵容不再抽到。这个回合的天赋在抽完对手之后才选，所以它的补偿从下一个回合起算
 func _draw_foes() -> Array:
 	var info := round_info()
-	var tier := _foe_tier(info.tier)
-	var weak := _draw_foe(tier, "")
-	var strong := _draw_foe(tier + int(config.adventure.strong_gap), weak.system)
-	weak.pack = _draw_pack(info.packs.weak)
-	strong.pack = _draw_pack(info.packs.strong)
-	weak.strong = false
-	strong.strong = true
+	var weak := _draw_foe(_target(float(info.weak)), _kind_for("weak"))
+	var strong := _draw_foe(_target(float(info.strong)), _kind_for("strong"))
+	weak.merge({"pack": _draw_pack(info.packs.weak), "gold": 0, "strong": false})
+	strong.merge({"pack": _draw_pack(info.packs.strong), "gold": int(info.gold), "strong": true})
 	used.append_array([weak.code, strong.code])
 	return [weak, strong]
 
 
-## 对手的档：回合表的档 base 加上天赋的补偿，再经过改数的条目（取整一次），落在对手库有的档里
-func _foe_tier(base: int) -> int:
-	var bounds := _tier_bounds()
-	return clampi(player.stat("opponent_tier", base + talent_shift()), bounds[0], bounds[1])
+## 这一回合的目标强度分：回合表的数 base，第 HARDER_FROM 回合起加上难度的 harder，加上天赋的补偿，再经过改数的条目
+func _target(base: float) -> float:
+	var harder := float(config.adventure.harder) if player.turn >= HARDER_FROM else 0.0
+	return player.amount("opponent_rating", base + harder + talent_shift())
 
 
-## 对手库里最低、最高的档
-func _tier_bounds() -> Array:
-	var tiers: Array = config.opponents.map(func(o): return o.tier)
-	return [tiers.min(), tiers.max()]
+## 弱（weak）或强（strong）对手从哪一类里抽：凑出来的占难度的 share
+func _kind_for(pick: String) -> String:
+	return "built" if rng.randf() < float(config.adventure.share[pick]) else "meta"
 
 
-## 在第 tier 档（高过对手库最高的档按最高的算）抽一套没出现过、体系不是 avoid 的阵容，没有就往两边放宽
-## （先高一档、再低一档，依次往外）。整个库都没有合适的时，先不管体系，再不管出现过没有
-func _draw_foe(tier: int, avoid: String) -> Dictionary:
-	var bounds := _tier_bounds()
-	var low: int = bounds[0]
-	var high: int = bounds[1]
-	tier = mini(tier, high)
-	for strict in [2, 1, 0]:
-		for d in high - low + 1:
-			for t in ([tier] if d == 0 else [tier + d, tier - d]):
-				var found: Array = config.opponents.filter(func(o): return _fits(o, t, avoid, strict))
-				if found:
-					return found[rng.randi_range(0, found.size() - 1)].duplicate()
-	return {}
+## 从 kind 这一类（空的就用另一类）里抽一套：取目标分 target 上下 FOE_WIDTH 以内没出现过的，不到 FEW_FOES 套就把范围翻倍，
+## 随机取一套。整类都出现过时不管出现过没有。返回对手库里那一项的副本 {code, rating, kind}
+func _draw_foe(target: float, kind: String) -> Dictionary:
+	var list: Array = config.opponents[kind]
+	if list.is_empty():
+		list = config.opponents[RunConfig.OPPONENT_KINDS[1 - RunConfig.OPPONENT_KINDS.find(kind)]]
+	var width := FOE_WIDTH
+	var found := []
+	while true:
+		var low := list.bsearch_custom(target - width, _rating_below)
+		var high := list.bsearch_custom(target + width, _rating_below, false)
+		found = list.slice(low, high).filter(func(o): return not o.code in used)
+		if found.size() >= FEW_FOES or low == 0 and high == list.size():
+			break
+		width *= 2
+	if found.is_empty():
+		found = list
+	return found[rng.randi_range(0, found.size() - 1)].duplicate()
 
 
-## 一套阵容合不合适：在第 tier 档；strict 是 2 时体系不是 avoid、没出现过，1 时只要没出现过，0 时都行
-func _fits(foe: Dictionary, tier: int, avoid: String, strict: int) -> bool:
-	if foe.tier != tier:
-		return false
-	if strict >= 2 and foe.system == avoid:
-		return false
-	return strict < 1 or not foe.code in used
+## 二分时比强度分：两边可能是对手库的一项，也可能是要找的分
+static func _rating_below(a: Variant, b: Variant) -> bool:
+	return (a.rating if a is Dictionary else a) < (b.rating if b is Dictionary else b)
 
 
 ## 这个回合是不是精英（docs/design/adventure.md 第 7 节）：上一回合办了精英（事件的定义里 elite 为真）就是，给那个事件的 id；不是是 ""
@@ -577,15 +580,12 @@ func _elite_in(turn: int) -> String:
 	return ""
 
 
-## 精英：只有一个对手，从对手库里取往后几个回合的强对手（办精英的那个回合在回合表里写的 elite_ahead，不超过最后一个回合；
-## 那个回合的档同 _draw_foes 的强对手：_foe_tier 再加 strong_gap），没出现过的里抽一套。赢了给事件的 reward，没有卡包
+## 精英：只有一个对手，目标分是这一回合强对手的目标分加上办精英的那个回合在回合表里写的 elite_plus，只从均衡的里抽，
+## 没出现过的里抽一套。赢了给事件的 reward，没有卡包
 func _draw_elite() -> Array:
-	var ahead := int(config.adventure.rounds[player.turn - 2].event.get("elite_ahead", 0))
-	var later: Dictionary = config.adventure.rounds[mini(player.turn - 1 + ahead, rounds() - 1)]
-	var foe := _draw_foe(_foe_tier(later.tier) + int(config.adventure.strong_gap), "")
-	foe.pack = ""
-	foe.strong = true
-	foe.elite = elite_event()
+	var plus := float(config.adventure.rounds[player.turn - 2].event.get("elite_plus", 0.0))
+	var foe := _draw_foe(_target(float(round_info().strong) + plus), "meta")
+	foe.merge({"pack": "", "gold": 0, "strong": true, "elite": elite_event()})
 	used.append(foe.code)
 	return [foe]
 
@@ -651,6 +651,8 @@ func _restore(data: Dictionary) -> void:
 	player = RunStateCodec.from_dict(data.player, config)
 	player.on_op = _forward
 	foes = JsonIO.ints(data.foes)
+	for foe in foes:
+		foe.rating = float(foe.rating)  # 强度分正好是整数时 JsonIO.ints 会把它变成整数
 	picked = int(data.picked)
 	results = data.results.duplicate()
 	used = data.used.duplicate()

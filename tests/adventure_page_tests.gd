@@ -13,8 +13,8 @@ extends "res://tests/page_harness.gd"
 ## 开局的种子：点"开始"、"再来一局"开的一局由它定（商店、天赋、事件、卡包每次一样，不看运气）
 const SEED := 1
 ## 弱的打得过（士兵），强的打不过（三个二郎神）
-const WEAK := {"code": "soldier", "tier": 1, "system": "a", "pack": "beast_low", "strong": false}
-const STRONG := {"code": "erlang / erlang / erlang", "tier": 4, "system": "b", "pack": "star_3", "strong": true}
+const WEAK := {"code": "soldier", "rating": -1.0, "kind": "built", "pack": "beast_low", "gold": 0, "strong": false}
+const STRONG := {"code": "erlang / erlang / erlang", "rating": 3.0, "kind": "meta", "pack": "star_3", "gold": 4, "strong": true}
 
 var manager: Node
 var page: Control

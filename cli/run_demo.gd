@@ -26,7 +26,8 @@ func _initialize() -> void:
 	bot.pick_mode = RunBot.STRONG if "strong" in args else RunBot.WEAK
 	print("冒险模式的演示：种子 %d，简单难度，%d 条命，最多 %d 个回合；选对手：%s" % [seed_value, run.player.max_life, rounds,
 		"打得过就选强的" if bot.pick_mode == RunBot.STRONG else "一直选弱的"])
-	print("（对手库 %d 套，正式的经济规则，全部 %d 种原卡，天赋 %d 条；这一局三次天赋的品质：%s）" % [run.config.opponents.size(),
+	print("（对手库 %d 套，正式的经济规则，全部 %d 种原卡，天赋 %d 条；这一局三次天赋的品质：%s）" % [run.config.opponents.meta.size()
+		+ run.config.opponents.built.size(),
 		run.config.cards.size(), run.config.talents.size(), "、".join(run.config.talent_order.map(func(q): return QUALITY[q]))])
 	print("\n========== 第 1 回合 ==========")
 	_do("开局，进入第 1 回合", run.begin())
@@ -196,12 +197,12 @@ func _event(e: Dictionary) -> String:
 
 
 func _print_foes() -> void:
-	var tier := run.player.stat("opponent_tier", run.round_info().tier)
-	print("  这个回合的对手（回合表的档 %d，天赋的补偿 %+.2f 档）：" % [tier, run.talent_shift()])
+	print("  这个回合的对手（回合表的目标分：弱 %.2f、强 %.2f；天赋的补偿 %+.2f 分）：" % [run.round_info().weak, run.round_info().strong,
+		run.talent_shift()])
 	for i in run.foes.size():
 		var foe: Dictionary = run.foes[i]
-		var reward := "精英的奖励" if foe.get("elite", "") else Common.name_of(foe.pack)
-		print("    %s · 第 %d 档 · %s · 赢了给 %s：%s" % [Common.foe_kind(foe), foe.tier, foe.system,
+		var reward := "精英的奖励" if foe.get("elite", "") else Common.name_of(foe.pack) + ("、%d 金币" % foe.gold if foe.gold else "")
+		print("    %s · %.2f 分 · %s · 赢了给 %s：%s" % [Common.foe_kind(foe), foe.rating, Common.KINDS[foe.kind],
 			reward, LineupCode.write(AdventureRun.lineup_of(foe.code))])
 
 

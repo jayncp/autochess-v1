@@ -5,8 +5,8 @@ extends "res://tests/page_harness.gd"
 
 ## 样稿的两个对手（第 6 回合）：普通的赢了给动物包，强敌赢了给 3★ 包
 const FOES := [
-	{"code": "tiger+wooden_sword / soldier+lionheart / pixie / sludge+halo / butterfly", "tier": 4, "system": "rage", "pack": "beast_low", "strong": false},
-	{"code": "minotaur+iron_sword / shield_guard+holy_shield / half_elf / fairy+halo / dryad / tiger_man", "tier": 7, "system": "mixed", "pack": "star_3", "strong": true},
+	{"code": "tiger+wooden_sword / soldier+lionheart / pixie / sludge+halo / butterfly", "rating": -5.5, "kind": "built", "pack": "beast_low", "gold": 0, "strong": false},
+	{"code": "minotaur+iron_sword / shield_guard+holy_shield / half_elf / fairy+halo / dryad / tiger_man", "rating": -3.7, "kind": "meta", "pack": "star_3", "gold": 4, "strong": true},
 ]
 
 

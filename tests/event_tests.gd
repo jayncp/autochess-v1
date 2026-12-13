@@ -74,7 +74,7 @@ func _test_event_data() -> void:
 	for r in rules.rounds.size():
 		if rules.rounds[r].event:
 			rounds.append([r + 1, rules.rounds[r].event])
-	_same(rounds, [5, 9, 13, 15].map(func(t): return [t, {"count": 2, "elite_ahead": 4}]), "事件的回合：摆两个，精英往后取 4 个回合")
+	_same(rounds, [5, 9, 13, 15].map(func(t): return [t, {"count": 2, "elite_plus": 0.3}]), "事件的回合：摆两个，精英比下一回合的强对手高 0.3 分")
 	var wrong := [
 		{"id": "no_way", "steps": 1, "skip": true},
 		{"id": "bad_do", "steps": 0, "skip": false, "effects": [{"do": "nothing"}]},
@@ -295,8 +295,8 @@ func _test_smelt() -> void:
 	_conserved(state, "熔炼两次之后")
 
 
-## 精英：选了就办完，这一回合照常两个对手；下一回合只有一个（取往后 4 个回合的强对手的档），标着 elite、没有卡包，只能选它；
-## 两种重来读回来的还是它；赢了给两个高级种族包和 10 金币，输了照样扣生命、没有奖励；第 15 回合选的第 16 回合打（往后取到最后一个回合为止）
+## 精英：选了就办完，这一回合照常两个对手；下一回合只有一个（这一回合强对手的目标分加 0.3，均衡的），标着 elite、没有卡包，只能选它；
+## 两种重来读回来的还是它；赢了给两个高级种族包和 10 金币，输了照样扣生命、没有奖励；第 15 回合选的第 16 回合打
 func _test_elite() -> void:
 	_groups += 1
 	var run := AdventureRun.new(RunConfig.for_adventure(_seed_offering("elite", 70)))
@@ -307,15 +307,12 @@ func _test_elite() -> void:
 		"精英选了就办完，这一回合照常两个对手")
 	_same([run.round_mark(5), run.round_mark(6), run.round_mark(7)], ["event", "elite", "talent"], "回合标记：下一回合是精英（再下一回合是天赋）")
 	_play(run, 6)
-	var rules: Dictionary = run.config.adventure
-	var tiers: Array = run.config.opponents.map(func(o): return o.tier)
-	var expect := func(r: AdventureRun) -> int:
-		var later: Dictionary = rules.rounds[mini(r.player.turn - 1 + 4, rules.rounds.size() - 1)]
-		var tier := clampi(r.player.stat("opponent_tier", later.tier + r.talent_shift()), tiers.min(), tiers.max())
-		return mini(tier + rules.strong_gap, tiers.max())
+	var expect := func(r: AdventureRun) -> float:
+		return float(r.round_info().strong) + 0.3
 	var elite: Dictionary = run.foes[0]
-	_same([run.foes.size(), elite.elite, elite.strong, elite.pack, elite.tier], [1, "elite", true, "", expect.call(run)],
-		"下一回合只有一个精英，取往后 4 个回合的强对手的档")
+	_same([run.foes.size(), elite.elite, elite.strong, elite.pack, elite.gold, elite.kind], [1, "elite", true, "", 0, "meta"],
+		"下一回合只有一个精英，从均衡的里抽")
+	_check(absf(elite.rating - expect.call(run)) <= 0.3, "精英是这一回合的强对手加 0.3 分：%s" % [elite])
 	_check(not elite.code in run.used.slice(0, -1), "精英是没出现过的阵容")
 	_same([run.round_mark(6), run.elite_round()], ["elite", 6], "这一回合是精英")
 	_same([run.can_pick(1), run.pick_opponent(0).reason], ["invalid", ""], "只能选精英")
@@ -340,7 +337,7 @@ func _test_elite() -> void:
 	_conserved(run.player, "精英之后")
 	run.player.turn = 16
 	run.player.event_log.append({"event": "elite", "turn": 15, "steps": 0, "end": "done"})
-	_same(run._draw_elite()[0].tier, expect.call(run), "第 15 回合选的第 16 回合打，档取到最后一个回合")
+	_check(absf(run._draw_elite()[0].rating - expect.call(run)) <= 0.3, "第 15 回合选的第 16 回合打")
 
 
 ## 战斗结束时（battle_end）：草稿 201（t179）只在第 1 次天赋（第 3 回合）出现；每上场 1 名财宝，每场战斗结束后获得 1 金币，最多 3；
