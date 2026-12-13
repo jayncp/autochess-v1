@@ -94,7 +94,7 @@
 
 ## adventure.json
 
-冒险模式的回合表（规则见 `docs/design/adventure.md` 第 3 节，数都是初值），`RunConfig.load_adventure` 读。
+冒险模式的回合表（规则见 `docs/design/adventure.md` 第 3 节，难度见第 8 节，数都是初值），`RunConfig.load_adventure` 读。
 
 ```json
 {
@@ -102,7 +102,9 @@
     "mix_2": ["star_2", "star_2", "star_2", "star_2", "race_low", "equip_low"], "mix_4": [...]},
   "talent_orders": [[3, 3, 1], [3, 1, 3], [1, 3, 3], [3, 2, 2], [2, 3, 2], [2, 2, 3]],
   "difficulties": {
-    "easy": {"life": 5, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0, "talent_comp": 0}
+    "easy": {"life": 5, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0, "talent_comp": 0, "mask": ["all"]},
+    "medium": {"life": 4, ..., "harder": 0.15, "mask": ["half"]},
+    "hard": {"life": 3, ..., "harder": 0.25, "mask": ["equip", "order", "half"]}
   },
   "rounds": [
     {"weak": -28.0, "strong": -20.052, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
@@ -116,11 +118,12 @@
 |---|---|
 | `pack_groups` | 卡包的分组：回合表里写组名，抽到它时再在组里随机抽一种（种族包是哪个种族随机）；组里还可以写组，同一个写几遍就多几成的机会（`mix_2`、`mix_4`：2★、4★ 的位置三分之一换成种族包、装备包） |
 | `talent_orders` | 一局三次天赋的品质（1 银、2 金、3 彩）有哪几种顺序：开局时随机一种，玩家看不到；平均每次的星数（7/3）是补偿的基准 |
-| `difficulties` | 按难度各一份（现在只有 `easy`）；`RunConfig.load_adventure` 把三档共用的 `rounds`、`pack_groups`、`talent_orders` 并进去 |
+| `difficulties` | 按难度各一份，从易到难（`easy`、`medium`、`hard`；这个先后就是选难度时的先后和解锁的顺序，`RunConfig.difficulties`）；`RunConfig.load_adventure` 把三档共用的 `rounds`、`pack_groups`、`talent_orders` 并进去 |
 | `life` | 生命（也是上限） |
 | `share` | 弱、强对手里凑出来的阵容占多少（其余是均衡的） |
 | `harder` | 第 4 回合起，对手的目标强度分整体加多少 |
 | `talent_comp` | 天赋的补偿：拿到的天赋星数比平均多一星，对手的目标分加多少（这个回合选的天赋从下一个回合起算）；现在是 0（关掉） |
+| `mask` | 对手的信息：每个对手从这几种看法里随机一种（只有一种时都是它）：`all` 全部、`half` 前一半、`equip` 装备未知、`order` 顺序未知（`AdventureRun.VIEWS`） |
 | `rounds` | 20 项，三档共用，第几回合：`weak`、`strong` 弱、强对手的目标强度分；`gold` 赢了强对手另给的金币（弱的不给）；`talent` 有没有天赋；`event` 特殊事件（`docs/design/adventure.md` 第 7 节）：没有是 `{}`，有是 `{count: 摆出几个事件, elite_plus: 在这一回合办了精英，下一回合的精英比那一回合的强对手高几分}`，现在是第 5、9、13、15 回合各两个、高 0.3 分；`packs` 弱的、强的对手赢了给的卡包，各写几种（效果牌的 id 或分组），进入回合时各抽一种（强的尽量和弱的不一样）。`weak`、`strong`、`gold` 由 `just balance trial export --rounds` 从定下来的曲线写进来，试玩后可以直接改（改了重跑 `just balance trial export` 更新对手库） |
 
 ## items.json
