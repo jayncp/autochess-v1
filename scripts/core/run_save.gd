@@ -2,12 +2,12 @@ class_name RunSave
 ## 冒险模式一局的存档：user://run.json（规则见 docs/design/adventure.md 第 9 节，字段见 docs/design/save-data.md）。
 ## 和进度存档 save.json 分开，只有一份：每个存档点（进入回合、选定天赋、选定事件、事件办完或放弃、选定对手：AdventureRun._save）覆盖它，"重来"和退出重进都读它，一局结束时删掉。
 ## 写法同 SaveData（JsonIO.write）：先写 .tmp，原文件改名为 .bak，再改名为正式文件；正式文件读不了时读 .bak。
-## 读的时候核对版本：格式版本比游戏新，对局状态的版本（RunState.VERSION）和游戏的不一样（旧的不升级，直接作废），
+## 读的时候核对版本：格式版本、对局状态的版本（RunState.VERSION）和游戏的不一样（新的不认，旧的不升级，直接作废），
 ## 或者战斗规则的版本（BattleSim.VERSION）不一样，这一局不能继续，由界面提示后 clear()。
 ## 数据用宽松的规则：这一局里的卡、天赋、效果牌有认不得的（AdventureRun.unknown）才作废，按来自旧版本（old）提示；只是数值变了的接着打。
 
-## 文件的格式（2：去掉"第几次打这个对手"）
-const VERSION := 2
+## 文件的格式（2：去掉"第几次打这个对手"；3：对手带看法 view）
+const VERSION := 3
 
 ## 文件路径；测试和截图改成各自的文件
 static var path := "user://run.json"
@@ -66,7 +66,7 @@ static func _load() -> Array:
 	var player_version := int(data.run.player.get("version", 0))
 	if data.version > VERSION or player_version > RunState.VERSION:
 		return ["newer", {}]
-	if player_version < RunState.VERSION:
+	if data.version < VERSION or player_version < RunState.VERSION:
 		return ["old", {}]
 	if int(data.battle_version) != BattleSim.VERSION:
 		return ["rules", {}]
@@ -75,7 +75,7 @@ static func _load() -> Array:
 	return ["", data]
 
 
-## 读一个存档文件：不存在、不是合法的 JSON、缺字段时返回 null（不升级：旧格式的一局由对局状态的版本挡掉）
+## 读一个存档文件：不存在、不是合法的 JSON、缺字段时返回 null（不升级：旧格式的一局由版本挡掉）
 static func _read(file_path: String) -> Variant:
 	var data = JsonIO.read_versioned(file_path)
 	if data == null or not (data.get("battle_version") is float and data.get("run") is Dictionary and data.run.get("player") is Dictionary):

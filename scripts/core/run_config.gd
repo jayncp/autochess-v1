@@ -24,7 +24,7 @@ var cards: Array
 var rng_seed: int
 ## 冒险模式的难度（data/adventure.json 的 difficulties 里的键）；不是冒险模式时为空
 var difficulty := ""
-## 这个难度的规则：{life, share, harder, talent_comp, rounds, pack_groups, talent_orders}（字段见 data/README.md）；测试可以换成小的
+## 这个难度的规则：{life, share, harder, talent_comp, mask, rounds, pack_groups, talent_orders}（字段见 data/README.md）；测试可以换成小的
 var adventure := {}
 ## 对手库（data/opponents.json）：{meta: [...], built: [...]}，两类各自按强度分从低到高排好，每项 {code, rating, kind}；
 ## 只读（几局共用一份）。测试可以换成小的（by_kind）
@@ -66,6 +66,11 @@ static func load_economy() -> Dictionary:
 ## 回合表里有没有这个难度
 static func has_difficulty(difficulty_name: String) -> bool:
 	return _adventure_data().difficulties.has(difficulty_name)
+
+
+## 全部难度，从易到难（回合表文件里的先后）
+static func difficulties() -> Array:
+	return _adventure_data().difficulties.keys()
 
 
 ## 一个难度的规则（一份新的，可以改）：三档共用的回合表（rounds）、卡包的分组（pack_groups）、天赋品质的几种顺序（talent_orders）并进来

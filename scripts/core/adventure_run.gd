@@ -1,7 +1,8 @@
 class_name AdventureRun
 extends RefCounted
 ## 冒险模式（单人）的一局（规则见 docs/design/adventure.md）：玩家的 RunState 加上一局的流程：
-## 进入回合时抽两个对手（一弱一强，按强度分从对手库里抽，各带一个卡包；上一回合办了精英的只有一个精英），天赋的回合摆出天赋，事件的回合摆出两个事件；
+## 进入回合时抽两个对手（一弱一强，按强度分从对手库里抽，各带一个卡包，按难度定下玩家看得到多少（看法 view）；上一回合办了精英的只有一个精英），
+## 天赋的回合摆出天赋，事件的回合摆出两个事件；
 ## 选定一个对手，开战，结算，下一回合；
 ## 生命、出局、通关；存档点和"重来"。纯逻辑，不依赖场景。多人以后是另一个流程，共用 RunState。
 ## 开局时抽这一局三次天赋的品质（设定里的 talent_order）；对手的强度分按拿到的天赋补偿（talent_shift，现在补偿的比例是 0）。
@@ -55,6 +56,9 @@ const HARDER_FROM := 4
 ## 抽对手：先取目标分上下这么多以内的，没出现过的不到 FEW_FOES 套就把范围翻倍
 const FOE_WIDTH := 0.15
 const FEW_FOES := 6
+## 对手的信息的看法（docs/design/adventure.md 第 8 节）：all 全部、half 前一半（后面的是未知的牌）、equip 装备未知、order 顺序未知。
+## 难度的 mask 是这几种里的一种或几种，每个对手从里面随机一种
+const VIEWS := ["all", "half", "equip", "order"]
 ## 流程的操作（方法名）：做成之后调 on_op
 const FLOW_OPS := ["pick_opponent", "battle", "retry", "rewind", "settle", "debug_win", "debug_lose", "debug_bot"]
 ## 玩家的操作（RunState.PLAYER_OPS）里做成之后存一次档的（条件见 is_save_point）：选定天赋、选定事件、事件办一步
@@ -67,7 +71,8 @@ static var current: AdventureRun
 var config: RunConfig
 var player: RunState
 ## 这个回合的两个对手：[弱的, 强的]，每个 {code: 阵容码（英文 id）, rating: 强度分, kind: 哪一类（meta 均衡的、built 凑出来的）,
-## pack: 赢了给的卡包, gold: 赢了另给的金币（弱的是 0）, strong: 是不是强的}；
+## pack: 赢了给的卡包, gold: 赢了另给的金币（弱的是 0）, strong: 是不是强的, view: 玩家看得到多少（VIEWS）}，
+## 顺序未知的另有 order（打乱的顺序：第 k 个位置摆阵容里的第 order[k] 个）；
 ## 精英的回合只有一个 [精英]，pack 是 ""、gold 是 0，elite 是办了的那个事件的 id（赢了给它的 reward）
 var foes: Array = []
 ## 选定了第几个对手，没选是 -1
@@ -516,7 +521,7 @@ func _start_round() -> RunState.Outcome:
 
 
 ## 抽两个对手（3.4）：弱的、强的各按这一回合的目标分（_target）抽一套（_draw_foe），各带一个卡包（强的尽量和弱的不一样），
-## 强的另带赢了给的金币。
+## 强的另带赢了给的金币，再各自定下看法（_set_view）。
 ## 出现过的阵容不再抽到。这个回合的天赋在抽完对手之后才选，所以它的补偿从下一个回合起算
 func _draw_foes() -> Array:
 	var info := round_info()
@@ -524,8 +529,26 @@ func _draw_foes() -> Array:
 	var strong := _draw_foe(_target(float(info.strong)), _kind_for("strong"))
 	weak.merge({"pack": _draw_pack(info.packs.weak), "gold": 0, "strong": false})
 	strong.merge({"pack": _draw_pack(info.packs.strong, weak.pack), "gold": int(info.gold), "strong": true})
+	_set_view(weak)
+	_set_view(strong)
 	used.append_array([weak.code, strong.code])
 	return [weak, strong]
+
+
+## 定下玩家看这个对手看得到多少：难度的 mask 里随机一种（只有一种时不用随机数）；顺序未知的另记打乱的顺序 order。
+## 写进对手的字典，进存档和对局记录，重来不变
+func _set_view(foe: Dictionary) -> void:
+	var mask: Array = config.adventure.mask
+	foe["view"] = mask[0] if mask.size() == 1 else mask[rng.randi_range(0, mask.size() - 1)]
+	if foe.view != "order":
+		return
+	var order := range(lineup_of(foe.code).size())
+	for k in range(order.size() - 1, 0, -1):
+		var j := rng.randi_range(0, k)
+		var other: int = order[j]
+		order[j] = order[k]
+		order[k] = other
+	foe["order"] = order
 
 
 ## 这一回合的目标强度分：回合表的数 base，第 HARDER_FROM 回合起加上难度的 harder，加上天赋的补偿，再经过改数的条目
@@ -584,11 +607,12 @@ func _elite_in(turn: int) -> String:
 
 
 ## 精英：只有一个对手，目标分是这一回合强对手的目标分加上办精英的那个回合在回合表里写的 elite_plus，只从均衡的里抽，
-## 没出现过的里抽一套。赢了给事件的 reward，没有卡包
+## 没出现过的里抽一套，看法同普通的对手。赢了给事件的 reward，没有卡包
 func _draw_elite() -> Array:
 	var plus := float(config.adventure.rounds[player.turn - 2].event.get("elite_plus", 0.0))
 	var foe := _draw_foe(_target(float(round_info().strong) + plus), "meta")
 	foe.merge({"pack": "", "gold": 0, "strong": true, "elite": elite_event()})
+	_set_view(foe)
 	used.append(foe.code)
 	return [foe]
 

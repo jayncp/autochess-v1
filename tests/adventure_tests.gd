@@ -37,6 +37,7 @@ func run() -> Array[String]:
 	_test_pending()
 	_test_pending_drops()
 	_test_draw_foes()
+	_test_views()
 	_test_flow_checks()
 	_test_round_marks()
 	_test_settle()
@@ -59,7 +60,7 @@ func _rules(rounds := 4, life := 2) -> Dictionary:
 		var weak: float = [-1.0, -1.0, 1.0, 2.0][mini(i, 3)]
 		list.append({"weak": weak, "strong": maxf(weak + 1, 1.0), "gold": 3, "talent": false, "event": {},
 			"packs": {"weak": ["star_1"], "strong": ["race"]}})
-	return {"life": life, "share": {"weak": 0.5, "strong": 0.5}, "harder": 0, "talent_comp": 0.5,
+	return {"life": life, "share": {"weak": 0.5, "strong": 0.5}, "harder": 0, "talent_comp": 0.5, "mask": ["all"],
 		"pack_groups": {"race": ["beast_low", "human_low"]}, "rounds": list}
 
 
@@ -80,10 +81,16 @@ func _run(seed_value := 1, rules := _rules(), persist := false) -> AdventureRun:
 ## 对手库每条阵容码都认得、类别合法、按强度分排好；效果牌的 id 不和卡牌重复，卡包的条件在满牌库里至少抽得出 count 种
 func _test_formal_data() -> void:
 	_groups += 1
-	var rules := RunConfig.load_adventure("easy")
 	var library := RunConfig.load_opponents()
+	# 三档难度：生命、第 4 回合起对手的上调、对手的信息
+	var levels := {"easy": [5, 0.0, ["all"]], "medium": [4, 0.15, ["half"]], "hard": [3, 0.25, ["equip", "order", "half"]]}
+	_same(RunConfig.difficulties(), levels.keys(), "难度和先后")
+	for level in levels:
+		var rules := RunConfig.load_adventure(level)
+		_same([int(rules.life), float(rules.harder), rules.mask], levels[level], "难度 %s 的生命、上调、看法" % level)
+		_check(rules.share.weak >= 0 and rules.share.strong <= 1 and rules.mask.all(func(v): return v in AdventureRun.VIEWS), "难度 %s 的两类的比例、看法" % level)
+	var rules := RunConfig.load_adventure("easy")
 	_same(rules.rounds.size(), 20, "回合表的回合数")
-	_check(rules.life > 0 and rules.share.weak >= 0 and rules.share.strong <= 1 and rules.harder >= 0, "生命、两类的比例、难度的上调")
 	var near := func(target: float, kind: String, r: int) -> int:
 		var width := 0.6 if r >= AdventureRun.HARDER_FROM else 5.0
 		return library[kind].filter(func(o): return absf(o.rating - target) <= width).size()
@@ -94,14 +101,18 @@ func _test_formal_data() -> void:
 			talents.append(r + 1)
 		_check(info.weak <= info.strong and info.gold >= 0, "第 %d 回合：弱 %s、强 %s、金币 %s" % [r + 1, info.weak, info.strong, info.gold])
 		for side in ["weak", "strong"]:
-			for kind in RunConfig.OPPONENT_KINDS:
-				_check(near.call(float(info[side]), kind, r + 1) >= AdventureRun.FEW_FOES, "第 %d 回合 %s 附近的 %s 太少" % [r + 1, side, kind])
 			for pack in info.packs[side]:
 				var members := _pack_leaves(pack, rules.pack_groups)
 				_check(members.all(func(p): return ItemDB.has(p) and ItemDB.item(p).kind == "pack"), "第 %d 回合的卡包 %s 不认得" % [r + 1, pack])
-		if info.event.has("elite_plus") and r + 1 < rules.rounds.size():
-			var elite := float(rules.rounds[r + 1].strong) + float(info.event.elite_plus)
-			_check(near.call(elite, "meta", r + 2) >= AdventureRun.FEW_FOES, "第 %d 回合的精英附近的均衡阵容太少" % [r + 2])
+		# 各难度的目标分（第 4 回合起加上 harder）、精英附近两类都够
+		for level in levels:
+			var plus: float = levels[level][1] if r + 1 >= AdventureRun.HARDER_FROM else 0.0
+			for side in ["weak", "strong"]:
+				for kind in RunConfig.OPPONENT_KINDS:
+					_check(near.call(float(info[side]) + plus, kind, r + 1) >= AdventureRun.FEW_FOES, "%s 第 %d 回合 %s 附近的 %s 太少" % [level, r + 1, side, kind])
+			if info.event.has("elite_plus") and r + 1 < rules.rounds.size():
+				var elite: float = float(rules.rounds[r + 1].strong) + float(info.event.elite_plus) + levels[level][1]
+				_check(near.call(elite, "meta", r + 2) >= AdventureRun.FEW_FOES, "%s 第 %d 回合的精英附近的均衡阵容太少" % [level, r + 2])
 	_same(talents, [3, 7, 11], "有天赋的回合")
 	var bad := []
 	for kind in RunConfig.OPPONENT_KINDS:
@@ -343,7 +354,8 @@ func _test_draw_foes() -> void:
 		var weak: Dictionary = run.foes[0]
 		var strong: Dictionary = run.foes[1]
 		_check(absf(weak.rating + 1) < 0.1 and strong.rating >= 1.0 and strong.strong and not weak.strong, "种子 %d 第 1 回合的对手：%s" % [seed_value, run.foes])
-		_same([weak.keys(), weak.gold, strong.gold], [["code", "rating", "kind", "pack", "gold", "strong"], 0, 3], "对手的字段、强的金币")
+		_same([weak.keys(), weak.gold, strong.gold, weak.view, strong.view], [["code", "rating", "kind", "pack", "gold", "strong", "view"], 0, 3, "all", "all"],
+			"对手的字段、强的金币、看法")
 		_check(weak.pack == "star_1" and strong.pack in ["beast_low", "human_low"], "卡包：%s、%s" % [weak.pack, strong.pack])
 		packs[strong.pack] = true
 		kinds[weak.kind] = true
@@ -411,6 +423,50 @@ func _test_draw_foes() -> void:
 
 
 ## 能不能：选对手（已经选了、牌没选完、没有这个）、开战（没选、牌没选完、场上没人、打完了）、重来（没打、赢了）、结算（没打）
+## 对手的看法：难度的 mask 只有一种时都是它、不用随机数（抽到的对手和全部可见时一样）；几种时每个对手随机一种，
+## 顺序未知的另有打乱的顺序（阵容的下标的一种排列）；存读、重来、精英都带着
+func _test_views() -> void:
+	_groups += 1
+	var half := _rules(8)
+	half.mask = ["half"]
+	for seed_value in 10:
+		var plain := _run(seed_value, _rules(8))
+		var masked := _run(seed_value, half)
+		_same(masked.foes.map(func(f): return f.code), plain.foes.map(func(f): return f.code), "只有一种看法时不占随机数")
+		_same(masked.foes.map(func(f): return f.view), ["half", "half"], "只有一种看法时都是它")
+	var mixed := _rules(8)
+	mixed.mask = ["equip", "order", "half"]
+	var seen := {}
+	for seed_value in 20:
+		var run := _run(seed_value, mixed)
+		for turn in 6:
+			for foe in run.foes:
+				seen[foe.view] = true
+				_check(foe.view in mixed.mask, "看法从 mask 里抽：%s" % [foe])
+				var size := AdventureRun.lineup_of(foe.code).size()
+				if foe.view == "order":
+					var sorted: Array = foe.order.duplicate()
+					sorted.sort()
+					_same(sorted, range(size), "打乱的顺序是阵容下标的一种排列：%s" % [foe])
+				else:
+					_check(not foe.has("order"), "只有顺序未知的带 order：%s" % [foe])
+			run.debug_win()
+	_same(seen.size(), 3, "三种看法都抽到过")
+	# 存读、重来：看法和打乱的顺序不变
+	var run := _run(5, mixed)
+	while not run.foes.any(func(f): return f.view == "order"):
+		run.debug_win()
+	var copy := AdventureRun.from_dict(_json(run.to_dict()), run.config)
+	_same(copy.foes, run.foes, "存读往返带着看法和顺序")
+	_same(typeof(copy.foes.filter(func(f): return f.view == "order")[0].order[0]), TYPE_INT, "读回来的顺序是整数")
+	_field(run.player, ["erlang"])
+	run.pick_opponent(0)
+	var before: Array = run.foes.duplicate(true)
+	run.battle()
+	run.fight.result = "loss"
+	_same([run.retry().reason, run.foes], ["", before], "重来时看法不变")
+
+
 func _test_flow_checks() -> void:
 	_groups += 1
 	var run := _run(2)
