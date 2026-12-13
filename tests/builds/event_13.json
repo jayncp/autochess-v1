@@ -1,7 +1,16 @@
 {
   "name": "第 13 回合：两个事件选一个",
-  "seed": 7,
+  "seed": 10,
   "steps": [
-    {"bot_to": 13}
+    {"bot_to": 6},
+    {"win": 1},
+    {"op": "choose_talent", "args": [0]},
+    {"op": "debug_event", "args": ["supply"]},
+    {"win": 2},
+    {"op": "choose_event", "args": [0]},
+    {"op": "skip_event"},
+    {"win": 2},
+    {"op": "choose_talent", "args": [0]},
+    {"win": 2}
   ]
 }

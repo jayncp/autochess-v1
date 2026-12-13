@@ -74,7 +74,7 @@ func _test_event_data() -> void:
 	for r in rules.rounds.size():
 		if rules.rounds[r].event:
 			rounds.append([r + 1, rules.rounds[r].event])
-	_same(rounds, [5, 9, 13, 15].map(func(t): return [t, {"count": 2, "elite_ahead": 4}]), "事件的回合：摆两个，精英往后取 4 个回合")
+	_same(rounds, [5, 9, 13, 15].map(func(t): return [t, {"count": 2, "elite_plus": 0.3}]), "事件的回合：摆两个，精英比下一回合的强对手高 0.3 分")
 	var wrong := [
 		{"id": "no_way", "steps": 1, "skip": true},
 		{"id": "bad_do", "steps": 0, "skip": false, "effects": [{"do": "nothing"}]},
@@ -242,7 +242,7 @@ func _test_change() -> void:
 	state.lineup_slots[0].tags.append({"kind": "strength", "amount": 5, "source": "x"})
 	var out := state.event_step(0, [[L, 0]])
 	var offer := state.card_offer()
-	_same([offer.kind, offer.item, offer.cards.size(), state.gold], ["swap", "change", 3, 50], "变化摆出三张、不收钱")
+	_same([offer.kind, offer.source, offer.cards.size(), state.gold], ["swap", "change", 3, 50], "变化摆出三张、不收钱")
 	_check(offer.cards.all(func(id): return CardDB.is_awakened(id) and CardDB.card(id).star == 3 and id != "minotaur_awakened"),
 		"觉醒的换成同星级的觉醒版：%s" % [offer.cards])
 	_same([state.can_event_option(0), state.event_step(0, [[L, 0]]).reason], ["pending_cards", "pending_cards"], "三张没选之前不能办下一步")
@@ -279,7 +279,7 @@ func _test_smelt() -> void:
 	_same(state.can_event_step(0, [[L, 0], [H, 3]]), "invalid", "角色和装备不能一起熔炼")
 	var out := state.event_step(0, [[L, 0], [H, 0]])
 	var offer := state.card_offer()
-	_same([_values(out.events, "lose", "card"), offer.kind, offer.event, state.gold], [["soldier", "tiger"], "event", "smelt", 50], "两张回牌库，摆出高 1 星的")
+	_same([_values(out.events, "lose", "card"), offer.kind, offer.source, state.gold], [["soldier", "tiger"], "event", "smelt", 50], "两张回牌库，摆出高 1 星的")
 	_check(offer.cards.size() == 3 and offer.cards.all(func(id): return CardDB.card(id).type == "character" and CardDB.card(id).star == 2), "三张 2★ 角色：%s" % [offer.cards])
 	_same([state.hand.size(), RunState.equip_id(state.hand[-1])], [4, ""], "场上的角色带的装备回手牌")
 	_same(state.can_event_step(0, [[H, 2], [H, 3]]), "pending_cards", "三张没选之前不能办下一步")
@@ -295,8 +295,8 @@ func _test_smelt() -> void:
 	_conserved(state, "熔炼两次之后")
 
 
-## 精英：选了就办完，这一回合照常两个对手；下一回合只有一个（取往后 4 个回合的强对手的档），标着 elite、没有卡包，只能选它；
-## 两种重来读回来的还是它；赢了给两个高级种族包和 10 金币，输了照样扣生命、没有奖励；第 15 回合选的第 16 回合打（往后取到最后一个回合为止）
+## 精英：选了就办完，这一回合照常两个对手；下一回合只有一个（这一回合强对手的目标分加 0.3，均衡的），标着 elite、没有卡包，只能选它；
+## 两种重来读回来的还是它；赢了给两个 3★ 包和 10 金币（跟着回合变），输了照样扣生命、没有奖励；第 15 回合选的第 16 回合打
 func _test_elite() -> void:
 	_groups += 1
 	var run := AdventureRun.new(RunConfig.for_adventure(_seed_offering("elite", 70)))
@@ -307,15 +307,12 @@ func _test_elite() -> void:
 		"精英选了就办完，这一回合照常两个对手")
 	_same([run.round_mark(5), run.round_mark(6), run.round_mark(7)], ["event", "elite", "talent"], "回合标记：下一回合是精英（再下一回合是天赋）")
 	_play(run, 6)
-	var rules: Dictionary = run.config.adventure
-	var tiers: Array = run.config.opponents.map(func(o): return o.tier)
-	var expect := func(r: AdventureRun) -> int:
-		var later: Dictionary = rules.rounds[mini(r.player.turn - 1 + 4, rules.rounds.size() - 1)]
-		var tier := clampi(r.player.stat("opponent_tier", later.tier + r.talent_shift()), tiers.min(), tiers.max())
-		return mini(tier + rules.strong_gap, tiers.max())
+	var expect := func(r: AdventureRun) -> float:
+		return float(r.round_info().strong) + 0.3
 	var elite: Dictionary = run.foes[0]
-	_same([run.foes.size(), elite.elite, elite.strong, elite.pack, elite.tier], [1, "elite", true, "", expect.call(run)],
-		"下一回合只有一个精英，取往后 4 个回合的强对手的档")
+	_same([run.foes.size(), elite.elite, elite.strong, elite.pack, elite.gold, elite.kind], [1, "elite", true, "", 0, "meta"],
+		"下一回合只有一个精英，从均衡的里抽")
+	_check(absf(elite.rating - expect.call(run)) <= 0.3, "精英是这一回合的强对手加 0.3 分：%s" % [elite])
 	_check(not elite.code in run.used.slice(0, -1), "精英是没出现过的阵容")
 	_same([run.round_mark(6), run.elite_round()], ["elite", 6], "这一回合是精英")
 	_same([run.can_pick(1), run.pick_opponent(0).reason], ["invalid", ""], "只能选精英")
@@ -333,14 +330,26 @@ func _test_elite() -> void:
 	run.battle()
 	run.fight.result = "win"
 	var won := run.settle()
-	var high: Array = RunConfig.load_pack_groups().race_high
-	_same([_gained(won.events).filter(func(id): return id in high).size(), _values(won.events, "gold", "gold")], [2, [10]],
-		"精英赢了：两个高级种族包、10 金币")
+	_same([_gained(won.events).filter(func(id): return id == "star_3").size(), _values(won.events, "gold", "gold")], [2, [10]],
+		"精英赢了（第 6 回合）：两个 3★ 包、10 金币")
 	_same(run.foes.size(), 2, "再下一回合照常两个对手")
 	_conserved(run.player, "精英之后")
 	run.player.turn = 16
 	run.player.event_log.append({"event": "elite", "turn": 15, "steps": 0, "end": "done"})
-	_same(run._draw_elite()[0].tier, expect.call(run), "第 15 回合选的第 16 回合打，档取到最后一个回合")
+	_check(absf(run._draw_elite()[0].rating - expect.call(run)) <= 0.3, "第 15 回合选的第 16 回合打")
+	# 奖励跟着打精英的那个回合：这一回合强对手那一档的卡包（最低 3★）两个，强对手的金币加 6；事件卡上（办精英的回合）写的是下一回合的
+	var at := func(turn: int) -> Array:
+		run.player.turn = turn
+		run.player.event_log.append({"event": "elite", "turn": turn - 1, "steps": 0, "end": "done"})
+		var reward := run.elite_reward()
+		return [reward[0].packs, reward[1].amount]
+	var expected := [[["star_3"], 10], [["star_4"], 14], [["star_4"], 16], [["star_5"], 22]]
+	_same([6, 10, 14, 16].map(at), expected, "精英的奖励：第 6、10、14、16 回合")
+	var card := func(turn: int) -> Array:
+		run.player.turn = turn
+		var reward: Array = run.player.event_def("elite").reward
+		return [reward[0].packs, reward[1].amount]
+	_same([5, 9, 13, 15].map(card), expected, "事件卡上（第 5、9、13、15 回合办精英）写的是下一回合打精英时给的")
 
 
 ## 战斗结束时（battle_end）：草稿 201（t179）只在第 1 次天赋（第 3 回合）出现；每上场 1 名财宝，每场战斗结束后获得 1 金币，最多 3；
@@ -425,7 +434,7 @@ func _test_event_saves() -> void:
 	_same(_json(run.to_dict()), round_start, "选定事件之前退出：回到回合开始")
 	var supply: int = run.player.event_offer().offer.find("supply")
 	run.player.debug_gold(30)
-	run.player.debug_item("clearance")
+	run.player.debug_item("level_up")
 	_check(run.player.choose_event(supply).ok(), "选补给")
 	var chosen: Variant = _json(run.to_dict())
 	_same([_json(run.snapshot), _json(RunSave.load_run().to_dict())], [chosen, chosen], "选定事件时存档，连同之前的操作")

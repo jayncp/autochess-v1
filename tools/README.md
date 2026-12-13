@@ -67,7 +67,7 @@
 
 几个玩家各按一种打法，照经济表的规则打完整局（共用牌库、刷商店、买牌、升级、合成觉醒、财富给金币、连胜连败、天赋、拍卖、掉血出局），按名次演化出环境。做法、最后一轮的结果、读数时的注意事项见 [`docs/plans/archive/route-sim.md`](../docs/plans/archive/route-sim.md)，最后一轮的完整报告是 [`docs/design/lobby-report-2026-11-29.md`](../docs/design/lobby-report-2026-11-29.md)。
 
-另有 `opponents`：导出冒险模式的对手库 `data/opponents.json`（每个回合取胜率略低于中间的阵容，各体系轮着取；`--each` 每档几套，`--low`、`--high` 取哪一段），冒险里怎么用见 [`docs/design/adventure.md`](../docs/design/adventure.md) 第 3 节。导出之后用 `just opponents [档 …]` 按档、体系看中文的阵容，`just adventure-stats` 看机器人打冒险模式的胜率曲线（都是 Godot 的命令）。
+卖牌按原价（角色、装备都是星级，觉醒的 3 倍），和游戏一样；最后一轮的结论是按卖 1 金币得的，没有重跑。冒险模式的对手库不再从这里导出（见下面"冒险的对手曲线"）。
 
 三个命令（`just balance lobby <命令>`，代码在 `autochess_tools/balance/lobby.py`，一局怎么打在 `engine/py/src/lobby.rs`）：
 
@@ -123,11 +123,13 @@
 | `trial pool [对局.jsonl …]` | 做对手池：各档的均衡阵容，加上机器人打出来的阵容，每套量一个强度分 |
 | `trial fit [对局.jsonl …] --curve 旧 --out 新` | 定曲线：按机器人第一次打的胜率和目标的差，挪每回合弱、强对手的强度分 |
 | `trial run --runs N [--set 名=值 …]` | 按曲线打：三种打法的机器人从第 1 回合打到通关或出局，每回合一条记录。`--harder`、`--elite`、`--prize`、`--bonus`、`--share`、`--choose`、`--mix`、`--gear` 见 `--help`；`--set` 里的 `life`、`mask`、`income` 是难度和经济 |
+| `trial export [--rounds]` | 导出游戏的对手库 `data/opponents.json`：回合表（`data/adventure.json`）里各难度、各回合弱强对手和精英的目标分，每个目标分、每一类取附近的（上下 0.15，不到 6 套就翻倍，同游戏里的抽法）随机留 40 套，去掉重复；对手池和现在的卡牌对不上时报错。`--rounds` 先把曲线的强度分和强对手的金币（`STRONG_GOLD` 的 2 倍）写进回合表。之后用 `just opponents [段 …]` 按强度分的段和类别看中文的阵容，`just adventure-stats` 看游戏里的机器人打出来的胜率曲线（都是 Godot 的命令） |
 | `pacing` | 一局里钱怎么花的动态规划。它高估玩家，只用来比较经济参数，不用来定曲线 |
 
 - 定下来的对手池和曲线在 `balance/adventure/`（`pool.json`、`curve.json`），`trial` 默认读它们；`run` 只要这两个文件。
 - `pool`、`fit` 还要各档的均衡阵容（`balance/runs/tiers/`，不进 git，约 60 MB）。没有了要重搜：118 档，集群上 100 多个核心要几个小时。
-- 卡牌数值改了强度分就不准了：重新做对手池、重新导出游戏的对手库。小改动不用重定曲线。
+- 卡牌数值改了强度分就不准了：重新量强度分（`trial pool`）、重新导出游戏的对手库（`trial export`）。小改动不用重定曲线。
+- 试玩之后调回合表的目标分：直接改 `data/adventure.json`，再跑 `trial export` 更新对手库（测试核对每个目标分附近两类都够）。
 - 一次 `run` 几百局在笔记本上几分钟（`--workers` 给一半核心，线程数的环境变量设成 1）；定曲线一轮要几千局，放集群。
 - 用到定下来的规则时的参数：`--bonus 2 --choose 3 --gear --mix 0.33 --set income=10 life=5`（中等 `life=4 mask=0.5 --harder 0.15`，困难 `life=3 mask=0.5 --harder 0.25`）。
 

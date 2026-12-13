@@ -3,14 +3,18 @@ extends RefCounted
 ## 对局设定：一局开始时定下来、中途不变的东西。纯逻辑。
 ## 有经济规则、卡池、种子；冒险模式（AdventureRun）另有难度、回合表、对手库、天赋和特殊事件的定义、这一局三次天赋的品质。
 ## 以后的挑战条件、规则版本都加在这里。多人时所有玩家相同的东西放这里，每个玩家不同的放 RunState。
-## 规则不直接读这里的经济规则：开局时 RunState 复制一份（按玩家存的数），规则只读那一份；天赋改数走 RunState 的改数的条目，不改它。
+## 经济规则不进存档（读档时按现在的数），天赋改数走 RunState 的改数的条目，不改它。
 
 const ECONOMY_PATH := "res://data/economy.json"
 const ADVENTURE_PATH := "res://data/adventure.json"
 const OPPONENTS_PATH := "res://data/opponents.json"
+## 对手的两类：均衡的、凑出来的
+const OPPONENT_KINDS := ["meta", "built"]
 
 ## 回合表文件读一次之后的内容（整数已经变回整数），只读：要改的拿 load_adventure 的副本
 static var _adventure_file := {}
+## 对手库读一次之后的内容（by_kind 排好的），只读
+static var _opponents_file := {}
 
 ## 经济规则（data/economy.json，字段见 data/README.md）；测试可以整个换成别的数
 var economy: Dictionary
@@ -20,10 +24,11 @@ var cards: Array
 var rng_seed: int
 ## 冒险模式的难度（data/adventure.json 的 difficulties 里的键）；不是冒险模式时为空
 var difficulty := ""
-## 这个难度的规则：{life, strong_gap, talent_comp, rounds, pack_groups, talent_orders}（字段见 data/README.md）；测试可以换成小的
+## 这个难度的规则：{life, share, harder, talent_comp, rounds, pack_groups, talent_orders}（字段见 data/README.md）；测试可以换成小的
 var adventure := {}
-## 对手库（data/opponents.json）：[{code, tier, system}]；测试可以换成小的
-var opponents: Array = []
+## 对手库（data/opponents.json）：{meta: [...], built: [...]}，两类各自按强度分从低到高排好，每项 {code, rating, kind}；
+## 只读（几局共用一份）。测试可以换成小的（by_kind）
+var opponents := {}
 ## 天赋的定义：id -> 数据（TalentDB 的格式），每个玩家的天赋池就是这些；不是冒险模式时是空的。测试可以换成几条测试用的
 var talents := {}
 ## 特殊事件的定义：id -> 数据（EventDB 的格式），事件的回合从这些里抽；不是冒险模式时是空的。测试可以换成几个测试用的
@@ -63,18 +68,33 @@ static func has_difficulty(difficulty_name: String) -> bool:
 	return _adventure_data().difficulties.has(difficulty_name)
 
 
-## 一个难度的规则（一份新的，可以改），卡包的分组（pack_groups）、天赋品质的几种顺序（talent_orders）并进来
+## 一个难度的规则（一份新的，可以改）：三档共用的回合表（rounds）、卡包的分组（pack_groups）、天赋品质的几种顺序（talent_orders）并进来
 static func load_adventure(difficulty_name: String) -> Dictionary:
 	var data := _adventure_data()
 	var rules: Dictionary = data.difficulties[difficulty_name].duplicate(true)
-	rules.pack_groups = data.pack_groups.duplicate(true)
-	rules.talent_orders = data.talent_orders.duplicate(true)
+	for key in ["rounds", "pack_groups", "talent_orders"]:
+		rules[key] = data[key].duplicate(true)
 	return rules
 
 
 ## 卡包的分组（回合表文件里的 pack_groups，事件的写法检查用；只读）
 static func load_pack_groups() -> Dictionary:
 	return _adventure_data().pack_groups
+
+
+## 从几种卡包里抽一个：写的是分组（groups 里的）时在组里再抽，组里还可以是组（同一个写几遍就是多几成的机会）；
+## 会抽到 avoid 这个卡包的那几项（它本身、含它的分组）有别的可抽时不抽（同一回合两个对手的卡包尽量不一样）
+static func draw_pack(options: Array, groups: Dictionary, rng: RandomNumberGenerator, avoid := "") -> String:
+	var left := options.filter(func(o): return not pack_in(o, avoid, groups))
+	if left.is_empty():
+		left = options
+	var pick: String = left[rng.randi_range(0, left.size() - 1)]
+	return draw_pack(groups[pick], groups, rng, avoid) if groups.has(pick) else pick
+
+
+## 一项（卡包或分组）抽得到 pack 吗
+static func pack_in(option: String, pack: String, groups: Dictionary) -> bool:
+	return option == pack or groups.has(option) and groups[option].any(func(o): return pack_in(o, pack, groups))
 
 
 ## 回合表文件（data/adventure.json）：第一次用时读，之后都用这一份
@@ -84,11 +104,21 @@ static func _adventure_data() -> Dictionary:
 	return _adventure_file
 
 
-static func load_opponents() -> Array:
-	var list: Array = JSON.parse_string(FileAccess.get_file_as_string(OPPONENTS_PATH))
-	for o in list:
-		o.tier = int(o.tier)
-	return list
+## 对手库（第一次用时读，之后都用这一份；只读）
+static func load_opponents() -> Dictionary:
+	if _opponents_file.is_empty():
+		_opponents_file = by_kind(JSON.parse_string(FileAccess.get_file_as_string(OPPONENTS_PATH)))
+	return _opponents_file
+
+
+## 对手的列表（{code, rating, kind}）按类分开、各自按强度分从低到高排好（抽的时候二分）
+static func by_kind(list: Array) -> Dictionary:
+	var out := {}
+	for kind in OPPONENT_KINDS:
+		var part := list.filter(func(o): return o.kind == kind)
+		part.sort_custom(func(a, b): return a.rating < b.rating)
+		out[kind] = part
+	return out
 
 
 ## 一种牌在牌库里一共几张（按类型、星级查经济规则）

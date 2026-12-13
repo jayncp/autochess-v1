@@ -441,9 +441,9 @@ func _check_target_items() -> void:
 func _offer(cards: Array, kind := "pack", gain := 1) -> void:
 	for c in cards:
 		state.pool.take(c)
-	var entry := {"kind": kind, "cards": cards, "item": "star_1"}
+	var entry := {"kind": kind, "cards": cards, "source": "star_1"}
 	if kind == "pick":
-		entry = {"kind": kind, "cards": cards, "talent": "t001", "gain": gain}
+		entry = {"kind": kind, "cards": cards, "source": "t001", "gain": gain}
 	state.pending_cards.append(entry)
 	page.refresh()
 	await _frames(1)

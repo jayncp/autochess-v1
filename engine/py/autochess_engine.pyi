@@ -113,7 +113,6 @@ class Rules:
         round_gold: int,
         start_gold: int,
         refresh: int,
-        sell: int,
         interest: Sequence[tuple[int, int]],
         auctions: Sequence[tuple[int, int, int]],
         talents: Sequence[int],

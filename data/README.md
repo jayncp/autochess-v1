@@ -85,13 +85,12 @@
 | `shop` | 商店一批的格子：`{"character": 角色格, "equipment": 装备格}` |
 | `start_gold` | 开局的金币 |
 | `round_gold`、`round_xp` | 第 2 回合起每回合给的金币、经验 |
-| `refresh` | 手动刷新一次的价格 |
-| `sell` | 卖出一张普通牌得的金币（觉醒的 3 倍）；买的价格是星级，不单独存 |
+| `refresh` | 手动刷新一次的价格（买、卖的价格都是星级，觉醒的卖 3 倍，不单独存） |
 | `interest_step`、`interest_cap` | 利息：进入新回合时，按上一回合结束时手里的金币，每满 `interest_step` 给 1 个，最多 `interest_cap` 个（表里写成几档，导出时换成这两个数） |
 
 ## opponents.json
 
-冒险模式的对手库，`just balance lobby opponents` 生成，不要手改。一个数组，每项一套阵容：`code`（阵容码，英文 id，觉醒牌是原卡 id 加 `*`）、`tier`（强度的档，1–20，是整局模拟里的回合数）、`system`（主体系：`corrode`、`shield`、`rage`、`rally`、`inspire`、`assist`、`lethal`、`big`、`mixed`）。冒险模式（`AdventureRun`）每回合从里面抽两个对手，抽法见 `docs/design/adventure.md` 第 3 节；按档、体系看中文的阵容：`just opponents [档 …]`。测试核对每条都认得。
+冒险模式的对手库，`just balance trial export` 从模拟的对手池（`tools/balance/adventure/pool.json`）导出，不要手改：只留回合表（各难度、精英）用得到的强度分附近的（`tools/README.md`"冒险的对手曲线"）。一个数组，一套阵容一行，按强度分从低到高：`code`（阵容码，英文 id，觉醒牌是原卡 id 加 `*`）、`rating`（强度分，两位小数）、`kind`（`meta` 均衡的、`built` 凑出来的）。冒险模式（`AdventureRun`）每回合从里面抽两个对手，抽法见 `docs/design/adventure.md` 第 3 节；按强度分的段和类别看中文的阵容：`just opponents [段 …]`。测试核对每条都认得、回合表的每个目标分附近两类都够。卡牌的数值改了，强度分就不准了，要重新量、重新导出。
 
 ## adventure.json
 
@@ -99,31 +98,34 @@
 
 ```json
 {
-  "pack_groups": {"race_low": ["beast_low", "human_low", "elf_low", "divine_low", "nature_low"], "race_high": [...]},
+  "pack_groups": {"race_low": ["beast_low", "human_low", "elf_low", "divine_low", "nature_low"], "race_high": [...],
+    "mix_2": ["star_2", "star_2", "star_2", "star_2", "race_low", "equip_low"], "mix_4": [...]},
   "talent_orders": [[3, 3, 1], [3, 1, 3], [1, 3, 3], [3, 2, 2], [2, 3, 2], [2, 2, 3]],
   "difficulties": {
-    "easy": {"life": 5, "strong_gap": 3, "talent_comp": 0.5, "rounds": [
-      {"tier": 1, "talent": false, "event": {}, "packs": {"weak": ["star_2"], "strong": ["race_low", "equip_low"]}},
-      {"tier": 1, "talent": false, "event": {"count": 2, "elite_ahead": 4}, "packs": {...}},
-      ...
-    ]}
-  }
+    "easy": {"life": 5, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0, "talent_comp": 0}
+  },
+  "rounds": [
+    {"weak": -28.0, "strong": -20.052, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
+    {"weak": -7.876, "strong": -5.527, "gold": 4, "talent": false, "event": {"count": 2, "elite_plus": 0.3}, "packs": {...}},
+    ...
+  ]
 }
 ```
 
 | 字段 | 含义 |
 |---|---|
-| `pack_groups` | 卡包的分组：回合表里写组名，抽到它时再在组里随机抽一种（种族包是哪个种族随机） |
+| `pack_groups` | 卡包的分组：回合表里写组名，抽到它时再在组里随机抽一种（种族包是哪个种族随机）；组里还可以写组，同一个写几遍就多几成的机会（`mix_2`、`mix_4`：2★、4★ 的位置三分之一换成种族包、装备包） |
 | `talent_orders` | 一局三次天赋的品质（1 银、2 金、3 彩）有哪几种顺序：开局时随机一种，玩家看不到；平均每次的星数（7/3）是补偿的基准 |
-| `difficulties` | 按难度各一份（现在只有 `easy`） |
+| `difficulties` | 按难度各一份（现在只有 `easy`）；`RunConfig.load_adventure` 把三档共用的 `rounds`、`pack_groups`、`talent_orders` 并进去 |
 | `life` | 生命（也是上限） |
-| `strong_gap` | 强的对手比弱的高几档 |
-| `talent_comp` | 天赋的补偿：拿到的天赋星数比平均多一星，对手高几档（加在这个回合的档上再取整；这个回合选的天赋从下一个回合起算） |
-| `rounds` | 20 项，第几回合：`tier` 弱的对手的档（对手库的 `tier`）；`talent` 有没有天赋；`event` 特殊事件（`docs/design/adventure.md` 第 7 节）：没有是 `{}`，有是 `{count: 摆出几个事件, elite_ahead: 在这一回合办了精英，下一回合的精英往后取几个回合的强对手}`，现在是第 5、9、13、15 回合各两个、往后 4 个回合；`packs` 弱的、强的对手赢了给的卡包，各写几种（效果牌的 id 或分组），进入回合时各抽一种 |
+| `share` | 弱、强对手里凑出来的阵容占多少（其余是均衡的） |
+| `harder` | 第 4 回合起，对手的目标强度分整体加多少 |
+| `talent_comp` | 天赋的补偿：拿到的天赋星数比平均多一星，对手的目标分加多少（这个回合选的天赋从下一个回合起算）；现在是 0（关掉） |
+| `rounds` | 20 项，三档共用，第几回合：`weak`、`strong` 弱、强对手的目标强度分；`gold` 赢了强对手另给的金币（弱的不给）；`talent` 有没有天赋；`event` 特殊事件（`docs/design/adventure.md` 第 7 节）：没有是 `{}`，有是 `{count: 摆出几个事件, elite_plus: 在这一回合办了精英，下一回合的精英比那一回合的强对手高几分}`，现在是第 5、9、13、15 回合各两个、高 0.3 分；`packs` 弱的、强的对手赢了给的卡包，各写几种（效果牌的 id 或分组），进入回合时各抽一种（强的尽量和弱的不一样）。`weak`、`strong`、`gold` 由 `just balance trial export --rounds` 从定下来的曲线写进来，试玩后可以直接改（改了重跑 `just balance trial export` 更新对手库） |
 
 ## items.json
 
-效果牌（`ItemDB`）：手牌里角色、装备之外的第三种牌：直接用的卡包（16 种）和天赋给的快速升级、清仓，还有对着一张牌用的 13 种（`kind` 是 `target`；规则见 `docs/design/adventure.md` 第 4 节）。不进 `cards.json`、不进牌库、不进阵容码；id 不能和卡牌重复（加载时检查）。不想要的可以卖出（丢掉），得 0 金币。名字和说明在翻译表 `item.<id>`、`item_desc.<id>`，卡图：卡包是 `assets/items/<id>.png`（512 见方、透明底，仓库外的 `../design-workspace/packs/` 生成，不要手改），别的是 `assets/ui/items/<id>.png`（`just art` 生成，`tools/autochess_tools/art/adventure.py`）；测试的数据检查核对每种都有。一种一行：
+效果牌（`ItemDB`）：手牌里角色、装备之外的第三种牌：直接用的卡包（17 种）和天赋给的快速升级，还有对着一张牌用的 13 种（`kind` 是 `target`；规则见 `docs/design/adventure.md` 第 4 节）。不进 `cards.json`、不进牌库、不进阵容码；id 不能和卡牌重复（加载时检查）。不想要的可以卖出（丢掉），得 0 金币。名字和说明在翻译表 `item.<id>`、`item_desc.<id>`，卡图：卡包是 `assets/items/<id>.png`（512 见方、透明底，仓库外的 `../design-workspace/packs/` 生成，不要手改），别的是 `assets/ui/items/<id>.png`（`just art` 生成，`tools/autochess_tools/art/adventure.py`）；测试的数据检查核对每种都有。一种一行：
 
 ```json
 {"id": "beast_low", "kind": "pack", "filter": {"type": "character", "races": ["beast"], "star": [1, 3]}, "count": 3, "star_weights": [1, 1, 1, 1, 1]}
@@ -131,8 +133,8 @@
 
 | 字段 | 含义 |
 |---|---|
-| `id` | 种族包 `<种族>_low`（1–3★）、`<种族>_high`（3–5★），装备包 `equip_low`，星级包 `star_<星级>` |
-| `kind` | 种类：`pack` 卡包（打开时按条件从牌库抽几种摆出来，选一张）；`level` 快速升级（立即升 1 级，经验留着）；`clearance` 清仓（场上的角色和装备都按原价卖出，场上没有角色时不能用）；`target` 对着一张牌用（见下） |
+| `id` | 种族包 `<种族>_low`（1–3★）、`<种族>_high`（3–5★），装备包 `equip_low`（1–3★）、`equip_high`（3–5★），星级包 `star_<星级>` |
+| `kind` | 种类：`pack` 卡包（打开时按条件从牌库抽几种摆出来，选一张）；`level` 快速升级（立即升 1 级，经验留着）；`target` 对着一张牌用（见下） |
 | `max_level` | 快速升级：这一级及以下才能用（`level_up` 是 7，`level_up_low` 是 5） |
 | `filter` | 卡包抽哪些牌：`type` 类型、`star` 星级（一个数或 `[最低, 最高]`）、`races` 种族（有一个就算），写法同 `CardPool.card_filter` |
 | `count` | 摆出几种（不够有几种出几种） |
@@ -163,9 +165,9 @@
 | `target`、`act` | 对着牌做的：`target` 能对哪些牌做（`type` 一种或几种、`star` 星级或 `[最低, 最高]`、`awakened: false` 觉醒的不行；手牌和场上的都行，装备也可以是角色身上的），`act` 做什么（`RunEffects` 里"对着一张牌做"的一种，同效果牌的 `do`）。只有一种做法的写在事件上，几样的写在每个选项上 |
 | `pair` | 为 `true` 时一步要选两张同类型、同星级的（熔炼） |
 | `price` | 办一步花多少金币：一个数，或 1★–5★ 各一个（按目标的星级） |
-| `elite`、`reward` | 精英：`elite: true`，`reward` 是赢了给的（几条一次性的效果）；下一回合只有一个对手（`AdventureRun`） |
+| `elite`、`reward` | 精英：`elite: true`，`reward` 是赢了给的（几条一次性的效果，随回合变的数按打精英的那个回合取：`AdventureRun.elite_reward`；事件卡上写的是下一回合的，`EventDB.on_turn`）；下一回合只有一个对手（`AdventureRun`） |
 
-**随回合变的数**：任何一个值都可以写成 `{"by_turn": [[从第几回合起, 值], ...]}`（第一项从第 1 回合起、往后递增），用的时候取起始回合不超过这一回合的最后一项（`EventDB.at_turn`）。补给的牌包和装备的星级、魔鬼交易的奖励按它写，初值照 3.6（牌包按附近回合的卡包：第 5 回合低级种族包或装备包，第 9 回合 3★ 包，第 13 回合起高级种族包或 4★ 包，各两个）。
+**随回合变的数**：任何一个值都可以写成 `{"by_turn": [[从第几回合起, 值], ...]}`（第一项从第 1 回合起、往后递增），用的时候取起始回合不超过这一回合的最后一项（`EventDB.at_turn`）。补给的牌包和装备的星级、魔鬼交易的奖励、精英的奖励（两个那一回合强对手那一档的卡包，至少 3★；强对手的金币加 6）按它写，初值照 3.6（牌包按附近回合的卡包：第 5 回合低级种族包或装备包，第 9 回合 3★ 包，第 13 回合起高级种族包或 4★ 包，各两个）。
 
 **事件用的效果**（也登记在 `RunEffects` 里，天赋也能用）：`life`（`amount` 恢复或扣掉几点生命，`cap` 上限加减几点；只恢复时生命满了不能选）、`pack`（`packs` 几个卡包或分组里随机拿 `count` 个）；对着牌做的 `smelt`（熔炼：两张回牌库，摆出 `count` 张高 1 星、同类型的选一张）。别的用天赋已有的 `gold`、`xp`、`free_refreshes`、`card`，和效果牌的 `copy`、`tags`、`random_timing`、`swap`（变化：角色、装备都行）。
 
@@ -210,7 +212,6 @@
 | `pick` | 从几张里选 1 张：`filter`、`count` 摆几张、`gain` 选中的拿几张、`awakened` |
 | `shop` | `star`：刷一次商店，都是这个星级 |
 | `shop_card` | 从商店随机拿走一张（不花钱，不算买） |
-| `sell_all` | 场上、手牌的角色和装备都按原价卖出 |
 | `deposit` | 存入：手里的金币都拿走，记在这条天赋上（取回用 `amount: {"of": "stored", …}`） |
 | `random_talent` | `quality`：随机得到另一条这一次能出、这个品质的天赋的效果（记作它给的，是额外的天赋，补偿不算；写在事件里时记作那个事件给的，"这一次"按自己选了几次天赋算） |
 | `next_quality` | `amount`：下一次天赋的品质升（+1）或降（−1）一档 |

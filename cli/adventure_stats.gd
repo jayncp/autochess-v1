@@ -67,12 +67,12 @@ func _play(plan: Array, games: int, rounds: int) -> Dictionary:
 
 func _print_rounds(stats: Array, rules: Dictionary) -> void:
 	print("每个回合（打到这个回合的局里）：胜率、平局、回合开始时的平均生命和金币、选强的比例")
-	var head := "回合  档 "
+	var head := "回合   弱     强  "
 	for s in stats:
 		head += " | %-26s" % s.name
 	print(head)
 	for r in rules.rounds.size():
-		var line := "%3d  %3d " % [r + 1, rules.rounds[r].tier]
+		var line := "%3d  %6.2f %6.2f" % [r + 1, rules.rounds[r].weak, rules.rounds[r].strong]
 		for s in stats:
 			var n: int = s.reached[r]
 			if n == 0:

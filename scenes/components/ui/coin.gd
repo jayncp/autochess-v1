@@ -1,6 +1,7 @@
 class_name Coin
 ## 金币（样稿 mockups/shop.js 的 coin）：金色圆币，浅色的内环，中间一枚菱形。价格、金币数、利息、卖出都用它。
-## 直接画在给的 CanvasItem 上：一枚金币（draw）、压着价格的金币（draw_price）、金币后面一串字（draw_amount，amount_width 是它多宽）。
+## 直接画在给的 CanvasItem 上：一枚金币（draw）、压着价格的金币（draw_price）、金币后面一串字（draw_amount，amount_width 是它多宽）；
+## 金币加数字的小控件（tag：强对手赢了另给的金币）。
 
 const LIGHT := Color("fff6c8")
 const MID := Color("ffd257")
@@ -77,3 +78,17 @@ static func draw_amount(canvas: CanvasItem, left_center: Vector2, r: float, text
 
 static func amount_width(r: float, text: String, font_size: int, font: Font = UiStyle.SANS_BOLD) -> float:
 	return 2 * r + r * 0.3 + font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+
+
+## 金币加数字的小控件（强对手赢了另给的金币：对手那一行、选对手、战斗结束、对局记录）：半径 r、字号 font_size，dim 是灰掉的（没拿到）
+static func tag(amount: int, r: float, font_size: int, dim := false) -> Control:
+	var text := str(amount)
+	var box := Control.new()
+	box.name = "Gold"
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.custom_minimum_size = Vector2(amount_width(r, text, font_size) + 4, maxf(2 * r, font_size) + 4)
+	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	box.draw.connect(func(): draw_amount(box, Vector2(1, box.size.y / 2), r, text, font_size, MID.lerp(LIGHT, 0.5)))
+	if dim:
+		box.modulate = Color(0.55, 0.55, 0.6, 0.8)
+	return box

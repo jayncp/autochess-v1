@@ -69,7 +69,6 @@ func _stock_shop(state: RunState, ids: Array) -> void:
 		if id != "":
 			state.pool.take(id)
 	state.shop = ids.duplicate()
-	state.shop_stock = ids.map(func(id): return state.stock(id) if id else 0)
 
 
 ## 拖动层里亮着的区域和动作名：卡位按在 slots 里的序号，一排按 target（"hand"、"remove"、"sell"）；不画的区域（原来的卡位）不算

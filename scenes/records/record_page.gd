@@ -294,10 +294,21 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 		var enemy: Array = RunRecord.lineup_of(battles[-1].enemy) if battles else AdventureRun.lineup_of(foe.code)
 		foe_box.add_child(_units(enemy))
 	line.add_child(foe_box)
+	# 赢了给的卡包和另给的金币（金币那一格的宽每行都留着，各列对齐）
+	var reward := HBoxContainer.new()
+	reward.name = "Reward"
+	reward.mouse_filter = MOUSE_FILTER_IGNORE
+	reward.add_theme_constant_override("separation", 4)
+	reward.custom_minimum_size.x = 56 + 4 + Coin.amount_width(FoeRow.COIN[touch], "00", FoeRow.COIN_FONT[touch]) + 4
 	var pack := _icon(FoeRow.reward_texture(foe) if foe else null, 56)
 	pack.name = "Pack"
-	pack.modulate = Color.WHITE if round.result == "win" else Color(0.55, 0.55, 0.6, 0.55)
-	line.add_child(pack)
+	var won: bool = round.result == "win"
+	pack.modulate = Color.WHITE if won else Color(0.55, 0.55, 0.6, 0.55)
+	reward.add_child(pack)
+	var gold := FoeRow.gold_tag(foe, not won) if foe else null
+	if gold:
+		reward.add_child(gold)
+	line.add_child(reward)
 	# 我方开战时的阵容
 	var mine := HBoxContainer.new()
 	mine.mouse_filter = MOUSE_FILTER_IGNORE
@@ -457,9 +468,9 @@ func close_popup() -> void:
 	_popup_source = null
 
 
-## 事件卡（第 turn 回合的数）：不接收输入
+## 事件卡（第 turn 回合的数；精英赢了给的按下一回合）：不接收输入
 func _event_card(id: String, turn: int) -> EventCard:
-	var card := EventCard.make(EventDB.at_turn(EventDB.event(id), turn))
+	var card := EventCard.make(EventDB.on_turn(EventDB.event(id), turn))
 	card.name = "EventPopup"
 	card.mouse_filter = MOUSE_FILTER_IGNORE
 	card.custom_minimum_size = Vector2(TalentCard.ASPECT, 1) * EVENT_CARD

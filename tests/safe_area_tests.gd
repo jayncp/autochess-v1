@@ -130,9 +130,9 @@ func run_all() -> void:
 	_inside("备战页面的手牌那一排", build.hand.row_rect().grow_individual(0, -12, 0, -12), safe)
 	_inside("卖出的判定范围", build.board.sell_rect, safe)
 	_inside("左下角的牌子", _hit(build.plaque), safe)
-	# 对手那一行（没选、选了两种样子）：点击范围不小于 110 宽、100 高（夹在卡位和图标按钮之间，扩到碰上为止），
+	# 对手那一行（没选、选了弱的、选了强的（带金币））：点击范围不小于 110 宽、100 高（夹在卡位和图标按钮之间，扩到碰上为止），
 	# 在安全区里，不碰战斗区的按钮和卡位
-	for picked in [-1, 0]:
+	for picked in [-1, 0, 1]:
 		build.run.picked = picked
 		build.refresh()
 		await _frames(2)

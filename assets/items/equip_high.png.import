@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://djonvlurq5lup"
-path="res://.godot/imported/clearance.png-eaa9c8011cfe1fb45a2bbaae1eba592b.ctex"
+uid="uid://crsefxxw46adw"
+path="res://.godot/imported/equip_high.png-36b6dbe1502919d235602a15f7142d0b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/items/clearance.png"
-dest_files=["res://.godot/imported/clearance.png-eaa9c8011cfe1fb45a2bbaae1eba592b.ctex"]
+source_file="res://assets/items/equip_high.png"
+dest_files=["res://.godot/imported/equip_high.png-36b6dbe1502919d235602a15f7142d0b.ctex"]
 
 [params]
 

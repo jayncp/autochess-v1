@@ -24,8 +24,9 @@ extends RefCounted
 ## 构造出来的写的时候就带着），不删，也不算在 LIMIT 局里；清理只看文件名，不读文件。
 
 ## 记录格式的版本：文件的结构变了加一（2：阵容的单位是一项 {card, equip}；3：单位带标签，对局状态里的牌是 {card, tags, equip}；
-## 4：特殊事件：回合的 event，存档点的那一笔带 save；5：调试工具：回合的 debug（调试的赢、输，没有战斗），文件头的 from、built）
-const FORMAT := 5
+## 4：特殊事件：回合的 event，存档点的那一笔带 save；5：调试工具：回合的 debug（调试的赢、输，没有战斗），文件头的 from、built；
+## 6：对手按强度分：对手的字段 {code, rating, kind, pack, gold, strong}）
+const FORMAT := 6
 ## 留最近几局（标记了"留着"的不算）
 const LIMIT := 100
 const CURRENT := "current.json"
@@ -422,12 +423,12 @@ func _on_op(op: String, args: Array, events: Array) -> void:
 		_save()
 
 
-## 记一笔：操作名、参数，操作针对的牌、天赋或事件（第一件事里的 card、talent、item、event：买的、卖的、摆的牌，用的效果牌，
-## 选的牌和哪个卡包，选的、删的天赋，选的、办的事件）。返回记下的这一笔
+## 记一笔：操作名、参数，操作针对的牌、天赋或事件（第一件事里的 card、talent、event、source：买的、卖的、摆的牌，用的效果牌，
+## 选的牌和它从哪来（卡包、天赋、置换、事件），选的、删的天赋，选的、办的事件）。返回记下的这一笔
 func _add(op: String, args: Array, events: Array) -> Dictionary:
 	var entry := {"op": op, "args": args.duplicate(true)}
 	if events:
-		for key in ["card", "talent", "item", "event"]:
+		for key in ["card", "talent", "event", "source"]:
 			var id = events[0].get(key)
 			if id is String and id != "":
 				entry[key] = id
@@ -487,8 +488,8 @@ func _summarize(round: Dictionary) -> void:
 	round.event.event = info.event
 	round.event.end = info.end
 	round.event.steps = int(info.steps)
-	var opened := effective(round.ops).filter(func(entry): return entry.op == "choose_card" and ItemDB.has(entry.get("item", "")))
-	round.packs = opened.filter(func(entry): return ItemDB.item(entry.item).kind == "pack").map(func(entry): return {"item": entry.item, "card": entry.card})
+	var opened := effective(round.ops).filter(func(entry): return entry.op == "choose_card" and ItemDB.has(entry.get("source", "")))
+	round.packs = opened.filter(func(entry): return ItemDB.item(entry.source).kind == "pack").map(func(entry): return {"item": entry.source, "card": entry.card})
 
 
 ## 写 current.json

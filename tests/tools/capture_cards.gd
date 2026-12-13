@@ -73,7 +73,9 @@ func run(_manager: Node) -> void:
 	await _card_page("cards_awakened", awakened.slice(0, 3))
 	await _card_page("cards_awakened_more", awakened.slice(3))
 	await _card_page("cards_bonus", bonus_rows())
-	# 对着目标用的效果牌、成长装备的卡面
+	# 卡包、对着目标用的效果牌、成长装备的卡面
+	var packs := ItemDB.all().keys().filter(func(id): return ItemDB.item(id).kind == "pack").map(func(id): return {"card": id, "scale": 0.5})
+	await _card_page("cards_packs", [["卡包", packs.slice(0, 9)], ["", packs.slice(9)]])
 	var faces := ItemDB.all().keys().filter(func(id): return ItemDB.item(id).kind == "target").map(func(id): return {"card": id, "scale": 0.55})
 	await _card_page("cards_items", [["对着目标用的效果牌", faces.slice(0, 7)], ["", faces.slice(7)]])
 	var gears := [{"equip": "growth_gear_1"}, {"equip": "growth_gear_2"}, {"card": "holy_lion", "caption": "圣狮"},

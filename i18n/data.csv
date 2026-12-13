@@ -252,6 +252,7 @@ item.elf_high,高级精灵包
 item.divine_high,高级神族包
 item.nature_high,高级自然包
 item.equip_low,装备包
+item.equip_high,高级装备包
 item.star_1,1★ 包
 item.star_2,2★ 包
 item.star_3,3★ 包
@@ -259,7 +260,6 @@ item.star_4,4★ 包
 item.star_5,5★ 包
 item.level_up,快速升级
 item.level_up_low,初级快速升级
-item.clearance,清仓
 item.copier_low,低级复制器
 item.copier_high,高级复制器
 item.equip_copier,装备复制器
@@ -284,6 +284,7 @@ item_desc.elf_high,精灵 3–5★ 角色，3 选 1
 item_desc.divine_high,神族 3–5★ 角色，3 选 1
 item_desc.nature_high,自然 3–5★ 角色，3 选 1
 item_desc.equip_low,1–3★ 装备，3 选 1
+item_desc.equip_high,3–5★ 装备，3 选 1
 item_desc.star_1,1★ 角色或装备，3 选 1
 item_desc.star_2,2★ 角色或装备，3 选 1
 item_desc.star_3,3★ 角色或装备，3 选 1
@@ -291,7 +292,6 @@ item_desc.star_4,4★ 角色或装备，3 选 1
 item_desc.star_5,5★ 角色或装备，3 选 1
 item_desc.level_up,使用后立即升 1 级
 item_desc.level_up_low,5 级及以下可用，使用后立即升 1 级
-item_desc.clearance,把场上所有角色和装备按原价卖出
 item_desc.copier_low,对 1★–3★ 角色使用，获得一张它的普通版
 item_desc.copier_high,对角色使用，获得一张它的普通版
 item_desc.equip_copier,对装备使用，获得一件相同的
@@ -407,9 +407,6 @@ talent_desc.t061,获得 {0.amount} 金币；下一次购买的角色或装备额
 talent_desc.t062,接下来 {0.limit} 次购买的角色或装备各额外获得 {0.count} 张
 talent_desc.t063,接下来 {0.limit} 次购买的角色或装备各额外获得 {0.count} 张
 talent_desc.t064,每回合开始时，获得商店里随机 1 张角色或装备
-talent_desc.t065,获得 {0.amount} 金币；卖出角色和装备时按原价（效果牌除外）
-talent_desc.t066,获得 {1.amount} 金币、{0.count} 张清仓（使用后，把场上所有角色和装备按原价卖出）
-talent_desc.t067,把所有的角色和装备按原价卖出，再获得 {1.amount} 金币、{2.amount} 次免费刷新
 talent_desc.t068,上阵人数 +{0.value}（最多 7 人，也就是 7 级的人数）
 talent_desc.t069,获得 {0.count} 张随机 {0.filter.star}★ 角色、{1.amount} 金币
 talent_desc.t070,获得 {0.count} 张随机 {0.filter.star}★ 角色、{1.count} 张随机 {1.filter.star}★ 角色、{2.count} 张随机 {2.filter.star}★ 角色

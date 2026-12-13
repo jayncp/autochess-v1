@@ -8,7 +8,7 @@ extends RefCounted
 ## 钱多就刷新（每回合最多 2 次）；偶数回合钱够就升级；手牌里的角色能上场的上场，多出来的单张卖掉（只留凑合成的），
 ## 手牌里的装备装到没带装备的角色身上。
 ## 存钱（reserve 大于 0）：买来上场补空位的角色照买，别的花销（凑合成、装备、刷新、升级）花完都要留下 reserve。
-## 冒险模式（play）：天赋一来就选、选第一张、不删；手里的卡包、快速升级拿到就用（清仓不用），
+## 冒险模式（play）：天赋一来就选、选第一张、不删；手里的卡包、快速升级拿到就用，
 ## 对着目标用的效果牌也拿到就用：打标签的（蛋白粉、技能书、防御力场、见机行事、全知之眼）给场上战斗力最高的，
 ## 别的（复制器、进化、重铸、置换、呼朋引伴）给场上星级最高的，场上没有能用的就给手牌里的第一个；
 ## 成长装备（特殊技能是每回合开始时携带的角色战斗力永久 +N，CardDB.GROW）拿到就给场上还没带它的角色带上：先给没有特殊技能的
@@ -82,7 +82,7 @@ func open_items() -> void:
 	var i := 0
 	while i < state.hand.size():
 		var id: String = state.hand[i].card
-		if not ItemDB.has(id) or ItemDB.item(id).kind == "clearance" or state.can_use(i) != "":
+		if not ItemDB.has(id) or state.can_use(i) != "":
 			i += 1
 			continue
 		if ItemDB.item(id).kind == "target":

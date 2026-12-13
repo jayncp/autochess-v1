@@ -5,8 +5,8 @@ extends "res://tests/page_harness.gd"
 
 ## 样稿的两个对手（第 6 回合）：普通的赢了给动物包，强敌赢了给 3★ 包
 const FOES := [
-	{"code": "tiger+wooden_sword / soldier+lionheart / pixie / sludge+halo / butterfly", "tier": 4, "system": "rage", "pack": "beast_low", "strong": false},
-	{"code": "minotaur+iron_sword / shield_guard+holy_shield / half_elf / fairy+halo / dryad / tiger_man", "tier": 7, "system": "mixed", "pack": "star_3", "strong": true},
+	{"code": "tiger+wooden_sword / soldier+lionheart / pixie / sludge+halo / butterfly", "rating": -5.5, "kind": "built", "pack": "beast_low", "gold": 0, "strong": false},
+	{"code": "minotaur+iron_sword / shield_guard+holy_shield / half_elf / fairy+halo / dryad / tiger_man", "rating": -3.7, "kind": "meta", "pack": "star_3", "gold": 4, "strong": true},
 ]
 
 
@@ -156,7 +156,7 @@ func run(manager: Node) -> void:
 	await _frames(4)
 	await runner.shot("adv_pack_two")
 	# 天赋给的"几张里选 1 张"一次拿 2 张
-	run.player.pending_cards[-1] = {"kind": "pick", "talent": "t085", "cards": ["tiger", "porcupine", "alpha_wolf"], "gain": 2}
+	run.player.pending_cards[-1] = {"kind": "pick", "source": "t085", "cards": ["tiger", "porcupine", "alpha_wolf"], "gain": 2}
 	run.player.pool.take("alpha_wolf")
 	page.refresh()
 	await _frames(4)
@@ -215,10 +215,10 @@ func run(manager: Node) -> void:
 	sheet.free()
 	# 战斗之后
 	await _adventure_battle(manager, "fight", [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]], 1)
-	await _adventure_battle(manager, "win", [["erlang", ""], ["erlang", ""]], 0)
+	await _adventure_battle(manager, "win", [["erlang", ""], ["erlang", ""]], 1)
 	await _adventure_battle(manager, "loss", [["soldier", ""], ["pixie", ""]], 1)
 	await _adventure_battle(manager, "last", [["soldier", ""]], 1)
-	await _adventure_battle(manager, "draw", [["soldier", ""]], 0, "soldier")
+	await _adventure_battle(manager, "draw", [["soldier", ""]], 1, "soldier")
 	await _adventure_battle(manager, "final", [["soldier", ""]], 1)
 	await _bonus_shots(manager)
 	await _target_item_shots(manager)
