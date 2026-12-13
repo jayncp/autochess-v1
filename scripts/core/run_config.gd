@@ -82,6 +82,21 @@ static func load_pack_groups() -> Dictionary:
 	return _adventure_data().pack_groups
 
 
+## 从几种卡包里抽一个：写的是分组（groups 里的）时在组里再抽，组里还可以是组（同一个写几遍就是多几成的机会）；
+## 会抽到 avoid 这个卡包的那几项（它本身、含它的分组）有别的可抽时不抽（同一回合两个对手的卡包尽量不一样）
+static func draw_pack(options: Array, groups: Dictionary, rng: RandomNumberGenerator, avoid := "") -> String:
+	var left := options.filter(func(o): return not pack_in(o, avoid, groups))
+	if left.is_empty():
+		left = options
+	var pick: String = left[rng.randi_range(0, left.size() - 1)]
+	return draw_pack(groups[pick], groups, rng, avoid) if groups.has(pick) else pick
+
+
+## 一项（卡包或分组）抽得到 pack 吗
+static func pack_in(option: String, pack: String, groups: Dictionary) -> bool:
+	return option == pack or groups.has(option) and groups[option].any(func(o): return pack_in(o, pack, groups))
+
+
 ## 回合表文件（data/adventure.json）：第一次用时读，之后都用这一份
 static func _adventure_data() -> Dictionary:
 	if _adventure_file.is_empty():

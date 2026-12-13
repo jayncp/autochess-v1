@@ -97,7 +97,7 @@ func _test_formal_data() -> void:
 			for kind in RunConfig.OPPONENT_KINDS:
 				_check(near.call(float(info[side]), kind, r + 1) >= AdventureRun.FEW_FOES, "第 %d 回合 %s 附近的 %s 太少" % [r + 1, side, kind])
 			for pack in info.packs[side]:
-				var members: Array = rules.pack_groups.get(pack, [pack])
+				var members := _pack_leaves(pack, rules.pack_groups)
 				_check(members.all(func(p): return ItemDB.has(p) and ItemDB.item(p).kind == "pack"), "第 %d 回合的卡包 %s 不认得" % [r + 1, pack])
 		if info.event.has("elite_plus") and r + 1 < rules.rounds.size():
 			var elite := float(rules.rounds[r + 1].strong) + float(info.event.elite_plus)
@@ -120,7 +120,17 @@ func _test_formal_data() -> void:
 		_same(ItemDB.problems(item), [], "效果牌 %s 的问题" % id)
 		if item.kind == "pack":
 			_check(pool.draw_distinct(item.count, CardPool.card_filter(item.filter)).size() == item.count, "卡包 %s 在满牌库里抽不出 %d 种" % [id, item.count])
-	_same(ItemDB.all().values().filter(func(i): return i.kind == "pack").size(), 16, "卡包的种数")
+	_same(ItemDB.all().values().filter(func(i): return i.kind == "pack").size(), 17, "卡包的种数")
+
+
+## 一项（卡包或分组）展开到底的卡包
+func _pack_leaves(pack: String, groups: Dictionary) -> Array:
+	if not groups.has(pack):
+		return [pack]
+	var found := []
+	for member in groups[pack]:
+		found.append_array(_pack_leaves(member, groups))
+	return found
 
 
 ## 界面用的回合标记：最后一个回合是 final，天赋的回合、事件的回合；收尾是最后 FINALE_ROUNDS 个回合；有天赋的回合、天赋的座；生命的上限。
@@ -322,7 +332,8 @@ func _test_pending_drops() -> void:
 	_conserved(state, "都选完之后")
 
 
-## 对手的抽法：弱的、强的各按这一回合的目标分抽，强的带金币；同一个种子抽到的一样；卡包从回合表给的里抽，分组再抽一次；
+## 对手的抽法：弱的、强的各按这一回合的目标分抽，强的带金币；同一个种子抽到的一样；卡包从回合表给的里抽，分组再抽（可以套几层），
+## 强的卡包尽量和弱的不一样；
 ## 取目标分附近的，不够 FEW_FOES 套就放宽、出现过的不再抽到（都出现过时照样抽得到）、一类空着就用另一类；
 ## 两类按难度的 share 抽；目标分第 HARDER_FROM 回合起加难度的 harder，走改数的条目
 func _test_draw_foes() -> void:
@@ -340,6 +351,18 @@ func _test_draw_foes() -> void:
 		kinds[weak.kind] = true
 		_same(_run(seed_value).foes, run.foes, "同一个种子抽到的对手")
 	_same([packs.size(), kinds.size()], [2, 2], "种族包的分组两种、对手的两类都抽到过")
+	# 卡包：分组里还可以是组，写几遍多几成；avoid（弱的抽到的）有别的可抽时不抽，含它的分组也不抽
+	var groups := {"race": ["beast_low", "human_low"], "mix": ["star_2", "star_2", "race", "equip_low"]}
+	var rng := RandomNumberGenerator.new()
+	var drawn := {}
+	for i in 400:
+		var pack := RunConfig.draw_pack(["mix"], groups, rng)
+		drawn[pack] = drawn.get(pack, 0) + 1
+		_check(RunConfig.draw_pack(["mix"], groups, rng, "star_2") != "star_2", "弱的是 2★ 包时强的不是")
+		_check(not RunConfig.draw_pack(["mix"], groups, rng, "human_low") in ["beast_low", "human_low"], "弱的是种族包时强的不是种族包")
+	_same(drawn.keys().size(), 4, "分组展开到底：%s" % [drawn])
+	_check(drawn.star_2 > 150 and drawn.star_2 < 250, "写两遍的占一半上下：%s" % [drawn])
+	_same(RunConfig.draw_pack(["star_1"], groups, rng, "star_1"), "star_1", "没有别的可抽时照样抽")
 	# 一类 100 套，强度分 0.00–0.99
 	var run := _run(3)
 	var list := []

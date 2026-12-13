@@ -521,14 +521,15 @@ func _start_round() -> RunState.Outcome:
 	return RunState.Outcome.new("", events)
 
 
-## 抽两个对手（3.4）：弱的、强的各按这一回合的目标分（_target）抽一套（_draw_foe），各带一个卡包，强的另带赢了给的金币。
+## 抽两个对手（3.4）：弱的、强的各按这一回合的目标分（_target）抽一套（_draw_foe），各带一个卡包（强的尽量和弱的不一样），
+## 强的另带赢了给的金币。
 ## 出现过的阵容不再抽到。这个回合的天赋在抽完对手之后才选，所以它的补偿从下一个回合起算
 func _draw_foes() -> Array:
 	var info := round_info()
 	var weak := _draw_foe(_target(float(info.weak)), _kind_for("weak"))
 	var strong := _draw_foe(_target(float(info.strong)), _kind_for("strong"))
 	weak.merge({"pack": _draw_pack(info.packs.weak), "gold": 0, "strong": false})
-	strong.merge({"pack": _draw_pack(info.packs.strong), "gold": int(info.gold), "strong": true})
+	strong.merge({"pack": _draw_pack(info.packs.strong, weak.pack), "gold": int(info.gold), "strong": true})
 	used.append_array([weak.code, strong.code])
 	return [weak, strong]
 
@@ -615,13 +616,9 @@ func _draw_events(count: int) -> Array:
 	return picked
 
 
-## 从回合表给的几种里抽一个卡包；写的是分组（种族包）时再在组里抽一个
-func _draw_pack(options: Array) -> String:
-	var pack: String = options[rng.randi_range(0, options.size() - 1)]
-	var groups: Dictionary = config.adventure.pack_groups
-	if groups.has(pack):
-		pack = groups[pack][rng.randi_range(0, groups[pack].size() - 1)]
-	return pack
+## 从回合表给的几种里抽一个卡包（RunConfig.draw_pack：分组在组里再抽，avoid 有别的可抽时不抽）
+func _draw_pack(options: Array, avoid := "") -> String:
+	return RunConfig.draw_pack(options, config.adventure.pack_groups, rng, avoid)
 
 
 ## 玩家的操作 op 刚做成，这一刻是不是存档点：在 SAVE_OPS 里，还没选定对手（那时的存档点是选定对手那一刻，"重来这回合"读它，

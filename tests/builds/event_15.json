@@ -4,13 +4,17 @@
   "steps": [
     {"bot_to": 6},
     {"win": 1},
-    {"bot": 1},
-    {"win": 1},
-    {"bot": 1},
-    {"win": 1},
-    {"bot": 1},
-    {"win": 1},
-    {"bot": 1},
-    {"win": 1}
+    {"op": "choose_talent", "args": [0]},
+    {"op": "debug_event", "args": ["supply"]},
+    {"win": 2},
+    {"op": "choose_event", "args": [0]},
+    {"op": "skip_event"},
+    {"win": 2},
+    {"op": "choose_talent", "args": [0]},
+    {"op": "debug_event", "args": ["supply"]},
+    {"win": 2},
+    {"op": "choose_event", "args": [0]},
+    {"op": "skip_event"},
+    {"win": 2}
   ]
 }

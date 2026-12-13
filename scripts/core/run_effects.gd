@@ -368,10 +368,7 @@ static func _do_pack(state: RunState, _ctx: Context, e: Dictionary) -> Array:
 	var groups: Dictionary = state.config.adventure.get("pack_groups", {})
 	var events := []
 	for n in e.get("count", DEFAULTS.count):
-		var pack: String = e.packs[state.rng.randi_range(0, e.packs.size() - 1)]
-		if groups.has(pack):
-			pack = groups[pack][state.rng.randi_range(0, groups[pack].size() - 1)]
-		events.append_array(state._gain(pack))
+		events.append_array(state._gain(RunConfig.draw_pack(e.packs, groups, state.rng)))
 	return events
 
 
