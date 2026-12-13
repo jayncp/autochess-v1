@@ -5,6 +5,8 @@ extends RefCounted
 ## 天赋的回合摆出天赋，事件的回合摆出两个事件；
 ## 选定一个对手，开战，结算，下一回合；
 ## 生命、出局、通关；存档点和"重来"。纯逻辑，不依赖场景。多人以后是另一个流程，共用 RunState。
+## 钻石（局外货币）：每次结算记下这一局挣到的（diamonds，跟着存档点走：重来、退出重进都不会多算），一局结束（出局、通关、止步）时
+## 一次加进进度存档（SaveData）；没打完就放弃的不给。
 ## 开局时抽这一局三次天赋的品质（设定里的 talent_order）；对手的强度分按拿到的天赋补偿（talent_shift，现在补偿的比例是 0）。
 ##
 ## 操作和 RunState 一样：先检查（can_*），不能做什么都不改、返回带原因的 Outcome；能做就改状态，Outcome 带"发生了什么"。
@@ -87,6 +89,8 @@ var rng := RandomNumberGenerator.new()
 var event_rng := RandomNumberGenerator.new()
 ## 这一局结束了没有：""、out、clear、stop
 var end := ""
+## 这一局挣到的钻石：progress 通过给钻石的回合、strong 打赢强对手和精英、clear 通关（docs/design/adventure.md 第 11 节）
+var diamonds := {"progress": 0, "strong": 0, "clear": 0}
 ## 打完还没结算的这一场：{foe, result, fortune, sim}，sim 是 BattleSim.simulate 的结果（界面拿去回放）；没有是 {}。不存
 var fight := {}
 ## 存档点要不要写存档文件（RunSave）
@@ -328,7 +332,8 @@ func can_debug_result() -> String:
 
 
 ## 一局的小结（结算页、入口的对话框）：难度、打到第几回合、每个回合的结果、赢了几场、生命（和一开始的上限）、
-## 拿到的天赋（id，含额外的）、有天赋的回合和天赋的座（talent_seats）、额外的天赋（id，按先后）、最后的阵容（BattleSim 的格式）、怎么结束的
+## 拿到的天赋（id，含额外的）、有天赋的回合和天赋的座（talent_seats）、额外的天赋（id，按先后）、最后的阵容（BattleSim 的格式）、怎么结束的、
+## 挣到的钻石（diamonds 的三项）
 func summary() -> Dictionary:
 	return {
 		"difficulty": config.difficulty,
@@ -345,7 +350,13 @@ func summary() -> Dictionary:
 		"extras": extra_talents().map(func(entry): return entry.id),
 		"lineup": player.lineup(),
 		"end": end,
+		"diamonds": diamonds.duplicate(),
 	}
+
+
+## 这一局挣到的钻石一共几个
+func diamond_total() -> int:
+	return diamonds.values().reduce(func(a, b): return a + b, 0)
 
 
 # ---- 操作 ----
@@ -396,8 +407,9 @@ func rewind() -> RunState.Outcome:
 
 ## 结算（赢了，或者平了、输了选"继续"）：财富的金币入账，输了扣 1 点生命，赢了这个对手的卡包进手牌、另给它的金币（强对手；
 ## 和事件的金币一样走 RunEffects 的 gold），精英给事件的 reward（elite_reward）；
+## 记下挣到的钻石（_earn_diamonds）；
 ## 生命到 0 出局，打赢最后一个回合通关（这一档难度的战绩记一次通关），最后一个回合平了、输了是止步（不扣生命）：
-## 这一局结束，删掉存档文件。否则进入下一回合（存档）
+## 这一局结束，删掉存档文件，挣到的钻石加进进度存档。否则进入下一回合（存档）
 func settle() -> RunState.Outcome:
 	var why := can_settle()
 	if why:
@@ -445,6 +457,7 @@ func _settle() -> Array:
 	var last := final_round()
 	var events := player.after_battle(result, fight.fortune, 1 if result == "loss" and not last else 0).events
 	results.append(result)
+	_earn_diamonds(result)
 	fight = {}
 	before_fight = {}
 	if player.life <= 0:
@@ -452,11 +465,14 @@ func _settle() -> Array:
 	elif last:
 		end = "clear" if result == "win" else "stop"
 	if end:
+		if end == "clear":
+			diamonds.clear = int(config.adventure.diamonds.clear)
 		events.append({"type": "end", "end": end})
 		if persist:
 			RunSave.clear()
 			if end == "clear":
 				SaveData.note_clear(config.difficulty)
+			SaveData.add_diamonds(diamond_total())
 		return events
 	if result == "win" and foes[picked].get("elite", "") != "":
 		events.append_array(player.run_effects(elite_reward(), foes[picked].elite).events)
@@ -466,6 +482,18 @@ func _settle() -> Array:
 			events.append_array(player.run_effects([{"do": "gold", "amount": int(foes[picked].gold)}], "").events)
 	events.append_array(_start_round().events)
 	return events
+
+
+## 这一场结算时挣到的钻石（回合表的 diamonds）：这个回合过了（赢了、平了）给这个回合的；赢了精英给精英的，
+## 赢了强对手给强对手的（精英也是强的，只算精英的）。通关的在一局结束时另给
+func _earn_diamonds(result: String) -> void:
+	var rules: Dictionary = config.adventure.diamonds
+	if result != "loss":
+		diamonds.progress += int(rules.progress.get(str(player.turn), 0))
+	if result == "win" and foes[picked].get("elite", "") != "":
+		diamonds.strong += int(rules.elite)
+	elif result == "win" and foes[picked].strong:
+		diamonds.strong += int(rules.strong)
 
 
 # ---- 存和读 ----
@@ -482,6 +510,7 @@ func to_dict() -> Dictionary:
 		"used": used.duplicate(),
 		"rng": JsonIO.save_rng(rng),
 		"event_rng": JsonIO.save_rng(event_rng),
+		"diamonds": diamonds.duplicate(),
 	}
 
 
@@ -686,3 +715,4 @@ func _restore(data: Dictionary) -> void:
 	used = data.used.duplicate()
 	JsonIO.load_rng(rng, data.rng)
 	JsonIO.load_rng(event_rng, data.event_rng)
+	diamonds = JsonIO.ints(data.diamonds)
