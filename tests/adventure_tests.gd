@@ -696,7 +696,8 @@ func _test_save_file() -> void:
 	FileAccess.open(RunSave.path, FileAccess.WRITE).store_string("{\"version\": 2, \"run\": ")
 	_same([RunSave.check(), RunSave.load_run().picked], ["", -1], "正式文件坏了读备份")
 	var cases := [["newer", func(d): d.version = 9], ["newer", func(d): d.run.player.version = 99],
-		["old", func(d): d.run.player.version = RunState.VERSION - 1], ["rules", func(d): d.battle_version = 0],
+		["old", func(d): d.version = RunSave.VERSION - 1], ["old", func(d): d.run.player.version = RunState.VERSION - 1],
+		["rules", func(d): d.battle_version = 0],
 		["broken", func(d): d.erase("run")]]
 	for c in cases:
 		var data := good.duplicate(true)
@@ -714,6 +715,22 @@ func _test_save_file() -> void:
 	_check(RunSave.exists(), "打完还没结算时存档还在")
 	run.settle()
 	_same([run.end, RunSave.exists()], ["stop", false], "一局结束删掉存档")
+	# 这一档难度的战绩（SaveData）：写存档的一局进入回合时更新最远的回合，通关时加一；不写存档的不记
+	_same(SaveData.adventure_stats("test"), {"played": 0, "cleared": 0, "best": 1}, "进入第 1 回合时记下最远的回合")
+	run = _run(15, _rules(2, 1), true)
+	run.debug_win()
+	run.debug_win()
+	_same([run.end, SaveData.adventure_stats("test")], ["clear", {"played": 0, "cleared": 1, "best": 2}], "通关加一、最远到第 2 回合")
+	run = _run(16, _rules(2, 1))
+	run.debug_win()
+	run.debug_win()
+	_same(SaveData.adventure_stats("test").cleared, 1, "不写存档的一局不记")
+	var before := SaveData.adventure_stats("easy")
+	AdventureRun.start(17, "easy")
+	_same(SaveData.adventure_stats("easy"), {"played": before.played + 1, "cleared": before.cleared, "best": maxi(before.best, 1)}, "开一局记一局")
+	AdventureRun.current = null
+	RunRecord.abandon()
+	RunSave.clear()
 
 
 ## 读档的宽松规则（docs/design/save-data.md 第 2 节）：这一局里有认不得的卡、天赋、效果牌、难度时作废（old）；

@@ -114,10 +114,12 @@ func _init(run_config: RunConfig) -> void:
 	event_rng.seed = hash([config.rng_seed, "events"])
 
 
-## 开一局并进入第 1 回合，放进 current；save 为真时每个存档点写存档文件，并开一份对局记录（没打完的上一局记成放弃）
+## 开一局并进入第 1 回合，放进 current；save 为真时每个存档点写存档文件，开一份对局记录（没打完的上一局记成放弃），
+## 这一档难度的战绩记一局（SaveData）
 static func start(seed_value := randi(), difficulty_name := "easy", save := true) -> AdventureRun:
 	if save:
 		RunRecord.abandon()
+		SaveData.note_run_start(difficulty_name, 1)
 	var run := AdventureRun.new(RunConfig.for_adventure(seed_value, difficulty_name))
 	run.persist = save
 	run.begin()
@@ -129,7 +131,7 @@ static func start(seed_value := randi(), difficulty_name := "easy", save := true
 
 ## 从对局记录的一个回合开始的那一刻接着打（调试）：读这个回合的 start（file 是记录的文件名），
 ## 写存档，开一份新的对局记录（文件头的 from 记原记录的文件名和第几回合；原记录用过调试的，debug 也是真），放进 current；
-## 正在打的那一局记成放弃。
+## 正在打的那一局记成放弃。这一档难度的战绩照常记一局。
 ## redo 为真时（"接着打"）再把这个回合算数的操作（RunRecord.redo_ops）重做一遍（记进新的记录），回到记录停下的那一刻。
 ## 能不能接先用 RunRecord.can_continue 查，重做得下去先用 RunRecord.redoable 查
 static func start_from(record: Dictionary, round: Dictionary, file: String, redo := false) -> AdventureRun:
@@ -139,6 +141,7 @@ static func start_from(record: Dictionary, round: Dictionary, file: String, redo
 	var run := AdventureRun.from_dict(round.start.duplicate(true), config)
 	run.persist = true
 	run._save()
+	SaveData.note_run_start(config.difficulty, run.player.turn)
 	RunRecord.begin(run, true, {"from": {"file": file, "turn": int(round.turn)}, "debug": record.header.debug})
 	if redo:
 		for entry in RunRecord.redo_ops(round):
@@ -392,8 +395,8 @@ func rewind() -> RunState.Outcome:
 
 ## 结算（赢了，或者平了、输了选"继续"）：财富的金币入账，输了扣 1 点生命，赢了这个对手的卡包进手牌、另给它的金币（强对手；
 ## 和事件的金币一样走 RunEffects 的 gold），精英给事件的 reward（elite_reward）；
-## 生命到 0 出局，打赢最后一个回合通关，最后一个回合平了、输了是止步（不扣生命）：这一局结束，删掉存档文件。
-## 否则进入下一回合（存档）
+## 生命到 0 出局，打赢最后一个回合通关（这一档难度的战绩记一次通关），最后一个回合平了、输了是止步（不扣生命）：
+## 这一局结束，删掉存档文件。否则进入下一回合（存档）
 func settle() -> RunState.Outcome:
 	var why := can_settle()
 	if why:
@@ -451,6 +454,8 @@ func _settle() -> Array:
 		events.append({"type": "end", "end": end})
 		if persist:
 			RunSave.clear()
+			if end == "clear":
+				SaveData.note_clear(config.difficulty)
 		return events
 	if result == "win" and foes[picked].get("elite", "") != "":
 		events.append_array(player.run_effects(elite_reward(), foes[picked].elite).events)
@@ -504,7 +509,8 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> AdventureRun:
 
 # ---- 内部 ----
 
-## 进入下一回合：玩家进入回合（发钱、利息、商店），天赋的回合摆出天赋，事件的回合摆出事件，抽两个对手和各自的卡包。存档
+## 进入下一回合：玩家进入回合（发钱、利息、商店），天赋的回合摆出天赋，事件的回合摆出事件，抽两个对手和各自的卡包。
+## 存档，这一档难度最远的回合跟着更新
 func _start_round() -> RunState.Outcome:
 	var events := player.start_round().events
 	if round_info().talent:
@@ -517,6 +523,8 @@ func _start_round() -> RunState.Outcome:
 	picked = -1
 	events.append({"type": "foes", "foes": foes.duplicate(true)})
 	_save()
+	if persist:
+		SaveData.note_turn(config.difficulty, player.turn)
 	return RunState.Outcome.new("", events)
 
 
