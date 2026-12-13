@@ -31,6 +31,12 @@ levels:
 level-check *file:
     {{limit}} {{godot}} --headless --path . --script res://cli/levels.gd -- {{file}}
 
+# 找摆法：敌方的阵容码、我方的牌（阵容码的写法），把我方所有不同的摆法打一遍（Rust 版），打印能赢的占多少和能赢的摆法；
+# --slots N 最多上 N 个角色（可以不全上、装备可以不用），--limit N 最多列几种，用法见 tools/README.md
+[positional-arguments]
+arrange *args:
+    cd tools && uv run python -m autochess_tools.arrange "$@"
+
 # 估算回放时长（1 倍速）：随机对局的平均、中位、P90 和各段落的占比；可指定场数、--stars 1,2 只用这些星级、--awakened 角色都换成觉醒版
 replay-time *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/replay_time.gd -- {{args}}
