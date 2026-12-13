@@ -294,6 +294,10 @@ ui.adventure.clear,通关
 ui.adventure.wins,胜场
 ui.adventure.life,生命
 ui.adventure.lineup,阵容
+ui.adventure.diamond_progress,进度
+ui.adventure.diamond_strong,强对手
+ui.adventure.diamond_clear,通关
+ui.adventure.diamond_total,合计
 ui.adventure.lineup_code,阵容码
 ui.adventure.main_menu,主菜单
 ui.adventure.again,再来一局

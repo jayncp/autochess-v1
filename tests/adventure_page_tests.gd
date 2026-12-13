@@ -990,11 +990,12 @@ func _check_bonus() -> void:
 		_fail("战斗页面上的牌应带着标签，开战时的战斗力是加过的 %d" % expected.strength)
 
 
-## 结算页"再来一局"：新的一局；打到最后一个回合赢了 → 通关的结算页；"主菜单"回主菜单
+## 结算页"再来一局"：新的一局；打到最后一个回合赢了 → 通关的结算页（钻石那一行：是 0 的项不画，合计加进进度存档）；"主菜单"回主菜单
 func _check_clear() -> void:
 	var summary = manager.current_scene
 	if not summary is RunSummary:
 		return
+	var gems := SaveData.diamonds()
 	seed(SEED)
 	summary.find_child("Again", true, false).pressed.emit()
 	await _frames(1)
@@ -1016,6 +1017,13 @@ func _check_clear() -> void:
 	if not summary is RunSummary or summary.info.end != "clear" or summary.info.turn != run.rounds():
 		_fail("打赢最后一个回合应进通关的结算页")
 		return
+	# 钻石：跳到最后一个回合打赢弱的，只有通关的 3 个（简单）
+	var row: Node = summary.find_child("Diamonds", true, false)
+	var parts: Array = ["progress", "strong", "clear"].filter(func(k): return row and row.find_child("Diamond_" + k, true, false) != null)
+	var total: Label = row.find_child("DiamondTotal", true, false).find_child("Amount", true, false) if row else null
+	var got := [summary.info.diamonds, parts, total.text if total else "", SaveData.diamonds() - gems]
+	if got != [{"progress": 0, "strong": 0, "clear": 3}, ["clear"], "+3", 3]:
+		_fail("通关的结算页：钻石应只有通关 3 个、只画这一项、合计 +3、加进进度存档，实际 %s" % [got])
 	# 最后的阵容的头像：点一下是细看，带着加成的标签（二郎神战斗力 +5）
 	var units: Array = _units_in(summary)
 	var detail: CardDetail = _tap_unit(units[0], summary) if units else null
