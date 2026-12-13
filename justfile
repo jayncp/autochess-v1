@@ -42,7 +42,7 @@ replay-time *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/replay_time.gd -- {{args}}
 
 # 冒险模式一局的演示：固定的种子，机器人从第 1 回合打到通关或出局，打印每一步（对手、开卡包、买卖、战斗、结算），中途存读一次并核对；
-# 参数：[种子] [回合数] [strong（打得过就选强的）]
+# 参数：[种子] [回合数] [strong（打得过就选强的）] [难度（easy、medium、hard，默认 easy）]
 run-demo *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/run_demo.gd -- {{args}}
 

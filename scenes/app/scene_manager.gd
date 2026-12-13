@@ -1,5 +1,5 @@
 extends Node
-## 场景切换：主菜单 → 单人模式的选择框（冒险的备战页面、闯关的关卡选择 → 布阵、对局记录）/ 科研模式 / 图鉴 / 设置。启动时读设置和进度存档。
+## 场景切换：主菜单 → 单人模式的选择框（选难度 → 冒险的备战页面、闯关的关卡选择 → 布阵、对局记录）/ 科研模式 / 图鉴 / 设置。启动时读设置和进度存档。
 ## Esc 和手机的返回手势也在这里（back）。
 ## 开战时战斗场景盖在当前场景上面，当前场景隐藏并停用（停用后它的卡牌不参与物理拾取），战斗结束后回到它。
 
@@ -72,7 +72,7 @@ func load_menu_scene(solo := false) -> void:
 ## 单人模式的选择框（盖在主菜单上）：冒险（开始、继续、新的一局）、闯关、对局记录
 func _open_solo() -> SoloSelect:
 	var box := SoloSelect.open(get_node("MenuScene"))
-	box.start_run.connect(_start_adventure)
+	box.start_run.connect(func(): _start_adventure(box.get_parent()))
 	box.continue_run.connect(func():
 		AdventureRun.resume()
 		_open_adventure())
@@ -140,10 +140,10 @@ func _on_select_level(level_id: String) -> void:
 	_switch(setup)
 
 
-## 开新的一局的入口：单人模式的"开始""新的一局"、结算页的"再来一局"都走这里。
-## 现在直接用简单难度开始；以后的选难度是这里的一步（打开选难度的一层，选完再调 _new_run）
-func _start_adventure() -> void:
-	_new_run("easy")
+## 开新的一局的入口：单人模式的"开始""新的一局"、结算页的"再来一局"都走这里：在 parent 上打开选难度的一层，选了就开始；
+## 关掉那一层回到原来的地方（单人模式的选择框、结算页）
+func _start_adventure(parent: Node) -> void:
+	DifficultySelect.open(parent).chosen.connect(_new_run)
 
 
 ## 开新的一局：存着的那一局删掉（它的对局记录由 AdventureRun.start 记成放弃）
@@ -170,11 +170,11 @@ func _open_adventure(note := "") -> void:
 		Dialog.notice(page, tr("ui.dialog.hint"), note)
 
 
-## 一局结束的结算页（出局、止步、通关）：主菜单，或者再来一局（这一版直接开始，以后进选难度）
+## 一局结束的结算页（出局、止步、通关）：主菜单，或者再来一局（选难度）
 func _show_summary(run: AdventureRun) -> void:
 	var page := RunSummary.create(run, _record_of(run))
 	page.to_menu.connect(load_menu_scene)
-	page.again.connect(_start_adventure)
+	page.again.connect(func(): _start_adventure(page))
 	page.to_record.connect(func(): _show_record(page.record_path, _show_summary.bind(run)))
 	_switch(page)
 

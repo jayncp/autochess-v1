@@ -5,8 +5,8 @@ extends "res://tests/page_harness.gd"
 
 ## 样稿的两个对手（第 6 回合）：普通的赢了给动物包，强敌赢了给 3★ 包
 const FOES := [
-	{"code": "tiger+wooden_sword / soldier+lionheart / pixie / sludge+halo / butterfly", "rating": -5.5, "kind": "built", "pack": "beast_low", "gold": 0, "strong": false},
-	{"code": "minotaur+iron_sword / shield_guard+holy_shield / half_elf / fairy+halo / dryad / tiger_man", "rating": -3.7, "kind": "meta", "pack": "star_3", "gold": 4, "strong": true},
+	{"code": "tiger+wooden_sword / soldier+lionheart / pixie / sludge+halo / butterfly", "rating": -5.5, "kind": "built", "pack": "beast_low", "gold": 0, "strong": false, "view": "all"},
+	{"code": "minotaur+iron_sword / shield_guard+holy_shield / half_elf / fairy+halo / dryad / tiger_man", "rating": -3.7, "kind": "meta", "pack": "star_3", "gold": 4, "strong": true, "view": "all"},
 ]
 
 
@@ -81,6 +81,22 @@ func run(manager: Node) -> void:
 	await _frames(4)
 	await runner.shot("adv_pick_long")
 	layer.free()
+	# 对手的信息遮住了（中等、困难）：弱的只看得到前一半、强的装备未知；弱的顺序未知；选了之后对手那一行的头像
+	run.foes[0]["view"] = "half"
+	run.foes[1]["view"] = "equip"
+	layer = page.open_pick()
+	await _frames(4)
+	await runner.shot("adv_pick_masked")
+	layer.free()
+	run.foes[0].merge({"view": "order", "order": [3, 0, 4, 1, 2]}, true)
+	layer = page.open_pick()
+	await _frames(4)
+	await runner.shot("adv_pick_order")
+	layer.free()
+	run.pick_opponent(1)
+	page.refresh()
+	await _frames(4)
+	await runner.shot("adv_build_chosen_masked")
 	run.foes = FOES.duplicate(true)
 	run.pick_opponent(1)
 	page.refresh()
@@ -248,6 +264,20 @@ func run(manager: Node) -> void:
 	manager.get_node("MenuScene")._on_single_mode_pressed()
 	await _frames(5)
 	await runner.shot("solo_none")
+	# 选难度：简单通关过两次、中等打过一局（解锁了），困难锁着
+	SaveData.note_run_start("easy", 1)
+	SaveData.note_turn("easy", 20)
+	for i in 4:
+		SaveData.note_run_start("easy", 1)
+	SaveData.note_clear("easy")
+	SaveData.note_clear("easy")
+	SaveData.note_run_start("medium", 1)
+	SaveData.note_turn("medium", 13)
+	manager.find_child("Start", true, false).pressed.emit()
+	await _frames(5)
+	await runner.shot("solo_difficulty")
+	if global_var.touch:
+		await runner.safe_shot(manager.get_node("MenuScene"), "solo_difficulty_safe")
 	manager.load_menu_scene()
 	await _frames(2)
 	run = AdventureRun.new(RunConfig.for_adventure(6, "easy"))

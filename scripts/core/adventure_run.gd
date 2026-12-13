@@ -327,10 +327,11 @@ func can_debug_result() -> String:
 	return player.waiting()
 
 
-## 一局的小结（结算页、入口的对话框）：打到第几回合、每个回合的结果、赢了几场、生命（和一开始的上限）、
+## 一局的小结（结算页、入口的对话框）：难度、打到第几回合、每个回合的结果、赢了几场、生命（和一开始的上限）、
 ## 拿到的天赋（id，含额外的）、有天赋的回合和天赋的座（talent_seats）、额外的天赋（id，按先后）、最后的阵容（BattleSim 的格式）、怎么结束的
 func summary() -> Dictionary:
 	return {
+		"difficulty": config.difficulty,
 		"turn": player.turn,
 		"rounds": rounds(),
 		"results": results.duplicate(),
