@@ -193,6 +193,15 @@
 - **背面**：同一品质的框和底，菱格纹，中间八角的封印写"?"。
 - 素材 `card_<品质>.png`、`back_<品质>.png`（414×460，游戏里按九宫格拉伸，角 24 不拉伸），`just art` 生成（`tools/autochess_tools/art/talents.py`）。说明按卡面的字数过一遍：`just talent-fit`。
 
+### 3.10 皮肤
+
+卡牌的异画（规则见 [adventure.md](adventure.md) 第 11.2 节）：只换卡图，卡面的框、底色、数都不变；觉醒牌用同一张图，流金的蒙版照盖。取图只走 `CardArt`（3.5 的卡图的位置换成皮肤的图）。
+
+- **图**：同 3.5 的卡图：透明底 512×512、只画主体、统一朝右、没有特效，保留原卡的几处特征和配色，一眼认得是同一张卡。在仓库外的 `../design-workspace/skins/` 里用 Codex 生成、抠图、定稿（每个系列一份画风说明 `style-*.md`），用户看过再放进仓库：`assets/skins/<卡的 id>/<系列的 id>.png`，照卡图的做法处理（全透明的像素颜色清零、无损压缩）。不要手改。
+- **系列**：同一个系列一种画风，不同的卡可以有同名的皮肤。第一批：国风墨韵（中国画水墨，墨色为主、一种点缀色，动作更灵动）、娘化（风格和精细度同原版，成年的少女或御姐，着装正常、不暴露）、校服（精灵公主穿校服，别的同原版）。
+- **品质的颜色**（皮肤格子的边、名字，细看面板里的名字和小牌子，`SkinTile.QUALITY_COLORS`）：普通 `#c5ced8`（银灰）、精良 `#5aa9ff`（蓝）、史诗 `#c07bff`（紫）、传说 `#ffb84d`（橙金）、典藏 `#ff5f7e`（红）。
+- **钻石**（局外货币）的图标 `assets/ui/adventure/diamond.png`：蓝色的宝石，同红宝石的心的画法（`just art`）；图鉴的顶栏、买皮肤的按钮、结算页、买的确认框的徽记都用它。
+
 ## 4. 紧凑模式
 
 齿轮菜单里的开关（只在闯关布阵、科研模式、战斗；冒险的备战页面没有，商店牌和队列的大小由样稿定）。打开后，**队列换成紧凑卡，腾出的高度给"选卡"的那一排**。
@@ -212,6 +221,7 @@
 | 字体子集 | `just fonts`（`tools/autochess_tools/art/fonts.py`） | `assets/fonts/NotoSansSC.ttf`、`NotoSerifSC-Bold.ttf` |
 | 图标、卡牌边框和法阵、界面贴图、飘字的饰板、冒险模式的图标和效果牌的卡面、事件的图标、天赋的图标和天赋卡 | `just art`（`tools/autochess_tools/art/`，SVG 用 resvg 渲染成 PNG；飘字的外发光直接画进贴图） | `assets/ui/icons/`、`assets/ui/card/`、`assets/ui/theme/`、`assets/ui/fx/`、`assets/ui/adventure/`、`assets/ui/items/`、`assets/ui/events/`、`assets/ui/talents/` |
 | 卡包的卡图 | 仓库外的 `../design-workspace/packs/`（Codex 生图、抠图、压图标），复制进来 | `assets/items/<id>.png` |
+| 皮肤的图 | 仓库外的 `../design-workspace/skins/`（同卡图：Codex 生图、抠图、定稿），全透明的像素颜色清零、无损压缩后放进来 | `assets/skins/<卡>/<系列>.png` |
 | 主题、字体变体 | `just theme`（`cli/build_theme.gd`） | `assets/ui/theme.tres`、`assets/fonts/*.tres` |
 | 截图 | `just shots <目录> [宽度] [高度]`（`tests/tools/capture.gd`，需要窗口） | 各界面和卡牌一览（`cards_*`，和样稿对应）、冒险模式（`adv_*`，和样稿 `mockups/adventure/` 的同名图对应）的 PNG |
 

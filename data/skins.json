@@ -1,0 +1,13 @@
+[
+{"id": "phoenix.ink", "card": "phoenix", "series": "ink", "quality": "epic", "unlock": {"clear": "easy"}},
+{"id": "erlang.ink", "card": "erlang", "series": "ink", "quality": "epic", "unlock": {"clear": "medium"}},
+{"id": "monkey_king.ink", "card": "monkey_king", "series": "ink", "quality": "epic", "unlock": {"clear": "hard"}},
+{"id": "tiger.girl", "card": "tiger", "series": "girl", "quality": "common", "unlock": {"buy": 20}},
+{"id": "soldier.girl", "card": "soldier", "series": "girl", "quality": "common", "unlock": {"buy": 20}},
+{"id": "pixie.girl", "card": "pixie", "series": "girl", "quality": "common", "unlock": {"buy": 20}},
+{"id": "butterfly.girl", "card": "butterfly", "series": "girl", "quality": "common", "unlock": {"buy": 20}},
+{"id": "angel.girl", "card": "angel", "series": "girl", "quality": "common", "unlock": {"buy": 20}},
+{"id": "sludge.girl", "card": "sludge", "series": "girl", "quality": "common", "unlock": {"buy": 20}},
+{"id": "mimic.girl", "card": "mimic", "series": "girl", "quality": "common", "unlock": {"buy": 20}},
+{"id": "elf_princess.uniform", "card": "elf_princess", "series": "uniform", "quality": "rare", "unlock": {"levels": "tutorial"}}
+]

@@ -1,10 +1,34 @@
 extends "res://tests/page_harness.gd"
-## 截图（capture.gd 调用）：主菜单（menu）、主题控件和对话框（ui_kit、dialog）；图鉴（book*、detail_*）、关卡选择（levels*）、
+## 截图（capture.gd 调用）：主菜单（menu）、主题控件和对话框（ui_kit、dialog）；图鉴（book*、detail_*，皮肤分区和细看里的皮肤 book_skins*、
+## detail_skin_*）、关卡选择（levels*）、
 ## 闯关布阵（level*）、科研模式（sandbox*）、战斗（battle_*、settings_overlay）；设置（settings、settings_clear）。
 
 
 func menu(_manager: Node) -> void:
 	await runner.shot("menu")
+
+
+## 图鉴的皮肤：皮肤分区（没有的压暗、有锁），筛选；细看里的四种按钮（使用、使用中、要买、要条件）和买的确认
+func _skin_shots(book: Node) -> void:
+	book.set_tab("skins")
+	await _frames(5)
+	await runner.shot("book_skins")
+	book.toggle_filter("owned", "locked")
+	await _frames(3)
+	await runner.shot("book_skins_filter")
+	book.reset_filters()
+	for shot in [["detail_skin_use", "phoenix.ink"], ["detail_skin_using", "tiger.girl"], ["detail_skin_buy", "soldier.girl"],
+			["detail_skin_locked", "erlang.ink"]]:
+		var detail: CardDetail = book.open_skin(shot[1])
+		await runner.create_timer(CardDetail.open_time() + 0.05).timeout
+		await runner.shot(shot[0])
+		if shot[0] == "detail_skin_buy":
+			detail.find_child("SkinAction", true, false).get_child(0).pressed.emit()
+			await _frames(5)
+			await runner.shot("detail_skin_buy_confirm")
+		detail.free()
+	book.set_tab("cards")
+	await _frames(3)
 
 
 ## 主题控件一览、对话框
@@ -22,6 +46,11 @@ func kit(_manager: Node) -> void:
 ## 各界面：图鉴（默认、筛选中、点卡放大、切到觉醒）、关卡选择（展开详情、关卡多阵容长）、闯关布阵（默认、拖动中、紧凑模式、手牌多）、
 ## 科研模式（默认、切到觉醒和场上的觉醒牌、紧凑模式加装备页）、战斗开始前（带觉醒牌）、战斗中、点卡查看、战斗结束
 func screens(manager: Node) -> void:
+	# 皮肤：有 37 钻石，有九天玄凤-国风墨韵（没用）、老虎-娘化、小精灵-娘化（用着）
+	SaveData.add_diamonds(37)
+	SaveData.add_skins(["phoenix.ink", "tiger.girl", "pixie.girl"])
+	SkinDB.use("tiger", "tiger.girl")
+	SkinDB.use("pixie", "pixie.girl")
 	manager.get_node("MenuScene")._on_book_mode_pressed()
 	await _frames(5)
 	await runner.shot("book")
@@ -52,6 +81,7 @@ func screens(manager: Node) -> void:
 	await runner.shot("detail_awakened")
 	detail.free()
 	book.set_awakened(false)
+	await _skin_shots(book)
 	detail = CardDetail.open(book, "tiger_man", "war_banner")
 	detail.show_single("war_banner")
 	await runner.create_timer(CardDetail.open_time() + 0.05).timeout

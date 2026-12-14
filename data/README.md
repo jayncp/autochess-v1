@@ -185,6 +185,24 @@
 
 衍生卡（`CardDB.is_derived`）：天赋、效果牌给的、商店里不卖的牌，格式同 `cards.json`，名字在翻译表 `card.<id>`（阵容码认得）。不进牌库（买不到、卖了不回牌库）、图鉴不列（`CardDB.all()` 里没有）；没有卡图时卡面显示图标。现在是两件成长装备：`growth_gear_1`（成长装备 I，3★，不带战斗力）、`growth_gear_2`（成长装备 II，3★，战斗力 12），特殊技能都是 `grow_each_round`（每回合开始时，携带的角色战斗力永久 +6；战斗外的效果，见 `docs/design/battle-rules.md` 6.3）。成长装备就是一件普通装备，复制、重铸、进化照常。同一种的几档在卡名后面加罗马数字（"成长装备 I""成长装备 II"），卡名同样要过阵容码的规则。
 
+## skins.json
+
+卡牌的皮肤（`SkinDB`，规则见 `docs/design/adventure.md` 第 11.2 节）：只换卡图。一张一行，按这个先后列在图鉴的皮肤分区里；加载时校验，测试的数据检查也核对。
+
+```json
+{"id": "monkey_king.ink", "card": "monkey_king", "series": "ink", "quality": "epic", "unlock": {"clear": "hard"}}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `id` | "卡的 id.系列的 id"，不能重复 |
+| `card` | 哪张卡：原卡的 id（角色或装备，不能是觉醒牌、衍生卡）；觉醒牌用原卡的皮肤 |
+| `series` | 系列的 id（不带点）；名字在翻译表 `skin.<系列>`（"国风墨韵"），对外的名字是"卡名-皮肤名"；不同的卡可以用同一个系列 |
+| `quality` | 品质：`common` 普通、`rare` 精良、`epic` 史诗、`legendary` 传说、`collector` 典藏（`SkinDB.QUALITIES`；名字 `skin_quality.<品质>`，颜色见 `docs/design/art-direction.md` 3.10） |
+| `unlock` | 怎么得，只写一项：`{"buy": 价格}` 用钻石买；`{"clear": 难度}` 冒险这一档第一次通关（条件的说法 `skin_unlock.clear`）；`{"levels": "tutorial"}` 教学关全部通关（`skin_unlock.levels.tutorial`；教学关还没做，现在拿不到） |
+
+图在 `assets/skins/<卡>/<系列>.png`（透明底 512，仓库外的 `../design-workspace/skins/` 生成，不要手改）；没有图时加载报错。
+
 ## talents.json
 
 天赋（`TalentDB`，规则见 `docs/design/adventure.md` 第 5 节）：一条一行，现在是天赋表 v3 里"第一批"的 138 条（`t001`–`t138`）、"第二批"里战斗力加成、种族和阵容条件的 16 条（`t139`–`t154`）、给效果牌、成长装备、全场进化、手里的牌每回合变的 24 条（`t155`–`t178`）和战斗结束时的 1 条（`t179`，草稿 201）。说明在翻译表 `talent_desc.<id>`（里面的数写成占位符，见下面），名字 `talent.<id>`（还没起），类别的名字 `talent_category.<类别>`。改了要跑 `just talents` 重写实装表 `docs/design/talent-workbook.xlsx`（测试会核对）。

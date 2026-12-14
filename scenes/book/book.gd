@@ -4,6 +4,10 @@ extends Control
 ## 搜索匹配卡名、种族、时机、技能和效果文字。布局按画布宽度算，宽屏时侧栏加宽、网格多一列。
 ## 顶栏的"觉醒"勾选块（和科研模式选卡区的同一个）：亮着时角色都显示觉醒版，点开细看也是觉醒版（面板里可以临时切回原版），
 ## 筛选、搜索、排序按觉醒后的文字和数值；装备不受影响。不存档，重置筛选也不动它。
+## 两个分区（顶栏左边的标签）：卡牌、皮肤（docs/design/ui.md 6.6）。皮肤分区是所有皮肤的网格（SkinTile），筛选只有品质、有没有，
+## 没有搜索、觉醒、排序；重置筛选只重置这个分区的。卡牌分区的格子显示用着的皮肤。顶栏右边是钻石的数。
+## 开发模式开着时，皮肤分区的侧栏多一组"调试"：钻石 +100、钻石清零；细看面板里多"解锁 / 收回"这张皮肤（CardDetail）。
+## 细看面板从这里打开时能切皮肤（CardDetail 的 skins）：点卡牌停在用着的那一张，点皮肤停在那一张；换了、买了之后格子、钻石跟着变。
 
 signal back_to_menu
 
@@ -14,8 +18,15 @@ const HEAD := 72.0
 const SORTS := ["no", "star", "strength"]
 const TYPES := ["character", "equipment"]
 const STARS := [1, 2, 3, 4, 5]
+const TABS := ["cards", "skins"]
+## 皮肤分区"有没有"的两种：有了、没有
+const OWNED := ["owned", "locked"]
+## 皮肤分区的格子：名字比卡牌多占的地方，行间距大一点
+const SKIN_ROW_GAP := 40.0
+const DIAMOND := preload("res://assets/ui/adventure/diamond.png")
 
-## 各组勾选的值：types、stars、races、timings、base（基础技能）、special（特殊技能，只有词条）
+## 各组勾选的值：卡牌分区的 types、stars、races、timings、base（基础技能）、special（特殊技能，只有词条）；
+## 皮肤分区的 qualities（品质）、owned（OWNED）
 var filters := {}
 var search := ""
 var sort := "no"
@@ -24,9 +35,20 @@ var shown: Array = []
 ## 角色显示觉醒版
 var awakened := false
 var awakened_toggle := FilterOption.awakening()
+## 现在的分区：cards、skins
+var tab := "cards"
+## 皮肤分区显示着的皮肤，按文件的先后
+var shown_skins: Array = []
 
 var _cells := {}  # id -> 网格里的格子
+var _skin_cells := {}  # 皮肤的 id -> SkinTile
 var _options := {}  # 组 -> {值: 勾选块}
+var _tabs := {}  # 分区 -> 标签
+var _card_rail: Array[Control] = []  # 侧栏里卡牌分区的（搜索框、各组筛选）
+var _skin_rail: Array[Control] = []  # 侧栏里皮肤分区的
+var _skin_scroll := ScrollContainer.new()
+var _skin_grid := GridContainer.new()
+var _diamonds := UiLabel.make("", UiStyle.SANS_BOLD, 30, Color.WHITE)
 var _special_menu: PopupPanel
 var _peek := CardPeek.new()
 
@@ -37,7 +59,10 @@ func _ready() -> void:
 	add_child(_peek)
 	GameMenu.add_gear(self, open_menu)
 	_build_filters()
+	_build_skin_filters()
 	_build_cards()
+	_build_skins()
+	_build_head()
 	awakened_toggle.size_flags_vertical = SIZE_SHRINK_CENTER
 	awakened_toggle.toggled.connect(set_awakened)
 	$Head.add_child(awakened_toggle)
@@ -50,7 +75,9 @@ func _ready() -> void:
 	var count := tr("ui.book.count").split("%s")
 	%CountPrefix.text = count[0].strip_edges()
 	%CountSuffix.text = count[1].strip_edges()
+	filters.merge(_skin_defaults())
 	reset_filters()
+	set_tab(tab)
 	resized.connect(_layout)
 	_layout()
 
@@ -88,18 +115,68 @@ func set_sort(key: String) -> void:
 	_refresh()
 
 
+## 重置这个分区的筛选
 func reset_filters() -> void:
-	filters = {"types": TYPES.duplicate(), "stars": [], "races": [], "timings": [], "base": [], "special": []}
+	if tab == "skins":
+		filters.merge(_skin_defaults(), true)
+		_sync_options()
+		_refresh()
+		return
+	filters.merge({"types": TYPES.duplicate(), "stars": [], "races": [], "timings": [], "base": [], "special": []}, true)
 	search = ""
 	%Search.text = ""
 	set_sort("no")
 	_sync_options()
 
 
-## id 是原卡的；切到觉醒时打开觉醒版
+func _skin_defaults() -> Dictionary:
+	return {"qualities": [], "owned": []}
+
+
+## 切分区：侧栏的筛选、网格、顶栏的觉醒和排序跟着换
+func set_tab(key: String) -> void:
+	tab = key
+	for value in _tabs:
+		_tabs[value].set_pressed_no_signal(value == key)
+		_tabs[value].queue_redraw()
+	var skins := key == "skins"
+	for node in _card_rail:
+		node.visible = not skins
+	for node in _skin_rail:
+		node.visible = skins
+	$Scroll.visible = not skins
+	_skin_scroll.visible = skins
+	awakened_toggle.visible = not skins
+	%Sort.visible = not skins
+	_refresh()
+
+
+## id 是原卡的；切到觉醒时打开觉醒版。能切皮肤，停在用着的那一张
 func open_detail(id: String) -> CardDetail:
+	return _open(id, SkinDB.using(id))
+
+
+## 打开这张皮肤的卡的细看，停在这张皮肤上
+func open_skin(skin_id: String) -> CardDetail:
+	return _open(SkinDB.skin(skin_id).card, skin_id)
+
+
+func _open(id: String, skin: String) -> CardDetail:
 	var character: bool = CardDB.card(id).type == "character"
-	return CardDetail.open(self, shown_id(id) if character else "", "" if character else id)
+	var detail := CardDetail.open(self, shown_id(id) if character else "", "" if character else id, {"skins": true, "skin": skin})
+	detail.skins_changed.connect(_on_skins_changed)
+	return detail
+
+
+## 细看面板里换了、买了皮肤：卡牌的格子重画卡图，皮肤的格子更新有没有，钻石的数
+func _on_skins_changed() -> void:
+	for id in _cells:
+		_cells[id].get_child(0).refresh_art()
+	for tile in _skin_cells.values():
+		tile.refresh()
+	_diamonds.text = str(SaveData.diamonds())
+	if tab == "skins":
+		_refresh()
 
 
 ## 网格里这一格显示着的卡：切到觉醒时角色是觉醒版
@@ -162,6 +239,42 @@ func _build_filters() -> void:
 	add_child(_special_menu)
 
 
+## 皮肤分区的筛选：品质（有皮肤的几档）、有没有；之前的侧栏内容都是卡牌分区的（顶上的返回和标题两个分区都有）
+func _build_skin_filters() -> void:
+	for node in %Filters.get_children():
+		if node.name not in ["Top", "Gap"]:
+			_card_rail.append(node)
+	var used := SkinDB.all().values().map(func(skin): return skin.quality)
+	var qualities := SkinDB.QUALITIES.filter(func(q): return q in used)
+	_add_group("ui.book.quality", 3, "qualities", qualities.map(func(q): return [q, {"text": SkinDB.quality_name(q)}]))
+	_add_group("ui.book.owned", 3, "owned", OWNED.map(func(o): return [o, {"text": tr("ui.book.owned_" + ("yes" if o == "owned" else "no"))}]))
+	if GameSettings.dev_mode:
+		_add_debug()
+	for node in %Filters.get_children():
+		if node.name not in ["Top", "Gap"] and node not in _card_rail:
+			_skin_rail.append(node)
+
+
+## 调试（开发模式）：改钻石的数
+func _add_debug() -> void:
+	%Filters.add_child(_group_title("ui.debug.title"))
+	var row := HBoxContainer.new()
+	row.name = "SkinDebug"
+	row.add_theme_constant_override("separation", 8)
+	for item in [["ui.book.debug_diamonds_add", 100], ["ui.book.debug_diamonds_clear", 0]]:
+		var button := UiButton.make(item[0], &"", Vector2(0, 52), 22)
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
+		button.pressed.connect(debug_diamonds.bind(item[1]))
+		row.add_child(button)
+	%Filters.add_child(row)
+
+
+## 调试：钻石加这么多；0 是清零
+func debug_diamonds(amount: int) -> void:
+	SaveData.set_diamonds(SaveData.diamonds() + amount if amount else 0)
+	_on_skins_changed()
+
+
 func _open_special_menu() -> void:
 	var select: Control = %Filters.get_node("Special")
 	var height := _special_menu.get_contents_minimum_size().y
@@ -212,7 +325,7 @@ func _used_skills() -> Array:
 func _sync_options() -> void:
 	for group in _options:
 		for value in _options[group]:
-			_options[group][value].set_pressed_no_signal(value in filters[group])
+			_options[group][value].set_pressed_no_signal(value in filters.get(group, []))
 			_options[group][value].queue_redraw()
 	var names := CardDB.SPECIAL_SKILLS.filter(func(s): return s in filters.special).map(func(s): return tr("keyword." + s))
 	%Filters.get_node("Special").text = tr("ui.card.separator").join(names) if names else tr("ui.book.all")
@@ -250,7 +363,19 @@ func _before(a: String, b: String) -> bool:
 	return x.no < y.no
 
 
+func _matches_skin(id: String) -> bool:
+	var skin := SkinDB.skin(id)
+	return _any(filters.qualities, [skin.quality]) and _any(filters.owned, [OWNED[0] if SkinDB.owns(id) else OWNED[1]])
+
+
 func _refresh() -> void:
+	if tab == "skins":
+		shown_skins = SkinDB.all().keys().filter(_matches_skin)
+		for id in _skin_cells:
+			_skin_cells[id].visible = id in shown_skins
+		%Count.text = str(shown_skins.size())
+		_rebuild_tags()
+		return
 	shown = CardDB.all().keys().filter(_matches)
 	shown.sort_custom(_before)
 	for id in _cells:
@@ -261,11 +386,8 @@ func _refresh() -> void:
 	_rebuild_tags()
 
 
-## 已选的条件：类型（只勾了一种时）、各组勾选的值、搜索词；点一下去掉
-func _rebuild_tags() -> void:
-	for child in %Tags.get_children():
-		%Tags.remove_child(child)
-		child.queue_free()
+## 卡牌分区已选的条件：[文字, 点了做什么]
+func _card_tags() -> Array:
 	var tags := []
 	if filters.types.size() == 1:
 		tags.append([tr("ui.book." + filters.types[0]), toggle_filter.bind("types", TYPES[1 - TYPES.find(filters.types[0])])])
@@ -280,6 +402,25 @@ func _rebuild_tags() -> void:
 			tags.append([tr("keyword." + skill), toggle_filter.bind(group, skill)])
 	if search:
 		tags.append(["“%s”" % search, set_search.bind("")])
+	return tags
+
+
+## 皮肤分区已选的条件
+func _skin_tags() -> Array:
+	var tags := []
+	for quality in filters.qualities:
+		tags.append([SkinDB.quality_name(quality), toggle_filter.bind("qualities", quality)])
+	for owned in filters.owned:
+		tags.append([tr("ui.book.owned_" + ("yes" if owned == "owned" else "no")), toggle_filter.bind("owned", owned)])
+	return tags
+
+
+## 已选的条件：类型（只勾了一种时）、各组勾选的值、搜索词；点一下去掉
+func _rebuild_tags() -> void:
+	for child in %Tags.get_children():
+		%Tags.remove_child(child)
+		child.queue_free()
+	var tags := _skin_tags() if tab == "skins" else _card_tags()
 	for tag in tags:
 		var button := Button.new()
 		button.theme_type_variation = &"TagButton"
@@ -309,6 +450,61 @@ func _build_cards() -> void:
 		_cells[id] = cell
 
 
+## 皮肤分区的网格：和卡牌的网格同一块地方，按文件的先后；点一格打开细看、停在这张皮肤上
+func _build_skins() -> void:
+	_skin_scroll.name = "SkinScroll"
+	_skin_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_right", 30)
+	margin.add_theme_constant_override("margin_bottom", 100)
+	_skin_scroll.add_child(margin)
+	_skin_grid.name = "SkinGrid"
+	_skin_grid.add_theme_constant_override("h_separation", roundi(GAP))
+	_skin_grid.add_theme_constant_override("v_separation", roundi(SKIN_ROW_GAP))
+	margin.add_child(_skin_grid)
+	add_child(_skin_scroll)
+	move_child(_skin_scroll, $Scroll.get_index() + 1)
+	for id in SkinDB.all():
+		var tile := SkinTile.make(id, 0.6)
+		tile.tapped.connect(open_skin.bind(id))
+		_skin_grid.add_child(tile)
+		_skin_cells[id] = tile
+
+
+## 顶栏：左边"卡牌 / 皮肤"两个标签，右边钻石的数
+func _build_head() -> void:
+	var tabs := HBoxContainer.new()
+	tabs.name = "Tabs"
+	tabs.add_theme_constant_override("separation", 0)
+	var group := ButtonGroup.new()
+	for key in TABS:
+		var button := TabButton.new(tr("ui.book." + key), "")
+		button.name = "Tab_" + key
+		button.touch_hit = global_var.touch
+		button.button_group = group
+		button.size_flags_vertical = SIZE_SHRINK_CENTER
+		button.pressed.connect(set_tab.bind(key))
+		tabs.add_child(button)
+		_tabs[key] = button
+	$Head.add_child(tabs)
+	$Head.move_child(tabs, 0)
+	var diamonds := HBoxContainer.new()
+	diamonds.name = "Diamonds"
+	diamonds.add_theme_constant_override("separation", 8)
+	var icon := TextureRect.new()
+	icon.texture = DIAMOND
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.custom_minimum_size = Vector2(38, 38)
+	icon.size_flags_vertical = SIZE_SHRINK_CENTER
+	diamonds.add_child(icon)
+	_diamonds.text = str(SaveData.diamonds())
+	_diamonds.size_flags_vertical = SIZE_SHRINK_CENTER
+	diamonds.add_child(_diamonds)
+	$Head.add_child(diamonds)
+
+
 ## 侧栏宽度、网格列数和卡牌缩放按画布宽度算
 func _layout() -> void:
 	var wide := size.x >= WIDE
@@ -329,6 +525,9 @@ func _layout() -> void:
 	$Head.size = Vector2(head_right - left, 70)
 	$Scroll.position = Vector2(left, HEAD)
 	$Scroll.size = Vector2(size.x - 20 - safe.right - left, size.y - HEAD)
+	_skin_scroll.position = $Scroll.position
+	_skin_scroll.size = $Scroll.size
+	_skin_grid.columns = columns
 	$Fade.position = Vector2(rail, size.y - 120)
 	$Fade.size = Vector2(size.x - rail, 120)
 	_grid.columns = columns
@@ -337,4 +536,6 @@ func _layout() -> void:
 		face.display_scale = card_scale
 		cell.custom_minimum_size = face.get_size()
 		face.position = face.get_size() / 2
+	for tile in _skin_cells.values():
+		tile.set_card_scale(card_scale)
 

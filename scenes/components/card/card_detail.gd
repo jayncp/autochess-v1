@@ -19,8 +19,15 @@ extends Modal
 ## 说明下面多一栏"加成"，列出所有原因，一个来源一行（CardTags.explain）：角色的标签（牌自己的、全队的加成），"装备 xx"下面是装备的，
 ## 最后是千机之匣、千机魔女这类装备的倍数；没生效的（装备换掉了那一格）照样列出，灰字、后面写"没生效"。看单张时只列这一张的。
 ## 附加的（合并之后最后给的时机、词条、唤醒）点一下在那一行下面展开"附加"的说明（keyword_desc.attach），再点收起。
+## 皮肤（只在图鉴里打开时，skins 为真，docs/design/ui.md 第 3 节）：有皮肤的卡，大卡左右各一个箭头切皮肤（原版算第 1 张，到头了绕回去），
+## 大卡下面"国风墨韵 史诗"（品质的颜色）和"第几张 / 共几张"；大卡按切到的皮肤画（CardFace.skin）。右下角按这张皮肤：用着的是灰的"使用中"，
+## 有了的（和原版）是"使用"（换上，面板不关），能买的是钻石和价格（钻石不够时灰着，点了确认一次，买了不自动换上），
+## 要达成条件的是一行灰字写条件。换了、买了发 skins_changed。开发模式开着时左边多一个调试的"解锁"（没有的）或"收回"（有了的）。别的页面打开的不放切换，大卡是用着的皮肤。
 ## 用法：CardDetail.open(页面, card_id, equip_id, {"actions": [CardDetail.Action...], "default": Callable, "live": 战斗中的卡面,
-## "status": Callable(id) -> {owned, stock, total}, "tags": {card: 角色的标签, equip: 装备的标签}})
+## "status": Callable(id) -> {owned, stock, total}, "tags": {card: 角色的标签, equip: 装备的标签}, "skins": 能切皮肤, "skin": 停在哪张皮肤（"" 是原版）})
+
+## 换了、买了皮肤
+signal skins_changed
 
 ## 大卡的缩放、面板的宽：PC、手机各一套
 const BIG := {false: 1.36, true: 1.42}
@@ -42,6 +49,11 @@ const DOUBLE_TAP := 0.3
 const GOLD_TEXT := Color("f3e6c4")
 const DIAMOND := preload("res://assets/ui/theme/diamond.png")
 const BACK_ICON := preload("res://assets/ui/icons/back.png")
+const FORWARD_ICON := preload("res://assets/ui/icons/forward.png")
+const GEM := preload("res://assets/ui/adventure/diamond.png")
+## 切皮肤的箭头：图形的边长、和大卡之间的空
+const SKIN_ARROW := 54.0
+const SKIN_ARROW_GAP := 30.0
 
 ## 打开的卡：角色（可以为空）和装备（可以为空），加成的标签 {card, equip}（没有是 {}）
 var card_id := ""
@@ -64,6 +76,11 @@ var status_for := Callable()
 ## 预览的是不是觉醒版（只对有觉醒版的角色）
 var awakened_form := false
 var _forms := {}  # false / true -> 切换里的勾选块
+## 能切的皮肤（图鉴里打开、这张卡有皮肤时）："" 是原版，后面是这张卡的皮肤（SkinDB.of_card）；不能切时是 []
+var skins: Array = []
+## 现在看的是 skins 的第几张
+var skin_index := 0
+var _skin_caption := VBoxContainer.new()
 
 var _box := Dialog.Box.new()
 var _left := VBoxContainer.new()
@@ -105,6 +122,11 @@ static func open(parent: Node, card_id_: String, equip_id_: String, options := {
 	detail.default_action = options.get("default", Callable())
 	detail.status_for = options.get("status", Callable())
 	detail.awakened_form = card_id_ != CardFace.UNKNOWN and CardDB.is_awakened(card_id_)
+	if options.get("skins", false):
+		var card := CardDB.base_id(card_id_ if card_id_ else equip_id_)
+		if SkinDB.of_card(card):
+			detail.skins = [""] + SkinDB.of_card(card)
+			detail.skin_index = maxi(0, detail.skins.find(options.get("skin", SkinDB.using(card))))
 	detail._build()
 	parent.add_child(detail)
 	return detail
@@ -178,6 +200,27 @@ func set_form(on: bool) -> void:
 	_render()
 
 
+## 能切皮肤（图鉴里打开、这张卡有皮肤）
+func has_skins() -> bool:
+	return not skins.is_empty()
+
+
+## 皮肤是哪张卡的（原卡的 id）
+func skin_card() -> String:
+	return CardDB.base_id(card_id if card_id else equip_id)
+
+
+## 现在看的皮肤："" 是原版
+func shown_skin() -> String:
+	return skins[skin_index] if has_skins() else ""
+
+
+## 切到第 i 张皮肤（到头了绕回去）
+func set_skin(i: int) -> void:
+	skin_index = posmod(i, skins.size())
+	_render()
+
+
 ## 大卡上方的切换：两个勾选块（同科研模式选卡区的"我方 / 对方"）
 func _form_switch() -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -209,7 +252,7 @@ func _build() -> void:
 	_box.theme_type_variation = &"DialogPanel"
 	_box.emblem = false
 	_box.mouse_filter = MOUSE_FILTER_STOP
-	_box.custom_minimum_size.x = WIDTH[global_var.touch]
+	_box.custom_minimum_size.x = WIDTH[global_var.touch] + (2 * (SKIN_ARROW + SKIN_ARROW_GAP) if has_skins() else 0.0)
 	center.add_child(_box)
 	var margin := MarginContainer.new()
 	for side in PADDING:
@@ -224,7 +267,12 @@ func _build() -> void:
 	_left.add_child(above_card)
 	_big.display_scale = BIG[global_var.touch]
 	var big_holder := _holder(_big)
-	_left.add_child(big_holder)
+	if has_skins():
+		_left.add_child(_skin_row(big_holder))
+		_skin_caption.add_theme_constant_override("separation", 2)
+		_left.add_child(_skin_caption)
+	else:
+		_left.add_child(big_holder)
 	if has_forms():
 		above_card.add_child(_form_switch())
 		# 点大卡也切（看单张的装备时不切）
@@ -255,7 +303,10 @@ func _render() -> void:
 	var shown_equip := equip_id if single == "" else (single if CardDB.card(single).type == "equipment" else "")
 	var known_equip := "" if shown_equip == CardFace.UNKNOWN else shown_equip
 	var shown_tags := _shown_tags()
+	_big.skin = shown_skin() if has_skins() else null
 	_big.show_cards(shown_card, shown_equip, shown_tags)
+	if has_skins():
+		_fill_skin_caption()
 	if live and single == "":
 		_big.copy_live(live)
 	var main := CardDB.card(shown_card if shown_card else known_equip)
@@ -282,6 +333,8 @@ func _render() -> void:
 	_right.add_child(spacer)
 	if single == "" and not actions.is_empty():
 		_right.add_child(_actions())
+	elif single == "" and has_skins():
+		_right.add_child(_skin_action())
 	_fit.call_deferred()
 
 
@@ -342,12 +395,13 @@ func _shown_tags() -> Dictionary:
 	return {"equip": tags.get("equip", [])}
 
 
-## 说明太多、面板比屏幕高时，说明那一块滚动
+## 说明太多、面板比屏幕高时，说明那一块滚动；左边一列（大卡、切换）比右边高时，说明先用掉旁边空着的地方
 func _fit() -> void:
 	if not is_inside_tree():
 		return
 	_gloss_scroll.custom_minimum_size.y = 0
 	var room := get_viewport_rect().size.y - 2 * SCREEN_MARGIN - _box.get_combined_minimum_size().y
+	room += maxf(0, _left.get_combined_minimum_size().y - _right.get_combined_minimum_size().y)
 	_gloss_scroll.custom_minimum_size.y = clampf(_gloss.get_combined_minimum_size().y, 0, maxf(120, room))
 
 
@@ -647,6 +701,128 @@ func _actions() -> HBoxContainer:
 			column.add_child(note)
 		row.add_child(column)
 	return row
+
+
+# ---------- 皮肤 ----------
+
+## 大卡和左右两个箭头
+func _skin_row(big_holder: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", SKIN_ARROW_GAP)
+	for step in [-1, 1]:
+		var arrow := HitButton.make(BACK_ICON if step < 0 else FORWARD_ICON, SKIN_ARROW)
+		arrow.name = "SkinPrev" if step < 0 else "SkinNext"
+		arrow.size_flags_vertical = SIZE_SHRINK_CENTER
+		arrow.pressed.connect(func(): set_skin(skin_index + step))
+		row.add_child(arrow)
+		if step < 0:
+			row.add_child(big_holder)
+	return row
+
+
+## 大卡下面：皮肤的名字和品质（原版只写"原版"），"第几张 / 共几张"
+func _fill_skin_caption() -> void:
+	for child in _skin_caption.get_children():
+		_skin_caption.remove_child(child)
+		child.queue_free()
+	var id := shown_skin()
+	var line := HBoxContainer.new()
+	line.alignment = BoxContainer.ALIGNMENT_CENTER
+	line.add_theme_constant_override("separation", 12)
+	if id == "":
+		line.add_child(_label(tr("ui.detail.original"), UiStyle.SERIF_HEAVY, 28, GOLD_TEXT))
+	else:
+		var quality: String = SkinDB.skin(id).quality
+		var color := SkinTile.quality_color(quality)
+		var name_label := _label(SkinDB.series_name(id), UiStyle.SERIF_HEAVY, 28, color)
+		name_label.name = "SkinName"
+		line.add_child(name_label)
+		var tag := _label(SkinDB.quality_name(quality), UiStyle.SANS_BOLD, 18, color)
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(color, 0.14)
+		box.border_color = Color(color, 0.8)
+		box.set_border_width_all(1)
+		box.set_corner_radius_all(4)
+		box.content_margin_left = 8
+		box.content_margin_right = 8
+		box.content_margin_top = 1
+		box.content_margin_bottom = 1
+		tag.add_theme_stylebox_override("normal", box)
+		tag.size_flags_vertical = SIZE_SHRINK_CENTER
+		line.add_child(tag)
+	_skin_caption.add_child(line)
+	var count := _label(tr("ui.detail.skin_index") % [skin_index + 1, skins.size()], UiStyle.SANS_MEDIUM, 20, Color(1, 1, 1, 0.55))
+	count.name = "SkinIndex"
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_skin_caption.add_child(count)
+
+
+## 右下角皮肤的按钮：用着的灰的"使用中"；有了的（和原版）"使用"；能买的钻石和价格（不够时灰着）；要达成条件的一行灰字写条件
+func _skin_action() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "SkinAction"
+	row.alignment = BoxContainer.ALIGNMENT_END
+	var card := skin_card()
+	var id := shown_skin()
+	var button_size := Vector2(240, 84)
+	if GameSettings.dev_mode and id != "":
+		var owned := SkinDB.owns(id)
+		var debug := UiButton.make("ui.detail.skin_debug_take" if owned else "ui.detail.skin_debug_give", &"", Vector2(150, 84), 26)
+		debug.name = "SkinDebug"
+		debug.pressed.connect(func():
+			if owned:
+				SaveData.remove_skin(id)
+			else:
+				SaveData.add_skins([id])
+			skins_changed.emit()
+			_render())
+		row.add_child(debug)
+		row.add_theme_constant_override("separation", 12)
+	if id == SkinDB.using(card):
+		var using := UiButton.make("ui.detail.skin_using", &"", button_size, 32)
+		using.disabled = true
+		row.add_child(using)
+	elif SkinDB.can_use(card, id):
+		var use := UiButton.make("ui.detail.skin_use", &"PrimaryButton", button_size, 32)
+		use.pressed.connect(func():
+			SkinDB.use(card, id)
+			skins_changed.emit()
+			_render())
+		row.add_child(use)
+	elif SkinDB.price(id) > 0:
+		var buy := UiButton.make(str(SkinDB.price(id)), &"PrimaryButton", button_size, 34)
+		buy.icon = GEM
+		buy.add_theme_constant_override("icon_max_width", 40)
+		buy.disabled = SkinDB.can_buy(id) == "poor"
+		buy.pressed.connect(_confirm_buy.bind(id))
+		row.add_child(buy)
+	else:
+		var lock := TextureRect.new()
+		lock.texture = SkinTile.LOCK
+		lock.modulate = Color(1, 1, 1, 0.45)
+		lock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		lock.custom_minimum_size = Vector2(26, 26)
+		lock.size_flags_vertical = SIZE_SHRINK_CENTER
+		row.add_child(lock)
+		row.add_theme_constant_override("separation", 10)
+		var note := _label(SkinTile.unlock_text(id), UiStyle.SANS_MEDIUM, 26, Color(1, 1, 1, 0.5))
+		note.name = "Unlock"
+		note.custom_minimum_size.y = button_size.y
+		row.add_child(note)
+	for child in row.get_children():
+		if child is UiButton:
+			child.touch_hit = true
+	return row
+
+
+## 买一张皮肤：确认一次（花钻石算要紧的），买了刷新（不自动换上）
+func _confirm_buy(id: String) -> void:
+	var dialog := Dialog.confirm(self, tr("ui.detail.skin_buy_title") % SkinDB.full_name(id), tr("ui.detail.skin_buy_text") % SkinDB.price(id),
+		"ui.detail.skin_buy", false, GEM)
+	if await dialog.closed and SkinDB.buy(id):
+		skins_changed.emit()
+		_render()
 
 
 # ---------- 说明的内容 ----------

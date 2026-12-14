@@ -1,5 +1,5 @@
 class_name SaveData
-## 进度存档：user://save.json，格式和升级规则见 docs/design/save-data.md。闯关的通关记录、冒险每一档难度的战绩、钻石。
+## 进度存档：user://save.json，格式和升级规则见 docs/design/save-data.md。闯关的通关记录、冒险每一档难度的战绩、钻石、皮肤。
 ## 静态类，启动时 load() 一次，改了立刻保存。
 ## - 写入（JsonIO.write）：先写 .tmp，原文件改名为 .bak，再把 .tmp 改名为正式文件；写到一半出错，原来的存档还在。
 ## - 读取：正式文件读不了时用 .bak 恢复，备份也不行就从空进度开始；读不了的正式文件改名为 .broken 留着。
@@ -39,6 +39,10 @@ static func load() -> void:
 	if not data.get("adventure") is Dictionary:
 		data["adventure"] = {}
 	data["diamonds"] = int(data.diamonds) if data.get("diamonds") is float else 0
+	var skins = data.get("skins")
+	if not skins is Dictionary:
+		skins = {}
+	data["skins"] = {"owned": skins.owned if skins.get("owned") is Array else [], "using": skins.using if skins.get("using") is Dictionary else {}}
 	_data = data
 
 
@@ -112,8 +116,65 @@ static func add_diamonds(amount: int) -> void:
 	save()
 
 
+## 把钻石改成这个数（调试）
+static func set_diamonds(amount: int) -> void:
+	_data.diamonds = maxi(0, amount)
+	save()
+
+
+## 有的皮肤（皮肤的 id，按拿到的先后）。规则在 SkinDB
+static func skins_owned() -> Array:
+	return _data.skins.owned
+
+
+## 拿到几张皮肤（已经有的跳过），存一次
+static func add_skins(ids: Array) -> void:
+	var added := false
+	for id in ids:
+		if not id in _data.skins.owned:
+			_data.skins.owned.append(id)
+			added = true
+	if added:
+		save()
+
+
+## 收回一张皮肤（调试）：用着的也换回原版
+static func remove_skin(id: String) -> void:
+	_data.skins.owned.erase(id)
+	for card in _data.skins.using.keys():
+		if _data.skins.using[card] == id:
+			_data.skins.using.erase(card)
+	save()
+
+
+## 买一张皮肤：钻石够就扣掉、记下这张皮肤，一起存一次，返回 true；不够什么都不改
+static func buy_skin(id: String, price: int) -> bool:
+	if _data.diamonds < price:
+		return false
+	_data.diamonds -= price
+	if not id in _data.skins.owned:
+		_data.skins.owned.append(id)
+	save()
+	return true
+
+
+## 这张卡（原卡的 id）用着的皮肤；原版是 ""
+static func skin_using(card: String) -> String:
+	var skin = _data.skins.using.get(card, "")
+	return skin if skin is String else ""
+
+
+## 给这张卡换上一张皮肤；"" 是换回原版
+static func set_skin_using(card: String, skin: String) -> void:
+	if skin == "":
+		_data.skins.using.erase(card)
+	else:
+		_data.skins.using[card] = skin
+	save()
+
+
 static func _empty() -> Dictionary:
-	return {"version": VERSION, "levels": {}, "adventure": {}, "diamonds": 0}
+	return {"version": VERSION, "levels": {}, "adventure": {}, "diamonds": 0, "skins": {"owned": [], "using": {}}}
 
 
 ## 读一个存档文件：不存在、不是合法的 JSON、缺版本号或关卡记录时返回 null

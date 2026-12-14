@@ -1,5 +1,5 @@
 class_name CardArt
-## 卡牌的图：取卡图、效果牌的卡图的唯一入口（以后的皮肤接在这里），带缓存的纹理；卡图背景的着色器参数（卡面、装备框、头像共用）；
+## 卡牌的图：取卡图、效果牌的卡图的唯一入口（皮肤接在这里：按这张卡用着的皮肤取图），带缓存的纹理；卡图背景的着色器参数（卡面、装备框、头像共用）；
 ## 还没有卡图时的占位。卡面怎么画在 CardFace。
 
 const BACKGROUND_SHADER := preload("res://scenes/components/card/card_background.gdshader")
@@ -14,9 +14,15 @@ const PLACEHOLDER := Color(1, 1, 1, 0.35)
 static var _textures := {}
 
 
-## 卡图的纹理（觉醒牌用原卡的）；还没有卡图时返回 null（卡面上画淡显的种族图标或虚线六边形）
+## 卡图的纹理（觉醒牌用原卡的）：这张卡有用着的皮肤（SkinDB.using）就是皮肤的图；还没有卡图时返回 null
+## （卡面上画淡显的种族图标或虚线六边形）
 static func art(id: String) -> Texture2D:
-	var path := "res://assets/cards/%s.png" % CardDB.base_id(id)
+	return skin_art(id, SkinDB.using(CardDB.base_id(id)))
+
+
+## 指定皮肤的卡图（图鉴里看皮肤）：skin 是皮肤的 id，"" 是原版
+static func skin_art(id: String, skin: String) -> Texture2D:
+	var path := SkinDB.art_path(skin) if skin else "res://assets/cards/%s.png" % CardDB.base_id(id)
 	return cached_texture(path) if ResourceLoader.exists(path) else null
 
 
