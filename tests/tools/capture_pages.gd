@@ -1,12 +1,23 @@
 extends "res://tests/page_harness.gd"
-## 截图（capture.gd 调用）：主菜单（menu）、主题控件和对话框（ui_kit、dialog）；图鉴（book*、detail_*，皮肤分区和细看里的皮肤 book_skins*、
+## 截图（capture.gd 调用）：主菜单（menu）和首次打开的对话框（welcome、welcome_long）、主题控件和对话框（ui_kit、dialog）；图鉴（book*、detail_*，皮肤分区和细看里的皮肤 book_skins*、
 ## detail_skin_*）、关卡选择（levels*）、
-## 闯关布阵（level*）、科研模式（sandbox*）、战斗（battle_*、settings_overlay）；设置（settings、settings_clear）；
+## 闯关布阵（level*）、科研模式（sandbox*）、战斗（battle_*、settings_overlay）；设置（settings、从设置里再看的 settings_welcome、
+## settings_clear）；
 ## 教学关（tut_*：开场的框、布阵页、通关的"+1"、有锁的和都通关的关卡选择、第十关的获得皮肤）。
 
 
-func menu(_manager: Node) -> void:
+## 主菜单；首次打开的对话框（启动时弹的那个；截图时启动不弹，这里打开），文字长到放不下、要滚动时（welcome_long）
+func menu(manager: Node) -> void:
 	await runner.shot("menu")
+	var welcome := WelcomeDialog.open(manager.get_node("MenuScene"))
+	await _frames(5)
+	await runner.shot("welcome")
+	var text := welcome.find_child("Text", true, false) as RichTextLabel
+	text.text = "\n".join([text.text, text.text, text.text])
+	welcome._fit()
+	await _frames(5)
+	await runner.shot("welcome_long")
+	welcome.free()
 
 
 ## 图鉴的皮肤：皮肤分区（没有的压暗、有锁），筛选；细看里的四种按钮（使用、使用中、要买、要条件）和买的确认
@@ -298,12 +309,16 @@ func _tutorial_win(manager: Node, lineups: Array, setup_shot: String, end_shot: 
 	await _frames(3)
 
 
-## 设置：第 1 关已通关
+## 设置：第 1 关已通关；从设置里再看首次打开的对话框
 func settings(manager: Node) -> void:
 	SaveData.mark_cleared(LevelDB.all().keys()[0])
 	manager.get_node("MenuScene")._on_settings_pressed()
 	await _frames(5)
 	await runner.shot("settings")
+	var welcome: WelcomeDialog = manager.current_scene.open_welcome()
+	await _frames(5)
+	await runner.shot("settings_welcome")
+	welcome.free()
 	manager.current_scene.clear_records()
 	await _frames(5)
 	await runner.shot("settings_clear")
