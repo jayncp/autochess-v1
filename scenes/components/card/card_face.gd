@@ -135,6 +135,12 @@ var firing_skill := "":
 	set(value):
 		firing_skill = value
 		queue_redraw()
+## 指定的皮肤（图鉴里看皮肤、获得皮肤的提示）：null 是这张卡用着的（CardArt.art），"" 是原版，别的是皮肤的 id；
+## 只换主卡的图，装备框里的照用着的
+var skin: Variant = null:
+	set(value):
+		skin = value
+		_art.queue_redraw()
 ## 战斗中特殊技能正在起作用（发动，或受击时庇护、坚固挡伤害）：特殊技能栏亮起
 var firing_special := false:
 	set(value):
@@ -483,9 +489,14 @@ func _draw_pattern(layout: Dictionary, tier: int) -> void:
 	_art.draw_texture_rect(texture, Rect2(center - size / 2, size), false, Color(1, 1, 1, 0.85))
 
 
+## 主卡的图：用着的皮肤，或指定的 skin；还没有卡图时是 null
+func art_texture(id: String) -> Texture2D:
+	return CardArt.art(id) if skin == null else CardArt.skin_art(id, skin)
+
+
 ## 卡图；还没有卡图时画占位
 func _draw_art(layout: Dictionary, main: Dictionary) -> void:
-	var texture := CardArt.art(main.id)
+	var texture := art_texture(main.id)
 	if texture:
 		_draw_contained(_art, texture, layout.art if _character else layout.equip_art)
 	else:

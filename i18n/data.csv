@@ -519,3 +519,13 @@ talent_desc.t176,获得 {0.count} 张置换（对角色使用，从 3 张同星�
 talent_desc.t177,获得 {0.count} 张技能书（对角色使用，每个基础技能数值永久 +2）
 talent_desc.t178,获得 {0.amount} 金币；每回合开始时，手牌里的角色、单独的装备各变成同星级的另一张随机牌（觉醒保留）
 talent_desc.t179,每上场 1 名财宝，每场战斗结束后获得 {0.amount.times} 金币（最多 {0.amount.max}）
+skin.ink,国风墨韵
+skin.girl,娘化
+skin.uniform,校服
+skin_quality.common,普通
+skin_quality.rare,精良
+skin_quality.epic,史诗
+skin_quality.legendary,传说
+skin_quality.collector,典藏
+skin_unlock.clear,%s难度第一次通关
+skin_unlock.levels.tutorial,教学关全部通关

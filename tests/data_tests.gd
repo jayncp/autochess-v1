@@ -1,5 +1,6 @@
 extends RefCounted
 ## 数据检查：卡牌、种族、时机、词条、关卡都有中文名，词条都有说明，基础技能和词条都有飘字的饰板；列出还没有卡图的卡。
+## 皮肤（data/skins.json）：每张都没问题（SkinDB.problems：卡、id、品质、解锁、图），系列、品质、解锁的条件有中文。
 ## 字段和 id 的合法性由 CardDB、LevelDB 加载时校验，出错会被入口（run_tests.gd）的 ErrorCatcher 捕获。
 ## 临时切到英文环境，确认系统语言不是中文时也能回退到中文。
 ## 还有卡名（阵容码按卡名认卡）、觉醒牌（data/awakened.json）、字体覆盖。由 run_tests.gd 调用。
@@ -56,6 +57,16 @@ func run() -> Array[String]:
 		keys.append_array(["event." + event_id, "event_desc." + event_id])
 		for option in EventDB.event(event_id).get("options", []):
 			keys.append("event_option.%s.%s" % [event_id, option.id])
+	for skin_id in SkinDB.all():
+		var skin := SkinDB.skin(skin_id)
+		for bad in SkinDB.problems(skin):
+			failures.append("[data] 皮肤 %s：%s" % [skin_id, bad])
+		keys.append("skin." + skin.series)
+		for kind in ["clear", "levels"]:
+			if skin.unlock.has(kind):
+				keys.append("skin_unlock." + kind + ("." + skin.unlock.levels if kind == "levels" else ""))
+	for quality in SkinDB.QUALITIES:
+		keys.append("skin_quality." + quality)
 	for talent_id in TalentDB.all():
 		keys.append("talent_desc." + talent_id)
 	for category in TalentDB.CATEGORIES:
@@ -75,8 +86,8 @@ func run() -> Array[String]:
 	_check_card_names()
 	_check_awakened()
 	_check_font_coverage()
-	print("数据检查：%d 张卡（另有 %d 张觉醒牌），%d 种效果牌，%d 条天赋，%d 个关卡" % [CardDB.all().size(), CardDB.all_awakened().size(),
-		ItemDB.all().size(), TalentDB.all().size(), LevelDB.all().size()])
+	print("数据检查：%d 张卡（另有 %d 张觉醒牌），%d 种效果牌，%d 条天赋，%d 个关卡，%d 张皮肤" % [CardDB.all().size(), CardDB.all_awakened().size(),
+		ItemDB.all().size(), TalentDB.all().size(), LevelDB.all().size(), SkinDB.all().size()])
 	if not no_art.is_empty():
 		print("  还没有卡图的卡：%s" % ", ".join(no_art))
 	return failures
