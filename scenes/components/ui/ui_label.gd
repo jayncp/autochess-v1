@@ -1,9 +1,12 @@
 class_name UiLabel
 extends Label
 ## 代码里搭界面时的一行字：给定字体、字号、颜色，不接收点击（冒险模式的选对手、对手那一行、结算页、单人模式的选择框共用）；
-## 金色的标题（title：页面、弹窗、对话框、细看面板的标题）；一个数（stat：小标题和数）；静态函数里的翻译（translate）。
+## 金色的标题（title：页面、弹窗、对话框、细看面板的标题）；一个数（stat：小标题和数）；一段说明文字（prose）；
+## 静态函数里的翻译（translate）。
 
 const GOLD_TEXT_SHADER := preload("res://scenes/components/ui/gold_text.gdshader")
+## 说明文字里强调的字（[b]）的颜色
+const EMPHASIS := Color("ffd98a")
 
 
 
@@ -42,6 +45,27 @@ static func stat(key: String, value: Control, separation := 0) -> VBoxContainer:
 	value.size_flags_horizontal = SIZE_SHRINK_CENTER
 	box.add_child(value)
 	return box
+
+
+## 一段说明文字（关卡开场的框、首次打开的对话框）：30 号，[b] 是强调（粗体淡金），换行分段；高跟着内容，不接收点击。
+## 宽由放它的地方给
+static func prose(bbcode: String) -> RichTextLabel:
+	var text := RichTextLabel.new()
+	text.bbcode_enabled = true
+	text.fit_content = true
+	text.scroll_active = false
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.mouse_filter = MOUSE_FILTER_IGNORE
+	text.add_theme_font_override("normal_font", UiStyle.SANS)
+	text.add_theme_font_override("bold_font", UiStyle.SANS_BOLD)
+	text.add_theme_font_size_override("normal_font_size", 30)
+	text.add_theme_font_size_override("bold_font_size", 30)
+	text.add_theme_color_override("default_color", Color(1, 1, 1, 0.92))
+	text.add_theme_constant_override("line_separation", 6)
+	text.add_theme_constant_override("paragraph_separation", 14)
+	var color := "[color=#%s]" % EMPHASIS.to_html(false)
+	text.text = bbcode.replace("[b]", "[b]" + color).replace("[/b]", "[/color][/b]")
+	return text
 
 
 ## 静态函数里取翻译（没有节点可以调 tr()）
