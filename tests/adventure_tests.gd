@@ -1,5 +1,5 @@
 extends "res://tests/run_state_tests.gd"
-## 冒险模式的流程的测试：效果牌和待选的牌、对手的抽法、一个回合的结算、
+## 冒险模式的流程的测试：效果牌和待选的牌、对手的抽法、一个回合的结算、钻石、
 ## 存档点和重来、存档文件，正式数据对得上，机器人用正式数据打完几局。
 ## 由 run_tests.gd 调用。规则的检查用 run_harness.gd 的小经济规则和小卡池，加一张小回合表和小对手库（数得清）；
 ## 正式数据只查"读得进来、互相对得上"。存档文件用测试专用的（这个进程的临时目录里的 run.json）。
@@ -45,6 +45,7 @@ func run() -> Array[String]:
 	_test_rewind()
 	_test_save_points()
 	_test_save_file()
+	_test_diamonds()  # 写进度存档：放在核对这一档战绩的 _test_save_file 后面
 	_test_lenient_load()
 	_test_whole_runs()
 	RunSave.clear()
@@ -53,7 +54,7 @@ func run() -> Array[String]:
 
 
 ## 小回合表：rounds 个回合，弱、强的目标分 -1、1，-1、1，1、2，2、3……，强的赢了给 3 金币；弱的给 1★ 包、强的给种族包（分组）；
-## 凑出来的占一半，不加难度
+## 凑出来的占一半，不加难度；钻石：通过第 2 回合 2 个，强对手 1 个、精英 2 个，通关 3 个
 func _rules(rounds := 4, life := 2) -> Dictionary:
 	var list := []
 	for i in rounds:
@@ -61,7 +62,8 @@ func _rules(rounds := 4, life := 2) -> Dictionary:
 		list.append({"weak": weak, "strong": maxf(weak + 1, 1.0), "gold": 3, "talent": false, "event": {},
 			"packs": {"weak": ["star_1"], "strong": ["race"]}})
 	return {"life": life, "share": {"weak": 0.5, "strong": 0.5}, "harder": 0, "talent_comp": 0.5, "mask": ["all"],
-		"pack_groups": {"race": ["beast_low", "human_low"]}, "rounds": list}
+		"pack_groups": {"race": ["beast_low", "human_low"]}, "rounds": list,
+		"diamonds": {"progress": {"2": 2}, "strong": 1, "elite": 2, "clear": 3}}
 
 
 ## 用小经济规则、小卡池、小回合表、小对手库开一局，进入第 1 回合
@@ -82,12 +84,13 @@ func _run(seed_value := 1, rules := _rules(), persist := false) -> AdventureRun:
 func _test_formal_data() -> void:
 	_groups += 1
 	var library := RunConfig.load_opponents()
-	# 三档难度：生命、第 4 回合起对手的上调、对手的信息
-	var levels := {"easy": [5, 0.0, ["all"]], "medium": [4, 0.25, ["half"]], "hard": [3, 0.35, ["equip", "order", "half"]]}
+	# 三档难度：生命、第 4 回合起对手的上调、对手的信息、通关给的钻石；三档共用的钻石：通过第 5、10、15 回合各 2 个，强对手 1 个、精英 2 个
+	var levels := {"easy": [5, 0.0, ["all"], 3], "medium": [4, 0.25, ["half"], 6], "hard": [3, 0.35, ["equip", "order", "half"], 9]}
 	_same(RunConfig.difficulties(), levels.keys(), "难度和先后")
 	for level in levels:
 		var rules := RunConfig.load_adventure(level)
-		_same([int(rules.life), float(rules.harder), rules.mask], levels[level], "难度 %s 的生命、上调、看法" % level)
+		_same([int(rules.life), float(rules.harder), rules.mask, rules.diamonds.clear], levels[level], "难度 %s 的生命、上调、看法、通关的钻石" % level)
+		_same([rules.diamonds.progress, rules.diamonds.strong, rules.diamonds.elite], [{"5": 2, "10": 2, "15": 2}, 1, 2], "难度 %s 的钻石" % level)
 		_check(rules.share.weak >= 0 and rules.share.strong <= 1 and rules.mask.all(func(v): return v in AdventureRun.VIEWS), "难度 %s 的两类的比例、看法" % level)
 	var rules := RunConfig.load_adventure("easy")
 	_same(rules.rounds.size(), 20, "回合表的回合数")
@@ -562,6 +565,88 @@ func _test_settle() -> void:
 	out = run.settle()
 	_same([_types(out.events).slice(0, 4), out.events[2].gold], [["result", "gain", "gold", "round"], 3], "强的赢了：卡包、另给 3 金币，再进入下一回合")
 	_check(run.player.gold >= gold + 3, "金币入账")
+
+
+## 钻石（docs/design/adventure.md 第 11 节）：活着过了给钻石的回合（赢、平、输了没出局都算；在这个回合出局不算）、打赢强对手 1 个、精英 2 个（不另算强对手）、
+## 弱的不给、通关另给；跟着存档点走：输了重来再赢只给一次，存档文件里带着、读回来接着打不多算；
+## 写存档的一局结束时（通关、出局）一次加进进度存档，没结束不加（放弃的不给），不写存档的不加，调试的赢输照给
+func _test_diamonds() -> void:
+	_groups += 1
+	var none := {"progress": 0, "strong": 0, "clear": 0}
+	var run := _run(30, _rules(3, 3))
+	_field(run.player, ["erlang"])
+	run.foes[0].code = "soldier"
+	run.pick_opponent(0)
+	run.battle()
+	run.settle()
+	_same(run.diamonds, none, "赢了弱的不给")
+	# 第 2 回合（给钻石的回合）：强的输了，重来再赢：这个回合的 2 个、强对手 1 个，只给一次
+	_field(run.player, ["tiger"])
+	run.foes[1].code = "erlang / erlang"
+	run.pick_opponent(1)
+	run.battle()
+	_same(run.fight.result, "loss", "（前提）老虎打两个二郎神要输")
+	run.retry()
+	_same(run.diamonds, none, "输了、重来不给")
+	_field(run.player, ["erlang"])
+	run.foes[1].code = "soldier"
+	run.battle()
+	run.settle()
+	_same(run.diamonds, {"progress": 2, "strong": 1, "clear": 0}, "输了重来再赢：这个回合的 2 个、强对手 1 个")
+	_same(AdventureRun.from_dict(_json(run.snapshot), run.config).diamonds, run.diamonds, "存档点里带着挣到的钻石")
+	# 第 3 回合（最后一个）赢了精英：精英 2 个，不另算强对手；通关 3 个
+	run.foes[0].merge({"code": "soldier", "strong": true, "elite": "elite"}, true)
+	_field(run.player, ["erlang"])
+	run.pick_opponent(0)
+	run.battle()
+	run.settle()
+	_same([run.end, run.diamonds, run.diamond_total(), run.summary().diamonds], ["clear", {"progress": 2, "strong": 3, "clear": 3}, 8,
+		{"progress": 2, "strong": 3, "clear": 3}], "精英 2 个、通关 3 个，一共 8 个")
+	# 平了、输了没出局都算活着过了这个回合；在这个回合出局不算
+	run = _run(31, _rules(3, 3))
+	run.debug_win()
+	_field(run.player, ["soldier"])
+	run.foes[0].code = "soldier"
+	run.pick_opponent(0)
+	run.battle()
+	_same(run.fight.result, "draw", "（前提）士兵打士兵是平局")
+	run.settle()
+	_same(run.diamonds, {"progress": 2, "strong": 0, "clear": 0}, "平了算过了这个回合")
+	run = _run(32, _rules(3, 3))
+	run.debug_win()
+	run.debug_lose()
+	_same([run.player.life, run.diamonds], [2, {"progress": 2, "strong": 0, "clear": 0}], "输了没出局也算过了这个回合")
+	run = _run(32, _rules(3, 2))
+	run.debug_lose()
+	run.debug_lose()
+	_same([run.end, run.player.turn, run.diamonds], ["out", 2, none], "在这个回合出局不算")
+	# 进度存档：写存档的一局结束时才加（调试的赢输照给），不写存档的不加
+	var before := SaveData.diamonds()
+	run = _run(33, _rules(3, 1), true)
+	run.debug_win()
+	run.debug_win()
+	_same(SaveData.diamonds(), before, "没结束不加")
+	run.debug_win()
+	_same([run.end, SaveData.diamonds()], ["clear", before + 5], "通关时一次加进进度存档：第 2 回合 2 个、通关 3 个")
+	run = _run(34, _rules(3, 1))
+	for i in 3:
+		run.debug_win()
+	_same([run.end, SaveData.diamonds()], ["clear", before + 5], "不写存档的一局不加")
+	run = _run(35, _rules(4, 1), true)
+	run.debug_win()
+	run.debug_win()
+	run.debug_lose()
+	_same([run.end, SaveData.diamonds()], ["out", before + 7], "出局也加挣到的")
+	# 存档文件里带着挣到的钻石：读回来接着打完，只加一次
+	run = _run(36, _rules(3, 1), true)
+	run.debug_win()
+	run.debug_win()
+	var file: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(RunSave.path))
+	_same(JsonIO.ints(file.run.diamonds), {"progress": 2, "strong": 0, "clear": 0}, "存档文件里带着挣到的钻石")
+	var loaded := AdventureRun.from_dict(file.run, run.config)
+	loaded.persist = true
+	loaded.debug_win()
+	_same([loaded.end, SaveData.diamonds()], ["clear", before + 12], "读回来接着打完：第 2 回合 2 个、通关 3 个，只加一次")
 
 
 ## 重来：回到选定对手那一刻（阵容、金币、商店、随机数、手牌里没开的卡包都是那时的，之后的操作都没了）；

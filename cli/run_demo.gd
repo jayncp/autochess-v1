@@ -55,6 +55,8 @@ func _initialize() -> void:
 	print("每个回合：%s" % " ".join(info.results.map(func(r): return Common.RESULTS[r])))
 	print("拿到的天赋：%s" % ("；".join(info.talents.map(func(id): return TalentDB.desc(id))) if info.talents else "（没有）"))
 	print("最后的阵容：%s" % LineupCode.write(info.lineup))
+	var gems: Dictionary = info.diamonds
+	print("钻石：进度 %d、强对手 %d、通关 %d，合计 %d" % [gems.progress, gems.strong, gems.clear, run.diamond_total()])
 	if copy:
 		var same: bool = _json(copy.to_dict()) == _json(run.to_dict()) and copy.end == run.end and copy.results == run.results
 		print("中途存读：%s" % ("接着打的结果和不存读的逐项相同" if same else "不一样！"))

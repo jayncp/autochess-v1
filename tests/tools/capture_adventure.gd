@@ -245,11 +245,13 @@ func run(manager: Node) -> void:
 		run.results = ["win", "win", "win", "loss", "win", "win", "loss", "win", "draw", "win", "loss", "win", "loss", "loss"]
 		run.player.turn = 14
 		run.player.life = 0
+		run.diamonds = {"progress": 4, "strong": 3, "clear": 0}
 		if end != "out":
 			run.results = range(20).map(func(i): return "loss" if i in [3, 10] else ("draw" if i == 8 else "win"))
 			run.results[19] = "win" if end == "clear" else "loss"
 			run.player.turn = 20
 			run.player.life = 3
+			run.diamonds = {"progress": 6, "strong": 7, "clear": 3 if end == "clear" else 0}
 		manager._show_summary(run)
 		await _frames(6)
 		await runner.shot("adv_result_" + end)

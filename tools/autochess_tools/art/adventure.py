@@ -1,7 +1,7 @@
 """冒险模式的素材（docs/design/art-direction.md 3.8，照样稿 design-workspace/scripts/gen_adventure_icons.py 和 adventure.css 画）：
 
 - assets/ui/adventure/：生命（满 life_full、空 life_empty、上限被扣掉 life_sealed），回合进度的标记（普通、天赋、事件、最终对手、
-  精英，打过的回合：赢、平、输）。彩色的，直接用；
+  精英，打过的回合：赢、平、输），钻石（局外货币 diamond）。彩色的，直接用；
 - assets/ui/card/item_back.png、item_front.png：效果牌的卡面（300×420，和角色卡同大，四周各留 MARGIN）：
   back 是青紫的底和放射的光纹（画在卡图下面），front 是法术材质的外框、名字的横幅、羊皮纸的说明框、左上角的星光记号（画在卡图上面）；
 - assets/ui/items/<id>.png：不是卡包的效果牌的卡图（快速升级、初级快速升级、对着一张牌用的）：发光的圆里一个图形。卡包的卡图是仓库外画的，
@@ -80,6 +80,39 @@ def heart(
             '<circle cx="45" cy="15" r="2.2" fill="#fff" opacity=".55"/>'
         )
     body += f'<path d="{HEART}" fill="none" stroke="url(#{name}r)" stroke-width="3.2" stroke-linejoin="round"/>'
+    return svg64(body, defs)
+
+
+GEM = "M20 12H44L56 25 32 56 8 25z"
+# 钻石的刻面：左冠、台面、右冠，下面左右两块（中间那块是底色）；左上亮、右下暗
+GEM_FACETS = (
+    ("M20 12 8 25H24z", "#fff", 0.45),
+    ("M20 12H44L40 25H24z", "#fff", 0.22),
+    ("M44 12 56 25H40z", "#000", 0.08),
+    ("M8 25H24L32 56z", "#fff", 0.14),
+    ("M40 25H56L32 56z", "#000", 0.3),
+)
+GEM_LINES = "M8 25H56M24 25 20 12M40 25 44 12M24 25 32 56M40 25 32 56"
+GLINT = "M22 12.5 23.1 15.9 26.5 17 23.1 18.1 22 21.5 20.9 18.1 17.5 17 20.9 15.9z"
+
+
+def gem(name: str) -> str:
+    """钻石（局外货币）：蓝色的宝石，同宝石的心的画法：投影、黑边、渐变的填充、刻面、亮的外圈，左上一点闪光"""
+    defs = (
+        f'<linearGradient id="{name}f" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#c8f2ff"/>'
+        '<stop offset=".45" stop-color="#3fa9f5"/><stop offset="1" stop-color="#123a9c"/></linearGradient>'
+        f'<linearGradient id="{name}r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2fbff"/>'
+        '<stop offset="1" stop-color="#6f9fd8"/></linearGradient>'
+    )
+    facets = "".join(f'<path d="{d}" fill="{color}" opacity="{alpha}"/>' for d, color, alpha in GEM_FACETS)
+    body = (
+        f'<path d="{GEM}" transform="translate(0 2.5)" fill="#000" opacity=".45"/>'
+        f'<path d="{GEM}" fill="none" stroke="#04081a" stroke-width="7" stroke-linejoin="round"/>'
+        f'<path d="{GEM}" fill="url(#{name}f)"/>{facets}'
+        f'<path d="{GEM_LINES}" stroke="#fff" stroke-opacity=".45" stroke-width="1.2" fill="none"/>'
+        f'<path d="{GEM}" fill="none" stroke="url(#{name}r)" stroke-width="2.6" stroke-linejoin="round"/>'
+        f'<path d="{GLINT}" fill="#fff"/>'
+    )
     return svg64(body, defs)
 
 
@@ -163,6 +196,8 @@ ICONS64 = {
     "crown_gray": svg64(
         f'<g filter="url(#gray)">{CROWN}</g>', '<filter id="gray"><feColorMatrix type="saturate" values="0"/></filter>'
     ),
+    # 钻石（局外货币）：结算页，以后图鉴的顶栏、买皮肤
+    "diamond": gem("dm"),
 }
 
 # ---------- 效果牌的卡面（样稿 adventure.css 的 .card.effect，坐标按 300×420 的卡，边框 7） ----------

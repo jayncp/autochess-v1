@@ -3,7 +3,8 @@ extends Control
 ## 一局结束的整页（docs/design/ui.md 6.9，样稿 mockups/adventure/result_out_*.png、result_stop_*.png、result_clear_*.png），
 ## 一个页面三种样子：出局（裂开的心）、止步（最后一个回合没打赢、结束了这一局：灰的王冠、银灰的字）、通关（王冠、金色的大字、
 ## 后面一圈光芒、各块金框）。内容：四块数（回合、胜场、生命、天赋：三个座，有额外的天赋时竖线后面小一点的徽章）、每个回合的结果一条（RoundTrack，没打到的淡）、
-## 最后的阵容（头像，点一下是细看）和"阵容码"（只能导出）、"主菜单""对局记录"（有这一局的记录文件时）"再来一局"。局外货币那一行这一版不画。
+## 最后的阵容（头像，点一下是细看）和"阵容码"（只能导出）、这一局挣到的钻石（一个圆角的长条）、
+## "主菜单""对局记录"（有这一局的记录文件时）"再来一局"。
 ## 右上角齿轮（设置、返回主菜单）。
 ## 数都来自结束时的 AdventureRun（它的 summary 和回合表）。
 
@@ -91,6 +92,7 @@ func _ready() -> void:
 	track_box.add_child(track)
 	_column.add_child(track_box)
 	_column.add_child(_lineup_row(look.line))
+	_column.add_child(_diamond_row(look.line))
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 48)
@@ -184,6 +186,55 @@ func _lineup_row(line: Color) -> PanelContainer:
 	row.add_child(code)
 	block.add_child(row)
 	return block
+
+
+## 这一局挣到的钻石：钻石的图标，进度、强对手、通关三项（是 0 的不画），一道竖线后面是合计
+func _diamond_row(line: Color) -> PanelContainer:
+	var block := _block(line)
+	block.name = "Diamonds"
+	var box: StyleBoxFlat = block.get_theme_stylebox("panel")
+	box.set_corner_radius_all(30)
+	box.content_margin_left = 26
+	box.content_margin_right = 30
+	box.content_margin_top = 6
+	box.content_margin_bottom = 6
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 26)
+	row.mouse_filter = MOUSE_FILTER_IGNORE
+	var icon := TextureRect.new()
+	icon.texture = RunLook.icon_of("diamond")
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.custom_minimum_size = Vector2(44, 44)
+	icon.size_flags_vertical = SIZE_SHRINK_CENTER
+	row.add_child(icon)
+	for key in ["progress", "strong", "clear"]:
+		if info.diamonds[key] > 0:
+			row.add_child(_diamond_part("ui.adventure.diamond_" + key, info.diamonds[key], 28, "Diamond_" + key))
+	if row.get_child_count() > 1:
+		var bar := ColorRect.new()
+		bar.color = Color(UiStyle.GOLD, 0.35)
+		bar.custom_minimum_size = Vector2(1, 30)
+		bar.size_flags_vertical = SIZE_SHRINK_CENTER
+		row.add_child(bar)
+	row.add_child(_diamond_part("ui.adventure.diamond_total", run.diamond_total(), 36, "DiamondTotal"))
+	block.add_child(row)
+	return block
+
+
+## 钻石的一项：小字的名字，后面"+N"
+func _diamond_part(key: String, amount: int, font_size: int, node_name: String) -> HBoxContainer:
+	var part := HBoxContainer.new()
+	part.name = node_name
+	part.add_theme_constant_override("separation", 10)
+	part.mouse_filter = MOUSE_FILTER_IGNORE
+	var caption := UiLabel.make(tr(key), UiStyle.SERIF_HEAVY, 22, Color(1, 0.94, 0.84, 0.75))
+	caption.size_flags_vertical = SIZE_SHRINK_CENTER
+	part.add_child(caption)
+	var value := UiLabel.make("+%d" % amount, UiStyle.SANS_BOLD, font_size, Color.WHITE)
+	value.name = "Amount"
+	value.size_flags_vertical = SIZE_SHRINK_CENTER
+	part.add_child(value)
+	return part
 
 
 func _block(line: Color) -> PanelContainer:

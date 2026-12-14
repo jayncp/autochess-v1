@@ -1,5 +1,5 @@
 class_name SaveData
-## 进度存档：user://save.json，格式和升级规则见 docs/design/save-data.md。闯关的通关记录、冒险每一档难度的战绩。
+## 进度存档：user://save.json，格式和升级规则见 docs/design/save-data.md。闯关的通关记录、冒险每一档难度的战绩、钻石。
 ## 静态类，启动时 load() 一次，改了立刻保存。
 ## - 写入（JsonIO.write）：先写 .tmp，原文件改名为 .bak，再把 .tmp 改名为正式文件；写到一半出错，原来的存档还在。
 ## - 读取：正式文件读不了时用 .bak 恢复，备份也不行就从空进度开始；读不了的正式文件改名为 .broken 留着。
@@ -38,6 +38,7 @@ static func load() -> void:
 	# 以后改格式时，在这里按版本号逐级升级旧存档（现在只有版本 1）；后来加的字段，旧存档没有时用默认值
 	if not data.get("adventure") is Dictionary:
 		data["adventure"] = {}
+	data["diamonds"] = int(data.diamonds) if data.get("diamonds") is float else 0
 	_data = data
 
 
@@ -98,8 +99,21 @@ static func note_clear(difficulty: String) -> void:
 	save()
 
 
+## 有几个钻石
+static func diamonds() -> int:
+	return _data.diamonds
+
+
+## 加钻石（冒险的一局结束时）
+static func add_diamonds(amount: int) -> void:
+	if amount <= 0:
+		return
+	_data.diamonds += amount
+	save()
+
+
 static func _empty() -> Dictionary:
-	return {"version": VERSION, "levels": {}, "adventure": {}}
+	return {"version": VERSION, "levels": {}, "adventure": {}, "diamonds": 0}
 
 
 ## 读一个存档文件：不存在、不是合法的 JSON、缺版本号或关卡记录时返回 null

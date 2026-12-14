@@ -11,6 +11,12 @@
     "medium": {"life": 4, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0.25, "talent_comp": 0, "mask": ["half"]},
     "hard": {"life": 3, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0.35, "talent_comp": 0, "mask": ["equip", "order", "half"]}
   },
+  "diamonds": {
+    "progress": {"5": 2, "10": 2, "15": 2},
+    "strong": 1,
+    "elite": 2,
+    "clear": {"easy": 3, "medium": 6, "hard": 9}
+  },
   "rounds": [
     {"weak": -28.0, "strong": -20.052, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
     {"weak": -20.413, "strong": -16.892, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},

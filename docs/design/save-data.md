@@ -51,7 +51,8 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
   "adventure": {
     "easy": {"played": 5, "cleared": 2, "best": 20},
     "medium": {"played": 1, "cleared": 0, "best": 13}
-  }
+  },
+  "diamonds": 37
 }
 ```
 
@@ -65,10 +66,11 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `adventure.<id>.played` | 开了几局：开新的一局时加一（中途放弃的也算；开发模式下从对局记录接着打的也算） |
 | `adventure.<id>.cleared` | 通关几次 |
 | `adventure.<id>.best` | 最远到第几回合：每进入一个回合时更新 |
+| `diamonds` | 有几个钻石（局外货币，[adventure.md](adventure.md) 第 11 节）。冒险的一局结束时（出局、通关、止步）加上这一局挣到的；加这个字段之前的存档没有它，读的时候当 0 |
 
 - 关卡选择里已通关的关卡显示绿框和右上角的绿色对号。不做解锁，所有关卡一直都能进。
 - 设置页面的"清除闯关记录"清空 `levels`，不动设置和冒险的战绩。
-- 冒险的难度解锁不另存开关，看上一档的 `cleared`（[adventure.md](adventure.md) 第 8 节）；选难度的那一层写这一档的战绩。只有写存档的一局记（游戏里开的局；测试、机器人的统计、`just run-build` 不记），开发模式下打的局照常记。
+- 冒险的难度解锁不另存开关，看上一档的 `cleared`（[adventure.md](adventure.md) 第 8 节）；选难度的那一层写这一档的战绩。只有写存档的一局记战绩、加钻石（游戏里开的局；测试、机器人的统计、`just run-build` 不记），开发模式下打的局、用了调试操作的局照常记。
 
 ### run.json
 
@@ -88,14 +90,15 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
       "pending_events": [{"offer": ["supply", "copy"], "event": "", "steps": 0}], "event_log": [], "next_event": "", "next_talent": "", "hand": [...], ...},
     "foes": [{"code": "soldier / angel", "rating": -22.15, "kind": "built", "pack": "star_1", "gold": 0, "strong": false, "view": "all"}, {...}],
     "picked": -1, "results": ["win", "loss"], "used": ["..."],
-    "rng": {"seed": "...", "state": "..."}, "event_rng": {"seed": "...", "state": "..."}
+    "rng": {"seed": "...", "state": "..."}, "event_rng": {"seed": "...", "state": "..."},
+    "diamonds": {"progress": 2, "strong": 1, "clear": 0}
   }
 }
 ```
 
 | 字段 | 说明 |
 |---|---|
-| `version` | 文件格式的版本，现在是 3（2：去掉"第几次打这个对手"；3：对手带看法 `view`） |
+| `version` | 文件格式的版本，现在是 4（2：去掉"第几次打这个对手"；3：对手带看法 `view`；4：挣到的钻石 `diamonds`） |
 | `battle_version` | 写的时候的 `BattleSim.VERSION`：战斗规则变了，对手库的强度不再作数 |
 | `run.seed`、`run.difficulty` | 种子（字符串）和难度；读的时候按难度现读回合表、对手库、天赋和事件（`data/adventure.json`、`data/opponents.json`、`data/talents.json`、`data/events.json`）和经济规则（`data/economy.json`），三次天赋的品质顺序按种子重新抽（和开局时一样） |
 | `run.player` | 玩家的对局状态 `RunStateCodec.to_dict(玩家)`，字段见下 |
@@ -105,6 +108,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `run.used` | 这一局出现过的对手的阵容码（不再抽到） |
 | `run.rng` | 对手和卡包的抽取用的随机数（种子和状态都是字符串，64 位整数经过 JSON 会丢精度） |
 | `run.event_rng` | 事件的抽取用的随机数（同上），不占对手的 |
+| `run.diamonds` | 这一局到这个存档点挣到的钻石：`progress` 进度（活着过了给钻石的回合）、`strong` 打赢强对手和精英、`clear` 通关（[adventure.md](adventure.md) 第 11 节）。每次结算时加，一局结束时合计加进 `save.json` 的 `diamonds`；跟着存档点走，重来、读档不会多算 |
 
 `run.player` 的字段（`RunState.VERSION` 现在是 8）：
 
@@ -179,7 +183,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 2. 改了已有字段的含义或结构时 `VERSION` 加 1，在 `SaveData.load()` 里按版本号逐级升级旧存档（1 → 2 → 3），下次保存时写成新版本。现在只有版本 1，还没有升级代码。`run.json` 不升级：`RunSave.VERSION` 或 `RunState.VERSION` 加 1 之后，旧格式的一局直接作废（`old`，见上面）。
 3. 更新本文档的字段表，测试里加旧版本升级的用例。
 
-以后可能要存的：局外货币和解锁的天赋（进 `save.json`）。到时再定。
+以后要存的（进 `save.json`）：有的皮肤、每张卡用着的皮肤（[../plans/diamonds-skins.md](../plans/diamonds-skins.md) 第 3.3 节，做皮肤时加）。
 
 ## 5. 对局记录
 
@@ -201,7 +205,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 ```json
 {
   "header": {
-    "format": 7, "game_version": "0.2.0", "battle_version": 12, "state_version": 8,
+    "format": 8, "game_version": "0.2.0", "battle_version": 12, "state_version": 8,
     "content": [{"name": "base", "version": "0.2.0", "fingerprint": "31c57d96f3604fdc"}],
     "mode": "adventure", "started": "2026-12-10T21:02:11", "ended": "2026-12-10T21:35:40",
     "seed": "123", "difficulty": "easy", "end": "clear", "platform": "pc", "debug": false, "from": {}, "built": ""
@@ -214,7 +218,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
       "at_start": {"gold": 4, "level": 1, "xp": 0, "life": 5}, "at_battle": {"gold": 0, "level": 1, "xp": 0, "life": 5},
       "lineup": [{"card": "tiger", "equip": "", "tags": [{"kind": "strength", "amount": 5, "source": "t139"}], "equip_tags": []}, {"...": "..."}], "talents": [], "packs": [{"item": "star_2", "card": "porcupine"}],
       "event": {"offer": [], "event": "", "end": "", "steps": 0},
-      "start": {"seed": "123", "difficulty": "easy", "player": {"...": "..."}, "foes": ["..."], "picked": -1, "results": [], "used": [], "rng": {}},
+      "start": {"seed": "123", "difficulty": "easy", "player": {"...": "..."}, "foes": ["..."], "picked": -1, "results": [], "used": [], "rng": {}, "diamonds": {}},
       "ops": [
         {"op": "buy", "args": [1], "card": "tiger"},
         {"op": "drop", "args": [["hand", 0], ["lineup", 0]], "card": "tiger"},
@@ -230,7 +234,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 | 字段 | 说明 |
 |---|---|
-| `format` | 记录格式的版本，现在是 7。只读这个格式的记录，别的格式的见下面"版本" |
+| `format` | 记录格式的版本，现在是 8（8：回合开始时的状态 `start` 带挣到的钻石）。只读这个格式的记录，别的格式的见下面"版本" |
 | `game_version` | 开始记的时候游戏的版本（项目设置里的 `application/config/version`） |
 | `battle_version`、`state_version` | `BattleSim.VERSION`、`RunState.VERSION`。一局中途不会变（变了 `run.json` 读不了） |
 | `content` | 内容来源，一项一个：名字、版本、数据的指纹。现在只有 `base`（游戏自带的数据）；以后有模组就多几项 |

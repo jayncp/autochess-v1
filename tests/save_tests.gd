@@ -1,5 +1,5 @@
 extends RefCounted
-## 设置和进度存档：读写往返、不合法的值、备份恢复、新版本只读、后来加的字段、冒险的战绩。
+## 设置和进度存档：读写往返、不合法的值、备份恢复、新版本只读、后来加的字段、冒险的战绩、钻石。
 ## 由 run_tests.gd 调用；设置、进度的文件是入口设好的这个进程的临时目录里的，做完清空目录、读回默认。
 
 const TestFiles := preload("res://tests/test_files.gd")
@@ -60,15 +60,16 @@ func run() -> Array[String]:
 	SaveData.mark_cleared("tiger_gale")
 	SaveData.clear_levels()
 	SaveData.note_run_start("easy", 1)
+	SaveData.add_diamonds(3)
 	if FileAccess.get_file_as_string(path) != newer:
 		fail.call("newer", "新版本的存档不应被改写")
 
-	# 没有冒险的战绩（加这个字段之前的存档）：照常读，战绩是空的；战绩：开局、进入回合（比最远的远才写）、通关
+	# 没有冒险的战绩、钻石（加这两个字段之前的存档）：照常读，战绩是空的、钻石是 0；战绩：开局、进入回合（比最远的远才写）、通关
 	TestFiles.write(path, "{\"version\": 1, \"levels\": {\"boar_rush\": {\"cleared\": true}}}")
 	SaveData.load()
 	var zero := {"played": 0, "cleared": 0, "best": 0}
-	if SaveData.notice or not SaveData.is_cleared("boar_rush") or SaveData.adventure_stats("easy") != zero:
-		fail.call("missing", "没有冒险的战绩时照常读、通关记录还在、战绩是空的，通知 %s" % SaveData.notice)
+	if SaveData.notice or not SaveData.is_cleared("boar_rush") or SaveData.adventure_stats("easy") != zero or SaveData.diamonds() != 0:
+		fail.call("missing", "没有冒险的战绩、钻石时照常读、通关记录还在、战绩是空的、钻石是 0，通知 %s" % SaveData.notice)
 	SaveData.note_run_start("easy", 1)
 	SaveData.note_turn("easy", 6)
 	SaveData.note_run_start("easy", 1)
@@ -80,10 +81,20 @@ func run() -> Array[String]:
 	if stats != [{"played": 2, "cleared": 1, "best": 6}, {"played": 1, "cleared": 0, "best": 9}, zero, SaveData.VERSION]:
 		fail.call("adventure", "战绩应是简单 2 局 1 通关最远 6、困难 1 局最远 9、中等没打过，版本不变，实际 %s" % [stats])
 
+	# 钻石：加了写进存档（加 0 不写），读回来一样，版本不变
+	SaveData.add_diamonds(7)
+	SaveData.add_diamonds(4)
+	var written := FileAccess.get_file_as_string(path)
+	SaveData.add_diamonds(0)
+	SaveData.load()
+	var gems := [SaveData.diamonds(), int(_read_json(path).diamonds), int(_read_json(path).version), FileAccess.get_file_as_string(path) == written]
+	if gems != [11, 11, SaveData.VERSION, true]:
+		fail.call("diamonds", "钻石应是 11、写进存档、版本不变、加 0 不写，实际 %s" % [gems])
+
 	TestFiles.reset()
 	GameSettings.load()
 	SaveData.load()
-	print("存档测试：8 组")
+	print("存档测试：9 组")
 	return failures
 
 
