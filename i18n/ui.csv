@@ -21,6 +21,10 @@ ui.menu.multi,多人模式
 ui.menu.book,图鉴模式
 ui.menu.settings,设置
 ui.menu.locked,未开放
+ui.welcome.title,欢迎来到牛马自走棋
+ui.welcome.close,关闭
+ui.welcome.never,不再弹出
+ui.welcome.text,第一次玩，先去[b]单人模式 → 闯关[/b]，把十关[b]教学关[/b]从头打一遍：每一关讲一点规则，打完就会了。\n然后去[b]单人模式 → 冒险[/b]：从第 1 回合打起，买牌、摆阵、选天赋，一直打到通关。\n冒险打到一定进度、教学关第一次通关都给[b]钻石[/b]。在[b]图鉴[/b]里用钻石换卡牌的皮肤，通关也会送皮肤。\n这段话以后可以在[b]设置[/b]里再看。
 ui.game_menu.title,菜单
 ui.game_menu.continue,继续
 ui.board.enemy,对方
@@ -159,9 +163,12 @@ ui.detail.skin_buy_text,花 %d 钻石
 ui.detail.skin_debug_give,解锁
 ui.detail.skin_debug_take,收回
 ui.settings.title,设置
-ui.settings.battle,战斗
+ui.settings.game,游戏
 ui.settings.speed,默认速度
 ui.settings.speed_hint,每场战斗开始时的速度，战斗中可以临时切换
+ui.settings.welcome,新手指引
+ui.settings.welcome_hint,打开游戏时弹出的那段说明，选过“不再弹出”也能在这里再看
+ui.settings.welcome_open,查看
 ui.settings.save,存档
 ui.settings.location,存档位置
 ui.settings.location_hint,设置和闯关记录都存在这个文件夹里

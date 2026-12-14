@@ -1,6 +1,6 @@
 class_name SettingsScene
 extends Control
-## 设置：默认速度、存档位置、清除闯关记录、开发模式（docs/design/ui.md 6.7），最下面一行是游戏的版本号。
+## 设置：默认速度、存档位置、清除闯关记录、再看首次打开的对话框、开发模式（docs/design/ui.md 6.7），最下面一行是游戏的版本号。
 ## 改了立刻生效、立刻保存，没有"保存"按钮。
 ## 默认速度在开战时读（见 GameSettings）；紧凑模式不在这里，在齿轮菜单里。
 ## 两种打开方式，内容相同：从主菜单进是一个页面（背景用主菜单的，压暗）；从齿轮菜单进是盖在当前页面上面的一层（open_overlay，
@@ -78,6 +78,11 @@ func open_folder() -> void:
 	OS.shell_show_in_file_manager(OS.get_user_data_dir())
 
 
+## "查看"：再打开首次打开的对话框（和启动时弹的一样，"不再弹出"照样记进设置）
+func open_welcome() -> WelcomeDialog:
+	return WelcomeDialog.open(self)
+
+
 ## "清除闯关记录"：确认后清除
 func clear_records() -> void:
 	var dialog := Dialog.confirm(self, tr("ui.settings.clear"), tr("ui.settings.clear_text"))
@@ -119,7 +124,11 @@ func _build() -> void:
 		button.pressed.connect(set_speed.bind(speed))
 		speeds.add_child(button)
 		_speed_buttons[speed] = button
-	_group("ui.settings.battle", [_row("ui.settings.speed", _hint("ui.settings.speed_hint"), speeds)])
+	# 再看首次打开的对话框：放在第一组里，不单开一组（单开一组页面太高，手机上最下面的版本号进了安全区）
+	var welcome := _button("ui.settings.welcome_open", open_welcome)
+	welcome.name = "Welcome"
+	_group("ui.settings.game", [_row("ui.settings.speed", _hint("ui.settings.speed_hint"), speeds),
+		_row("ui.settings.welcome", _hint("ui.settings.welcome_hint"), welcome)])
 
 	# 存档位置：路径框可以选中复制；PC 上还有"复制路径""打开文件夹"
 	var location := VBoxContainer.new()

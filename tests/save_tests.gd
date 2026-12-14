@@ -1,5 +1,5 @@
 extends RefCounted
-## 设置和进度存档：读写往返、不合法的值、备份恢复、新版本只读、后来加的字段、冒险的战绩、钻石；
+## 设置和进度存档：读写往返、不合法的值、旧的设置文件、备份恢复、新版本只读、后来加的字段、冒险的战绩、钻石；
 ## 关卡：拿掉了的关卡的记录读的时候丢掉，教学关按顺序解锁（开发模式下都能打），第一次通关给钻石（清除闯关记录之后再通关不给）。
 ## 由 run_tests.gd 调用；设置、进度的文件是入口设好的这个进程的临时目录里的，做完清空目录、读回默认。
 
@@ -13,14 +13,23 @@ func run() -> Array[String]:
 	GameSettings.speed = 0.5
 	GameSettings.compact = true
 	GameSettings.dev_mode = true
+	GameSettings.hide_welcome = true
 	GameSettings.save()
 	GameSettings.load()
-	if GameSettings.speed != 0.5 or not GameSettings.compact or not GameSettings.dev_mode:
-		fail.call("settings", "读写往返应是 0.5×、打开、打开，实际 %s×、%s、%s" % [GameSettings.speed, GameSettings.compact, GameSettings.dev_mode])
-	TestFiles.write(GameSettings.path, "[battle]\nspeed=3\n[board]\ncompact=\"yes\"\n[dev]\ndev_mode=1\n")
+	var loaded := [GameSettings.speed, GameSettings.compact, GameSettings.dev_mode, GameSettings.hide_welcome]
+	if loaded != [0.5, true, true, true]:
+		fail.call("settings", "读写往返应是 0.5×、打开、打开、不再弹出，实际 %s" % [loaded])
+	TestFiles.write(GameSettings.path, "[battle]\nspeed=3\n[board]\ncompact=\"yes\"\n[dev]\ndev_mode=1\n[welcome]\nhide=\"yes\"\n")
 	GameSettings.load()
-	if GameSettings.speed != 1.0 or GameSettings.compact or GameSettings.dev_mode:
-		fail.call("settings", "不合法的值应该用默认值，实际 %s×、%s、%s" % [GameSettings.speed, GameSettings.compact, GameSettings.dev_mode])
+	loaded = [GameSettings.speed, GameSettings.compact, GameSettings.dev_mode, GameSettings.hide_welcome]
+	if loaded != [1.0, false, false, false]:
+		fail.call("settings", "不合法的值应该用默认值，实际 %s" % [loaded])
+	# 旧的设置文件没有首次打开的对话框那一项：当作没选过"不再弹出"
+	TestFiles.write(GameSettings.path, "[battle]\nspeed=2.0\n[board]\ncompact=true\n[dev]\ndev_mode=true\n")
+	GameSettings.load()
+	loaded = [GameSettings.speed, GameSettings.compact, GameSettings.dev_mode, GameSettings.hide_welcome]
+	if loaded != [2.0, true, true, false]:
+		fail.call("settings", "旧的设置文件应照常读、没选过不再弹出，实际 %s" % [loaded])
 
 	var path := SaveData.path
 	SaveData.load()
