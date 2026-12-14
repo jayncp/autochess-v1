@@ -1,9 +1,10 @@
 class_name GameSettings
-## 玩家设置：默认速度、紧凑模式、开发模式。存在 user://settings.cfg（ConfigFile 文本），改了立刻保存。
+## 玩家设置：默认速度、紧凑模式、开发模式、首次打开的对话框选没选"不再弹出"。存在 user://settings.cfg（ConfigFile 文本），改了立刻保存。
 ## 静态类，启动时 load() 一次。缺的项用默认值，不认识的项和不合法的值忽略。
 ## 速度是默认值，每场开战时读，战斗中临时切的不写回；紧凑模式只有一个值（齿轮菜单里切），闯关布阵、科研模式、战斗共用。
 ## 开发模式（docs/design/ui.md 6.7）：默认关，设置页面里切；开着时才有调试的入口（冒险的调试控制台、对局记录的
 ## "从这里开始""接着打"）。要不要显示调试的入口只问 dev_mode；测试、截图脚本里要用调试入口的地方自己打开它。
+## hide_welcome：首次打开的对话框（WelcomeDialog）里选了"不再弹出"；旧的设置文件没有这一项，当作没选过。
 
 ## 战斗速度：战斗中的速度按钮按这个顺序循环，设置里的默认速度也从这里选
 const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 5.0, 20.0]
@@ -13,12 +14,14 @@ static var path := "user://settings.cfg"
 static var speed := 1.0
 static var compact := false
 static var dev_mode := false
+static var hide_welcome := false
 
 
 static func load() -> void:
 	speed = 1.0
 	compact = false
 	dev_mode = false
+	hide_welcome = false
 	var file := ConfigFile.new()
 	if file.load(path) != OK:
 		return
@@ -31,6 +34,9 @@ static func load() -> void:
 	var saved_dev = file.get_value("dev", "dev_mode", dev_mode)
 	if saved_dev is bool:
 		dev_mode = saved_dev
+	var saved_welcome = file.get_value("welcome", "hide", hide_welcome)
+	if saved_welcome is bool:
+		hide_welcome = saved_welcome
 
 
 static func save() -> void:
@@ -38,5 +44,6 @@ static func save() -> void:
 	file.set_value("battle", "speed", speed)
 	file.set_value("board", "compact", compact)
 	file.set_value("dev", "dev_mode", dev_mode)
+	file.set_value("welcome", "hide", hide_welcome)
 	if file.save(path) != OK:
 		push_warning("设置保存失败：%s" % path)
