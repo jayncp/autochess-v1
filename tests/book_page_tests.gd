@@ -1,6 +1,7 @@
 extends "res://tests/page_harness.gd"
 ## 图鉴的冒烟检查：筛选、排序、搜索、觉醒的切换、点卡放大；快看（长按、悬停、Shift 换形态）；细看面板（组成、看单张、按钮、关闭、
-## 原版和觉醒后的切换、未知的牌）。由 smoke_tests.gd 的冒烟流程调用。
+## 原版和觉醒后的切换、未知的牌）；皮肤（分区、筛选、细看里切皮肤、买、换上、钻石不够、要条件，别的页面不放切换）。
+## 由 smoke_tests.gd 的冒烟流程调用。
 
 
 func run_all(manager: Node) -> void:
@@ -10,6 +11,7 @@ func run_all(manager: Node) -> void:
 	_check_book(manager.current_scene)
 	await _check_peek(manager.current_scene._peek)
 	await _check_detail(manager.current_scene)
+	await _check_skins(manager.current_scene)
 	var book_menu: GameMenu = manager.current_scene.open_menu()
 	var book_items: Array = book_menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
 	if book_items != ["ui.game_menu.continue", "ui.menu.settings", "ui.common.back"]:
@@ -18,6 +20,109 @@ func run_all(manager: Node) -> void:
 	await _frames(2)
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
+
+
+## 皮肤：有 25 钻石、一张皮肤都没有。皮肤分区（网格、侧栏只有品质和有没有、没有搜索和觉醒）、筛选；细看里停在点的那张，
+## 箭头切（绕回去）；买（先确认，取消不买）、买了不自动换上、"使用"、卡牌分区的卡图跟着换；钻石不够时灰着；要条件的写条件；
+## 从卡牌分区点开停在用着的那张；没有皮肤的卡、别的页面打开的没有切换
+func _check_skins(book: Node) -> void:
+	var fail := func(text: String) -> void: failures.append("[smoke-skin] " + text)
+	SaveData.add_diamonds(25 - SaveData.diamonds())
+	book._on_skins_changed()
+	book.set_tab("skins")
+	await _frames(1)
+	var tiles: Dictionary = book._skin_cells
+	if book.shown_skins.size() != SkinDB.all().size() or not book.get_node("SkinScroll").visible or book.get_node("Scroll").visible:
+		fail.call("皮肤分区应列出全部 %d 张皮肤、换成皮肤的网格" % SkinDB.all().size())
+	if book.get_node("%Search").visible or book.awakened_toggle.visible or book.get_node("%Sort").visible:
+		fail.call("皮肤分区不应有搜索、觉醒、排序")
+	if not tiles.values().all(func(t): return t.is_locked()) or book._diamonds.text != "25":
+		fail.call("一张都没有时都压暗、有锁；顶栏钻石 25，实际 %s" % book._diamonds.text)
+	book.toggle_filter("qualities", "epic")
+	var epic: int = book.shown_skins.size()
+	book.toggle_filter("owned", "owned")
+	var owned_epic: int = book.shown_skins.size()
+	book.reset_filters()
+	if [epic, owned_epic, book.shown_skins.size()] != [3, 0, SkinDB.all().size()]:
+		fail.call("筛选：史诗 3 张、史诗且有了 0 张、重置后全部，实际 %s" % [[epic, owned_epic, book.shown_skins.size()]])
+	# 点一格：停在这张；箭头切、绕回去
+	tiles["tiger.girl"].tapped.emit()
+	await _frames(1)
+	var detail: CardDetail = _detail_of(book)
+	if detail == null or detail.shown_skin() != "tiger.girl" or detail.skins != ["", "tiger.girl"] or detail._big.skin != "tiger.girl":
+		fail.call("点老虎-娘化应打开老虎的细看、停在这张皮肤上")
+		return
+	detail.find_child("SkinNext", true, false).pressed.emit()
+	var wrapped := [detail.shown_skin(), detail._big.skin, _action_text(detail)]
+	detail.find_child("SkinPrev", true, false).pressed.emit()
+	if wrapped != ["", "", "ui.detail.skin_using"] or detail.shown_skin() != "tiger.girl":
+		fail.call("箭头切皮肤、到头绕回原版（原版用着：使用中），实际 %s" % [wrapped])
+	# 买：确认一次，取消不买；确定扣钻石、有了、不自动换上
+	var buy: UiButton = detail.find_child("SkinAction", true, false).get_child(0)
+	if buy.text != "20" or buy.disabled:
+		fail.call("能买的皮肤：按钮是价格 20、能按，实际 %s" % buy.text)
+	buy.pressed.emit()
+	await _frames(1)
+	var confirm: Dialog = detail.find_children("*", "Dialog", true, false)[0] if detail.find_children("*", "Dialog", true, false) else null
+	if confirm == null:
+		fail.call("买皮肤应先确认")
+		detail.close()
+		return
+	confirm.close()
+	await _frames(1)
+	if SkinDB.owns("tiger.girl") or SaveData.diamonds() != 25:
+		fail.call("取消不应买")
+	detail.find_child("SkinAction", true, false).get_child(0).pressed.emit()
+	await _frames(1)
+	detail.find_children("*", "Dialog", true, false)[0].closed.emit(true)
+	await _frames(1)
+	if not SkinDB.owns("tiger.girl") or SaveData.diamonds() != 5 or SkinDB.using("tiger") != "" or _action_text(detail) != "ui.detail.skin_use":
+		fail.call("买了：钻石 5、有了、没换上，按钮变成使用；实际钻石 %d" % SaveData.diamonds())
+	if tiles["tiger.girl"].is_locked() or book._diamonds.text != "5":
+		fail.call("买了之后格子不再压暗、顶栏钻石 5")
+	# 使用：换上，卡牌分区的老虎跟着换
+	detail.find_child("SkinAction", true, false).get_child(0).pressed.emit()
+	await _frames(1)
+	var cell_art: String = book._cells["tiger"].get_child(0).art_texture("tiger").resource_path
+	if SkinDB.using("tiger") != "tiger.girl" or _action_text(detail) != "ui.detail.skin_using" or cell_art != SkinDB.art_path("tiger.girl"):
+		fail.call("使用：换上、按钮变成使用中、卡牌分区的老虎用皮肤的图")
+	detail.close()
+	# 钻石不够：灰着；要条件：一行条件
+	detail = book.open_skin("soldier.girl")
+	if not detail.find_child("SkinAction", true, false).get_child(0).disabled:
+		fail.call("钻石不够时买的按钮应灰着")
+	detail.close()
+	detail = book.open_skin("erlang.ink")
+	var unlock: Label = detail.find_child("Unlock", true, false)
+	if unlock == null or unlock.text != SkinTile.unlock_text("erlang.ink") or not "中等" in unlock.text:
+		fail.call("要条件的皮肤应写条件（中等难度第一次通关）")
+	detail.close()
+	# 从卡牌分区点开：停在用着的那张；没有皮肤的卡、别的页面没有切换
+	book.set_tab("cards")
+	detail = book.open_detail("tiger")
+	if detail.shown_skin() != "tiger.girl":
+		fail.call("从卡牌分区点开应停在用着的皮肤")
+	detail.close()
+	detail = book.open_detail("porcupine")
+	var plain := CardDetail.open(book, "tiger", "")
+	if detail.has_skins() or plain.has_skins() or plain.find_child("SkinNext", true, false) != null or plain._big.skin != null:
+		fail.call("没有皮肤的卡、别的页面打开的细看不应有切换")
+	detail.close()
+	plain.close()
+	SkinDB.use("tiger", "")
+	book._on_skins_changed()
+	await _frames(1)
+
+
+func _detail_of(page: Node) -> CardDetail:
+	var found := page.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
+	return found[-1] if found else null
+
+
+## 细看面板右下角皮肤的按钮的字（要条件的是 ""）
+func _action_text(detail: CardDetail) -> String:
+	var first: Control = detail.find_child("SkinAction", true, false).get_child(0)
+	return first.text if first is UiButton else ""
 
 
 ## 图鉴的筛选：组内满足任一，组间同时满足；排序；点卡放大

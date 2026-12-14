@@ -166,16 +166,18 @@ func _open_adventure(note := "") -> void:
 	page.run_over.connect(func():
 		var run := AdventureRun.current
 		AdventureRun.current = null
-		_show_summary(run))
+		_show_summary(run, SkinDB.grant()))
 	_switch(page)
 	if note:
 		Dialog.notice(page, tr("ui.dialog.hint"), note)
 
 
-## 一局结束的结算页（出局、止步、通关）：主菜单，或者再来一局（选难度）
-func _show_summary(run: AdventureRun) -> void:
-	var page := RunSummary.create(run, _record_of(run))
+## 一局结束的结算页（出局、止步、通关）：主菜单，或者再来一局（选难度）；new_skins 是这一局结束时按条件新拿到的皮肤（先弹提示，
+## 去图鉴看看）。从对局记录返回时不再弹
+func _show_summary(run: AdventureRun, new_skins := []) -> void:
+	var page := RunSummary.create(run, _record_of(run), new_skins)
 	page.to_menu.connect(load_menu_scene)
+	page.to_book.connect(_on_to_book_mode)
 	page.again.connect(func(): _start_adventure(page))
 	page.to_record.connect(func(): _show_record(page.record_path, _show_summary.bind(run)))
 	_switch(page)
@@ -189,10 +191,14 @@ func _record_of(run: AdventureRun) -> String:
 	return path if RunRecord.read(path).header.seed == str(run.config.rng_seed) else ""
 
 
-func _on_to_book_mode() -> void:
+## 图鉴；skin 不为空时（结算页的"去图鉴看看"）切到皮肤分区、打开这张皮肤的细看
+func _on_to_book_mode(skin := "") -> void:
 	var book := BOOK.instantiate()
 	book.back_to_menu.connect(load_menu_scene)
 	_switch(book)
+	if skin:
+		book.set_tab("skins")
+		book.open_skin(skin)
 
 
 func _on_to_settings() -> void:

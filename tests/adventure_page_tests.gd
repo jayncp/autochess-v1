@@ -63,7 +63,32 @@ func run_all(manager_: Node) -> void:
 	await _check_save_quit()
 	await _check_out()
 	await _check_clear()
+	await _check_skin_gain()
 	RunSave.clear()
+
+
+## 获得皮肤的提示：结算页上弹出这张皮肤（SkinTile），"去图鉴看看"进图鉴的皮肤分区、打开这张皮肤的细看
+func _check_skin_gain() -> void:
+	var finished := AdventureRun.start(SEED, "easy", false)
+	finished.end = "clear"
+	manager._show_summary(finished, ["phoenix.ink"])
+	await _frames(2)
+	var gains: Array = manager.current_scene.find_children("*", "SkinGain", true, false)
+	var tiles: Array = gains[0].find_children("*", "SkinTile", true, false) if gains else []
+	if tiles.size() != 1 or tiles[0].skin_id != "phoenix.ink":
+		_fail("获得皮肤的提示应有九天玄凤-国风墨韵这一张")
+		return
+	gains[0].find_child("ToBook", true, false).pressed.emit()
+	await _frames(2)
+	var book: Node = manager.current_scene
+	var details: Array = book.find_children("*", "CardDetail", true, false) if book else []
+	if book == null or book.get("tab") != "skins" or details.size() != 1 or details[0].shown_skin() != "phoenix.ink":
+		_fail("去图鉴看看：应进图鉴的皮肤分区、打开九天玄凤的细看停在这张皮肤上")
+	for detail in details:
+		detail.free()
+	AdventureRun.current = null
+	manager.load_menu_scene()
+	await _frames(2)
 
 
 ## 选难度的一层：三块按先后；中等、困难锁着（暗着、写怎么解锁、点了不选）；简单通关过一次中等就能选，开发模式下都能选；
@@ -996,6 +1021,7 @@ func _check_clear() -> void:
 	if not summary is RunSummary:
 		return
 	var gems := SaveData.diamonds()
+	var first_clear := not SkinDB.owns("phoenix.ink")
 	seed(SEED)
 	summary.find_child("Again", true, false).pressed.emit()
 	await _frames(1)
@@ -1024,6 +1050,14 @@ func _check_clear() -> void:
 	var got := [summary.info.diamonds, parts, total.text if total else "", SaveData.diamonds() - gems]
 	if got != [{"progress": 0, "strong": 0, "clear": 3}, ["clear"], "+3", 3]:
 		_fail("通关的结算页：钻石应只有通关 3 个、只画这一项、合计 +3、加进进度存档，实际 %s" % [got])
+	# 第一次通关简单：发九天玄凤-国风墨韵（不自动换上），结算页先弹获得皮肤的提示；关掉接着看结算页
+	var gains: Array = summary.find_children("*", "SkinGain", true, false)
+	var expected: Array = ["phoenix.ink"] if first_clear else []
+	if summary.new_skins != expected or gains.size() != expected.size() or not SkinDB.owns("phoenix.ink") or SkinDB.using("phoenix") != "":
+		_fail("通关简单：第一次应发九天玄凤-国风墨韵、弹一次提示、不自动换上，实际 %s" % [summary.new_skins])
+	for gain in gains:
+		gain.close()
+	await _frames(1)
 	# 最后的阵容的头像：点一下是细看，带着加成的标签（二郎神战斗力 +5）
 	var units: Array = _units_in(summary)
 	var detail: CardDetail = _tap_unit(units[0], summary) if units else null

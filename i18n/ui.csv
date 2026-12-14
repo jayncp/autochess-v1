@@ -123,6 +123,12 @@ ui.book.sort_no,排序：序号
 ui.book.sort_star,排序：星级
 ui.book.sort_strength,排序：战斗力
 ui.book.reset,重置筛选
+ui.book.cards,卡牌
+ui.book.skins,皮肤
+ui.book.quality,品质
+ui.book.owned,拥有
+ui.book.owned_yes,已拥有
+ui.book.owned_no,未拥有
 ui.detail.composition,组成
 ui.detail.drill_hint,点小卡看单张
 ui.detail.glossary,说明
@@ -140,6 +146,12 @@ ui.detail.arrow,%s → %s
 ui.detail.strength,战斗力
 ui.detail.meta_pack,卡包
 ui.detail.meta_item,效果牌
+ui.detail.skin_index,%d / %d
+ui.detail.skin_use,使用
+ui.detail.skin_using,使用中
+ui.detail.skin_buy,购买
+ui.detail.skin_buy_title,买下「%s」？
+ui.detail.skin_buy_text,花 %d 钻石
 ui.settings.title,设置
 ui.settings.battle,战斗
 ui.settings.speed,默认速度
@@ -298,6 +310,8 @@ ui.adventure.diamond_progress,进度
 ui.adventure.diamond_strong,强对手
 ui.adventure.diamond_clear,通关
 ui.adventure.diamond_total,合计
+ui.skin_gain.title,获得皮肤
+ui.skin_gain.to_book,去图鉴看看
 ui.adventure.lineup_code,阵容码
 ui.adventure.main_menu,主菜单
 ui.adventure.again,再来一局

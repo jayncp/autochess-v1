@@ -1,6 +1,7 @@
 extends "res://tests/page_harness.gd"
 ## 截图（capture.gd 调用）：卡牌一览（cards_*，缩放 1，和样稿 cards.html 的几页对应）：星级、构筑阶段、3★–5★、角色加装备和战斗中、
-## 多种族和紧凑卡、未知的牌、觉醒牌、加成的标签，对着目标用的效果牌、成长装备。演示用的卡（测试角色、测试装备）只在截图时加入。
+## 多种族和紧凑卡、未知的牌、觉醒牌、加成的标签，对着目标用的效果牌、成长装备，皮肤（cards_skins*：每张和原版并排）。
+## 演示用的卡（测试角色、测试装备）只在截图时加入。
 
 
 func run(_manager: Node) -> void:
@@ -81,6 +82,30 @@ func run(_manager: Node) -> void:
 	var gears := [{"equip": "growth_gear_1"}, {"equip": "growth_gear_2"}, {"card": "holy_lion", "caption": "圣狮"},
 		{"card": "holy_lion", "equip": "growth_gear_2", "caption": "圣狮带成长装备 II：特殊技能被盖掉"}]
 	await _card_page("cards_growth", [["成长装备（衍生卡，没有卡图时显示图标）", gears]])
+	await _card_page("cards_skins", skin_rows(["ink", "uniform"]))
+	await _card_page("cards_skins_girl", skin_rows(["girl"]))
+
+
+## 皮肤（cards_skins*）：这几个系列的每张皮肤和原版并排；国风墨韵另有觉醒牌、紧凑卡
+static func skin_rows(series: Array) -> Array:
+	var ids := SkinDB.all().keys().filter(func(id): return SkinDB.skin(id).series in series)
+	var skin := func(id: String, extra := {}) -> Dictionary:
+		return {"card": SkinDB.skin(id).card, "skin": id, "scale": 0.75, "caption": SkinDB.full_name(id)}.merged(extra)
+	var original := func(id: String) -> Dictionary:
+		return {"card": SkinDB.skin(id).card, "skin": "", "scale": 0.75, "caption": "原版"}
+	if "girl" in series:
+		return [["娘化（普通）", ids.map(func(id): return skin.call(id))], ["原版", ids.map(original)]]
+	var ink := ids.filter(func(id): return SkinDB.skin(id).series == "ink")
+	var pairs := []
+	for id in ink:
+		pairs.append_array([original.call(id), skin.call(id)])
+	var more := []
+	for id in ids.filter(func(id): return SkinDB.skin(id).series == "uniform"):
+		more.append_array([original.call(id), skin.call(id)])
+	more.append(skin.call("monkey_king.ink", {"card": CardDB.awakened_id("monkey_king"), "caption": "觉醒牌"}))
+	for id in ink:
+		more.append(skin.call(id, {"compact": true, "caption": "紧凑卡"}))
+	return [["国风墨韵（史诗）", pairs], ["校服（精良）、觉醒牌、紧凑卡", more]]
 
 
 ## 加成的标签（docs/design/art-direction.md 3.3）：和印的不一样的数都是紫色（标签加的、千机之匣乘的）；
@@ -168,7 +193,8 @@ func _card_page(name: String, rows: Array) -> void:
 	page.free()
 
 
-## 一张卡加说明文字；spec 见 _card_pages（star、races 临时覆盖卡牌数据，live 是战斗实时状态，scale 是缩放，portrait 是 [角色, 装备] 的头像）
+## 一张卡加说明文字；spec 见 _card_pages（star、races 临时覆盖卡牌数据，live 是战斗实时状态，scale 是缩放，portrait 是 [角色, 装备] 的头像，
+## skin 是指定的皮肤（"" 是原版））
 func _card_cell(spec: Dictionary) -> Control:
 	if spec.has("portrait"):
 		var unit := VBoxContainer.new()
@@ -186,6 +212,8 @@ func _card_cell(spec: Dictionary) -> Control:
 	var face := CardFace.new()
 	face.display_scale = spec.get("scale", 1.0)
 	face.compact = spec.get("compact", false)
+	if spec.has("skin"):
+		face.skin = spec.skin
 	if spec.has("star") or spec.has("races"):
 		var original := CardDB.card(spec.get("card", spec.get("equip")))
 		var data := original.duplicate(true)

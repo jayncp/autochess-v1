@@ -238,6 +238,7 @@ func run(manager: Node) -> void:
 	await _adventure_battle(manager, "final", [["soldier", ""]], 1)
 	await _bonus_shots(manager)
 	await _target_item_shots(manager)
+	await _skin_shots(manager)
 	# 结算页
 	for end in ["out", "stop", "clear"]:
 		run = await mockup_run(manager)
@@ -257,6 +258,13 @@ func run(manager: Node) -> void:
 		await runner.shot("adv_result_" + end)
 		if global_var.touch and end == "out":
 			await runner.safe_shot(manager.current_scene, "adv_safe_result_out")
+	# 第一次通关简单：结算页上先弹获得皮肤的提示
+	SaveData.add_skins(["phoenix.ink"])
+	manager._show_summary(run, ["phoenix.ink"])
+	await _frames(6)
+	await runner.shot("adv_skin_gain")
+	if global_var.touch:
+		await runner.safe_shot(manager.current_scene, "adv_safe_skin_gain")
 	# 单人模式的选择框：没有正在进行的一局、能继续（和放弃的确认）、不能继续
 	AdventureRun.current = null
 	RunSave.clear()
@@ -355,6 +363,31 @@ func mockup_run(manager: Node, items: Array = [], lineup: Array = []) -> Adventu
 	manager._open_adventure()
 	await _frames(8)
 	return run
+
+
+## 换了皮肤之后（docs/design/ui.md 6.3）：商店、手牌、场上和战斗里的牌，对手的同名卡，都是用着的皮肤（老虎、士兵、小精灵-娘化，
+## 二郎真君-国风墨韵）；截完换回原版
+func _skin_shots(manager: Node) -> void:
+	var used := ["tiger.girl", "soldier.girl", "pixie.girl", "erlang.ink"]
+	SaveData.add_skins(used)
+	for id in used:
+		SkinDB.use(SkinDB.skin(id).card, id)
+	var run := await mockup_run(manager, [], [["erlang", ""], ["soldier", ""], ["pixie", ""], ["tiger", "war_banner"]])
+	var page: Control = manager.current_scene
+	await runner.shot("adv_build_skins")
+	run.foes[0].code = "tiger / soldier / mimic / pixie"
+	run.pick_opponent(0)
+	page.refresh()
+	page._on_start_pressed()
+	await _frames(4)
+	manager.get_node("main/battle_manager")._on_start_battle_pressed_battle()
+	await runner.create_timer(1.8).timeout
+	await runner.shot("adv_battle_skins")
+	for id in used:
+		SkinDB.use(SkinDB.skin(id).card, "")
+	AdventureRun.current = null
+	manager.load_menu_scene()
+	await _frames(3)
 
 
 ## 天赋卡和图标一览（样稿 talent_cards）：三种品质的正面（每种品质的第一条天赋）、背面；13 个类别的图标（品质轮着），概况和牌子上的大小

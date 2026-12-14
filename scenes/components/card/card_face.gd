@@ -489,6 +489,12 @@ func _draw_pattern(layout: Dictionary, tier: int) -> void:
 	_art.draw_texture_rect(texture, Rect2(center - size / 2, size), false, Color(1, 1, 1, 0.85))
 
 
+## 重画卡图（换了皮肤之后：主卡的图、装备框里的图）
+func refresh_art() -> void:
+	_art.queue_redraw()
+	queue_redraw()
+
+
 ## 主卡的图：用着的皮肤，或指定的 skin；还没有卡图时是 null
 func art_texture(id: String) -> Texture2D:
 	return CardArt.art(id) if skin == null else CardArt.skin_art(id, skin)

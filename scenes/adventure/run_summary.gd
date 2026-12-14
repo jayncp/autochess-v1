@@ -4,7 +4,8 @@ extends Control
 ## 一个页面三种样子：出局（裂开的心）、止步（最后一个回合没打赢、结束了这一局：灰的王冠、银灰的字）、通关（王冠、金色的大字、
 ## 后面一圈光芒、各块金框）。内容：四块数（回合、胜场、生命、天赋：三个座，有额外的天赋时竖线后面小一点的徽章）、每个回合的结果一条（RoundTrack，没打到的淡）、
 ## 最后的阵容（头像，点一下是细看）和"阵容码"（只能导出）、这一局挣到的钻石（一个圆角的长条）、
-## "主菜单""对局记录"（有这一局的记录文件时）"再来一局"。
+## "主菜单""对局记录"（有这一局的记录文件时）"再来一局"。这一局结束时拿到了皮肤（第一次通关一档难度）时，进来先弹获得皮肤的提示（SkinGain），
+## "去图鉴看看"发 to_book。
 ## 右上角齿轮（设置、返回主菜单）。
 ## 数都来自结束时的 AdventureRun（它的 summary 和回合表）。
 
@@ -12,6 +13,8 @@ signal to_menu
 signal again
 ## 进这一局的对局记录（record_path）
 signal to_record
+## 去图鉴看刚拿到的皮肤（skin 是第一张）
+signal to_book(skin: String)
 
 const HOME := preload("res://assets/ui/icons/home.png")
 const CODE := preload("res://assets/ui/icons/code.png")
@@ -31,17 +34,20 @@ var run: AdventureRun
 var info := {}
 ## 这一局的对局记录文件；没有（没写文件）是 ""，不放"对局记录"
 var record_path := ""
+## 这一局结束时新拿到的皮肤（SkinDB.grant）；没有是 []
+var new_skins: Array = []
 var _column := VBoxContainer.new()
 var _rays := Control.new()
 var _again: UiButton
 var _menu_button: UiButton
 
 
-static func create(run_: AdventureRun, record_path_ := "") -> RunSummary:
+static func create(run_: AdventureRun, record_path_ := "", new_skins_ := []) -> RunSummary:
 	var page := RunSummary.new()
 	page.run = run_
 	page.info = run_.summary()
 	page.record_path = record_path_
+	page.new_skins = new_skins_
 	return page
 
 
@@ -111,6 +117,8 @@ func _ready() -> void:
 	buttons.add_child(_again)
 	_column.add_child(buttons)
 	GameMenu.add_gear(self, open_menu)
+	if new_skins:
+		SkinGain.open(self, new_skins).to_book.connect(func(): to_book.emit(new_skins[0]))
 
 
 ## 齿轮菜单：继续、设置、返回主菜单
