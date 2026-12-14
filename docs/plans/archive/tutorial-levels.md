@@ -1,7 +1,7 @@
 # 教学关
 
-> 状态：关卡的设计用户已确认（2026-12-13），还没开发。这一份定每一关教什么、敌我双方的牌；开场的文字是草稿；界面和奖励怎么做在第 4 节，开发前再细化。
-> 规则见 [../design/battle-rules.md](../design/battle-rules.md)，现有关卡见 [../design/levels.md](../design/levels.md)，路线图的安排见 [../roadmap.md](../roadmap.md)"闯关"。
+> **状态**：已实施（2026-12-14），issue #103。做进游戏时和这一份不一样的：开场的文字里讲词条定义的句子拿掉了，换成框里一栏"说明"，画法和文字同细看面板（用户定的）；关卡名起了占位的。现行规则和每关的牌、解以 [design/levels.md](../../design/levels.md) 为准，界面见 [design/ui.md](../../design/ui.md) 6.2、6.3。
+> 规则见 [../../design/battle-rules.md](../../design/battle-rules.md)，现有关卡见 [../../design/levels.md](../../design/levels.md)，路线图的安排见 [../../roadmap.md](../../roadmap.md)"闯关"。
 
 ## 1 目标
 
@@ -12,7 +12,7 @@
 
 ## 2 口径
 
-- 都用 `just arrange` 算（[`tools/README.md`](../../tools/README.md)"找摆法"），口径同 [../design/levels.md](../design/levels.md)：我方的角色可以不全上、装备可以不用，相同的卡互换算同一种；只有赢算过关。
+- 都用 `just arrange` 算（[`tools/README.md`](../../../tools/README.md)"找摆法"），口径同 [../design/levels.md](../../design/levels.md)：我方的角色可以不全上、装备可以不用，相同的卡互换算同一种；只有赢算过关。
 - 我方能用的卡位数用关卡数据里现成的 `slots`。
 - 只用 1★–3★ 里机制简单的卡。
 
@@ -141,4 +141,4 @@
 
 - 用户已定（2026-12-13）：十关的内容和顺序；第 4、5、9 关只有一种摆法能赢，可以；第 10 关的样子可以。
 - 留着的：开场的文字（做进游戏之后再改）、每关的名字。
-- 做进游戏和钻石、皮肤一起排，顺序见 [diamonds-skins.md](diamonds-skins.md) 第 6 节。
+- 做进游戏和钻石、皮肤一起排，顺序见 [diamonds-skins.md](../diamonds-skins.md) 第 6 节。

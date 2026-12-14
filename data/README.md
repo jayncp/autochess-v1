@@ -63,14 +63,21 @@
 
 ## levels.json
 
+闯关的关卡，按文件的先后排（规则和十关教学关见 [docs/design/levels.md](../docs/design/levels.md)）：
+
 ```json
-{"id": "boar_rush", "enemy": [["porcupine", "venom_sac"], ...], "hand": ["vulture", "maneater", ...]}
+{"id": "tut_engage", "group": "tutorial", "slots": 3, "diamonds": 1, "terms": ["on_enter", "on_engage", "rage", "corrode", "rally"],
+ "enemy": [["tiger", ""], ["soldier", ""], ["sludge", ""]], "hand": ["sludge", "sludge", "soldier", "soldier"]}
 ```
 
+- `group`：哪一组，`tutorial` 教学关（按顺序解锁，进关弹开场的文字）、`puzzle` 解谜关；关卡选择里一组一个标签页，组里的编号按文件的先后；
 - `enemy`：敌方阵容，`[角色 id, 装备 id]`，没有装备写 `""`；
-- `hand`：玩家可用的卡（角色和装备混在一起）；
+- `hand`：玩家可用的卡（角色和装备混在一起，按发牌的顺序）；
 - `slots`（可选）：我方能用的卡位数，默认 7；其余卡位显示"未解锁"；
-- 关卡名的翻译 key 是 `level.<id>`。
+- `diamonds`（可选）：第一次通关给几个钻石，默认 0；
+- `terms`（可选）：开场的框里"说明"那一栏列的时机和词条（时机、基础技能、不是描述型的特殊技能的 id），按写的顺序；
+- 翻译：关卡名 `level.<id>`，开场的文字 `level_intro.<id>`（教学关要有；`[b]…[/b]` 是强调，`\n` 换段）。
+- 加载时（`LevelDB`）检查卡、组、卡位数、钻石、`terms` 的 id；数据检查核对翻译。
 
 ## economy.json
 
@@ -199,7 +206,7 @@
 | `card` | 哪张卡：原卡的 id（角色或装备，不能是觉醒牌、衍生卡）；觉醒牌用原卡的皮肤 |
 | `series` | 系列的 id（不带点）；名字在翻译表 `skin.<系列>`（"国风墨韵"），对外的名字是"卡名-皮肤名"；不同的卡可以用同一个系列 |
 | `quality` | 品质：`common` 普通、`rare` 精良、`epic` 史诗、`legendary` 传说、`collector` 典藏（`SkinDB.QUALITIES`；名字 `skin_quality.<品质>`，颜色见 `docs/design/art-direction.md` 3.10） |
-| `unlock` | 怎么得，只写一项：`{"buy": 价格}` 用钻石买；`{"clear": 难度}` 冒险这一档第一次通关（条件的说法 `skin_unlock.clear`）；`{"levels": "tutorial"}` 教学关全部通关（`skin_unlock.levels.tutorial`；教学关还没做，现在拿不到） |
+| `unlock` | 怎么得，只写一项：`{"buy": 价格}` 用钻石买；`{"clear": 难度}` 冒险这一档第一次通关（条件的说法 `skin_unlock.clear`）；`{"levels": "tutorial"}` 这一组关卡全部通关（`skin_unlock.levels.tutorial`） |
 
 图在 `assets/skins/<卡>/<系列>.png`（透明底 512，仓库外的 `../design-workspace/skins/` 生成，不要手改）；没有图时加载报错。
 
