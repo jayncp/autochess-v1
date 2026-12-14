@@ -1,7 +1,7 @@
 class_name SkinTile
 extends Control
 ## 皮肤的一格（图鉴的皮肤分区，docs/design/ui.md 6.6）：用了这张皮肤的卡（CardFace 指定这张皮肤），外面一圈品质颜色的边和淡淡的光，
-## 下面"卡名-皮肤名"（品质的颜色）；还没有的卡压暗、右上角一把锁。点一下（按下和松开差不多在一处，拖动是在滚动；右键同点一下）发 tapped。
+## 下面"卡名-皮肤名"（品质的颜色，深色的描边，压在亮的背景上也看得清）；还没有的卡压暗、右上角一把锁。点一下（按下和松开差不多在一处，拖动是在滚动；右键同点一下）发 tapped。
 ## 品质的颜色（QUALITY_COLORS）细看面板、获得皮肤的提示也用。
 
 signal tapped
@@ -13,7 +13,9 @@ const QUALITY_COLORS := {
 const LOCK := preload("res://assets/ui/icons/lock.png")
 ## 卡和名字之间、名字的字号
 const GAP := 12.0
-const NAME_SIZE := 22
+const NAME_SIZE := 24
+## 名字的描边
+const NAME_OUTLINE := 8
 ## 品质的边：比卡大出多少、线宽
 const RING := 4.0
 const RING_WIDTH := 3.0
@@ -58,6 +60,8 @@ static func make(id: String, card_scale: float) -> SkinTile:
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_PASS
 	add_child(face)
+	_name.add_theme_constant_override("outline_size", NAME_OUTLINE)
+	_name.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.1))
 	add_child(_name)
 	_lock.mouse_filter = MOUSE_FILTER_IGNORE
 	_lock.draw.connect(_draw_lock)
@@ -82,7 +86,7 @@ func refresh() -> void:
 	var owned := SkinDB.owns(skin_id)
 	var color := quality_color(SkinDB.skin(skin_id).quality)
 	face.modulate = Color.WHITE if owned else Color(0.42, 0.42, 0.48)
-	_name.add_theme_color_override("font_color", color if owned else Color(color, 0.6))
+	_name.add_theme_color_override("font_color", color if owned else color.darkened(0.3))
 	_lock.visible = not owned
 	queue_redraw()
 

@@ -129,6 +129,8 @@ ui.book.quality,品质
 ui.book.owned,拥有
 ui.book.owned_yes,已拥有
 ui.book.owned_no,未拥有
+ui.book.debug_diamonds_add,钻石 +100
+ui.book.debug_diamonds_clear,钻石清零
 ui.detail.composition,组成
 ui.detail.drill_hint,点小卡看单张
 ui.detail.glossary,说明
@@ -152,6 +154,8 @@ ui.detail.skin_using,使用中
 ui.detail.skin_buy,购买
 ui.detail.skin_buy_title,买下「%s」？
 ui.detail.skin_buy_text,花 %d 钻石
+ui.detail.skin_debug_give,解锁
+ui.detail.skin_debug_take,收回
 ui.settings.title,设置
 ui.settings.battle,战斗
 ui.settings.speed,默认速度

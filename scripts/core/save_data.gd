@@ -116,6 +116,12 @@ static func add_diamonds(amount: int) -> void:
 	save()
 
 
+## 把钻石改成这个数（调试）
+static func set_diamonds(amount: int) -> void:
+	_data.diamonds = maxi(0, amount)
+	save()
+
+
 ## 有的皮肤（皮肤的 id，按拿到的先后）。规则在 SkinDB
 static func skins_owned() -> Array:
 	return _data.skins.owned
@@ -130,6 +136,15 @@ static func add_skins(ids: Array) -> void:
 			added = true
 	if added:
 		save()
+
+
+## 收回一张皮肤（调试）：用着的也换回原版
+static func remove_skin(id: String) -> void:
+	_data.skins.owned.erase(id)
+	for card in _data.skins.using.keys():
+		if _data.skins.using[card] == id:
+			_data.skins.using.erase(card)
+	save()
 
 
 ## 买一张皮肤：钻石够就扣掉、记下这张皮肤，一起存一次，返回 true；不够什么都不改

@@ -22,7 +22,7 @@ extends Modal
 ## 皮肤（只在图鉴里打开时，skins 为真，docs/design/ui.md 第 3 节）：有皮肤的卡，大卡左右各一个箭头切皮肤（原版算第 1 张，到头了绕回去），
 ## 大卡下面"国风墨韵 史诗"（品质的颜色）和"第几张 / 共几张"；大卡按切到的皮肤画（CardFace.skin）。右下角按这张皮肤：用着的是灰的"使用中"，
 ## 有了的（和原版）是"使用"（换上，面板不关），能买的是钻石和价格（钻石不够时灰着，点了确认一次，买了不自动换上），
-## 要达成条件的是一行灰字写条件。换了、买了发 skins_changed。别的页面打开的不放切换，大卡是用着的皮肤。
+## 要达成条件的是一行灰字写条件。换了、买了发 skins_changed。开发模式开着时左边多一个调试的"解锁"（没有的）或"收回"（有了的）。别的页面打开的不放切换，大卡是用着的皮肤。
 ## 用法：CardDetail.open(页面, card_id, equip_id, {"actions": [CardDetail.Action...], "default": Callable, "live": 战斗中的卡面,
 ## "status": Callable(id) -> {owned, stock, total}, "tags": {card: 角色的标签, equip: 装备的标签}, "skins": 能切皮肤, "skin": 停在哪张皮肤（"" 是原版）})
 
@@ -766,6 +766,19 @@ func _skin_action() -> HBoxContainer:
 	var card := skin_card()
 	var id := shown_skin()
 	var button_size := Vector2(240, 84)
+	if GameSettings.dev_mode and id != "":
+		var owned := SkinDB.owns(id)
+		var debug := UiButton.make("ui.detail.skin_debug_take" if owned else "ui.detail.skin_debug_give", &"", Vector2(150, 84), 26)
+		debug.name = "SkinDebug"
+		debug.pressed.connect(func():
+			if owned:
+				SaveData.remove_skin(id)
+			else:
+				SaveData.add_skins([id])
+			skins_changed.emit()
+			_render())
+		row.add_child(debug)
+		row.add_theme_constant_override("separation", 12)
 	if id == SkinDB.using(card):
 		var using := UiButton.make("ui.detail.skin_using", &"", button_size, 32)
 		using.disabled = true

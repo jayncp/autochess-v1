@@ -112,6 +112,22 @@ func _check_skins(book: Node) -> void:
 	SkinDB.use("tiger", "")
 	book._on_skins_changed()
 	await _frames(1)
+	# 调试（开发模式）：细看里解锁、收回一张皮肤，改钻石的数
+	var dev := GameSettings.dev_mode
+	GameSettings.dev_mode = true
+	for owned in [true, false]:
+		detail = book.open_skin("erlang.ink")
+		detail.find_child("SkinDebug", true, false).pressed.emit()
+		if SkinDB.owns("erlang.ink") != owned or tiles["erlang.ink"].is_locked() == owned:
+			fail.call("调试的解锁 / 收回：应%s二郎真君-国风墨韵" % ("有" if owned else "没有"))
+		detail.close()
+	book.debug_diamonds(100)
+	var added := SaveData.diamonds()
+	book.debug_diamonds(0)
+	if [added, SaveData.diamonds(), book._diamonds.text] != [105, 0, "0"]:
+		fail.call("调试的钻石：+100 是 105、清零是 0，实际 %s" % [[added, SaveData.diamonds()]])
+	GameSettings.dev_mode = dev
+	await _frames(1)
 
 
 func _detail_of(page: Node) -> CardDetail:

@@ -6,6 +6,7 @@ extends Control
 ## 筛选、搜索、排序按觉醒后的文字和数值；装备不受影响。不存档，重置筛选也不动它。
 ## 两个分区（顶栏左边的标签）：卡牌、皮肤（docs/design/ui.md 6.6）。皮肤分区是所有皮肤的网格（SkinTile），筛选只有品质、有没有，
 ## 没有搜索、觉醒、排序；重置筛选只重置这个分区的。卡牌分区的格子显示用着的皮肤。顶栏右边是钻石的数。
+## 开发模式开着时，皮肤分区的侧栏多一组"调试"：钻石 +100、钻石清零；细看面板里多"解锁 / 收回"这张皮肤（CardDetail）。
 ## 细看面板从这里打开时能切皮肤（CardDetail 的 skins）：点卡牌停在用着的那一张，点皮肤停在那一张；换了、买了之后格子、钻石跟着变。
 
 signal back_to_menu
@@ -247,9 +248,31 @@ func _build_skin_filters() -> void:
 	var qualities := SkinDB.QUALITIES.filter(func(q): return q in used)
 	_add_group("ui.book.quality", 3, "qualities", qualities.map(func(q): return [q, {"text": SkinDB.quality_name(q)}]))
 	_add_group("ui.book.owned", 3, "owned", OWNED.map(func(o): return [o, {"text": tr("ui.book.owned_" + ("yes" if o == "owned" else "no"))}]))
+	if GameSettings.dev_mode:
+		_add_debug()
 	for node in %Filters.get_children():
 		if node.name not in ["Top", "Gap"] and node not in _card_rail:
 			_skin_rail.append(node)
+
+
+## 调试（开发模式）：改钻石的数
+func _add_debug() -> void:
+	%Filters.add_child(_group_title("ui.debug.title"))
+	var row := HBoxContainer.new()
+	row.name = "SkinDebug"
+	row.add_theme_constant_override("separation", 8)
+	for item in [["ui.book.debug_diamonds_add", 100], ["ui.book.debug_diamonds_clear", 0]]:
+		var button := UiButton.make(item[0], &"", Vector2(0, 52), 22)
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
+		button.pressed.connect(debug_diamonds.bind(item[1]))
+		row.add_child(button)
+	%Filters.add_child(row)
+
+
+## 调试：钻石加这么多；0 是清零
+func debug_diamonds(amount: int) -> void:
+	SaveData.set_diamonds(SaveData.diamonds() + amount if amount else 0)
+	_on_skins_changed()
 
 
 func _open_special_menu() -> void:
