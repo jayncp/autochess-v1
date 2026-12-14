@@ -1,8 +1,8 @@
 # 钻石、皮肤和新手的引导
 
-> 状态：用户已确认（2026-12-13）。钻石（PR 一，#99）、皮肤（PR 二，#101）已合并；教学关（PR 三，#103）在做；第 7 节留着一处要问清的。
-> 相关：教学关的设计在 [archive/tutorial-levels.md](archive/tutorial-levels.md)（已实施，现行的在 [../design/levels.md](../design/levels.md)）；三档难度和进度存档在 [opponent-model-dev.md](opponent-model-dev.md) 第 5 节（#95）。
-> 规范：界面 [../design/ui.md](../design/ui.md)，美术 [../design/art-direction.md](../design/art-direction.md)，存档 [../design/save-data.md](../design/save-data.md)。
+> 状态：已实施（2026-12-14）：钻石 #99（PR #100）、皮肤 #101（PR #102）、教学关 #103（PR #104）、首次打开的对话框 #105。做对话框时和这一份不一样的：设置里的入口放在第一组（"战斗"改名"游戏"），不单开一组（单开一组页面太高，手机上最下面的版本号进了安全区）；第 7 节留着的两件挪进了 `PROCESS.md`"留着的问题"。现行的规则和界面以 [design/adventure.md](../../design/adventure.md) 第 11 节、[design/levels.md](../../design/levels.md)、[design/ui.md](../../design/ui.md)、[design/save-data.md](../../design/save-data.md) 为准。
+> 相关：教学关的设计在 [tutorial-levels.md](tutorial-levels.md)（已实施，现行的在 [../../design/levels.md](../../design/levels.md)）；三档难度和进度存档在 [../opponent-model-dev.md](../opponent-model-dev.md) 第 5 节（#95）。
+> 规范：界面 [../../design/ui.md](../../design/ui.md)，美术 [../../design/art-direction.md](../../design/art-direction.md)，存档 [../../design/save-data.md](../../design/save-data.md)。
 
 ## 1 要做的
 
@@ -15,7 +15,7 @@
 
 分四个 PR，顺序和依赖见第 6 节。
 
-不做的：抽奖、用钻石换天赋（[../design/adventure.md](../design/adventure.md) 第 11 节里以前写的方向，这次改掉）；玩家导入本地的皮肤、Android 的存档导入导出（路线图里原有的，留着以后）；卡图的动态特效。
+不做的：抽奖、用钻石换天赋（[../../design/adventure.md](../../design/adventure.md) 第 11 节里以前写的方向，这次改掉）；玩家导入本地的皮肤、Android 的存档导入导出（路线图里原有的，留着以后）；卡图的动态特效。
 
 ## 2 钻石
 
@@ -114,7 +114,7 @@
 - 每关第一次通关 1 钻石；十关都通关解锁"精灵公主-校服"。
 - 现有两关（猪突猛进无解、虎虎生风太容易）先拿掉，以后做解谜关时重做。
 - 开场的文字、每关的名字做的时候和用户一起定（先用了草稿和占位的名字；草稿里讲词条定义的句子换成了框里一栏"说明"，画法和文字同细看面板，用户 2026-12-14 定）。
-- 做法和现行规则见 [../design/levels.md](../design/levels.md)：每关只给一次钻石（看第一次通关的时间，清除闯关记录之后再通关不给），原来两关的通关记录读存档时丢掉。
+- 做法和现行规则见 [../../design/levels.md](../../design/levels.md)：每关只给一次钻石（看第一次通关的时间，清除闯关记录之后再通关不给），原来两关的通关记录读存档时丢掉。
 
 ## 5 首次打开的对话框
 
