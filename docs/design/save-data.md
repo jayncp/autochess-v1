@@ -108,7 +108,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `run.used` | 这一局出现过的对手的阵容码（不再抽到） |
 | `run.rng` | 对手和卡包的抽取用的随机数（种子和状态都是字符串，64 位整数经过 JSON 会丢精度） |
 | `run.event_rng` | 事件的抽取用的随机数（同上），不占对手的 |
-| `run.diamonds` | 这一局到这个存档点挣到的钻石：`progress` 通过给钻石的回合、`strong` 打赢强对手和精英、`clear` 通关（[adventure.md](adventure.md) 第 11 节）。每次结算时加，一局结束时合计加进 `save.json` 的 `diamonds`；跟着存档点走，重来、读档不会多算 |
+| `run.diamonds` | 这一局到这个存档点挣到的钻石：`progress` 进度（活着过了给钻石的回合）、`strong` 打赢强对手和精英、`clear` 通关（[adventure.md](adventure.md) 第 11 节）。每次结算时加，一局结束时合计加进 `save.json` 的 `diamonds`；跟着存档点走，重来、读档不会多算 |
 
 `run.player` 的字段（`RunState.VERSION` 现在是 8）：
 

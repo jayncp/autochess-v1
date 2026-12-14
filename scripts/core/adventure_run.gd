@@ -89,7 +89,7 @@ var rng := RandomNumberGenerator.new()
 var event_rng := RandomNumberGenerator.new()
 ## 这一局结束了没有：""、out、clear、stop
 var end := ""
-## 这一局挣到的钻石：progress 通过给钻石的回合、strong 打赢强对手和精英、clear 通关（docs/design/adventure.md 第 11 节）
+## 这一局挣到的钻石：progress 进度（活着过了给钻石的回合）、strong 打赢强对手和精英、clear 通关（docs/design/adventure.md 第 11 节）
 var diamonds := {"progress": 0, "strong": 0, "clear": 0}
 ## 打完还没结算的这一场：{foe, result, fortune, sim}，sim 是 BattleSim.simulate 的结果（界面拿去回放）；没有是 {}。不存
 var fight := {}
@@ -457,16 +457,14 @@ func _settle() -> Array:
 	var last := final_round()
 	var events := player.after_battle(result, fight.fortune, 1 if result == "loss" and not last else 0).events
 	results.append(result)
-	_earn_diamonds(result)
-	fight = {}
-	before_fight = {}
 	if player.life <= 0:
 		end = "out"
 	elif last:
 		end = "clear" if result == "win" else "stop"
+	_earn_diamonds(result)
+	fight = {}
+	before_fight = {}
 	if end:
-		if end == "clear":
-			diamonds.clear = int(config.adventure.diamonds.clear)
 		events.append({"type": "end", "end": end})
 		if persist:
 			RunSave.clear()
@@ -484,16 +482,18 @@ func _settle() -> Array:
 	return events
 
 
-## 这一场结算时挣到的钻石（回合表的 diamonds）：这个回合过了（赢了、平了）给这个回合的；赢了精英给精英的，
-## 赢了强对手给强对手的（精英也是强的，只算精英的）。通关的在一局结束时另给
+## 这一场结算时挣到的钻石（回合表的 diamonds；这一局结没结束已经定了）：活着进到下一回合给这个回合的进度（赢、平、输了没出局都算）；
+## 赢了精英给精英的，赢了强对手给强对手的（精英也是强的，只算精英的）；通关给这一档通关的
 func _earn_diamonds(result: String) -> void:
 	var rules: Dictionary = config.adventure.diamonds
-	if result != "loss":
+	if end == "":
 		diamonds.progress += int(rules.progress.get(str(player.turn), 0))
 	if result == "win" and foes[picked].get("elite", "") != "":
 		diamonds.strong += int(rules.elite)
 	elif result == "win" and foes[picked].strong:
 		diamonds.strong += int(rules.strong)
+	if end == "clear":
+		diamonds.clear = int(rules.clear)
 
 
 # ---- 存和读 ----

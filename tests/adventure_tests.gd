@@ -567,7 +567,7 @@ func _test_settle() -> void:
 	_check(run.player.gold >= gold + 3, "金币入账")
 
 
-## 钻石（docs/design/adventure.md 第 11 节）：通过给钻石的回合（赢了、平了；输了不算）、打赢强对手 1 个、精英 2 个（不另算强对手）、
+## 钻石（docs/design/adventure.md 第 11 节）：活着过了给钻石的回合（赢、平、输了没出局都算；在这个回合出局不算）、打赢强对手 1 个、精英 2 个（不另算强对手）、
 ## 弱的不给、通关另给；跟着存档点走：输了重来再赢只给一次，存档文件里带着、读回来接着打不多算；
 ## 写存档的一局结束时（通关、出局）一次加进进度存档，没结束不加（放弃的不给），不写存档的不加，调试的赢输照给
 func _test_diamonds() -> void:
@@ -602,7 +602,7 @@ func _test_diamonds() -> void:
 	run.settle()
 	_same([run.end, run.diamonds, run.diamond_total(), run.summary().diamonds], ["clear", {"progress": 2, "strong": 3, "clear": 3}, 8,
 		{"progress": 2, "strong": 3, "clear": 3}], "精英 2 个、通关 3 个，一共 8 个")
-	# 平了算过了这个回合，输了不算
+	# 平了、输了没出局都算活着过了这个回合；在这个回合出局不算
 	run = _run(31, _rules(3, 3))
 	run.debug_win()
 	_field(run.player, ["soldier"])
@@ -615,18 +615,23 @@ func _test_diamonds() -> void:
 	run = _run(32, _rules(3, 3))
 	run.debug_win()
 	run.debug_lose()
-	_same(run.diamonds, none, "输了不算过了这个回合")
+	_same([run.player.life, run.diamonds], [2, {"progress": 2, "strong": 0, "clear": 0}], "输了没出局也算过了这个回合")
+	run = _run(32, _rules(3, 2))
+	run.debug_lose()
+	run.debug_lose()
+	_same([run.end, run.player.turn, run.diamonds], ["out", 2, none], "在这个回合出局不算")
 	# 进度存档：写存档的一局结束时才加（调试的赢输照给），不写存档的不加
 	var before := SaveData.diamonds()
-	run = _run(33, _rules(2, 1), true)
+	run = _run(33, _rules(3, 1), true)
+	run.debug_win()
 	run.debug_win()
 	_same(SaveData.diamonds(), before, "没结束不加")
 	run.debug_win()
 	_same([run.end, SaveData.diamonds()], ["clear", before + 5], "通关时一次加进进度存档：第 2 回合 2 个、通关 3 个")
-	run = _run(34, _rules(2, 1))
-	run.debug_win()
-	run.debug_win()
-	_same(SaveData.diamonds(), before + 5, "不写存档的一局不加")
+	run = _run(34, _rules(3, 1))
+	for i in 3:
+		run.debug_win()
+	_same([run.end, SaveData.diamonds()], ["clear", before + 5], "不写存档的一局不加")
 	run = _run(35, _rules(4, 1), true)
 	run.debug_win()
 	run.debug_win()
