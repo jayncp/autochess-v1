@@ -96,6 +96,10 @@ func run_all() -> void:
 	view.add_child(setup)
 	await _frames(2)
 	_inside("闯关布阵的齿轮", _hit(setup.get_node("Gear")), safe)
+	# 教学关：关卡名左边再看开场文字的按钮，和齿轮的点击范围不重叠
+	var intro: Control = setup.get_node("Title/NameRow/Intro")
+	_inside("闯关布阵的开场文字的按钮", _hit(intro), safe)
+	_check_hits("闯关布阵的齿轮和开场文字的按钮", [setup.get_node("Gear"), intro])
 	var buttons: Array = setup.get_node("RightColumn").find_children("*", "UiButton", true, false)
 	_check_hits("闯关布阵的右列", buttons)
 	for button in buttons:

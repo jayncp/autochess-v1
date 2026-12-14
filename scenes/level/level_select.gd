@@ -1,6 +1,8 @@
 extends Control
-## 关卡选择：标签页分教学关、解谜关（教学关还没有）；一行三个关卡，点关卡直接进入，点右边的箭头展开详情（同时只展开一个），
+## 关卡选择：标签页分教学关、解谜关（LevelDB.GROUPS，没有关卡的组灰着、写"即将开放"），默认第一个有关卡的组；
+## 一行三个关卡，点关卡直接进入，点右边的箭头展开详情（同时只展开一个），
 ## 详情横跨整行、插在这一行下面，内容是敌方阵容（放不下时左右拖动；PC 悬停、手机长按头像快看，点头像或装备圈打开细看面板）和"进入关卡"。
+## 还不能打的关（教学关按顺序解锁，LevelDB.is_unlocked）压暗、角上一把锁，没有展开的箭头，点了抖一下。
 ## 布局按画布大小算（列表放在背景图的告示板上），画布宽度随屏幕变化时也适用。
 
 signal back_to_menu
@@ -15,6 +17,7 @@ const MAX_LIST_WIDTH := 1700.0
 const HINT := Color(1, 0.94, 0.84, 0.75)
 
 var _open := ""  # 展开详情的关卡
+var _group := ""  # 选中的标签页（关卡的组）
 var _peek := CardPeek.new()
 
 @onready var _rows: VBoxContainer = %Rows
@@ -37,7 +40,7 @@ func _on_back_button_pressed() -> void:
 	back_to_menu.emit()
 
 
-## 齿轮菜单；从菜单里打开设置清除了闯关记录，关掉设置时刷新已通关的样子
+## 齿轮菜单；从菜单里打开设置清除了闯关记录、切了开发模式，关掉设置时刷新已通关和解锁的样子
 func open_menu() -> GameMenu:
 	var menu := GameMenu.open(self)
 	menu.back_pressed.connect(_on_back_button_pressed)
@@ -45,14 +48,25 @@ func open_menu() -> GameMenu:
 	return menu
 
 
-## 展开或收起一个关卡的详情
+## 切到一个标签页（关卡的组）
+func set_group(group: String) -> void:
+	_group = group
+	_open = ""
+	_rebuild()
+
+
+## 展开或收起一个关卡的详情（还不能打的关不展开）
 func toggle_level(level_id: String) -> void:
+	if not LevelDB.is_unlocked(level_id):
+		return
 	_open = "" if _open == level_id else level_id
 	_rebuild()
 
 
+## 进入关卡（还不能打的关不进）
 func enter_level(level_id: String) -> void:
-	select_level.emit(level_id)
+	if LevelDB.is_unlocked(level_id):
+		select_level.emit(level_id)
 
 
 ## 对方阵容里的一个单位（或它的装备）：细看面板，没有按钮；未知的打不开，头像抖一下
@@ -79,13 +93,20 @@ func _layout() -> void:
 	$Fade.size = Vector2(width, 120)
 
 
+## 标签页：一组一个，写关卡数；没有关卡的灰着、写"即将开放"
 func _build_tabs() -> void:
-	var tutorial := TabButton.new(tr("ui.level_select.tutorial"), tr("ui.level_select.coming"))
-	tutorial.disabled = true
-	$Tabs.add_child(tutorial)
-	var puzzle := TabButton.new(tr("ui.level_select.puzzle"), str(LevelDB.all().size()))
-	puzzle.button_pressed = true
-	$Tabs.add_child(puzzle)
+	var group := ButtonGroup.new()
+	for key in LevelDB.GROUPS:
+		var count := LevelDB.in_group(key).size()
+		var tab := TabButton.new(tr("ui.level_select." + key), str(count) if count else tr("ui.level_select.coming"))
+		tab.name = key.capitalize()
+		tab.button_group = group
+		tab.disabled = count == 0
+		tab.pressed.connect(set_group.bind(key))
+		if _group == "" and count:
+			_group = key
+			tab.button_pressed = true
+		$Tabs.add_child(tab)
 
 
 ## 重新排列表：每行三个，展开的关卡所在的行下面插入详情
@@ -93,7 +114,7 @@ func _rebuild() -> void:
 	for child in _rows.get_children():
 		_rows.remove_child(child)
 		child.queue_free()
-	var ids := LevelDB.all().keys()
+	var ids := LevelDB.in_group(_group)
 	for start in range(0, ids.size(), COLUMNS):
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 22)
@@ -109,6 +130,7 @@ func _rebuild() -> void:
 			tile.title = tr("level." + ids[i])
 			tile.open = ids[i] == _open
 			tile.cleared = SaveData.is_cleared(ids[i])
+			tile.locked = not LevelDB.is_unlocked(ids[i])
 			tile.enter_requested.connect(enter_level.bind(ids[i]))
 			tile.detail_requested.connect(toggle_level.bind(ids[i]))
 			row.add_child(tile)

@@ -3,7 +3,7 @@ extends SceneTree
 ## 用法：just shots <输出目录> [宽度] [高度] [安全区]，默认 1920 × 1080，手机用 2376（宽度超过 2100 时按手机画）；更高的屏幕比如 1920 × 1200（16:10）、1920 × 1440（4:3）。
 ## 按手机画时按样稿的数模拟安全区（左右 132、底部 50，SafeArea.simulated），第四个参数给 nosafe 不模拟；*_safe 几页把安全区外画成斜纹。
 ## 截图分成几组（_initialize 里的表，按表里的先后截），环境变量 SHOTS 给了组名时只截那一组（改哪块界面时看得快）：
-## pages 主菜单、主题控件、图鉴、闯关、科研模式、战斗、设置（capture_pages.gd）；cards 卡牌一览 cards_*（capture_cards.gd）；
+## pages 主菜单、主题控件、图鉴、闯关、科研模式、战斗、设置（capture_pages.gd）；tutorial 教学关 tut_*（capture_pages.gd）；cards 卡牌一览 cards_*（capture_cards.gd）；
 ## shop 商店 shop_*（capture_shop.gd）；adventure 冒险的一局 adv_*、单人模式的选择框 solo_*（capture_adventure.gd）；
 ## events 特殊事件和额外的天赋（capture_events.gd）；records 对局记录和调试工具（capture_records.gd）。
 ## 设置、存档和对局记录用截图专用的临时目录（user://capture_<进程号>/），不读写玩家的存档
@@ -58,6 +58,7 @@ func _initialize() -> void:
 		["pages", pages.kit],
 		["cards", cards.run],
 		["pages", pages.screens],
+		["tutorial", pages.tutorial],
 		["shop", shop.run],
 		["adventure", adventure.run],
 		["events", events.run],

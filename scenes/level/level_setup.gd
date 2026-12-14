@@ -1,6 +1,8 @@
 extends Control
 ## 闯关布阵（构筑阶段）：上面一排是对方，中间一排是我方的卡位，底部一整行是手牌；
 ## 右列是关卡名（和对方一排对齐）、上场计数、"开始战斗"、整理手牌（和我方一排对齐）。右上角齿轮菜单（紧凑模式、返回关卡选择）。
+## 有开场文字的关（教学关）进来先弹开场的框（LevelIntro），关卡名左边一个书的按钮再打开。
+## 打赢了记通关，第一次通关给钻石、按条件发皮肤（LevelDB.clear），战斗结束时的结果那里带"+钻石"、弹获得皮肤的提示。
 ## 布局按画布大小算，多出来的高度给手牌；紧凑模式下双方队列换成紧凑卡，腾出的高度也给手牌。拖放规则在 advanced_card_manager。
 
 signal back_to_level_select
@@ -31,10 +33,17 @@ var _peek := CardPeek.new()
 func _ready() -> void:
 	var level := LevelDB.level(level_id)
 	slot_limit = level.get("slots", BoardLayout.SLOTS)
-	var index: int = LevelDB.all().keys().find(level_id)
 	%Name.text = tr("level." + level_id)
-	%Subtitle.text = tr("ui.level_setup.subtitle") % (index + 1)
+	%Subtitle.text = tr("ui.level_setup.subtitle") % [tr("ui.level_select." + level.group), LevelDB.number(level_id)]
 	%Limit.text = "/ %d" % slot_limit
+	if LevelDB.has_intro(level_id):
+		var intro := HitButton.make(LevelIntro.ICON, 50)
+		intro.name = "Intro"
+		intro.size_flags_vertical = SIZE_SHRINK_CENTER
+		intro.pressed.connect(open_intro)
+		# 放在关卡名左边：手机上点击范围扩到 110，放右边会和右上角的齿轮重叠
+		$Title/NameRow.add_child(intro)
+		$Title/NameRow.move_child(intro, 0)
 	for i in BoardLayout.SLOTS:
 		var slot: CardSlot = preload("res://scenes/components/card_slot.tscn").instantiate()
 		slot.number = i + 1
@@ -55,6 +64,13 @@ func _ready() -> void:
 			_layout())
 	_layout()
 	_update_count()
+	if LevelDB.has_intro(level_id):
+		open_intro()
+
+
+## 开场的框：进关时弹一次，关卡名左边的按钮再打开
+func open_intro() -> LevelIntro:
+	return LevelIntro.open(self, level_id)
 
 
 func _on_back_button_pressed() -> void:
@@ -78,7 +94,15 @@ func _on_start_battle_pressed() -> void:
 	var mine := []
 	for i in lineup[0].size():
 		mine.append([lineup[0][i], lineup[1][i]])
-	start_battle.emit({"lineups": {1: enemy, 2: mine}, "level": level_id})
+	start_battle.emit({"lineups": {1: enemy, 2: mine}, "ending": _ending})
+
+
+## 战斗结束时（battle.gd 的 options.ending）：打赢了记通关，结果那里带这次给的钻石，新拿到的皮肤弹提示；按钮是默认的"返回"
+func _ending(winner: int) -> Dictionary:
+	if winner != 2:
+		return {}
+	var got := LevelDB.clear(level_id)
+	return {"diamonds": got.diamonds, "skins": got.skins}
 
 
 # 检索我方队伍：按卡槽从左到右
@@ -155,7 +179,7 @@ func _layout() -> void:
 	front.size = front.get_combined_minimum_size()
 	front.position = Vector2(columns.center.call(0) - front.size.x / 2, enemy_y + enemy_height + 2)
 	var right_center: float = (columns.right + size.x - safe.right) / 2
-	_center(%Name.get_parent(), Vector2(right_center, enemy_y + enemy_height / 2))
+	_center($Title, Vector2(right_center, enemy_y + enemy_height / 2))
 	_center($RightColumn, Vector2(right_center, ally_y + row_height / 2))
 
 

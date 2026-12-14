@@ -53,6 +53,26 @@ func _click_tile(tile: TilePanel) -> void:
 		tile._gui_input(_left(pressed, tile.get_global_rect().get_center()))
 
 
+## 示例关卡（拿掉了的猪突猛进）：7 个卡位、手牌多、带装备，不按顺序解锁、没有开场的框；布阵的交互规则和截图用它，
+## 临时加进 LevelDB（解谜关那一组），用完拿掉
+const SAMPLE_LEVEL := {"id": "sample", "group": "puzzle", "enemy": [["porcupine", "venom_sac"], ["porcupine", "venom_fang"],
+	["porcupine", "riot_helmet"], ["porcupine", "iron_sword"]], "hand": ["vulture", "maneater", "half_elf", "tiger_man", "war_banner", "spiked_gauntlet"]}
+var _sample_names: Translation
+
+
+func _add_sample_level() -> void:
+	LevelDB.all()[SAMPLE_LEVEL.id] = SAMPLE_LEVEL.duplicate(true)
+	_sample_names = Translation.new()
+	_sample_names.locale = "zh_CN"
+	_sample_names.add_message("level." + SAMPLE_LEVEL.id, "示例关卡")
+	TranslationServer.add_translation(_sample_names)
+
+
+func _remove_sample_level() -> void:
+	LevelDB.all().erase(SAMPLE_LEVEL.id)
+	TranslationServer.remove_translation(_sample_names)
+
+
 ## 拖：按下、移到 at、松开（走拖动层的区域，不经过鼠标）
 func _drag(board: BoardDrag, card: Node, at: Vector2) -> void:
 	board.start_drag(card)
