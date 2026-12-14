@@ -89,7 +89,7 @@ var rng := RandomNumberGenerator.new()
 var event_rng := RandomNumberGenerator.new()
 ## 这一局结束了没有：""、out、clear、stop
 var end := ""
-## 这一局挣到的钻石：progress 进度（活着过了给钻石的回合）、strong 打赢强对手和精英、clear 通关（docs/design/adventure.md 第 11 节）
+## 这一局挣到的钻石：progress 进度（活着过了给钻石的回合）、strong 打赢强对手和精英、clear 通关（docs/design/adventure.md 第 11.1 节）
 var diamonds := {"progress": 0, "strong": 0, "clear": 0}
 ## 打完还没结算的这一场：{foe, result, fortune, sim}，sim 是 BattleSim.simulate 的结果（界面拿去回放）；没有是 {}。不存
 var fight := {}

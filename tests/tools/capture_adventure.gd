@@ -365,7 +365,7 @@ func mockup_run(manager: Node, items: Array = [], lineup: Array = []) -> Adventu
 	return run
 
 
-## 换了皮肤之后（docs/design/ui.md 6.3）：商店、手牌、场上和战斗里的牌，对手的同名卡，都是用着的皮肤（老虎、士兵、小精灵-娘化，
+## 换了皮肤之后（docs/design/ui.md 6.6）：商店、手牌、场上和战斗里的牌，对手的同名卡，都是用着的皮肤（老虎、士兵、小精灵-娘化，
 ## 二郎真君-国风墨韵）；截完换回原版
 func _skin_shots(manager: Node) -> void:
 	var used := ["tiger.girl", "soldier.girl", "pixie.girl", "erlang.ink"]

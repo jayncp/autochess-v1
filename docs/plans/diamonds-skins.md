@@ -1,6 +1,6 @@
 # 钻石、皮肤和新手的引导
 
-> 状态：用户已确认（2026-12-13）。钻石（PR 一，#99）在做；第 7 节留着一处要问清的。皮肤的图画好了，在设计工作区的 `skins/`。
+> 状态：用户已确认（2026-12-13）。钻石（PR 一，#99）已合并；皮肤（PR 二，#101）在做，图已放进仓库（`assets/skins/`）；第 7 节留着一处要问清的。
 > 相关：教学关的设计在 [tutorial-levels.md](tutorial-levels.md)；三档难度和进度存档在 [opponent-model-dev.md](opponent-model-dev.md) 第 5 节（#95）。
 > 规范：界面 [../design/ui.md](../design/ui.md)，美术 [../design/art-direction.md](../design/art-direction.md)，存档 [../design/save-data.md](../design/save-data.md)。
 

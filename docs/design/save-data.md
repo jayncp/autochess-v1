@@ -52,7 +52,8 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
     "easy": {"played": 5, "cleared": 2, "best": 20},
     "medium": {"played": 1, "cleared": 0, "best": 13}
   },
-  "diamonds": 37
+  "diamonds": 17,
+  "skins": {"owned": ["phoenix.ink", "tiger.girl"], "using": {"tiger": "tiger.girl"}}
 }
 ```
 
@@ -66,11 +67,15 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `adventure.<id>.played` | 开了几局：开新的一局时加一（中途放弃的也算；开发模式下从对局记录接着打的也算） |
 | `adventure.<id>.cleared` | 通关几次 |
 | `adventure.<id>.best` | 最远到第几回合：每进入一个回合时更新 |
-| `diamonds` | 有几个钻石（局外货币，[adventure.md](adventure.md) 第 11 节）。冒险的一局结束时（出局、通关、止步）加上这一局挣到的；加这个字段之前的存档没有它，读的时候当 0 |
+| `diamonds` | 有几个钻石（局外货币，[adventure.md](adventure.md) 第 11.1 节）。冒险的一局结束时（出局、通关、止步）加上这一局挣到的，买皮肤时扣；加这个字段之前的存档没有它，读的时候当 0 |
+| `skins` | 皮肤（[adventure.md](adventure.md) 第 11.2 节）；加这个字段之前的存档没有它，读的时候当空的 |
+| `skins.owned` | 有的皮肤（皮肤的 id，按拿到的先后）。买了、按条件发了时加；买皮肤扣钻石和记下这张一起写一次 |
+| `skins.using` | 每张卡用着的皮肤：原卡的 id → 皮肤的 id；用原版的卡不出现。认不得的、不是这张卡的、没有的皮肤读的时候当原版 |
 
 - 关卡选择里已通关的关卡显示绿框和右上角的绿色对号。不做解锁，所有关卡一直都能进。
 - 设置页面的"清除闯关记录"清空 `levels`，不动设置和冒险的战绩。
 - 冒险的难度解锁不另存开关，看上一档的 `cleared`（[adventure.md](adventure.md) 第 8 节）；选难度的那一层写这一档的战绩。只有写存档的一局记战绩、加钻石（游戏里开的局；测试、机器人的统计、`just run-build` 不记），开发模式下打的局、用了调试操作的局照常记。
+- 按条件得的皮肤（某一档第一次通关）不另存"发过没有"：启动时（读完进度存档）和一局结束时按 `adventure` 的通关次数补一遍（`SkinDB.grant`），先通关、后有皮肤的也拿得到。
 
 ### run.json
 
@@ -108,7 +113,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `run.used` | 这一局出现过的对手的阵容码（不再抽到） |
 | `run.rng` | 对手和卡包的抽取用的随机数（种子和状态都是字符串，64 位整数经过 JSON 会丢精度） |
 | `run.event_rng` | 事件的抽取用的随机数（同上），不占对手的 |
-| `run.diamonds` | 这一局到这个存档点挣到的钻石：`progress` 进度（活着过了给钻石的回合）、`strong` 打赢强对手和精英、`clear` 通关（[adventure.md](adventure.md) 第 11 节）。每次结算时加，一局结束时合计加进 `save.json` 的 `diamonds`；跟着存档点走，重来、读档不会多算 |
+| `run.diamonds` | 这一局到这个存档点挣到的钻石：`progress` 进度（活着过了给钻石的回合）、`strong` 打赢强对手和精英、`clear` 通关（[adventure.md](adventure.md) 第 11.1 节）。每次结算时加，一局结束时合计加进 `save.json` 的 `diamonds`；跟着存档点走，重来、读档不会多算 |
 
 `run.player` 的字段（`RunState.VERSION` 现在是 8）：
 
@@ -182,8 +187,6 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 1. 能加字段就加字段，旧存档缺这个字段时用默认值，不用升版本。
 2. 改了已有字段的含义或结构时 `VERSION` 加 1，在 `SaveData.load()` 里按版本号逐级升级旧存档（1 → 2 → 3），下次保存时写成新版本。现在只有版本 1，还没有升级代码。`run.json` 不升级：`RunSave.VERSION` 或 `RunState.VERSION` 加 1 之后，旧格式的一局直接作废（`old`，见上面）。
 3. 更新本文档的字段表，测试里加旧版本升级的用例。
-
-以后要存的（进 `save.json`）：有的皮肤、每张卡用着的皮肤（[../plans/diamonds-skins.md](../plans/diamonds-skins.md) 第 3.3 节，做皮肤时加）。
 
 ## 5. 对局记录
 
