@@ -1,5 +1,5 @@
 extends RefCounted
-## 皮肤（SkinDB，docs/design/adventure.md 第 11.2 节）：旧存档没有皮肤时是空的；按条件发（第一次通关、补发、教学关现在拿不到）；
+## 皮肤（SkinDB，docs/design/adventure.md 第 11.2 节）：旧存档没有皮肤时是空的；按条件发（第一次通关、补发、教学关全部通关）；
 ## 用钻石买（够、不够、已经有、要条件）；换上和换回原版（只能换这张卡的、有了的）；取卡图按用着的皮肤（觉醒牌同一张），
 ## 指定皮肤取图；存档读写往返、版本不变。
 ## 由 run_tests.gd 调用；进度存档是入口设好的这个进程的临时目录里的，做完删掉、读回空的。
@@ -21,7 +21,7 @@ func run() -> Array[String]:
 
 
 ## 旧存档（没有皮肤）：照常读，什么都没有；第一次通关简单发九天玄凤，再问不重复；先通关、后有皮肤的（存档里只有通关次数）也按条件发；
-## 教学关的那一张现在拿不到
+## 教学关：最后一关通关时发精灵公主-校服（LevelDB.clear 带回来），先通关、后有这条的（存档里只有通关记录）启动时补发
 func _test_grant() -> void:
 	_groups += 1
 	_write({"version": 1, "levels": {}, "adventure": {"medium": {"played": 3, "cleared": 1, "best": 20}}, "diamonds": 5})
@@ -29,9 +29,20 @@ func _test_grant() -> void:
 	_same([SkinDB.grant(), SkinDB.grant()], [["erlang.ink"], []], "中等通关过：补发二郎真君，再问不重复")
 	SaveData.note_clear("easy")
 	_same([SkinDB.grant(), SkinDB.owns("monkey_king.ink"), SkinDB.owns("elf_princess.uniform")], [["phoenix.ink"], false, false],
-		"简单第一次通关发九天玄凤；困难没通关、教学关没做的不发")
+		"简单第一次通关发九天玄凤；困难没通关、教学关没打完的不发")
 	SaveData.load()
 	_same([SaveData.skins_owned(), int(_read().version)], [["erlang.ink", "phoenix.ink"], SaveData.VERSION], "写进存档、版本不变")
+	var tutorial := LevelDB.in_group("tutorial")
+	var got := []
+	for id in tutorial:
+		got.append(LevelDB.clear(id).skins)
+	_same(got, tutorial.map(func(id): return ["elf_princess.uniform"] if id == tutorial[-1] else []), "教学关打完最后一关时发精灵公主-校服")
+	_same([SkinDB.using("elf_princess"), SaveData.diamonds(), LevelDB.clear(tutorial[-1]).skins], ["", 5 + tutorial.size(), []], "不自动换上；每关 1 个钻石；再通关不再发")
+	var cleared := {}
+	for id in tutorial:
+		cleared[id] = {"cleared": true, "first_cleared": "2026-12-01T10:00:00"}
+	_write({"version": 1, "levels": cleared})
+	_same(SkinDB.grant(), ["elf_princess.uniform"], "先通关、后有这条的：启动时补发")
 
 
 ## 买：钻石够就扣、记下（不自动换上）；已经有、要条件、钻石不够的买不了，什么都不改。换上：只能换这张卡的、有了的；"" 换回原版；

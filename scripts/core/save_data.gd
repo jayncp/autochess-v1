@@ -36,6 +36,10 @@ static func load() -> void:
 		read_only = true
 		notice = "ui.save.newer"
 	# 以后改格式时，在这里按版本号逐级升级旧存档（现在只有版本 1）；后来加的字段，旧存档没有时用默认值
+	# 拿掉了的关卡（认不得的 id）的记录丢掉，下次保存时就没有了
+	for id in data.levels.keys():
+		if not LevelDB.all().has(id) or not data.levels[id] is Dictionary:
+			data.levels.erase(id)
 	if not data.get("adventure") is Dictionary:
 		data["adventure"] = {}
 	data["diamonds"] = int(data.diamonds) if data.get("diamonds") is float else 0
@@ -57,16 +61,26 @@ static func is_cleared(level_id: String) -> bool:
 	return entry is Dictionary and entry.get("cleared") == true
 
 
-## 记下通关（第一次通关时记时间，已通关的不变）
-static func mark_cleared(level_id: String) -> void:
+## 记下通关，返回是不是第一次通关（以前从没通关过：没有第一次通关的时间）。第一次通关时记时间、加 diamonds 个钻石，
+## 和通关一起存一次；已通关的不变；清除闯关记录之后再通关只记通关
+static func mark_cleared(level_id: String, diamonds := 0) -> bool:
 	if is_cleared(level_id):
-		return
-	_data.levels[level_id] = {"cleared": true, "first_cleared": Time.get_datetime_string_from_system()}
+		return false
+	var entry: Dictionary = _data.levels.get(level_id, {})
+	var first := not entry.has("first_cleared")
+	entry["cleared"] = true
+	if first:
+		entry["first_cleared"] = Time.get_datetime_string_from_system()
+		_data.diamonds += maxi(0, diamonds)
+	_data.levels[level_id] = entry
 	save()
+	return first
 
 
+## 清除闯关记录：通关都去掉（教学关又要从第一关打起），第一次通关的时间留着（再通关不再给钻石）
 static func clear_levels() -> void:
-	_data.levels = {}
+	for entry in _data.levels.values():
+		entry.erase("cleared")
 	save()
 
 
@@ -108,7 +122,7 @@ static func diamonds() -> int:
 	return _data.diamonds
 
 
-## 加钻石（冒险的一局结束时）
+## 加钻石（冒险的一局结束时；教学关第一次通关的在 mark_cleared 里一起加）
 static func add_diamonds(amount: int) -> void:
 	if amount <= 0:
 		return

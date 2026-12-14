@@ -4,7 +4,7 @@ class_name SkinDB
 ## 读取 data/skins.json（字段见 data/README.md），加载时校验，出错报错。id 是"卡的 id.系列的 id"，图在 assets/skins/<卡>/<系列>.png；
 ## 系列的名字在翻译表 skin.<系列>，品质 skin_quality.<品质>。
 ## 解锁（一张一种）：buy 用钻石买（价格）；clear 冒险这一档难度第一次通关（看进度存档里这一档的通关次数）；
-## levels 这一组关卡全部通关（tutorial 是教学关，还没做，现在拿不到）。达成条件的由 grant 记进进度存档：启动时补一遍，一局结束时再问一遍。
+## levels 这一组关卡全部通关（tutorial 是教学关）。达成条件的由 grant 记进进度存档：启动时补一遍，一局结束时、关卡通关时再问一遍。
 ## 有的、用着的存在进度存档（SaveData）里。
 
 const PATH := "res://data/skins.json"
@@ -107,11 +107,11 @@ static func earned(id: String) -> bool:
 	if unlock.has("clear"):
 		return SaveData.adventure_stats(unlock.clear).cleared > 0
 	if unlock.has("levels"):
-		return false  # 教学关还没做（docs/plans/diamonds-skins.md 第 4 节），做了再接上
+		return LevelDB.group_cleared(unlock.levels)
 	return false
 
 
-## 按条件发：达成了条件、还没有的记进进度存档，返回这次新拿到的（按文件的先后）。启动时（读完存档）、一局结束时调
+## 按条件发：达成了条件、还没有的记进进度存档，返回这次新拿到的（按文件的先后）。启动时（读完存档）、一局结束时、关卡通关时调
 static func grant() -> Array:
 	var found := all().keys().filter(func(id): return not owns(id) and earned(id))
 	SaveData.add_skins(found)

@@ -40,8 +40,13 @@ func run() -> Array[String]:
 	# 按次数算的效果的次数（数据里只有 1、2）
 	for skill in CardDB.COUNTED_SPECIALS:
 		keys.append_array(["times.%s.1" % skill, "times.%s.2" % skill])
+	# 关卡：名字，有开场文字的（教学关）还有开场的文字；组的名字（标签页）
 	for level_id in LevelDB.all():
 		keys.append("level." + level_id)
+		if LevelDB.has_intro(level_id):
+			keys.append("level_intro." + level_id)
+	for group in LevelDB.GROUPS:
+		keys.append("ui.level_select." + group)
 	# 衍生卡（data/derived.json）：有名字，不在 all() 里（图鉴不列）
 	for derived_id in CardDB.all_derived():
 		keys.append("card." + derived_id)
