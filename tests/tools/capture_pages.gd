@@ -1,7 +1,8 @@
 extends "res://tests/page_harness.gd"
 ## 截图（capture.gd 调用）：主菜单（menu）、主题控件和对话框（ui_kit、dialog）；图鉴（book*、detail_*，皮肤分区和细看里的皮肤 book_skins*、
 ## detail_skin_*）、关卡选择（levels*）、
-## 闯关布阵（level*）、科研模式（sandbox*）、战斗（battle_*、settings_overlay）；设置（settings、settings_clear）。
+## 闯关布阵（level*）、科研模式（sandbox*）、战斗（battle_*、settings_overlay）；设置（settings、settings_clear）；
+## 教学关（tut_*：开场的框、布阵页、通关的"+1"、有锁的和都通关的关卡选择、第十关的获得皮肤）。
 
 
 func menu(_manager: Node) -> void:
@@ -102,13 +103,13 @@ func screens(manager: Node) -> void:
 	await _frames(5)
 	await runner.shot("levels")
 	await _demo_levels(levels)
-	# 布阵：第一关临时限制 5 个卡位，看"未解锁"的样子
-	var first: Dictionary = LevelDB.level(LevelDB.all().keys()[0])
-	first.slots = 5
-	levels.enter_level(first.id)
+	# 布阵：示例关卡（7 个卡位、带装备）临时限制 5 个卡位，看"未解锁"的样子
+	_add_sample_level()
+	LevelDB.level(SAMPLE_LEVEL.id).slots = 5
+	levels.enter_level(SAMPLE_LEVEL.id)
 	await runner.create_timer(0.6).timeout
 	await _build_stage(manager.current_scene)
-	first.erase("slots")
+	_remove_sample_level()
 	manager.current_scene._on_back_button_pressed()
 	await _frames(3)
 	manager.current_scene._on_back_button_pressed()
@@ -217,6 +218,83 @@ func screens(manager: Node) -> void:
 	battle_manager._on_start_battle_pressed_battle()
 	await _frames(3)
 	manager.current_scene._on_back_button_pressed()
+	await _frames(3)
+
+
+## 教学关：从空的进度开始。第 1 关：进关弹的开场的框、关掉之后的布阵页（关卡名旁边再看的按钮）、打赢了的结果（"+1"）；
+## 关卡选择：第 1–3 关通关、第 4 关能打、后面有锁（tut_levels_locked）；另两种开场的框（只有词条的、只有文字带强调的）；
+## 第 10 关打赢了弹获得皮肤（tut_skin）；十关都通关的关卡选择（tut_levels_open）
+func tutorial(manager: Node) -> void:
+	TestFiles.write(SaveData.path, JSON.stringify({"version": 1, "levels": {}}))
+	SaveData.load()
+	GameSettings.dev_mode = false
+	var ids := LevelDB.in_group("tutorial")
+	manager.get_node("MenuScene")._on_single_mode_pressed()
+	manager.find_child("Levels", true, false).pressed.emit()
+	await _frames(3)
+	manager.current_scene.enter_level(ids[0])
+	await runner.create_timer(0.6).timeout
+	await runner.shot("tut_intro")
+	for intro in manager.current_scene.find_children("*", "LevelIntro", true, false):
+		intro.free()
+	await _tutorial_win(manager, [[["sludge", ""], ["soldier", ""], ["soldier", ""]]], "tut_setup", "tut_win")
+	for i in [1, 2]:
+		SaveData.mark_cleared(ids[i], 1)
+	manager.current_scene._rebuild()
+	await _frames(3)
+	await runner.shot("tut_levels_locked")
+	for shot in [["tut_intro_guard", "tut_guard"], ["tut_intro_special", "tut_special"]]:
+		var intro := LevelIntro.open(manager.current_scene, shot[1])
+		await _frames(5)
+		await runner.shot(shot[0])
+		intro.free()
+	for i in range(3, ids.size() - 1):
+		SaveData.mark_cleared(ids[i], 1)
+	manager.current_scene._rebuild()
+	manager.current_scene.enter_level(ids[-1])
+	await runner.create_timer(0.6).timeout
+	for intro in manager.current_scene.find_children("*", "LevelIntro", true, false):
+		intro.free()
+	await _tutorial_win(manager, [[["shield_guard", ""], ["sludge", ""], ["maneater", ""], ["fey_tiger", "venom_fang"]]], "", "tut_skin")
+	await _frames(3)
+	await runner.shot("tut_levels_open")
+	manager.current_scene._on_back_button_pressed()
+	await _frames(3)
+	for box in manager.find_children("*", "SoloSelect", true, false):
+		box.close()
+	await _frames(2)
+
+
+## 在布阵页摆上阵容（setup_shot 不为空时先截一张布阵页），开战、跳过，截结果（end_shot），返回布阵页再回关卡选择
+func _tutorial_win(manager: Node, lineups: Array, setup_shot: String, end_shot: String) -> void:
+	var setup: Node = manager.current_scene
+	var cards: Node = setup.get_node("advanced_card_manager")
+	var slots: Array = setup.get_node("player_card_slots").get_children()
+	for lineup in lineups:
+		for i in lineup.size():
+			for id in lineup[i]:
+				if id:
+					var card = setup.get_node("player_hand").player_hand.filter(func(c): return (c.card_id if c.card_id else c.equip_id) == id)[0]
+					cards.start_drag(card)
+					cards.drop_card(slots[i])
+	await runner.create_timer(0.4).timeout
+	if setup_shot:
+		await runner.shot(setup_shot)
+	setup._on_start_battle_pressed()
+	await _frames(3)
+	var battle_manager: Node = manager.get_node("main/battle_manager")
+	battle_manager._on_start_battle_pressed_battle()
+	await _frames(2)
+	battle_manager._on_skip_button_pressed()
+	while battle_manager.winner == 0:
+		await runner.process_frame
+	await runner.create_timer(0.5).timeout
+	await runner.shot(end_shot)
+	for gain in manager.get_node("main").find_children("*", "SkinGain", true, false):
+		gain.free()
+	battle_manager._on_start_battle_pressed_battle()
+	await _frames(3)
+	setup._on_back_button_pressed()
 	await _frames(3)
 
 
@@ -373,8 +451,9 @@ func _build_stage(setup: Node) -> void:
 	_set_compact(setup, false)
 
 
-## 关卡多、阵容长时的样子：临时加几个示例关卡（第 5 关是 7 人阵容），第 1、4 关标成已通关
+## 关卡多、阵容长时的样子：教学关后面临时加几个示例关卡（开发模式下都能打；示例的第 5 关是 7 人阵容），第 1 关和示例的第 4 关标成已通关
 func _demo_levels(levels: Node) -> void:
+	GameSettings.dev_mode = true
 	var names := Translation.new()
 	names.locale = "zh_CN"
 	var lineup := [["tiger_man", "war_banner"], ["porcupine", "holy_shield"], ["toad", ""], ["paladin", "iron_sword"], ["maneater", "hollow"], ["fairy", "holy_water"], ["wisp", "necklace"]]
@@ -383,18 +462,20 @@ func _demo_levels(levels: Node) -> void:
 		var id := "demo_%d" % i
 		ids.append(id)
 		names.add_message("level." + id, "名字比较长的示例关卡，放不下时截断" if i == 3 else "示例关卡")
-		LevelDB.all()[id] = {"id": id, "enemy": lineup if i == 5 else [["tiger", ""]], "hand": []}
+		LevelDB.all()[id] = {"id": id, "group": "tutorial", "enemy": lineup if i == 5 else [["tiger", ""]], "hand": []}
 	TranslationServer.add_translation(names)
 	SaveData.mark_cleared(LevelDB.all().keys()[0])
 	SaveData.mark_cleared("demo_4")
 	levels.toggle_level("demo_5")
 	await _frames(5)
 	await runner.shot("levels_long")
+	levels.toggle_level("demo_5")
 	for id in ids:
 		LevelDB.all().erase(id)
 	TranslationServer.remove_translation(names)
 	SaveData.clear_levels()
-	levels.toggle_level("demo_5")
+	GameSettings.dev_mode = false
+	levels._rebuild()
 
 
 ## 阵容码面板：打开时是我方的阵容；导入前确认；导入后列出说明（位置最多、说明最长的情况）。截完恢复阵容

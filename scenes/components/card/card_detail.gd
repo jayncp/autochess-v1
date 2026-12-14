@@ -531,7 +531,7 @@ func _fill_change() -> void:
 func _glossary(items: Array) -> VBoxContainer:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 4)
-	column.add_child(_section_head("ui.detail.glossary"))
+	column.add_child(section_head("ui.detail.glossary"))
 	_gloss_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_gloss.add_theme_constant_override("separation", 0)
 	_gloss.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -542,8 +542,8 @@ func _glossary(items: Array) -> VBoxContainer:
 	return column
 
 
-## 一栏的标题：金色的菱形加字
-func _section_head(key: String) -> HBoxContainer:
+## 一栏的标题：金色的菱形加字（细看面板、关卡开场的框共用）
+static func section_head(key: String) -> HBoxContainer:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	var diamond := TextureRect.new()
@@ -553,7 +553,7 @@ func _section_head(key: String) -> HBoxContainer:
 	diamond.custom_minimum_size = Vector2(12, 12)
 	diamond.size_flags_vertical = SIZE_SHRINK_CENTER
 	head.add_child(diamond)
-	head.add_child(_label(tr(key), UiStyle.SERIF, 22, GOLD_TEXT))
+	head.add_child(_term_label(UiLabel.translate(key), UiStyle.SERIF, 22, GOLD_TEXT))
 	return head
 
 
@@ -564,7 +564,7 @@ func _section_head(key: String) -> HBoxContainer:
 func _bonus(reasons: Array, shown_equip: String, character: bool) -> VBoxContainer:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 6)
-	column.add_child(_section_head("ui.detail.bonus"))
+	column.add_child(section_head("ui.detail.bonus"))
 	var dim := Color(1, 1, 1, 0.42)
 	var captioned := false
 	for reason in reasons:
@@ -629,6 +629,11 @@ func _attach_button(text: String, color: Color, desc: Label) -> Button:
 
 ## 一条说明：左边是时机（图标加名称）、基础技能方块或特殊技能，右边是说明，下面一条细线
 func _term(term: Array) -> Control:
+	return term_row(term, _right_width())
+
+
+## 一条说明（细看面板、关卡开场的框共用）：term 是 [类型, id, 数值]（terms），width 是这一行的宽
+static func term_row(term: Array, width: float) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 0)
 	var row := HBoxContainer.new()
@@ -657,24 +662,30 @@ func _term(term: Array) -> Control:
 			icon.custom_minimum_size = Vector2(28, 28)
 			icon.size_flags_vertical = SIZE_SHRINK_CENTER
 			key.add_child(icon)
-			key.add_child(_label(tr("timing." + term[1]), UiStyle.SANS_BOLD, 26, color))
-			description = tr("timing_desc." + term[1])
+			key.add_child(_term_label(UiLabel.translate("timing." + term[1]), UiStyle.SANS_BOLD, 26, color))
+			description = UiLabel.translate("timing_desc." + term[1])
 		"base":
-			key.add_child(Chip.new([tr("keyword." + term[1]), str(term[2]), CardFace.CHIP_COLORS[term[1]], false], 24))
-			description = tr("keyword_desc." + term[1]).replace("N", str(amount))
+			key.add_child(Chip.new([UiLabel.translate("keyword." + term[1]), str(term[2]), CardFace.CHIP_COLORS[term[1]], false], 24))
+			description = UiLabel.translate("keyword_desc." + term[1]).replace("N", str(amount))
 		"special":
-			key.add_child(_label(load_card.one_skill_text(term[1], term[2]), UiStyle.SANS_BOLD, 26, Color.WHITE))
-			description = tr("keyword_desc." + term[1])
+			key.add_child(_term_label(load_card.one_skill_text(term[1], term[2]), UiStyle.SANS_BOLD, 26, Color.WHITE))
+			description = UiLabel.translate("keyword_desc." + term[1])
 			if amount != null:
 				description = description.replace("N", str(amount))
 	row.add_child(key)
-	var text := _label(description, UiStyle.SANS, 27, Color(1, 1, 1, 0.92))
+	var text := _term_label(description, UiStyle.SANS, 27, Color(1, 1, 1, 0.92))
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	# 自动换行的字要先定宽，第一帧的高度才对
-	text.custom_minimum_size.x = _right_width() - 18 - maxf(KEY_WIDTH, key.get_combined_minimum_size().x)
+	text.custom_minimum_size.x = width - 18 - maxf(KEY_WIDTH, key.get_combined_minimum_size().x)
 	row.add_child(text)
 	return box
+
+
+static func _term_label(text: String, font: Font, font_size: int, color: Color) -> Label:
+	var label := UiLabel.make(text, font, font_size, color)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return label
 
 
 ## 右下角的动作按钮，靠右排开；按钮多时窄一点，不超出右边一列

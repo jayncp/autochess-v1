@@ -1,7 +1,7 @@
 # 钻石、皮肤和新手的引导
 
-> 状态：用户已确认（2026-12-13）。钻石（PR 一，#99）已合并；皮肤（PR 二，#101）在做，图已放进仓库（`assets/skins/`）；第 7 节留着一处要问清的。
-> 相关：教学关的设计在 [tutorial-levels.md](tutorial-levels.md)；三档难度和进度存档在 [opponent-model-dev.md](opponent-model-dev.md) 第 5 节（#95）。
+> 状态：用户已确认（2026-12-13）。钻石（PR 一，#99）、皮肤（PR 二，#101）已合并；教学关（PR 三，#103）在做；第 7 节留着一处要问清的。
+> 相关：教学关的设计在 [archive/tutorial-levels.md](archive/tutorial-levels.md)（已实施，现行的在 [../design/levels.md](../design/levels.md)）；三档难度和进度存档在 [opponent-model-dev.md](opponent-model-dev.md) 第 5 节（#95）。
 > 规范：界面 [../design/ui.md](../design/ui.md)，美术 [../design/art-direction.md](../design/art-direction.md)，存档 [../design/save-data.md](../design/save-data.md)。
 
 ## 1 要做的
@@ -113,7 +113,8 @@
 - 进关弹开场的文字（一个框、一个"开始"），布阵页留一个再看的入口。
 - 每关第一次通关 1 钻石；十关都通关解锁"精灵公主-校服"。
 - 现有两关（猪突猛进无解、虎虎生风太容易）先拿掉，以后做解谜关时重做。
-- 开场的文字、每关的名字做的时候和用户一起定。
+- 开场的文字、每关的名字做的时候和用户一起定（先用了草稿和占位的名字；草稿里讲词条定义的句子换成了框里一栏"说明"，画法和文字同细看面板，用户 2026-12-14 定）。
+- 做法和现行规则见 [../design/levels.md](../design/levels.md)：每关只给一次钻石（看第一次通关的时间，清除闯关记录之后再通关不给），原来两关的通关记录读存档时丢掉。
 
 ## 5 首次打开的对话框
 

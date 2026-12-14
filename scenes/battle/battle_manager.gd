@@ -174,10 +174,8 @@ func _on_start_battle_pressed_battle() -> void:
 	elif winner:
 		back_to_last_scene.emit()
 
-## 显示胜负；闯关打赢了（我方是 2）记通关
+## 显示胜负（闯关的通关、冒险的结算由开战的一方给的 options.ending 管）
 func show_winner():
-	if winner == 2 and _ui.options.get("level", ""):
-		SaveData.mark_cleared(_ui.options.level)
 	_ui.show_result(winner, _result_text())
 
 

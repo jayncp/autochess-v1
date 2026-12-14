@@ -1,9 +1,13 @@
 extends Control
 ## 战斗界面：上面一排是对方，下面一排是我方，卡牌占满宽度；中间一带左边是交战位标记，
 ## 中间是状态（开战前"开始战斗"，战斗中阶段名和计数，结束后胜负和按钮），右边是速度和跳过（战斗结束就收起来）。
-## 结束时的按钮由开战的一方给（options.ending，冒险模式的重来、继续、结束这一局），不给就是"返回"；这一页不认冒险的规则。
+## 结束时的按钮和奖励由开战的一方给（options.ending：冒险模式的重来、继续、结束这一局，闯关第一次通关的钻石和皮肤），不给就是"返回"；
+## 这一页不认冒险、闯关的规则。
 ## 右上角齿轮菜单（紧凑模式、返回开战前的页面；菜单打开时回放照常推进）。紧凑模式下两排是紧凑卡。
 ## 布局按画布大小算；播放逻辑在 battle_manager，这里只管位置和状态的显示。
+
+## 获得皮肤的提示里点了"去图鉴看看"（skin 是第一张）
+signal to_book(skin: String)
 
 ## 卡牌最大缩放；两排卡离上下边的距离
 const MAX_SCALE := 0.93
@@ -16,19 +20,20 @@ const TIMING_COLORS := {"pre_battle": Color("33d0e2"), "on_enter": Color("66cc4c
 const RESULT_COLORS := {2: [Color.WHITE, Color(1, 0.914, 0.69), Color(0.851, 0.659, 0.29)],
 	1: [Color("fff0ec"), Color("ffb4a4"), Color("d9483a")], 3: [Color.WHITE, Color("dfe4ee"), Color("8e96a8")]}
 const HEART := preload("res://assets/ui/adventure/life_full.png")
+const DIAMOND := preload("res://assets/ui/adventure/diamond.png")
 
 ## 结束时的按钮的高（PC、手机）
 const BUTTON_H := {false: 86.0, true: HitButton.PHONE_PRIMARY}
 
 ## 开战的一方给的选项（SceneManager 在加进场景树之前设好）：
 ## - lineups：双方的阵容 {1: 对手, 2: 我方}（BattleSim 的格式，可以带加成的标签），一定要给；
-## - level：来自哪个关卡（闯关，我方打赢了记通关），不给是别的模式；
 ## - sim：算好的结算（BattleSim.simulate 的结果，对手是第 1 方），不给就按 lineups 现算；
 ## - ending：Callable(winner) -> 结束时放什么 {mark: 结果上面的图标（assets/ui/adventure/ 的名字）, reward: 原因后面的卡包,
 ##   reward_art: 卡包以外的奖励的图（精英的奖励：事件的图标；有它时不用卡包的卡图）, reward_gold: 卡包后面另给的金币（0 是没有）,
 ##   reward_lost: 卡包和金币灰掉、卡包划掉（平局）, buttons: [{text, icon, style（primary 金色、plain、danger 红色）, note: 按钮里的一句说明,
-##   life: 按钮上的生命变化（−1 画"♥ −1"）, confirm: {title, ok, emblem}（点了先确认一次）, on_press}]}。
-##   点了按钮先执行 on_press，再回到开战前的页面。不给就是"返回"；
+##   life: 按钮上的生命变化（−1 画"♥ −1"）, confirm: {title, ok, emblem}（点了先确认一次）, on_press}],
+##   diamonds: 原因后面"钻石 +N"（闯关第一次通关；0 是没有）, skins: 新拿到的皮肤（弹获得皮肤的提示，"去图鉴看看"发 to_book）}。
+##   点了按钮先执行 on_press，再回到开战前的页面。不给按钮就是"返回"；
 ## - menu_back：齿轮菜单里"返回"那一项换成什么（见 open_menu）
 var options := {}
 var card_scale := 0.6
@@ -42,11 +47,12 @@ var _rows := {1: 0.0, 2: 0.0}  # 两排卡的中心 y
 var _enemy_tag := SideTag.new(tr("ui.board.enemy"), true)
 var _ally_tag := SideTag.new(tr("ui.board.ally"), false)
 var _peek := CardPeek.new()
-## 结束时：结果上面的图标、原因后面的卡包和金币（和原因排在一行）、开战的一方给的按钮
+## 结束时：结果上面的图标、原因后面的卡包和金币、钻石（和原因排在一行）、开战的一方给的按钮
 var _mark := TextureRect.new()
 var _sub_row := HBoxContainer.new()
 var _reward := TextureRect.new()
 var _gold := HBoxContainer.new()
+var _diamonds := HBoxContainer.new()
 var _buttons := HBoxContainer.new()
 
 @onready var _manager = $battle_manager
@@ -161,6 +167,9 @@ func show_result(winner: int, sub: String) -> void:
 	_gold.visible = _reward.visible and ending.get("reward_gold", 0) > 0
 	if _gold.visible:
 		_gold.add_child(Coin.tag(ending.reward_gold, 14, 30, ending.get("reward_lost", false)))
+	_diamonds.visible = ending.get("diamonds", 0) > 0
+	if _diamonds.visible:
+		_diamonds.get_node("Amount").text = "+%d" % ending.diamonds
 	if ending.has("buttons"):
 		_fill_buttons(ending.buttons)
 		shown.append(_buttons)
@@ -169,6 +178,9 @@ func show_result(winner: int, sub: String) -> void:
 	_show_only(shown)
 	_set_controls(false, false)
 	_layout()
+	var skins: Array = ending.get("skins", [])
+	if skins:
+		SkinGain.open(self, skins).to_book.connect(func(): to_book.emit(skins[0]))
 
 
 func _show_only(nodes: Array) -> void:
@@ -221,6 +233,25 @@ func _build_ending() -> void:
 	_gold.mouse_filter = MOUSE_FILTER_IGNORE
 	_gold.visible = false
 	_sub_row.add_child(_gold)
+	# 钻石：图标加"+N"
+	_diamonds.name = "Diamonds"
+	_diamonds.add_theme_constant_override("separation", 6)
+	_diamonds.mouse_filter = MOUSE_FILTER_IGNORE
+	_diamonds.visible = false
+	var gem := TextureRect.new()
+	gem.texture = DIAMOND
+	gem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gem.custom_minimum_size = Vector2(40, 40)
+	gem.size_flags_vertical = SIZE_SHRINK_CENTER
+	gem.mouse_filter = MOUSE_FILTER_IGNORE
+	_diamonds.add_child(gem)
+	var amount := UiLabel.make("", UiStyle.SANS_BOLD, 32, Color.WHITE)
+	amount.name = "Amount"
+	amount.size_flags_vertical = SIZE_SHRINK_CENTER
+	amount.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	amount.add_theme_constant_override("outline_size", 6)
+	_diamonds.add_child(amount)
+	_sub_row.add_child(_diamonds)
 	_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	_buttons.add_theme_constant_override("separation", 48)
 	_buttons.mouse_filter = MOUSE_FILTER_IGNORE

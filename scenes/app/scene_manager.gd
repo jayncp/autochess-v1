@@ -191,7 +191,7 @@ func _record_of(run: AdventureRun) -> String:
 	return path if RunRecord.read(path).header.seed == str(run.config.rng_seed) else ""
 
 
-## 图鉴；skin 不为空时（结算页的"去图鉴看看"）切到皮肤分区、打开这张皮肤的细看
+## 图鉴；skin 不为空时（结算页、闯关通关的"去图鉴看看"）切到皮肤分区、打开这张皮肤的细看
 func _on_to_book_mode(skin := "") -> void:
 	var book := BOOK.instantiate()
 	book.back_to_menu.connect(load_menu_scene)
@@ -207,11 +207,15 @@ func _on_to_settings() -> void:
 	_switch(settings)
 
 
-## 开战：options 是开战的一方给战斗页面的选项（双方的阵容等，见 battle.gd 的 options）
+## 开战：options 是开战的一方给战斗页面的选项（双方的阵容等，见 battle.gd 的 options）。
+## 结束时弹的获得皮肤的提示（闯关）里点了"去图鉴看看"：关掉战斗，去图鉴看这张皮肤
 func _on_start_battle(options: Dictionary) -> void:
 	var battle := BATTLE.instantiate()
 	battle.options = options
 	battle.get_node("battle_manager").back_to_last_scene.connect(_on_back_to_last_scene)
+	battle.to_book.connect(func(skin: String):
+		battle.queue_free()
+		_on_to_book_mode(skin))
 	current_scene.visible = false
 	current_scene.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(battle)

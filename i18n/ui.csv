@@ -57,7 +57,9 @@ ui.level_select.coming,即将开放
 ui.level_select.enemy,敌方阵容
 ui.level_select.enemy_count,共 %s 人
 ui.level_select.enter,进入关卡
-ui.level_setup.subtitle,闯关 · 第 %d 关
+ui.level_setup.subtitle,%s · 第 %d 关
+ui.level_intro.title,第 %d 关 · %s
+ui.level_intro.start,开始
 ui.level_setup.need_character,请至少上场一个角色
 ui.level_setup.sort_hand,整理手牌
 ui.level_setup.deploy,上场

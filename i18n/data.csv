@@ -239,8 +239,26 @@ times.extra_round.1,一轮
 times.extra_round.2,两轮
 times.copy_skills.1,一份
 times.copy_skills.2,两份
-level.boar_rush,猪突猛进
-level.tiger_gale,虎虎生风
+level.tut_engage,基础技能和时机
+level.tut_pre_battle,支援和振奋
+level.tut_equip,装备
+level.tut_guard,坚固和庇护
+level.tut_lethal,致命
+level.tut_awaken,唤醒
+level.tut_special,特殊技能 1
+level.tut_assist,反噬和协战
+level.tut_captain,特殊技能 2
+level.tut_final,学以致用
+level_intro.tut_engage,双方各排一列，只有最前面的两个互相打，这个位置叫交战位。战斗力既是攻击也是生命。卡面下方是基础技能，左边写着它的[b]时机[/b]：什么时候生效。\n[b]提示[/b]　对面的老虎每次交战都会变强。想办法在它动手之前削弱它。
+level_intro.tut_pre_battle,[b]战前[/b]的技能在开打之前就生效，站在哪里都一样。支援和振奋都是给自己人加战斗力，加给谁不一样。\n[b]提示[/b]　把最能打的留到后面，让它把加成都吃到再上场。
+level_intro.tut_equip,把装备拖到角色身上，装备的战斗力和技能都加给这个角色。装备的技能什么时候生效，看的是[b]角色[/b]的时机。\n[b]提示[/b]　同一件装备，给“交战”的角色每次交战都生效，给“入场”的角色只生效一次。
+level_intro.tut_guard,两种挡伤害的特殊技能。坚固每次都减一点，庇护完全挡下一次。\n[b]提示[/b]　再小的伤害也会把庇护用掉。把它留给最重的那一下。
+level_intro.tut_lethal,带致命的角色，对撞时不管对面多强都能打倒它，自己照常挨打。\n[b]提示[/b]　庇护连致命也能挡。先用一下小的伤害把庇护打掉。
+level_intro.tut_awaken,唤醒让排在自己后面的那一个，再发动一次基础技能。\n[b]提示[/b]　想一想谁的技能最值得多来一次。
+level_intro.tut_special,卡面上方的那一栏是特殊技能，一个角色只有一格。带特殊技能的装备会[b]换掉[/b]角色原来的，不是加上去。\n[b]提示[/b]　装之前看一眼会丢掉什么。
+level_intro.tut_assist,反噬是代价：每次对打之后自己掉战斗力。协战的角色在后面补刀，前面的自己人每打一次，它补一下。\n[b]提示[/b]　协战的角色自己站到最前面时不补刀。
+level_intro.tut_captain,有些角色的特殊技能是一整句话，写在卡面上方，点开卡牌可以细看。\n[b]提示[/b]　队长的技能只有它[b]还在场上[/b]时才有用，别让它太早倒下。
+level_intro.tut_final,没有新内容，把学过的合起来用。\n[b]提示[/b]　庇护要先打掉，致命留给最强的，最能打的留到最后。
 item.beast_low,动物包
 item.human_low,人族包
 item.elf_low,精灵包

@@ -1,60 +1,47 @@
 extends "res://tests/page_harness.gd"
-## 闯关的冒烟检查：关卡选择（同时只展开一个、点头像细看）、布阵的交互规则（拖动的区域和动作名、取消、互换、拆开回手、整理手牌）、
-## 布阵的细看面板（上场、拆开、回手牌、双击）、手牌的排法（8 张、12 张）、悬停；两关各打一次、通关记录；设置里清除闯关记录。
+## 闯关的冒烟检查：关卡选择（标签页、教学关按顺序解锁：压暗、锁、点了抖一下；开发模式下都能打；同时只展开一个、点头像细看）、
+## 布阵的交互规则（拖动的区域和动作名、取消、互换、拆开回手、整理手牌）、布阵的细看面板（上场、拆开、回手牌、双击）、
+## 手牌的排法（8 张、12 张）、悬停（这几项用示例关卡 SAMPLE_LEVEL：7 个卡位、带装备）；
+## 教学关从第一关按顺序打到第十关（开场的框、再看的按钮、输了不记、通关给钻石和下一关、第十关的皮肤和"去图鉴看看"）；设置里清除闯关记录。
 ## 由 smoke_tests.gd 的冒烟流程调用。
 
-## 能打赢的摆法（冒烟用例里关卡的解），冒烟流程用它记通关。猪突猛进在数值校正后没有解（待重做），用虎虎生风
-const WINNING := {"tiger_gale": [["tiger_man", "lionheart"], ["half_elf", "venom_fang"], ["shield_guard", ""], ["tiger_man", ""]]}
+## 教学关能打赢的摆法（docs/design/levels.md 里每关的第一个解），按关卡的顺序
+const WINNING := [
+	[["sludge", ""], ["soldier", ""], ["soldier", ""]],
+	[["angel", ""], ["butterfly", ""], ["tiger", ""]],
+	[["soldier", ""], ["soldier", ""], ["tiger", "lionheart"]],
+	[["shield_guard", ""], ["paladin", ""], ["tiger", ""]],
+	[["sludge", ""], ["maneater", ""], ["soldier", ""]],
+	[["pixie", ""], ["wisp", ""], ["fey_tiger", ""]],
+	[["paladin", ""], ["tiger", "venom_fang"], ["soldier", ""]],
+	[["paladin", ""], ["shield_guard", ""], ["ninja", ""]],
+	[["soldier", ""], ["soldier", ""], ["captain", ""]],
+	[["shield_guard", ""], ["sludge", ""], ["maneater", ""], ["fey_tiger", "venom_fang"]],
+]
+## 第一关赢不了的摆法（两个士兵打头，打平）
+const LOSING := [["soldier", ""], ["soldier", ""], ["sludge", ""]]
 
 
 func run_all(manager: Node) -> void:
-	# 闯关（单人模式的选择框里点闯关）：展开关卡详情；第一关检查布阵交互规则；两关各布阵一次 → 开始战斗 → 返回
+	GameSettings.dev_mode = false
 	await _open_levels(manager)
-	_check_level_select(manager.current_scene)
-	manager.current_scene.enter_level(LevelDB.all().keys()[0])
+	await _check_level_select(manager)
+	# 布阵的交互规则：示例关卡（7 个卡位、带装备）
+	_add_sample_level()
+	manager.current_scene.enter_level(SAMPLE_LEVEL.id)
 	await runner.create_timer(0.3).timeout  # 等手牌入场动画
+	if not manager.current_scene.find_children("*", "LevelIntro", true, false).is_empty():
+		_fail("[smoke-levels] 没有开场文字的关不弹开场的框")
 	await _check_lineup_rules(manager)
 	await _check_setup_detail(manager.current_scene)
 	_check_hand(manager.current_scene)
 	await _check_hover(manager.current_scene)
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
-	# 紧凑模式是记住的值；在布阵的菜单里切换，打完回来还是切过的；赢了才记通关（WINNING 里的关用能赢的摆法）
-	for level_id in LevelDB.all():
-		manager.current_scene.enter_level(level_id)
-		await runner.create_timer(0.3).timeout
-		var setup: Node = manager.current_scene
-		_expect_compact(setup, GameSettings.compact, "进入构筑阶段")
-		var column: Rect2 = setup.get_node("RightColumn").get_rect()
-		if setup.get_node("player_hand")._top < column.end.y:
-			failures.append("[smoke-layout] 紧凑模式下手牌（顶边 %d）压住了右列（底边 %d）" % [setup.get_node("player_hand")._top, column.end.y])
-		var slots: Array = setup.get_node("player_card_slots").get_children()
-		if WINNING.has(level_id):
-			for i in WINNING[level_id].size():
-				for id in WINNING[level_id][i]:
-					if id:
-						_place(setup, _hand_card(setup, id), slots[i])
-		else:
-			var hand: Array = setup.get_node("player_hand").player_hand.duplicate()
-			var chars := hand.filter(func(card): return card.card_id != "")
-			for i in chars.size():
-				_place(setup, chars[i], slots[i])
-		_toggle_compact(setup)
-		var compact_now := GameSettings.compact
-		setup._on_start_battle_pressed()
-		var winner: int = await _play_battle_and_return(manager)
-		_expect_compact(setup, compact_now, "从战斗回到构筑阶段")
-		if SaveData.is_cleared(level_id) != (winner == 2):
-			failures.append("[smoke-records] %s：胜负 %d，通关记录 %s" % [level_id, winner, SaveData.is_cleared(level_id)])
-		setup._on_back_button_pressed()
-		await _frames(2)
-	if not SaveData.is_cleared(WINNING.keys()[0]):
-		failures.append("[smoke-records] 打赢了应记通关")
-	_check_cleared_tiles(manager.current_scene, "打完之后")
-	manager.current_scene._on_back_button_pressed()
-	await _frames(2)
+	_remove_sample_level()
+	await _play_tutorial(manager)
 
-	# 设置：清除闯关记录（确认框点"确定"），关卡选择不再显示已通关
+	# 设置：清除闯关记录（确认框点"确定"），关卡选择不再显示已通关，教学关又只有第一关能打
 	manager.get_node("MenuScene")._on_settings_pressed()
 	await _frames(2)
 	var settings: Node = manager.current_scene
@@ -72,22 +59,46 @@ func run_all(manager: Node) -> void:
 	await _frames(2)
 	await _open_levels(manager)
 	_check_cleared_tiles(manager.current_scene, "清除之后")
+	var locked: Array = manager.current_scene.find_children("*", "LevelTile", true, false).map(func(t): return t.locked)
+	if locked != LevelDB.in_group("tutorial").map(func(id): return id != LevelDB.in_group("tutorial")[0]):
+		failures.append("[smoke-records] 清除之后教学关又只有第一关能打，实际 %s" % [locked])
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
 	for box in manager.find_children("*", "SoloSelect", true, false):
 		box.close()
 	await _frames(1)
+	# 后面的图鉴测试从一张皮肤都没有开始
+	SaveData.remove_skin("elf_princess.uniform")
 
 
-## 关卡选择：同时只展开一个关卡，详情里是它的敌方阵容
-func _check_level_select(select: Node) -> void:
+## 关卡选择：标签页（教学关选中、写关数，解谜关还没有关卡、灰着写"即将开放"）；教学关只有第一关能打，别的压暗、有锁，
+## 点了抖一下、不展开不进去；开发模式下都能打。同时只展开一个关卡，详情里是它的敌方阵容
+func _check_level_select(manager: Node) -> void:
+	var select: Node = manager.current_scene
 	_check_corners(select, select.get_node("Head/BackButton"), "[smoke-levels] 关卡选择")
-	var ids: Array = LevelDB.all().keys()
+	var ids := LevelDB.in_group("tutorial")
+	var tabs: Array = select.get_node("Tabs").get_children().map(func(t): return [t.button_pressed, t.disabled, t.note])
+	if tabs != [[true, false, str(ids.size())], [false, true, tr("ui.level_select.coming")]]:
+		_fail("[smoke-levels] 标签页应是教学关（选中、%d 关）、解谜关（灰着、即将开放），实际 %s" % [ids.size(), tabs])
+	var tiles: Array = select.find_children("*", "LevelTile", true, false)
+	var locked := tiles.map(func(t): return t.locked)
+	if locked != ids.map(func(id): return id != ids[0]):
+		_fail("[smoke-levels] 一关都没通关时只有第一关能打，实际 %s" % [locked])
+	tiles[1]._pressed()
+	select.toggle_level(ids[1])
+	select.enter_level(ids[1])
+	await _frames(1)
+	if not tiles[1].has_meta("shake") or manager.current_scene != select or not select.find_children("*", "UnitPortrait", true, false).is_empty():
+		_fail("[smoke-levels] 点还不能打的关应抖一下，不展开、不进去")
+	GameSettings.dev_mode = true
+	select._rebuild()
+	if select.find_children("*", "LevelTile", true, false).any(func(t): return t.locked):
+		_fail("[smoke-levels] 开发模式下都能打")
 	for id in [ids[0], ids[-1]]:
 		select.toggle_level(id)
 		var portraits := select.find_children("*", "UnitPortrait", true, false)
 		if portraits.size() != LevelDB.level(id).enemy.size():
-			failures.append("[smoke-levels] 展开 %s 应显示 %d 个敌方单位，实际 %d 个" % [id, LevelDB.level(id).enemy.size(), portraits.size()])
+			_fail("[smoke-levels] 展开 %s 应显示 %d 个敌方单位，实际 %d 个" % [id, LevelDB.level(id).enemy.size(), portraits.size()])
 	# 点头像（按下又松开）：细看面板是这个单位（带装备的是合起来的）；点装备圈是单独的装备
 	var portrait: UnitPortrait = select.find_children("*", "UnitPortrait", true, false).filter(func(u): return u.ring != null)[0]
 	for target in [[portrait.head, portrait.card_id, portrait.equip_id], [portrait.ring, "", portrait.equip_id]]:
@@ -98,15 +109,155 @@ func _check_level_select(select: Node) -> void:
 			target[0].gui_input.emit(click)
 		var details := select.find_children("*", "CardDetail", true, false).filter(func(d): return not d.is_queued_for_deletion())
 		if details.size() != 1 or [details[0].card_id, details[0].equip_id] != [target[1], target[2]]:
-			failures.append("[smoke-levels] 点头像或装备圈应打开 %s" % [target.slice(1)])
+			_fail("[smoke-levels] 点头像或装备圈应打开 %s" % [target.slice(1)])
 		for detail in details:
 			detail.close()
 	select.toggle_level(ids[-1])
 	if not select.find_children("*", "UnitPortrait", true, false).is_empty():
-		failures.append("[smoke-levels] 再点一次应该收起详情")
+		_fail("[smoke-levels] 再点一次应该收起详情")
+	GameSettings.dev_mode = false
+	select._rebuild()
 
 
-## 布阵交互规则（docs/design/ui.md 5.1），用第一关的手牌：
+## 教学关从第一关按顺序打到第十关（开发模式关着）：每关进来先弹开场的框（这一关的文字、说明的条数），"开始"关掉；
+## 第一关试关卡名旁边的按钮（再打开，Esc 关掉），先输一次（不记通关、结果没有钻石、第二关还不能打）。
+## 摆上能赢的摆法打赢：记通关、结果带"钻石 +1"、存档多 1 个钻石、下一关能打；紧凑模式在布阵的菜单里切，打完回来还是切过的。
+## 第一关再打赢一次不再给钻石。第十关打完弹获得皮肤的提示（精灵公主-校服，没换上），"去图鉴看看"进图鉴的皮肤分区、停在这张皮肤上
+func _play_tutorial(manager: Node) -> void:
+	var ids := LevelDB.in_group("tutorial")
+	for i in ids.size():
+		var id: String = ids[i]
+		var label := "第 %d 关" % (i + 1)
+		manager.current_scene.enter_level(id)
+		await runner.create_timer(0.3).timeout
+		var setup: Node = manager.current_scene
+		await _check_intro(setup, id, label)
+		if i == 0:
+			setup.get_node("Title/NameRow/Intro").pressed.emit()
+			await _frames(1)
+			if not Modal.top(runner) is LevelIntro:
+				_fail("[smoke-tutorial] 关卡名旁边的按钮应再打开开场的框")
+			manager.back()
+			await _frames(1)
+			if Modal.top(runner) != null:
+				_fail("[smoke-tutorial] Esc 应关掉开场的框")
+			_lineup(setup, LOSING)
+			var lost := await _fight(manager)
+			if lost[0] == 2 or lost[1] or SaveData.is_cleared(id) or LevelDB.is_unlocked(ids[1]):
+				_fail("[smoke-tutorial] 第一关没打赢：不记通关、没有钻石、第二关还不能打，实际 %s" % [lost])
+			await _back_from_battle(manager)
+			_clear_lineup(setup)
+		_expect_compact(setup, GameSettings.compact, "进入构筑阶段")
+		var column: Rect2 = setup.get_node("RightColumn").get_rect()
+		if setup.get_node("player_hand")._top < column.end.y:
+			_fail("[smoke-layout] 紧凑模式下手牌（顶边 %d）压住了右列（底边 %d）" % [setup.get_node("player_hand")._top, column.end.y])
+		_lineup(setup, WINNING[i])
+		_toggle_compact(setup)
+		var compact_now := GameSettings.compact
+		var diamonds := SaveData.diamonds()
+		var result := await _fight(manager)
+		var expect := [2, "+1", true, diamonds + 1, i == ids.size() - 1]
+		var got := [result[0], result[1], SaveData.is_cleared(id), SaveData.diamonds(), result[2] != null]
+		if got != expect:
+			_fail("[smoke-tutorial] %s：胜负、结果的钻石、通关、存档的钻石、获得皮肤的提示应是 %s，实际 %s" % [label, expect, got])
+		if i < ids.size() - 1:
+			await _back_from_battle(manager)
+			_expect_compact(setup, compact_now, "从战斗回到构筑阶段")
+			setup._on_back_button_pressed()
+			await _frames(2)
+			if manager.current_scene.find_children("*", "LevelTile", true, false)[i + 1].locked:
+				_fail("[smoke-tutorial] %s通关之后下一关应能打" % label)
+			continue
+		# 第十关：获得皮肤的提示里"去图鉴看看"
+		var gain: SkinGain = result[2]
+		if gain == null or gain.skins != ["elf_princess.uniform"] or SkinDB.using("elf_princess") != "":
+			_fail("[smoke-tutorial] 十关都通关应发精灵公主-校服、不自动换上")
+			return
+		gain.find_child("ToBook", true, false).pressed.emit()
+		await _frames(3)
+		var book: Node = manager.current_scene
+		var details := book.find_children("*", "CardDetail", true, false)
+		if manager.has_node("main") or not book.has_method("open_skin") or details.size() != 1 or details[0].shown_skin() != "elf_princess.uniform":
+			_fail("[smoke-tutorial] “去图鉴看看”应关掉战斗、进图鉴、停在精灵公主-校服上")
+		for detail in details:
+			detail.close()
+		book._on_back_button_pressed()
+		await _frames(2)
+	# 第一关再打赢一次：不再给钻石
+	await _open_levels(manager)
+	_check_cleared_tiles(manager.current_scene, "打完之后")
+	manager.current_scene.enter_level(ids[0])
+	await runner.create_timer(0.3).timeout
+	for intro in manager.current_scene.find_children("*", "LevelIntro", true, false):
+		intro.close()
+	_lineup(manager.current_scene, WINNING[0])
+	var diamonds := SaveData.diamonds()
+	var again := await _fight(manager)
+	if again[0] != 2 or again[1] or SaveData.diamonds() != diamonds:
+		_fail("[smoke-tutorial] 再通关不再给钻石，实际 %s" % [again])
+	await _back_from_battle(manager)
+	manager.current_scene._on_back_button_pressed()
+	await _frames(2)
+	manager.current_scene._on_back_button_pressed()
+	await _frames(2)
+
+
+## 开场的框：进关时弹一个，标题是"第 N 关 · 关卡名"，文字是这一关的（不是 key），说明的条数和这一关列的一样；"开始"关掉
+func _check_intro(setup: Node, id: String, label: String) -> void:
+	var intros := setup.find_children("*", "LevelIntro", true, false)
+	if intros.size() != 1:
+		_fail("[smoke-tutorial] %s进关应弹一个开场的框，实际 %d 个" % [label, intros.size()])
+		return
+	var text: RichTextLabel = intros[0].find_child("Text", true, false)
+	var glossary: Node = intros[0].find_child("Glossary", true, false)
+	var rows: int = glossary.get_child_count() - 1 if glossary else 0
+	if text.text == "" or text.text.begins_with("level_intro.") or rows != LevelDB.terms(id).size():
+		_fail("[smoke-tutorial] %s开场的框：文字 %s，说明 %d 条（应是 %d 条）" % [label, text.text.left(20), rows, LevelDB.terms(id).size()])
+	intros[0].find_child("Start", true, false).pressed.emit()
+	await _frames(1)
+	if Modal.top(runner) != null:
+		_fail("[smoke-tutorial] %s点“开始”应关掉开场的框" % label)
+
+
+## 按顺序摆上阵容（[角色, 装备]，先摆角色再把装备拖上去）
+func _lineup(setup: Node, lineup: Array) -> void:
+	var slots: Array = setup.get_node("player_card_slots").get_children()
+	for i in lineup.size():
+		for id in lineup[i]:
+			if id:
+				_place(setup, _hand_card(setup, id), slots[i])
+
+
+## 场上的卡都拖回手牌（拆开）
+func _clear_lineup(setup: Node) -> void:
+	for slot in setup.get_node("player_card_slots").get_children():
+		if slot.card_in_slot:
+			_place(setup, slot.card_in_slot, null)
+
+
+## 开始战斗 → 跳过 → 等结束，停在结果上：[胜负, 结果那里的钻石（"+1"，没有是 ""）, 获得皮肤的提示（没有是 null）]
+func _fight(manager: Node) -> Array:
+	manager.current_scene._on_start_battle_pressed()
+	await _frames(2)
+	var battle: Node = manager.get_node("main")
+	var battle_manager: Node = battle.get_node("battle_manager")
+	battle_manager._on_start_battle_pressed_battle()
+	await _frames(2)
+	battle_manager._on_skip_button_pressed()
+	while battle_manager.winner == 0:
+		await runner.process_frame
+	_check_replay(battle_manager, "smoke-tutorial")
+	var gains := battle.find_children("*", "SkinGain", true, false)
+	return [battle_manager.winner, battle._diamonds.get_node("Amount").text if battle._diamonds.visible else "", gains[0] if gains else null]
+
+
+## 结果上的"返回"：回到布阵
+func _back_from_battle(manager: Node) -> void:
+	manager.get_node("main/battle_manager")._on_start_battle_pressed_battle()
+	await _frames(2)
+
+
+## 布阵交互规则（docs/design/ui.md 5.1），用示例关卡的手牌：
 ## 秃鹫、食人花、半精灵人、虎人、战旗、尖刺拳套
 func _check_lineup_rules(manager: Node) -> void:
 	var setup: Node = manager.current_scene
@@ -414,9 +565,9 @@ func _open_levels(manager: Node) -> void:
 	await _frames(2)
 
 
-## 关卡选择的已通关样式和存档一致
+## 关卡选择的已通关样式和存档一致（选中的标签页里的关卡）
 func _check_cleared_tiles(select: Node, label: String) -> void:
-	var ids: Array = LevelDB.all().keys()
+	var ids: Array = LevelDB.in_group(select._group)
 	var tiles := select.find_children("*", "LevelTile", true, false)
 	for i in tiles.size():
 		if tiles[i].cleared != SaveData.is_cleared(ids[i]):
