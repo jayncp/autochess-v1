@@ -6,6 +6,32 @@ limit := "timeout 600"
 run:
     {{godot}} --path .
 
+# 导出游戏的包到 build/（不进 git）：平台 windows、macos、android；variant 给 dev 是开发版（设置里有开发模式的开关，Windows 另带一个有控制台窗口的 exe），
+# 不给是玩家版（没有开发者选项）。文件名带游戏的版本号。要先装和编辑器同一个版本的导出模板
+export platform="windows" variant="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "{{platform}}" in
+        windows) preset="Windows"; ext="exe" ;;
+        macos) preset="macOS"; ext="zip" ;;
+        android) preset="Android"; ext="apk" ;;
+        *) echo "平台要是 windows、macos 或 android：{{platform}}" >&2; exit 1 ;;
+    esac
+    case "{{variant}}" in
+        "") suffix="" ;;
+        dev) preset="$preset Dev"; suffix="-dev" ;;
+        *) echo "variant 要是 dev 或不给：{{variant}}" >&2; exit 1 ;;
+    esac
+    version=$(sed -n 's/^config\/version="\(.*\)"$/\1/p' project.godot)
+    out="build/niuma-autochess-$version-{{platform}}$suffix.$ext"
+    mkdir -p build && touch build/.gdignore
+    # Android 的发布包也用编辑器设置里的那份调试密钥签（0.x 版本，见 docs/design/save-data.md）；可以用环境变量换
+    export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-$HOME/.android/debug.keystore}"
+    export GODOT_ANDROID_KEYSTORE_RELEASE_USER="${GODOT_ANDROID_KEYSTORE_RELEASE_USER:-androiddebugkey}"
+    export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="${GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD:-android}"
+    {{godot}} --headless --path . --export-release "$preset" "$out" 2>&1 | grep -v -e savepack -e '^ADDING: '
+    ls -lh "$out"
+
 # 在电脑上按手机的样子运行：窗口是手机的比例（2376 × 1080 缩小一半，可以给别的大小），按手机操作（鼠标模拟触摸，长按快看），模拟安全区
 run-phone size="1188x540":
     {{godot}} --path . --resolution {{size}} -- --phone

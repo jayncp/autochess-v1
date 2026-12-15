@@ -61,6 +61,7 @@
 
 ## 命令
 
+- 导出：`just export <windows|macos|android> [dev]`（包写到 `build/`，不进 git，文件名带游戏的版本号；不给 `dev` 是玩家版，没有开发者选项；给了是开发版，设置里有开发模式的开关，Windows 另带一个有控制台窗口的 exe；预设在 `export_presets.cfg`，要先装和编辑器同一个版本的导出模板，Android 还要在编辑器设置里填 Java、Android SDK 的路径和调试密钥，发布包默认也用这份调试密钥签）
 - 运行：`just run`，在电脑上按手机的样子运行：`just run-phone [窗口大小]`（手机比例的窗口、按手机操作、模拟安全区）；冒险模式的演示：`just run-demo [种子] [回合数] [strong] [难度]`（机器人从第 1 回合打到通关或出局，打印每一步：对手、天赋、事件、开卡包、买卖摆阵、战斗、结算，最后挣到的钻石；中途存读一次并核对）；冒险模式的统计：`just adventure-stats [局数]`（机器人按四种打法各打几百局，每个回合的胜率、生命，出局的回合、通关的比例；只看曲线的形状）；对手库：`just opponents [段 …]`（按强度分的段和类别列出来，卡名是中文）；对局记录：`just run-record <文件>`（打印一局的概要；版本和数据指纹都和现在的游戏一样时重演一遍，每回合核对，对不上报是第几回合）；构造对局：`just run-build <脚本.json>`（按脚本代打、赢输、做游戏里的操作，写成一份对局记录放进玩家的对局记录目录、标上"留着"；`tests/builds/` 有几份）；测试：`just test`（Godot 的测试约 45 秒，最后跑 Rust 版的测试；说明和维护方法见 `tests/README.md`）；用例的维护：`just record`（重录规则用例的期望值）、`just gen-random`（重新生成冒烟用例里的随机对局）、`just levels`（枚举关卡的全部解写进冒烟用例）；文档的链接检查：`just doc-links`（相对链接、锚点、反引号里的仓库内路径、代码里写的 `docs/` 路径；存档里断的单独列出）
 - Rust 版：`just rs-test`（测试，含共用用例）、`just rs-check`（`cargo fmt --check` 和 `cargo clippy`，含 Python 绑定，警告当错误）
 - 批量模拟：`just sim <输入.jsonl> <输出.jsonl> [--cards <额外卡牌.json>] [--trace] [--threads N]`（Rust 版，单线程约 57 万场/秒，默认用全部核心）；`just sim-godot`（Godot 版 `cli/sim.gd`，格式相同，单进程约 4300 场/秒，`--log` 带事件日志）
@@ -95,7 +96,7 @@
   - 改了 CSV 后要重新导入（`godot --import`），生成的 `*.translation` 一起提交。
 - 新增卡牌：在 `data/cards.json` 按序号加数据，`i18n/data.csv` 加中文名（阵容码按卡名认卡：卡名不能和别的卡重复，不能含 `+`、`/`、`*` 和全角的 `＋`、`／`、`＊`；觉醒牌的卡名是原卡名加 `*`），`assets/cards/<id>.png` 放卡图（没有就先不放）；新词条还要加 `keyword.<id>` 和 `keyword_desc.<id>`；描述型特殊技能一种效果一个 id 加参数（先在 `docs/design/battle-rules.md` 6.3 找同类），新效果加 `effect.<id>`。测试的数据检查会核对翻译是否齐全，并列出还没有卡图的卡。
 - 新增皮肤：`data/skins.json` 加一行（字段见 `data/README.md`），新系列在 `i18n/data.csv` 加 `skin.<系列>`，图放 `assets/skins/<卡>/<系列>.png`（仓库外的设计工作区定稿，用户看过再放进来）；测试的数据检查核对卡、图、翻译。
-- 调试的入口（冒险的调试控制台、对局记录的"从这里开始""接着打"、图鉴皮肤分区的"钻石 +100""钻石清零"和细看里的"解锁 / 收回"这张皮肤）只看 `GameSettings.dev_mode`（设置里的开发模式，默认关，所有的包里都有这个开关）；测试、截图里要用的地方自己打开。调试的每一项都是一步正常的操作，记进对局记录（文件头记 `debug`），重演照样对得上。
+- 调试的入口（冒险的调试控制台、对局记录的"从这里开始""接着打"、图鉴皮肤分区的"钻石 +100""钻石清零"和细看里的"解锁 / 收回"这张皮肤）只看 `GameSettings.dev_mode`（设置里的开发模式，默认关；玩家版的包里没有这个开关、读设置时也当作关，开发版的包和编辑器里有，`GameSettings.dev_available`）；测试、截图里要用的地方自己打开。调试的每一项都是一步正常的操作，记进对局记录（文件头记 `debug`），重演照样对得上。
 - 存档在 `user://`（目录 `niuma_autochess`），文件和字段见 `docs/design/save-data.md`（含对局记录 `records/adventure/`）；改存档格式时按那里的规则升版本，改了对局记录的结构 `RunRecord.FORMAT` 加一。测试和截图的临时文件放在带进程号的目录里（`user://test_<进程号>/`、`capture_<进程号>/`，`tests/test_files.gd`），两个进程同时跑不会互相覆盖，不读写玩家的存档。
 - 游戏的版本 `x.y.z` 在项目设置里（`application/config/version`），手动改：每个阶段性成果加中间一位，中间的试玩包加最后一位；阶段性的版本打 tag（`v0.2.0`）；现在是 0.3.0。
 - 协议暂定：代码 AGPL-3.0-or-later，美术/数据/文档 CC BY-SA 4.0。

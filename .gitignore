@@ -13,3 +13,6 @@
 
 # 数值试验每一轮的结果（tools/balance/run.py 的输出）
 /tools/balance/runs/
+
+# 导出的包（just export）
+/build/

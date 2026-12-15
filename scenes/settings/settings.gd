@@ -155,13 +155,14 @@ func _build() -> void:
 	_group("ui.settings.save", [location, _row("ui.settings.records", _cleared_hint, _clear)])
 	_refresh_records()
 
-	# 开发模式：开关画在右边（主题里的 CheckButton）
+	# 开发模式：开关画在右边（主题里的 CheckButton）；玩家版的包里没有这一组（GameSettings.dev_available）
 	_dev = CheckButton.new()
 	_dev.name = "DevMode"
 	_dev.focus_mode = FOCUS_NONE
 	_dev.button_pressed = GameSettings.dev_mode
 	_dev.toggled.connect(set_dev_mode)
-	_group("ui.settings.dev", [_row("ui.settings.dev_mode", _hint("ui.settings.dev_mode_hint"), _dev)])
+	if GameSettings.dev_available():
+		_group("ui.settings.dev", [_row("ui.settings.dev_mode", _hint("ui.settings.dev_mode_hint"), _dev)])
 
 	# 最下面一行：游戏的版本号
 	_content.add_child(_gap(28))

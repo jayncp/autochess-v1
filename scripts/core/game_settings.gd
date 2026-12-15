@@ -4,6 +4,8 @@ class_name GameSettings
 ## 速度是默认值，每场开战时读，战斗中临时切的不写回；紧凑模式只有一个值（齿轮菜单里切），闯关布阵、科研模式、战斗共用。
 ## 开发模式（docs/design/ui.md 6.7）：默认关，设置页面里切；开着时才有调试的入口（冒险的调试控制台、对局记录的
 ## "从这里开始""接着打"）。要不要显示调试的入口只问 dev_mode；测试、截图脚本里要用调试入口的地方自己打开它。
+## 导出的包分两种（just export，见 AGENTS.md 的命令）：玩家版没有开发者选项（dev_available 是 false：设置页面不放开关，
+## 设置文件里写着开着也当作关）；开发版（导出预设带特性标签 dev）和在编辑器里运行、测试、截图时有。
 ## hide_welcome：首次打开的对话框（WelcomeDialog）里选了"不再弹出"；旧的设置文件没有这一项，当作没选过。
 
 ## 战斗速度：战斗中的速度按钮按这个顺序循环，设置里的默认速度也从这里选
@@ -15,6 +17,11 @@ static var speed := 1.0
 static var compact := false
 static var dev_mode := false
 static var hide_welcome := false
+
+
+## 这个包有没有开发者选项：编辑器里运行（含测试、截图），或者导出的开发版（特性标签 dev）
+static func dev_available() -> bool:
+	return OS.has_feature("editor") or OS.has_feature("dev")
 
 
 static func load() -> void:
@@ -33,7 +40,7 @@ static func load() -> void:
 		compact = saved_compact
 	var saved_dev = file.get_value("dev", "dev_mode", dev_mode)
 	if saved_dev is bool:
-		dev_mode = saved_dev
+		dev_mode = saved_dev and dev_available()
 	var saved_welcome = file.get_value("welcome", "hide", hide_welcome)
 	if saved_welcome is bool:
 		hide_welcome = saved_welcome
