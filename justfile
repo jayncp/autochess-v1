@@ -23,7 +23,7 @@ export platform="windows" variant="":
         *) echo "variant 要是 dev 或不给：{{variant}}" >&2; exit 1 ;;
     esac
     version=$(sed -n 's/^config\/version="\(.*\)"$/\1/p' project.godot)
-    out="build/niuma-autochess-$version-{{platform}}$suffix.$ext"
+    out="build/magicqueue-$version-{{platform}}$suffix.$ext"
     mkdir -p build && touch build/.gdignore
     # Android 的发布包也用编辑器设置里的那份调试密钥签（0.x 版本，见 docs/design/save-data.md）；可以用环境变量换
     export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-$HOME/.android/debug.keystore}"

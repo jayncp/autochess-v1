@@ -1,4 +1,4 @@
-//! 牛马自走棋的战斗结算（Rust 版）：只算结果，供批量模拟用。
+//! 魔法队列的战斗结算（Rust 版）：只算结果，供批量模拟用。
 //!
 //! 规则的基准实现是 GDScript 版（`scripts/core/battle_sim.gd`、`scripts/core/card_db.gd`），这里照着它逐函数实现，
 //! 靠共用用例（`tests/cases/`）和随机对拍保持逐场一致。说明见 `engine/README.md`。

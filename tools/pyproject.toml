@@ -1,7 +1,7 @@
 [project]
 name = "autochess-tools"
 version = "0.1.0"
-description = "牛马自走棋的分析和平衡实验工具：通过 Rust 版结算（engine/）批量模拟，自己不实现战斗规则"
+description = "魔法队列的分析和平衡实验工具：通过 Rust 版结算（engine/）批量模拟，自己不实现战斗规则"
 requires-python = ">=3.12"
 dependencies = ["autochess-engine", "numpy>=2"]
 

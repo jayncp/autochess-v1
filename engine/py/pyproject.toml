@@ -6,7 +6,7 @@ build-backend = "maturin"
 [project]
 name = "autochess-engine"
 version = "0.1.0"
-description = "牛马自走棋的 Rust 版结算（Python 绑定）"
+description = "魔法队列的 Rust 版结算（Python 绑定）"
 requires-python = ">=3.12"
 dependencies = ["numpy>=2"]
 

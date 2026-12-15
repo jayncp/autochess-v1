@@ -1,4 +1,4 @@
-# 牛马自走棋（autochess-v1）
+# 魔法队列（autochess-v1）
 
 用 Godot 4.7 制作的卡牌自走棋。
 

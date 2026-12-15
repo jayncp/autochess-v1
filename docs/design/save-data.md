@@ -5,19 +5,19 @@
 
 ## 1. 位置
 
-存档目录是 Godot 的 `user://`，项目设置里改成了固定的名字 `niuma_autochess`（`application/config/use_custom_user_dir`、`custom_user_dir_name`），和游戏名无关，以后游戏改名也不变。
+存档目录是 Godot 的 `user://`，项目设置里改成了固定的名字 `magicqueue`（`application/config/use_custom_user_dir`、`custom_user_dir_name`），不跟着项目名变。
 
 | 平台 | 存档位置 |
 |---|---|
-| Windows | `%APPDATA%\niuma_autochess\` |
-| macOS | `~/Library/Application Support/niuma_autochess/` |
-| Linux | `~/.local/share/niuma_autochess/` |
+| Windows | `%APPDATA%\magicqueue\` |
+| macOS | `~/Library/Application Support/magicqueue/` |
+| Linux | `~/.local/share/magicqueue/` |
 | Android | 应用内部存储（`/data/data/<包名>/files/`），玩家看不到，卸载时一起删除 |
 
 - 不支持修改位置。设置页面显示路径，PC 上可以复制、打开文件夹。
 - 从编辑器运行（`just run`）用的也是这个目录，本机试玩的记录就是正式记录。
 - 同一个目录里还有引擎自己的 `logs/`、着色器缓存这类，和存档无关。
-- **Android 包名**：定为 `com.example.niumaautochess`（导出预设里已经是它）。之后再改就等于换了一个应用，存档会丢。0.x 版本用调试密钥打包：覆盖安装要求每次是同一个密钥，这台机器上的调试密钥文件要备份一份，换了密钥只能卸载重装，存档跟着丢。
+- **Android 包名**：定为 `com.jayncp.magicqueue`（导出预设里已经是它）。之后再改就等于换了一个应用，存档会丢。0.x 版本用调试密钥打包：覆盖安装要求每次是同一个密钥，这台机器上的调试密钥文件要备份一份，换了密钥只能卸载重装，存档跟着丢。
 
 ## 2. 文件
 

@@ -1,4 +1,4 @@
-"""牛马自走棋的 Rust 版结算（Python 绑定），和 scripts/core/battle_sim.gd 逐场一致。说明见 engine/README.md。"""
+"""魔法队列的 Rust 版结算（Python 绑定），和 scripts/core/battle_sim.gd 逐场一致。说明见 engine/README.md。"""
 
 from collections.abc import Sequence
 
