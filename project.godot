@@ -21,7 +21,7 @@ config/use_custom_user_dir=true
 config/custom_user_dir_name="magicqueue"
 config/quit_on_go_back=false
 config/features=PackedStringArray("4.7", "Mobile")
-config/icon="res://icon.svg"
+config/icon="res://icon.png"
 
 [display]
 
