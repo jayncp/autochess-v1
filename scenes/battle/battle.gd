@@ -15,6 +15,11 @@ const EDGE := 22.0
 const RIGHT_MARGIN := 30.0
 ## 两排卡之间的空隙最多这么大：更高的屏幕上两排向中间靠拢，整体上下居中
 const MAX_GAP := 420.0
+## 状态区的宽；结束时的那一块后面的暗底比它上下各多出这么多（上下边渐隐）
+const STATUS_WIDTH := 1000.0
+const BACKING_PAD := 36.0
+## 结束时状态区和暗底盖在卡牌、特效、飘字上面
+const ENDING_Z := 20
 const TIMING_COLORS := {"pre_battle": Color("33d0e2"), "on_enter": Color("66cc4c"), "on_engage": Color("f0503f")}
 ## 胜负的字（我方是 2）：渐变的上、中、下三色；胜利金色，失败红色，平局银灰
 const RESULT_COLORS := {2: [Color.WHITE, Color(1, 0.914, 0.69), Color(0.851, 0.659, 0.29)],
@@ -54,6 +59,8 @@ var _reward := TextureRect.new()
 var _gold := HBoxContainer.new()
 var _diamonds := HBoxContainer.new()
 var _buttons := HBoxContainer.new()
+## 结束时的那一块后面的暗底（整个宽度，上下边渐隐）；结束前不显示
+var _backing := TextureRect.new()
 
 @onready var _manager = $battle_manager
 
@@ -66,19 +73,22 @@ func _ready() -> void:
 	add_child(_peek)
 	$cards.peek = _peek
 	_build_ending()
+	_build_backing()
 	GameMenu.add_gear(self, open_menu)
 	resized.connect(_layout)
+	# 状态区的内容换了（开战前、战斗中、结束），按新的高度重新放在正中
+	%StatusBox.minimum_size_changed.connect(_place_status)
 	_layout()
 	show_ready()
 
 
-## 齿轮菜单：继续、紧凑模式、设置、返回开战前的页面（开战的一方可以换成别的：options.menu_back 是 [翻译 key, 图标, 点了做什么]，
-## 冒险模式是"保存并退出"）
+## 齿轮菜单：继续、设置（紧凑模式在设置里，关掉时按新的值重新布局）、退出回开战前的页面
+## （开战的一方可以换成别的：options.menu_back 是 [翻译 key, 图标, 点了做什么]，冒险模式是"保存并退出"）
 func open_menu() -> GameMenu:
 	var back: Array = options.get("menu_back", [])
-	var menu := GameMenu.open(self, true, back[0] if back else "ui.common.back", back[1] if back else GameMenu.BACK)
+	var menu := GameMenu.open(self, back[0] if back else "ui.game_menu.exit", back[1] if back else GameMenu.BACK)
 	menu.back_pressed.connect(back[2] if back else func(): _manager.back_to_last_scene.emit())
-	menu.compact_changed.connect(_layout)
+	menu.settings_closed.connect(_layout)
 	return menu
 
 
@@ -87,12 +97,15 @@ func slot_position(side: int, n: int) -> Vector2:
 	return Vector2(_columns.center.call(n), _rows[side])
 
 
+## 卡牌的缩放受宽度和高度限制：两排之间至少留出中间那一带平常要的高度（_band_height），放不下就把卡牌缩小
 func _layout() -> void:
 	# 右边给右上角的齿轮让出地方；齿轮和左列的旗帜在安全区里面
 	var safe := SafeArea.margins(get_viewport())
-	_columns = BoardLayout.columns(safe.left + BoardLayout.TAG_COLUMN, size.x - safe.right - RIGHT_MARGIN - GameMenu.GEAR_SIZE - 10, MAX_SCALE)
-	card_scale = _columns.scale
 	compact = GameSettings.compact
+	var fit := (size.y - 2 * EDGE - _band_height()) / 2 / BoardLayout.card_height(1, compact)
+	_columns = BoardLayout.columns(safe.left + BoardLayout.TAG_COLUMN, size.x - safe.right - RIGHT_MARGIN - GameMenu.GEAR_SIZE - 10,
+		minf(MAX_SCALE, fit))
+	card_scale = _columns.scale
 	var height := BoardLayout.card_height(card_scale, compact)
 	row_gap = minf(MAX_GAP, size.y - 2 * EDGE - 2 * height)
 	var top := (size.y - 2 * height - row_gap) / 2
@@ -102,14 +115,32 @@ func _layout() -> void:
 	_enemy_tag.position = Vector2(tag_x, _rows[1] - _enemy_tag.size.y / 2)
 	_ally_tag.position = Vector2(tag_x, _rows[2] - _ally_tag.size.y / 2)
 	_center($ClashMark, Vector2(_columns.center.call(0), middle))
-	# 状态区：页面正中的一块居中容器，内容显隐变化时自己保持居中
-	var status_width := 1000.0
-	$Status.position = Vector2(size.x / 2 - status_width / 2, middle - row_gap / 2)
-	$Status.size = Vector2(status_width, row_gap)
+	_place_status()
 	var controls: Control = $Controls
 	controls.size = controls.get_combined_minimum_size()
 	controls.position = Vector2(_columns.right - controls.size.x, middle - controls.size.y / 2)
 	_manager.relayout()
+
+
+## 中间那一带平常要的高度（按实际量）："开始战斗"、阶段名加一行计数、交战位的标记，取大的。
+## 结束时的那一块比它高，不为它缩小卡牌（盖在卡牌上面，后面垫一层暗底）
+func _band_height() -> float:
+	var phase: float = %Phase.get_combined_minimum_size().y + %StatusBox.get_theme_constant("separation") + %Sub.get_combined_minimum_size().y
+	return maxf(maxf(%StartButton.get_combined_minimum_size().y, phase), $ClashMark.get_combined_minimum_size().y)
+
+
+## 状态区：按现在显示的内容的高度放在页面正中（内容比两排之间高时往上下伸）；结束时后面的暗底跟着它
+func _place_status() -> void:
+	var status: Control = $Status
+	var content: float = %StatusBox.get_combined_minimum_size().y
+	var height := maxf(row_gap, content)
+	status.size = Vector2(STATUS_WIDTH, height)
+	status.position = Vector2(size.x / 2 - STATUS_WIDTH / 2, size.y / 2 - height / 2)
+	_backing.size = Vector2(size.x, content + 2 * BACKING_PAD)
+	_backing.position = Vector2(0, size.y / 2 - _backing.size.y / 2)
+	# 只在多出来的上下两条里渐隐，这一块后面整个是暗的
+	var fade := BACKING_PAD / _backing.size.y
+	_backing.texture.gradient.offsets = PackedFloat32Array([0, fade, 1 - fade, 1])
 
 
 func _center(control: Control, center: Vector2) -> void:
@@ -177,6 +208,10 @@ func show_result(winner: int, sub: String) -> void:
 		shown.append(%BackButton)
 	_show_only(shown)
 	_set_controls(false, false)
+	# 结束时的那一块比两排之间高：盖在卡牌上面，后面垫一层暗底
+	_backing.visible = true
+	_backing.z_index = ENDING_Z
+	$Status.z_index = ENDING_Z
 	_layout()
 	var skins: Array = ending.get("skins", [])
 	if skins:
@@ -186,6 +221,7 @@ func show_result(winner: int, sub: String) -> void:
 func _show_only(nodes: Array) -> void:
 	for child in %StatusBox.get_children():
 		child.visible = child in nodes or (child == _sub_row and %Sub in nodes)
+	_place_status()
 
 
 func _set_controls(speed: bool, skip: bool) -> void:
@@ -194,6 +230,29 @@ func _set_controls(speed: bool, skip: bool) -> void:
 
 
 # ---------- 结束时的按钮 ----------
+
+## 结束时的那一块后面的暗底：整个宽度，这一块后面整个是暗的，上下多出来的 BACKING_PAD 渐隐（_place_status 按高度改渐隐的位置），
+## 放在状态区下面
+func _build_backing() -> void:
+	var gradient := Gradient.new()
+	var dark := Color(0.016, 0.02, 0.05, 0.86)
+	gradient.offsets = PackedFloat32Array([0, 0.1, 0.9, 1])
+	gradient.colors = PackedColorArray([Color(dark, 0), dark, dark, Color(dark, 0)])
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.width = 4
+	texture.height = 64
+	texture.fill_from = Vector2(0, 0)
+	texture.fill_to = Vector2(0, 1)
+	_backing.name = "Backing"
+	_backing.texture = texture
+	_backing.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_backing.stretch_mode = TextureRect.STRETCH_SCALE
+	_backing.mouse_filter = MOUSE_FILTER_IGNORE
+	_backing.visible = false
+	add_child(_backing)
+	move_child(_backing, $Status.get_index())
+
 
 ## 状态区里加上结果上面的图标、原因后面的卡包、按钮的一行
 func _build_ending() -> void:

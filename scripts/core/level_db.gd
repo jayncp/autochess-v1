@@ -35,6 +35,13 @@ static func number(id: String) -> int:
 	return in_group(level(id).group).find(id) + 1
 
 
+## 同一组里的下一关；这一组的最后一关是 ""
+static func next(id: String) -> String:
+	var ids := in_group(level(id).group)
+	var index := ids.find(id)
+	return ids[index + 1] if index + 1 < ids.size() else ""
+
+
 ## 能不能打：教学关要过了上一关（第一关、通关过的总能打）；开发模式下都能打
 static func is_unlocked(id: String) -> bool:
 	var group: String = level(id).group

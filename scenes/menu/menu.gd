@@ -1,6 +1,6 @@
 extends Control
-## 主菜单：左侧标题和五项文字按钮：单人模式（弹出单人模式的选择框：冒险、闯关、对局记录，SoloSelect）、多人模式（还没做，灰着）、
-## 科研模式、图鉴、设置。
+## 主菜单：左侧标题和六项文字按钮：单人模式（弹出单人模式的选择框：冒险、闯关、对局记录，SoloSelect）、多人模式（还没做，灰着）、
+## 科研模式、图鉴、设置、退出游戏（先确认一次）。
 ## 启动后第一次进主菜单时（greet）：弹首次打开的对话框（WelcomeDialog，选过"不再弹出"的不弹）；读存档遇到问题（用备份恢复、
 ## 进度重置、存档来自更新版本）时弹一次通知，盖在它上面。
 
@@ -33,3 +33,12 @@ func _on_book_mode_pressed() -> void:
 
 func _on_settings_pressed() -> void:
 	to_settings.emit()
+
+
+## 退出游戏：先确认一次（"退出游戏？"，确定、取消），确定了才退出
+func ask_quit() -> Dialog:
+	var dialog := Dialog.confirm(self, tr("ui.menu.quit_title"), "")
+	dialog.closed.connect(func(ok: bool):
+		if ok:
+			get_tree().quit())
+	return dialog

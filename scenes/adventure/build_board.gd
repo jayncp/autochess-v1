@@ -609,7 +609,8 @@ func target_zones(i: int, with_hand: bool) -> Array:
 	return zones_for(targets, AIM_LABELS.get(def.do, "ui.drop.apply"))
 
 
-## 这些目标的区域（label 是动作名）：场上的是卡位，手牌里的是卡牌的范围（叠压着的后面那张在上面，先找它）；角色身上的装备也是那张，
+## 这些目标的区域（label 是动作名）：场上的是卡位，手牌里的是卡牌露出来的那一部分（叠压时右边被下一张压住的裁掉，
+## 框和点的判定都按它；叠压着的后面那张在上面，先找它）；角色身上的装备也是那张，
 ## 只有角色和它身上的装备都在里面时，装备是卡上装备的那一小块（排在最前面，先找它）。区域的 target 是目标的位置
 func zones_for(targets: Array, label: String) -> Array:
 	var insets := []
@@ -641,7 +642,8 @@ func chosen_zones(chosen: Array) -> Array:
 	return zones
 
 
-## 一个位置的牌的范围：场上的是卡位，手牌里的是卡牌；inset 为真时是角色卡上装备的那一小块。没有这张牌时是空的
+## 一个位置的牌的范围：场上的是卡位，手牌里的是卡牌露出来的那一部分（右边被下一张压住的裁掉；带装备的角色后面错开的那张不算）；
+## inset 为真时是角色卡上装备的那一小块。没有这张牌时是空的
 func _target_rect(at: Array, inset: bool) -> Rect2:
 	var node = card_at(at.slice(0, 2))
 	if inset:
@@ -651,7 +653,13 @@ func _target_rect(at: Array, inset: bool) -> Rect2:
 		return Rect2(_rect(node).position + box.position, box.size)
 	if at[0] == RunState.LINEUP:
 		return slot_rect(slots[at[1]])
-	return _rect(node) if node else Rect2()
+	if node == null:
+		return Rect2()
+	var rect := _rect(node)
+	var next = card_at([RunState.HAND, at[1] + 1])
+	if next:
+		rect.size.x = clampf(_rect(next).position.x - rect.position.x, 0, rect.size.x)
+	return rect
 
 
 ## 用对着目标的效果牌（细看面板的"使用"、双击）：进入点选目标，手牌和场上能用的目标亮，点一个就对它用；一个能用的目标都没有时牌抖一下

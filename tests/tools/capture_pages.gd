@@ -1,14 +1,19 @@
 extends "res://tests/page_harness.gd"
-## 截图（capture.gd 调用）：主菜单（menu）和首次打开的对话框（welcome、welcome_long）、主题控件和对话框（ui_kit、dialog）；图鉴（book*、detail_*，皮肤分区和细看里的皮肤 book_skins*、
-## detail_skin_*）、关卡选择（levels*）、
-## 闯关布阵（level*）、科研模式（sandbox*）、战斗（battle_*、settings_overlay）；设置（settings、从设置里再看的 settings_welcome、
-## settings_clear）；
-## 教学关（tut_*：开场的框、布阵页、通关的"+1"、有锁的和都通关的关卡选择、第十关的获得皮肤）。
+## 截图（capture.gd 调用）：主菜单（menu、退出游戏的确认 menu_quit）和首次打开的对话框（welcome、welcome_long）、主题控件和对话框（ui_kit、dialog）；
+## 图鉴（book*、detail_*，皮肤分区和细看里的皮肤 book_skins*、detail_skin_*）、关卡选择（levels*）、
+## 闯关布阵（level*，齿轮菜单 level_menu 和阵容码 level_lineup_code）、科研模式（sandbox*）、
+## 战斗（battle_*：完整卡、紧凑卡的开战前、战斗中、结束时，齿轮菜单 battle_menu；settings_overlay）；设置（settings、从设置里再看的
+## settings_welcome、settings_clear）；
+## 教学关（tut_*：开场的框、布阵页、输了的按钮 tut_loss、通关的"+1"和按钮、有锁的和都通关的关卡选择、第十关的获得皮肤）。
 
 
 ## 主菜单；首次打开的对话框（启动时弹的那个；截图时启动不弹，这里打开），文字长到放不下、要滚动时（welcome_long）
 func menu(manager: Node) -> void:
 	await runner.shot("menu")
+	var quit: Dialog = manager.get_node("MenuScene").ask_quit()
+	await _frames(5)
+	await runner.shot("menu_quit")
+	quit.free()
 	var welcome := WelcomeDialog.open(manager.get_node("MenuScene"))
 	await _frames(5)
 	await runner.shot("welcome")
@@ -203,6 +208,10 @@ func screens(manager: Node) -> void:
 	sandbox._on_start_battle_pressed()
 	await _frames(5)
 	await runner.shot("battle_start")
+	var battle_menu_start: GameMenu = manager.get_node("main").open_menu()
+	await _frames(5)
+	await runner.shot("battle_menu")
+	battle_menu_start.free()
 	_set_compact(manager.get_node("main"), true)
 	await _frames(3)
 	await runner.shot("battle_compact")
@@ -228,6 +237,20 @@ func screens(manager: Node) -> void:
 	await runner.shot("battle_end")
 	battle_manager._on_start_battle_pressed_battle()
 	await _frames(3)
+	# 紧凑卡：战斗中、结束时（开战前是上面的 battle_compact）
+	_set_compact(sandbox, true)
+	sandbox._on_start_battle_pressed()
+	await _frames(5)
+	battle_manager = manager.get_node("main/battle_manager")
+	battle_manager._on_start_battle_pressed_battle()
+	await runner.create_timer(2.2).timeout
+	await runner.shot("battle_compact_mid")
+	battle_manager._on_skip_button_pressed()
+	await _frames(5)
+	await runner.shot("battle_compact_end")
+	battle_manager._on_start_battle_pressed_battle()
+	await _frames(3)
+	_set_compact(sandbox, false)
 	manager.current_scene._on_back_button_pressed()
 	await _frames(3)
 
@@ -248,6 +271,7 @@ func tutorial(manager: Node) -> void:
 	await runner.shot("tut_intro")
 	for intro in manager.current_scene.find_children("*", "LevelIntro", true, false):
 		intro.free()
+	await _tutorial_loss(manager, [["soldier", ""], ["soldier", ""], ["sludge", ""]])
 	await _tutorial_win(manager, [[["sludge", ""], ["soldier", ""], ["soldier", ""]]], "tut_setup", "tut_win")
 	for i in [1, 2]:
 		SaveData.mark_cleared(ids[i], 1)
@@ -274,6 +298,33 @@ func tutorial(manager: Node) -> void:
 	for box in manager.find_children("*", "SoloSelect", true, false):
 		box.close()
 	await _frames(2)
+
+
+## 输了（tut_loss：再试一次、关卡选择）：点"再试一次"回到布阵页，场上的卡都放回手牌
+func _tutorial_loss(manager: Node, lineup: Array) -> void:
+	var setup: Node = manager.current_scene
+	var cards: Node = setup.get_node("advanced_card_manager")
+	var slots: Array = setup.get_node("player_card_slots").get_children()
+	for i in lineup.size():
+		var card = setup.get_node("player_hand").player_hand.filter(func(c): return c.card_id == lineup[i][0])[0]
+		cards.start_drag(card)
+		cards.drop_card(slots[i])
+	setup._on_start_battle_pressed()
+	await _frames(3)
+	var battle_manager: Node = manager.get_node("main/battle_manager")
+	battle_manager._on_start_battle_pressed_battle()
+	await _frames(2)
+	battle_manager._on_skip_button_pressed()
+	while battle_manager.winner == 0:
+		await runner.process_frame
+	await runner.create_timer(0.5).timeout
+	await runner.shot("tut_loss")
+	manager.get_node("main")._buttons.get_node("Retry").pressed.emit()
+	await _frames(3)
+	for slot in slots:
+		if slot.card_in_slot:
+			cards.to_hand(slot.card_in_slot)
+	await runner.create_timer(0.3).timeout
 
 
 ## 在布阵页摆上阵容（setup_shot 不为空时先截一张布阵页），开战、跳过，截结果（end_shot），返回布阵页再回关卡选择
@@ -418,6 +469,15 @@ func _build_stage(setup: Node) -> void:
 	await runner.create_timer(0.3).timeout  # 等手牌归位的动画
 	await runner.shot("level")
 	await runner.safe_shot(setup, "level_safe")
+	# 齿轮菜单（阵容码、设置、退出），点阵容码打开只能导出的面板
+	var menu: GameMenu = setup.open_menu()
+	await _frames(5)
+	await runner.shot("level_menu")
+	menu.find_child("LineupCode", true, false).pressed.emit()
+	await _frames(5)
+	await runner.shot("level_lineup_code")
+	for panel in setup.find_children("*", "LineupCodePanel", true, false):
+		panel.free()
 	# 快看：手牌的放大卡在上方；我方一排、对方一排的卡
 	for shot in [["level_peek_hand", hand[0]], ["level_peek_lineup", slots[1].card_in_slot], ["level_peek_enemy", cards.enemy_cards[1]]]:
 		cards.peek.show_card(shot[1].card_id, shot[1].equip_id, cards._rect(shot[1]))
@@ -513,7 +573,7 @@ func _lineup_code_shots(sandbox: Node) -> void:
 	sandbox.refresh()
 
 
-## 紧凑模式（齿轮菜单里的开关；截图用自己的设置文件）
+## 紧凑模式（设置里的开关；截图用自己的设置文件）
 func _set_compact(page: Node, on: bool) -> void:
 	GameSettings.compact = on
 	page._layout()

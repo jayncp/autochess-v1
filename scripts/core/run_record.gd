@@ -12,9 +12,9 @@ extends RefCounted
 ## 重演（replay）：按记录从第一个回合打一遍，每一步照原样调同一个操作，每回合核对开始时的状态、每次开战的结果，对不上就停下来报是第几回合。
 ## 能不能重演（replayable）：战斗规则、对局状态的版本和每个回合的数据指纹都要和现在的游戏一样。
 ##
-## 从记录接着打（调试）：每个回合"从这里开始"读的是那个回合的 start（can_continue 查能不能接，
+## 从记录接着打：每个回合"从这里开始"读的是那个回合的 start（can_continue 查能不能接，
 ## 同读档的规则）；没打完的记录最后一个回合另有"接着打"，从 start 把这一回合算数的操作（redo_ops）重做一遍（redoable 先试一遍）。
-## 接出来的是独立的一份新记录，文件头的 from 记原记录的文件名和第几回合，原记录用过调试的，新记录的 debug 也是真；
+## 接出来的是独立的一份新记录，文件头的 from 记原记录的文件名和第几回合，debug 一律是真；一步都没做就放弃的不写文件（untouched）。
 ## 构造出来的（RunBuild）文件头的 built 是脚本的名字。
 ##
 ## 正在打的一局在 <dir>/current.json，和 run.json 同一个时机写（进入回合、选定天赋、选定事件、事件办完或放弃、选定对手、开战）。
@@ -87,7 +87,7 @@ static func resume(adventure_run: AdventureRun, write := true) -> RunRecord:
 
 
 ## 正在打的那一局（current.json）记成放弃，写成正式文件（开新的一局时；别的格式的也照样写成文件，列表里是"来自旧版本"的一行）；
-## 没有就什么都不做，读不了的删掉
+## 没有就什么都不做，读不了的删掉。从对局记录接出来的一局一步都没做（除了读档没有别的操作）就放弃的，不写文件，直接丢掉
 static func abandon() -> void:
 	var path := current_path()
 	if not FileAccess.file_exists(path):
@@ -97,9 +97,18 @@ static func abandon() -> void:
 		push_warning("对局记录读不了，删掉：%s" % path)
 		DirAccess.remove_absolute(path)
 		return
+	if untouched(saved):
+		DirAccess.remove_absolute(path)
+		return
 	saved.header.end = "abandon"
 	saved.header.ended = _now()
 	_store(saved)
+
+
+## 从对局记录接出来、一步都没做的一局：文件头的 from 不空，除了读档（resume）没有别的操作。
+## "接着打"重做的那几步记在记录里，算做过事
+static func untouched(record: Dictionary) -> bool:
+	return not record.header.get("from", {}).is_empty() and record.rounds.all(func(round): return round.ops.all(func(entry): return entry.op == "resume"))
 
 
 static func current_path() -> String:
@@ -179,6 +188,7 @@ static func replay(record: Dictionary) -> Dictionary:
 	var run: AdventureRun
 	if int(record.rounds[0].turn) == 1:
 		run = AdventureRun.new(config)
+		run.from = JsonIO.ints(header.get("from", {}))  # 从第 1 回合接出来的一局：回合开始时的状态里带着 from
 		run.begin()
 	else:
 		run = AdventureRun.from_dict(record.rounds[0].start, config)

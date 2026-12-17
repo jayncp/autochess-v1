@@ -1,7 +1,8 @@
 extends "res://tests/run_state_tests.gd"
 ## 调试工具的测试（逻辑的那几条）：
 ## 调试控制台的每一项各做一次，状态对，做完文件头有 debug，整局重演对得上；赢、输这一回合（不开战，走平常的结算）；
-## 拿一张牌（牌库里有就拿，没有就凭空给）、给一条指定的天赋、指定下一次天赋；机器人代打；从对局记录的某一回合接着打、"接着打"；
+## 拿一张牌（牌库里有就拿，没有就凭空给）、给一条指定的天赋、指定下一次天赋；机器人代打；从对局记录的某一回合接着打、"接着打"
+## （接出来的一局记着 from、跟着存档走，不给局外的奖励，一步都没做就放弃的不写文件）；
 ## 构造对局（RunBuild，tests/builds/ 的每份脚本都跑得成、哪一步做不成报得清楚）。
 ## 由 run_tests.gd 调用。用正式数据；存档、记录用测试专用的文件和目录，结束时清掉。
 
@@ -21,6 +22,7 @@ func run() -> Array[String]:
 	_test_talents()
 	_test_bot()
 	_test_continue()
+	_test_continue_rewards()
 	_test_continue_rules()
 	_test_builds()
 	_test_build_errors()
@@ -230,10 +232,17 @@ func _abandoned(seed_value: int) -> Array:
 	return [stopped, RunRecord.dir.path_join(RunRecord.files()[0])]
 
 
-## 从记录的某一回合接着打：接出来的状态和那一回合的 start 逐项相同，写了存档；新的记录从那个回合记起、from 对；打到底能重演；
-## 原记录用过调试的，新记录的 debug 也是真（接的回合往后没用过也是），没用过的不是；
-## 从接出来的记录再接一次，from 指向它；"接着打"回到记录停下的那一刻（状态逐项相同），重做的每一步记进新的记录；
-## 有正在打的一局时把它记成放弃
+## 状态（to_dict）去掉 from 之后比较用的文字
+static func _norm_state(state: Dictionary) -> String:
+	var copy := state.duplicate(true)
+	copy.erase("from")
+	return RunRecord._norm(copy)
+
+
+## 从记录的某一回合接着打：接出来的状态和那一回合的 start 除了 from 逐项相同，from 是原记录和那一回合，写了存档；
+## 新的记录从那个回合记起、from 对、debug 一律是真；打到底能重演；
+## 从接出来的记录再接一次，from 换成指向它的（不沿用读出来的旧的）；接出来的一局一步都没做就放弃，不写文件；
+## "接着打"回到记录停下的那一刻（状态除了 from 逐项相同），重做的每一步记进新的记录；有正在打的一局（做过事）时把它记成放弃
 func _test_continue() -> void:
 	_groups += 1
 	_clean()
@@ -244,13 +253,14 @@ func _test_continue() -> void:
 	_same([record.header.end, record.rounds.size()], ["abandon", 6], "放弃的记录记到第 6 回合")
 	_same(record.rounds.map(func(r): return RunRecord.can_continue(record, r)), ["", "", "", "", "", ""], "每个回合都能接")
 	var run := AdventureRun.start_from(record, record.rounds[3], path.get_file())
-	_same(RunRecord._norm(run.to_dict()), RunRecord._norm(record.rounds[3].start), "接出来的和第 4 回合的 start 一样")
+	_same(_norm_state(run.to_dict()), RunRecord._norm(record.rounds[3].start), "接出来的和第 4 回合的 start 一样（除了 from）")
+	_same(run.from, {"file": path.get_file(), "turn": 4}, "接出来的一局记着 from：原记录和第 4 回合")
 	_check(AdventureRun.current == run and RunSave.check() == "" and RunRecord._norm(RunSave.load_run().to_dict()) == RunRecord._norm(run.to_dict()),
 		"放进 current、写了存档")
 	var current := RunRecord.read(RunRecord.current_path())
 	_same([current.header.from, current.rounds[0].turn, current.rounds.size()], [{"file": path.get_file(), "turn": 4}, 4, 1],
 		"新的记录从第 4 回合记起，from 是原记录和第 4 回合")
-	_same([record.header.debug, current.header.debug], [true, true], "原记录用过调试（第 6 回合加了金币）：接出来的记录 debug 也是真")
+	_same(current.rounds[0].start.get("from"), {"file": path.get_file(), "turn": 4}, "新的记录里回合开始时的状态带着 from")
 	var bot := RunBot.new(run.player)
 	while run.end == "":
 		bot.play_round(run)
@@ -261,23 +271,63 @@ func _test_continue() -> void:
 	var replayed := RunRecord.replay(finished)
 	_check(replayed.ok, "接出来的记录能重演：%s" % replayed)
 	_check(FileAccess.file_exists(path), "原记录还在、没动")
-	# 从接出来的记录再接一次
-	run = AdventureRun.start_from(finished, finished.rounds[2], second.get_file())
-	_same([run.player.turn, RunRecord.read(RunRecord.current_path()).header.from], [6, {"file": second.get_file(), "turn": 6}], "再接一次：from 指向上一份")
-	# "接着打"：有正在打的一局（上面那一局）时它记成放弃；回到记录停下的那一刻
+	# 从接出来的记录再接一次：读出来的状态里是旧的 from，换成指向这一份
+	_same(finished.rounds[2].start.get("from"), {"file": path.get_file(), "turn": 4}, "接出来的记录里的状态带着旧的 from")
 	var count := RunRecord.files().size()
+	run = AdventureRun.start_from(finished, finished.rounds[2], second.get_file())
+	_same([run.player.turn, run.from, RunRecord.read(RunRecord.current_path()).header.from], [6, {"file": second.get_file(), "turn": 6},
+		{"file": second.get_file(), "turn": 6}], "再接一次：from 指向上一份")
+	_same(RunSave.load_run().from, run.from, "from 跟着存档走（保存并退出、继续之后还在）")
+	# 一步都没做就放弃（又接了一次）：不写文件，直接丢掉；做过事（运营、选了对手，写进了 current.json）再放弃：记成放弃
+	run = AdventureRun.start_from(finished, finished.rounds[2], second.get_file())
+	_same(RunRecord.files().size(), count, "接出来的一局一步都没做就放弃：不写文件")
+	RunBot.new(run.player).play(run)
+	# "接着打"：有正在打的一局（上面那一局，做过一步）时它记成放弃；回到记录停下的那一刻
 	var last: Dictionary = record.rounds[-1]
 	_check(RunRecord.redoable(record, last), "最后一个回合的操作重做得下去")
 	run = AdventureRun.start_from(record, last, path.get_file(), true)
-	_same(RunRecord.files().size(), count + 1, "正在打的那一局记成放弃")
-	_same(RunRecord._norm(run.to_dict()), RunRecord._norm(stopped), "接着打：和记录停下时逐项相同")
+	_same(RunRecord.files().size(), count + 1, "正在打的那一局（做过一步）记成放弃")
+	_same(_norm_state(run.to_dict()), _norm_state(stopped), "接着打：和记录停下时逐项相同（除了 from）")
 	var redone: Array = RunRecord.read(RunRecord.current_path()).rounds[0].ops.map(func(e): return e.op)
 	_same(redone, RunRecord.redo_ops(last).map(func(e): return e.op), "重做的每一步记进新的记录")
-	# 原记录没用过调试：接出来的记录 debug 是假
+	# "接着打"重做的几步算做过事：放弃时照样记成放弃
+	count = RunRecord.files().size()
+	RunRecord.abandon()
+	_same(RunRecord.files().size(), count + 1, "接着打之后放弃：重做的几步算做过事，记成放弃")
+	# 原记录没用过调试：接出来的记录 debug 也是真
 	var clean := record.duplicate(true)
 	clean.header.debug = false
 	AdventureRun.start_from(clean, clean.rounds[3], path.get_file())
-	_same(RunRecord.read(RunRecord.current_path()).header.debug, false, "原记录没用过调试：接出来的记录 debug 是假")
+	_same(RunRecord.read(RunRecord.current_path()).header.debug, true, "原记录没用过调试：接出来的记录 debug 也是真")
+	AdventureRun.current = null
+	_clean()
+
+
+## 接出来的一局不给局外的奖励：打到结束，钻石不加、这一档的战绩（开了几局、最远的回合、通关）不变；结算页用的概况里带着 from。
+## 不是接出来的一局照常记（对照）
+func _test_continue_rewards() -> void:
+	_groups += 1
+	_clean()
+	var path: String = _abandoned(69)[1]
+	var record := RunRecord.read(path)
+	# 进度存档从空的开始（这一档没打过、没有钻石），测完换回来
+	var saved := FileAccess.get_file_as_string(SaveData.path)
+	TestFiles.write(SaveData.path, JSON.stringify({"version": SaveData.VERSION, "levels": {}}))
+	SaveData.load()
+	var run := AdventureRun.start_from(record, record.rounds[1], path.get_file())
+	var bot := RunBot.new(run.player)
+	while run.end == "":
+		bot.play_round(run)
+	_check(run.diamond_total() > 0, "这一局要挣到钻石（换个种子）：%d 个，打到第 %d 回合" % [run.diamond_total(), run.player.turn])
+	_same([SaveData.adventure_stats("easy"), SaveData.diamonds()], [{"played": 0, "cleared": 0, "best": 0}, 0], "接出来的一局：战绩、钻石都不变")
+	_same(run.summary().from, run.from, "结算页用的概况里带着 from")
+	AdventureRun.start(69)
+	_same(SaveData.adventure_stats("easy"), {"played": 1, "cleared": 0, "best": 1}, "不是接出来的一局照常记")
+	if saved:
+		TestFiles.write(SaveData.path, saved)
+	else:
+		DirAccess.remove_absolute(SaveData.path)
+	SaveData.load()
 	AdventureRun.current = null
 	_clean()
 
@@ -301,7 +351,7 @@ func _test_continue_rules() -> void:
 	broken.rounds[-1].ops.push_front({"op": "buy", "args": [99]})
 	_check(not RunRecord.redoable(broken, broken.rounds[-1]), "重做不下去")
 	var run := AdventureRun.start_from(broken, broken.rounds[-1], path.get_file())
-	_same(RunRecord._norm(run.to_dict()), RunRecord._norm(broken.rounds[-1].start), "做不下去时停在回合开始")
+	_same(_norm_state(run.to_dict()), RunRecord._norm(broken.rounds[-1].start), "做不下去时停在回合开始")
 	var fought := record.duplicate(true)
 	fought.rounds[-1].ops.append({"op": "battle", "args": []})
 	_same(RunRecord.redo_ops(fought.rounds[-1]).size(), RunRecord.redo_ops(record.rounds[-1]).size(), "最后那一笔开战不重做")
@@ -330,7 +380,7 @@ func _test_builds() -> void:
 		_check(replayed.ok, "%s：重演对得上：%s" % [name, replayed])
 	# 停在回合中间的：写成文件、接着打回到停下的那一刻
 	var mid := RunBuild.run(JSON.parse_string(FileAccess.get_file_as_string("res://tests/builds/supply_mid.json")))
-	var stopped := RunRecord._norm(mid.run.to_dict())
+	var stopped := _norm_state(mid.run.to_dict())
 	var filler := []
 	for i in RunRecord.LIMIT:
 		var ended := "2026-01-01T%02d:%02d:00" % [i / 60, i % 60]
@@ -345,7 +395,7 @@ func _test_builds() -> void:
 	var record := RunRecord.read(path)
 	_check(RunRecord.redoable(record, record.rounds[-1]), "停在回合中间的能接着打")
 	var run := AdventureRun.start_from(record, record.rounds[-1], path.get_file(), true)
-	_same(RunRecord._norm(run.to_dict()), stopped, "接着打回到脚本停下的那一刻（选了补给、还没办）")
+	_same(_norm_state(run.to_dict()), stopped, "接着打回到脚本停下的那一刻（选了补给、还没办）")
 	AdventureRun.current = null
 	_clean()
 

@@ -13,7 +13,7 @@ const FOES := [
 ## 冒险模式的一局：备战页面（没选对手、选了强敌、手牌里的卡包、点一下、拖到场上、概况、收起、菜单），选对手（两个、7 个都带装备、查看），
 ## 打开卡包（三帧、摆好、只开出两张、细看），选天赋的弹窗（6 张、删了露出、删空、只剩 1 张、收起后的备战页面、选对手只能看、
 ## 选中飞到一半、落到牌子上），战斗之后（战斗中、赢、输、只剩 1 点生命、
-## 确认、平、最后一个回合、确认），结算页（出局、止步、通关），入口（主菜单、继续还是新的一局、放弃的确认）；手机另有安全区
+## 确认、平、最后一个回合、确认），结算页（出局、止步、通关、从对局记录接出来的 adv_result_from），手牌叠压时点选目标（adv_item_pick_stacked），入口（主菜单、继续还是新的一局、放弃的确认）；手机另有安全区
 func run(manager: Node) -> void:
 	var run := await mockup_run(manager)
 	var page: Control = manager.current_scene
@@ -258,6 +258,12 @@ func run(manager: Node) -> void:
 		await runner.shot("adv_result_" + end)
 		if global_var.touch and end == "out":
 			await runner.safe_shot(manager.current_scene, "adv_safe_result_out")
+	# 从对局记录接出来的一局（adv_result_from）：钻石那一条换成"接自对局记录，不计奖励"
+	run.from = {"file": "20261210-2135-abandon.json.gz", "turn": 5}
+	manager._show_summary(run)
+	await _frames(6)
+	await runner.shot("adv_result_from")
+	run.from = {}
 	# 第一次通关简单：结算页上先弹获得皮肤的提示
 	SaveData.add_skins(["phoenix.ink"])
 	manager._show_summary(run, ["phoenix.ink"])
@@ -561,6 +567,15 @@ func _target_item_shots(manager: Node) -> void:
 	await runner.shot("adv_item_detail")
 	for detail in page.find_children("*", "CardDetail", true, false):
 		detail.free()
+	# 手牌叠压时点选目标（adv_item_pick_stacked）：每张牌的框只画露出来的那一部分，指针在第 2 张上
+	run = await mockup_run(manager, ["angel", "pixie", "wisp", "toad", "fairy", "butterfly", "sludge", "copier_high"])
+	page = manager.current_scene
+	state = run.player
+	page.use_item(page.board.card_at([RunState.HAND, state.hand.size() - 1]))
+	page.board.picker.point(page.board.card_at([RunState.HAND, 1]).position)
+	await _frames(4)
+	await runner.shot("adv_item_pick_stacked")
+	page.board.end_pick()
 	AdventureRun.current = null
 	manager.load_menu_scene()
 	await _frames(3)

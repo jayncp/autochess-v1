@@ -125,10 +125,11 @@ func _ready() -> void:
 	_auto_open.call_deferred()
 
 
-## 齿轮菜单：继续、设置、保存并退出（不再确认：存档已经是最近的存档点那一刻的，不另存）。
+## 齿轮菜单：继续、阵容码（我方场上的，只能导出）、设置、保存并退出（不再确认：存档已经是最近的存档点那一刻的，不另存）。
 ## 在盖着的设置里开关了开发模式：关掉设置时"调试"跟着出现、消失
 func open_menu() -> GameMenu:
-	var menu := GameMenu.open(self, false, "ui.adventure.save_quit", SAVE_ICON)
+	var menu := GameMenu.open(self, "ui.adventure.save_quit", SAVE_ICON)
+	menu.add_lineup_code(state.lineup())
 	menu.back_pressed.connect(func(): back_to_menu.emit())
 	menu.settings_closed.connect(func(): debug_button.visible = GameSettings.dev_mode)
 	return menu
@@ -605,9 +606,10 @@ func _layout() -> void:
 	# 战斗区：对手那一行、图标按钮、主按钮在手牌那一排的高度里排开
 	battle.layout(Vector2(x1 - right_w - 6, hand_y), right_w - 10, hand_h, hand_y - (queue_y + row_h), touch)
 
-	# 拖动：大图在商店那一排；手牌区一直到卖出那一条前面的空带；卖出在右下角（底色铺到屏幕边）
+	# 拖动：大图在商店那一排；手牌区一直到卖出那一条前面的空带；卖出在右下角。牌和字在安全区里面，
+	# 松手的范围和画出来的一样铺到屏幕边：手牌区、两边的空带到下边，卖出的底色到右边和下边
 	board.preview = Rect2(0, safe.top + MARGIN / 2, size.x, queue_y - safe.top - MARGIN)
-	board.hand_zone = Rect2(hand_left, hand_y - 12, x1 - corner - BAND - hand_left, size.y - safe.bottom - hand_y + 12)
+	board.hand_zone = Rect2(hand_left, hand_y - 12, x1 - corner - BAND - hand_left, size.y - hand_y + 12)
 	board.band_zones = [Rect2(x0 + corner, hand_y - 12, BAND, board.hand_zone.size.y), Rect2(x1 - corner - BAND, hand_y - 12, BAND, board.hand_zone.size.y)]
 	board.sell_rect = Rect2(x1 - corner, hand_y - 12, corner, size.y - safe.bottom - hand_y + 12)
 	board.sell_paint = Rect2(x1 - corner, hand_y - 12, size.x - x1 + corner, size.y - hand_y + 12)

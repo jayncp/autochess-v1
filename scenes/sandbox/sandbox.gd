@@ -57,9 +57,9 @@ func _on_back_button_pressed() -> void:
 
 
 func open_menu() -> GameMenu:
-	var menu := GameMenu.open(self, true)
+	var menu := GameMenu.open(self)
 	menu.back_pressed.connect(_on_back_button_pressed)
-	menu.compact_changed.connect(_layout)
+	menu.settings_closed.connect(_layout)
 	return menu
 
 

@@ -14,8 +14,8 @@ func run_all(manager: Node) -> void:
 	await _check_skins(manager.current_scene)
 	var book_menu: GameMenu = manager.current_scene.open_menu()
 	var book_items: Array = book_menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
-	if book_items != ["ui.game_menu.continue", "ui.menu.settings", "ui.common.back"]:
-		failures.append("[smoke-menu] 图鉴的菜单应没有紧凑模式，实际 %s" % [book_items])
+	if book_items != ["ui.game_menu.continue", "ui.menu.settings", "ui.game_menu.exit"]:
+		failures.append("[smoke-menu] 图鉴的菜单应是 继续、设置、退出，实际 %s" % [book_items])
 	book_menu.close()
 	await _frames(2)
 	manager.current_scene._on_back_button_pressed()

@@ -57,6 +57,16 @@ func row_rect() -> Rect2:
 	return Rect2(_left, _top - 12, _right - _left, BoardLayout.card_height(card_scale, false) + 24)
 
 
+## 放进手牌的第 index 张（超出范围就放在最后）；已经在手牌里的先拿出来，等于换位置
+func insert_card(card, index: int, speed) -> void:
+	card.face.shadow = true
+	card.set_behind(true)
+	player_hand.erase(card)
+	player_hand.insert(clampi(index, 0, player_hand.size()), card)
+	update_hand_positions(speed)
+
+
+## 放在手牌最后；已经在手牌里的放回它的位置
 func add_card_to_hand(card, speed):
 	card.face.shadow = true
 	card.set_behind(true)

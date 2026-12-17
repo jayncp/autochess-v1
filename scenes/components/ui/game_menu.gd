@@ -1,17 +1,15 @@
 class_name GameMenu
 extends Modal
-## 齿轮菜单：页面右上角的齿轮打开（图鉴、关卡选择、闯关布阵、科研模式、战斗；主菜单和设置页面没有）。
+## 齿轮菜单：页面右上角的齿轮打开（图鉴、关卡选择、闯关布阵、科研模式、战斗、冒险的各页面、对局记录；主菜单和设置页面没有）。
 ## 屏幕中间的对话框（Dialog.frame，顶上菱形里是齿轮），右上角叉、点框外关闭；没有别的面板时 Esc / 返回手势也打开它（SceneManager）。
-## 项目：继续（金色，关掉菜单）、紧凑模式（开关，只在有队列的页面：闯关布阵、科研模式、战斗；切了立刻生效、立刻保存）、
-## 设置（盖在页面上面打开，这时菜单藏起来，关掉设置回到菜单）、
-## 返回（回上一页，由页面接 back_pressed；冒险模式写"保存并退出"，图标是存盘）。
+## 项目：继续（金色，关掉菜单）、阵容码（闯关布阵、冒险的备战页面由页面加：add_lineup_code）、
+## 设置（盖在页面上面打开，这时菜单藏起来，关掉设置回到菜单；紧凑模式在设置里，关掉时页面按新的值重新布局：settings_closed）、
+## 退出（回上一页，由页面接 back_pressed；冒险模式写"保存并退出"，图标是存盘，结算页写"主菜单"）。
 ## 用法：页面 _ready 里 GameMenu.add_gear(self, open_menu)；open_menu 里 GameMenu.open(self).back_pressed.connect(...)，
 ## 页面的 open_menu 也给 SceneManager 的 Esc 用
 
 signal back_pressed
-## 切了紧凑模式（已经存进设置）：页面按新的值重新布局
-signal compact_changed
-## 盖着的设置关掉了（关卡选择用来刷新通关记录）
+## 盖着的设置关掉了：页面按新的设置刷新（紧凑模式重新布局，关卡选择刷新通关记录）
 signal settings_closed
 
 const WIDTH := 620.0
@@ -20,16 +18,21 @@ const ITEM_HEIGHT := {false: 76.0, true: 96.0}
 const GEAR := preload("res://assets/ui/icons/gear.png")
 const PLAY := preload("res://assets/ui/icons/play.png")
 const BACK := preload("res://assets/ui/icons/back.png")
+const CODE := preload("res://assets/ui/icons/code.png")
 ## 齿轮按钮：边长、离屏幕右边和上边（和左上角的返回对称；手机上离上边见 HitButton.top_inset）
 const GEAR_SIZE := 66.0
 const GEAR_INSET := Vector2(25, 16)
 
 
-## back_key、back_icon 是"返回"那一项写什么、用什么图标
-static func open(parent: Node, compact_item := false, back_key := "ui.common.back", back_icon: Texture2D = BACK) -> GameMenu:
+## 一列大按钮（阵容码由页面另加，插在设置前面）
+var _items := VBoxContainer.new()
+
+
+## back_key、back_icon 是"退出"那一项写什么、用什么图标
+static func open(parent: Node, back_key := "ui.game_menu.exit", back_icon: Texture2D = BACK) -> GameMenu:
 	var menu := GameMenu.new()
 	menu.close_on_outside = true
-	menu._build(compact_item, back_key, back_icon)
+	menu._build(back_key, back_icon)
 	parent.add_child(menu)
 	return menu
 
@@ -60,36 +63,32 @@ func open_settings() -> Modal:
 	return layer
 
 
-## 紧凑模式：存进设置，页面重新布局
-func set_compact(on: bool) -> void:
-	GameSettings.compact = on
-	GameSettings.save()
-	var item := find_child("Compact", true, false) as Button
-	if item:
-		item.icon = item.get_theme_icon("checked" if on else "unchecked", "CheckButton")
-	compact_changed.emit()
+## "阵容码"（闯关布阵、冒险的备战页面）：插在设置前面，点了关掉菜单、打开阵容码面板（只能导出，只有我方）。
+## lineup 是我方场上的阵容（BattleSim 的格式，可以带加成的标签：阵容码不带，面板上提示）；场上没有牌时灰着
+func add_lineup_code(lineup: Array) -> UiButton:
+	var parent := get_parent()
+	var item := _item("ui.game_menu.lineup_code", CODE, func():
+		close()
+		LineupCodePanel.open(parent, {2: lineup}, 2, false))
+	item.name = "LineupCode"
+	item.disabled = lineup.is_empty()
+	_items.add_child(item)
+	_items.move_child(item, _items.get_node("Settings").get_index())
+	return item
 
 
-func _build(compact_item: bool, back_key: String, back_icon: Texture2D) -> void:
+func _build(back_key: String, back_icon: Texture2D) -> void:
 	var column := Dialog.frame(self, tr("ui.game_menu.title"), WIDTH)
 	var box: Dialog.Box = column.get_parent().get_parent()
 	box.emblem_icon = GEAR
 	Dialog.add_close_button(box, close)
-	var items := VBoxContainer.new()
-	items.add_theme_constant_override("separation", 18)
-	items.size_flags_horizontal = SIZE_SHRINK_CENTER
+	_items.add_theme_constant_override("separation", 18)
+	_items.size_flags_horizontal = SIZE_SHRINK_CENTER
 	column.add_child(Dialog.gap(8))
-	column.add_child(items)
-	items.add_child(_item("ui.game_menu.continue", PLAY, close, true))
-	if compact_item:
-		# 开关画在右边（主题里 CheckButton 的图标），按钮本身不保持按下的样子
-		var compact := _item("ui.board.compact", null, func(): set_compact(not GameSettings.compact))
-		compact.icon = compact.get_theme_icon("checked" if GameSettings.compact else "unchecked", "CheckButton")
-		compact.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		compact.add_theme_constant_override("icon_max_width", 0)
-		items.add_child(compact)
-	items.add_child(_item("ui.menu.settings", GEAR, open_settings))
-	items.add_child(_item(back_key, back_icon, func():
+	column.add_child(_items)
+	_items.add_child(_item("ui.game_menu.continue", PLAY, close, true))
+	_items.add_child(_item("ui.menu.settings", GEAR, open_settings))
+	_items.add_child(_item(back_key, back_icon, func():
 		close()
 		back_pressed.emit()))
 
