@@ -330,6 +330,21 @@ func _check_merge() -> void:
 	var expect := state.hand.size() + state.lineup().size() + state.shop.filter(func(x): return x != "").size()
 	if cards.size() != expect or board.get_children().any(func(c): return c is MergeFx):
 		_fail("合成的动画播完不应留下多余的卡牌节点，实际 %d 张，应为 %d" % [cards.size(), expect])
+	# 动画还没播完就把合成出来的那张卖掉：动画照常收尾、不报错（落点那张已经没了）
+	var fresh := func(c: String) -> bool: return CardDB.card(c).star == 1 and CardDB.awakened_id(c) != "" and state.owned(c) == 0 and state.pool.left(c) > 2
+	var other: String = CardDB.ids("character").filter(fresh)[0]
+	_give([other, other])
+	_stock_shop(state, [other, "", "", "", "", ""])
+	state.gold += 10
+	page.refresh()
+	board.tap_card(board.shop_cards[0])
+	await _frames(1)
+	var merged := state.hand.find_custom(func(item): return item.card == CardDB.awakened_id(other))
+	if merged < 0 or not page.apply(state.sell([RunState.HAND, merged])):
+		_fail("手牌里凑够三张应合成，合成的那张能卖掉")
+	await runner.create_timer(MergeFx.LIFT + MergeFx.FLY + MergeFx.GATHER + MergeFx.POP + 0.3).timeout
+	if board.get_children().any(func(c): return c is MergeFx):
+		_fail("落点那张卖掉了，合成的动画照样播完、去掉")
 
 
 ## 按钮：刷新（花钱、换一批）、锁定（商店的框变蓝，下一回合不换）、升级、整理手牌
@@ -561,8 +576,6 @@ func _check_pending_drag() -> void:
 func _check_insert() -> void:
 	var L := RunState.LINEUP
 	var H := RunState.HAND
-	# 上一段最后合成的动画播完再清（MergeFx 拿着落点那张牌，播的时候删掉会报错）
-	await runner.create_timer(0.7).timeout
 	while state.pending_cards:
 		page.choose_pending(0)
 	_clear_cards()
