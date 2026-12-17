@@ -146,4 +146,5 @@
 - 2.8 卖出的判定按底色的范围（`ZoneLayer.zone_at` 有 `paint` 的按它判定），手牌区、空带、闯关的手牌那一排往下到屏幕边；手牌区的银色虚线框跟着到下边。
 - 文字：退出 `ui.game_menu.exit`、阵容码 `ui.game_menu.lineup_code`、退出游戏 `ui.menu.quit`、`ui.menu.quit_title`，设置的紧凑模式 `ui.settings.compact`、`compact_hint`，再试一次、下一关、关卡选择 `ui.level_setup.*`，`ui.adventure.no_reward`；开发模式的说明改了；去掉 `ui.board.compact`。
 - 测试：页面测试按新的规则改写并补了每一节的验收（闯关的拖放和手牌的先后、打完的按钮、菜单和设置里的紧凑模式、阵容码、退出游戏的确认、叠压的目标框、安全区外的松手、接出来的局的结算页、设置页面的滚动）；逻辑测试补了接出来的局的奖励、from 跟着存档走、放弃时丢掉。
-- 截图：战斗页面 1920×1080、2376×1080、2000×909 的完整卡和紧凑卡（开战前、战斗中、结束时），`tut_loss`、`tut_win`、`tut_skin`，`battle_menu`、`level_menu`、`level_lineup_code`、`adv_build_menu`，`settings`，`menu`、`menu_quit`，`adv_item_pick_stacked`，`adv_result_from`。
+- 另加的（用户 12-18 在审之前加的）：对局记录的一局的页面上，点一下对手的强弱的牌子、"我方"那块牌子，复制这一方的阵容码（这一行显示的阵容，只有角色和装备），牌子上方飘一句"已复制阵容码"；有认不得的卡时抖一下。没有剪贴板的平台（无头的测试）不放进剪贴板，页面记着最近一次复制的（`RecordPage.copied`）。
+- 截图：战斗页面 1920×1080、2376×1080、2000×909 的完整卡和紧凑卡（开战前、战斗中、结束时），`tut_loss`、`tut_win`、`tut_skin`，`battle_menu`、`level_menu`、`level_lineup_code`、`adv_build_menu`，`settings`，`menu`、`menu_quit`，`adv_item_pick_stacked`，`adv_result_from`，`record_copied`。

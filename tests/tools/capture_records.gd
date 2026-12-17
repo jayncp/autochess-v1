@@ -1,5 +1,5 @@
 extends "res://tests/page_harness.gd"
-## 截图（capture.gd 调用）：对局记录（records、record*，手机另有 records_safe、record_safe）和调试工具（settings_dev、debug_*、
+## 截图（capture.gd 调用）：对局记录（records、record*，点了对手的牌子复制阵容码 record_copied，手机另有 records_safe、record_safe）和调试工具（settings_dev、debug_*、
 ## record_debug、records_debug）。
 
 const CaptureAdventure := preload("res://tests/tools/capture_adventure.gd")
@@ -48,6 +48,11 @@ func run(manager: Node) -> void:
 	await runner.shot("record")
 	if global_var.touch:
 		await runner.safe_shot(manager.current_scene, "record_safe")
+	# 点第 1 回合对手的牌子：复制阵容码，上面飘一句
+	var tier: Control = manager.current_scene._rows.get_child(0).find_child("Foe", true, false).get_child(0)
+	_tap(tier)
+	await _frames(3)
+	await runner.shot("record_copied")
 	# 每一行里的天赋、事件：弹出天赋的小牌子（record_talent）、事件卡（record_event）
 	var page: Control = manager.current_scene
 	var shown := RunRecord.read(page.path)

@@ -387,6 +387,7 @@ ui.records.cannot_newer,这一回合来自更新版本的游戏，这个版本�
 ui.records.cannot_rules,战斗规则改过了，这一回合接不了。
 ui.records.redo_failed,数据变了，重做不下去，回到了这一回合的开始。
 ui.records.from,接自 %s 第 %d 回合
+ui.records.copied,已复制阵容码
 ui.keys.title,按住显示快捷键，松开就收起
 ui.keys.hover,悬停在牌上
 ui.keys.buttons,按钮

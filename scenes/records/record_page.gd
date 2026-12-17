@@ -11,6 +11,8 @@ extends Control
 ## （天赋、事件：PC 悬停、手机点一下弹出天赋的小牌子（同左下角牌子上悬停的）、事件卡（这个回合的数，不标当时选的选项），
 ## 移开、点别处、滚动时关掉）
 ## 开战时的金币、等级、生命；"看战斗"。精英的回合：牌子写"精英"，卡包的位置是精英的图标。
+## 点一下对手的强弱的牌子（连下面看法的图标那一列）、我方的"我方"那块牌子，复制这一方的阵容码（显示的那个阵容，只有角色和装备，
+## 不带加成的标签）：它上面飘一句"已复制阵容码"；有现在认不得的卡时抖一下、不复制。拖动照常滚动。
 ## 结果是调试的赢、输（不开战）的回合：结果的右下角一个小的调试标记，没有"看战斗"。
 ## 每个回合最右边"看战斗"下面一个"从这里开始"（从这个回合开始的那一刻接着打）；没打完的记录最后一个回合另有"接着打"
 ## （回到记录停下的那一刻；这个回合没有做过事时不放）。接不了的（同读档的规则）按钮暗着，点了说原因；有正在打的一局时先确认一次。
@@ -34,6 +36,8 @@ const PORTRAIT := {false: 40.0, true: 46.0}
 const GAP := 16
 ## 弹出的事件卡的高
 const EVENT_CARD := 360.0
+## 复制了阵容码之后那一句停多久（最后一段淡掉）
+const COPIED_TIME := 1.2
 const BACK_ICON := preload("res://assets/ui/icons/back.png")
 const SHARE := preload("res://assets/ui/icons/share.png")
 const REWIND := preload("res://assets/ui/icons/back.png")
@@ -60,6 +64,8 @@ var _rows: VBoxContainer
 ## 弹出的天赋的小牌子、事件卡（开着时）和它指着的那个图标
 var _popup: Control
 var _popup_source: Control
+## 最近一次复制的阵容码（没复制过是 ""）
+var copied := ""
 
 
 static func create(path_: String) -> RecordPage:
@@ -289,8 +295,10 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 	foe_box.add_theme_constant_override("separation", 10)
 	foe_box.custom_minimum_size.x = 120 + 7 * (PORTRAIT[touch] + 4)
 	if foe:
-		foe_box.add_child(_tier(foe))
 		var enemy: Array = RunRecord.lineup_of(battles[-1].enemy) if battles else AdventureRun.lineup_of(foe.code)
+		var tier := _tier(foe)
+		_copy_on_tap(tier, enemy)
+		foe_box.add_child(tier)
 		foe_box.add_child(_units(enemy))
 	line.add_child(foe_box)
 	# 赢了给的卡包和另给的金币（金币那一格的宽每行都留着，各列对齐）
@@ -316,8 +324,14 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 	if round.lineup:
 		var tag := UiLabel.ally_tag(tr("ui.board.ally"))
 		tag.add_theme_font_size_override("font_size", 20)
-		mine.add_child(tag)
-		mine.add_child(_units(RunRecord.lineup_of(round.lineup)))
+		# 牌子放在一整行高的格子里：点的范围上下是整行
+		var ally := CenterContainer.new()
+		ally.name = "Ally"
+		ally.add_child(tag)
+		var units := RunRecord.lineup_of(round.lineup)
+		_copy_on_tap(ally, units)
+		mine.add_child(ally)
+		mine.add_child(_units(units))
 	line.add_child(mine)
 	var result := _icon(RunLook.icon_of("round_" + round.result) if round.result else null, 48)
 	result.name = "Result"
@@ -424,27 +438,86 @@ func _units(lineup: Array) -> HBoxContainer:
 ## 天赋的徽章、事件的图标弹出 make() 做的那一块：PC 悬停时开、移开关；手机点一下开（再点一下关）。mouse_filter 是 PASS，滚动照常
 func _watch_popup(control: Control, make: Callable) -> void:
 	control.mouse_filter = MOUSE_FILTER_PASS
-	var press := {}
 	control.mouse_entered.connect(func():
 		if not global_var.touch:
 			open_popup(control, make.call()))
 	control.mouse_exited.connect(func():
 		if not global_var.touch and _popup_source == control:
 			close_popup())
+	_on_tap(control, func():
+		if not global_var.touch:
+			return
+		if _popup_source == control:
+			close_popup()
+		else:
+			open_popup(control, make.call()))
+
+
+## 点一下（按下又松开、移动不超过点一下的距离）control 时调 action；拖动不算，照常滚动（mouse_filter 是 PASS）
+func _on_tap(control: Control, action: Callable) -> void:
+	control.mouse_filter = MOUSE_FILTER_PASS
+	var press := {}
 	control.gui_input.connect(func(event: InputEvent):
-		if not global_var.touch or not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+		if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
 			return
 		if event.pressed:
 			press["at"] = event.global_position
 		elif press.has("at"):
 			var moved: bool = event.global_position.distance_to(press.at) > CardPeek.TAP_DISTANCE
 			press.clear()
-			if moved:
-				return
-			if _popup_source == control:
-				close_popup()
-			else:
-				open_popup(control, make.call()))
+			if not moved:
+				action.call())
+
+
+## 点一下 control 复制这一方的阵容码（lineup 是 BattleSim 的格式，标签不管）；PC 上指针是手的样子
+func _copy_on_tap(control: Control, lineup: Array) -> void:
+	control.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	_on_tap(control, copy_lineup.bind(control, lineup))
+
+
+## 复制一方的阵容码（只有角色和装备）：放进剪贴板（没有剪贴板的平台不放），source 上面飘一句"已复制阵容码"；
+## 有现在认不得的卡时 source 抖一下、不复制。返回复制的阵容码，没复制是 ""
+func copy_lineup(source: Control, lineup: Array) -> String:
+	if lineup.is_empty() or lineup.any(func(u): return not CardDB.has(u[0]) or u[1] != "" and not CardDB.has(u[1])):
+		UiDraw.shake(source)
+		return ""
+	copied = LineupCode.write(lineup)
+	if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+		DisplayServer.clipboard_set(copied)
+	_copied_note(source)
+	return copied
+
+
+## 复制了之后的那一句：深色的圆角字条，摆在 source 里看得见的那块牌子（第一个子节点）正上方（出不了屏幕），停一下淡掉；同一时间只有一句
+func _copied_note(source: Control) -> void:
+	var old := get_node_or_null("Copied")
+	if old:
+		old.free()
+	var note := PanelContainer.new()
+	note.name = "Copied"
+	note.mouse_filter = MOUSE_FILTER_IGNORE
+	note.z_index = 100
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.03, 0.04, 0.094, 0.94)
+	box.border_color = Color(UiStyle.GOLD, 0.7)
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(18)
+	box.content_margin_left = 18
+	box.content_margin_right = 18
+	box.content_margin_top = 6
+	box.content_margin_bottom = 6
+	note.add_theme_stylebox_override("panel", box)
+	note.add_child(UiLabel.make(tr("ui.records.copied"), UiStyle.SANS_MEDIUM, 22, Color("ffe7a8")))
+	add_child(note)
+	note.size = note.get_combined_minimum_size()
+	var anchor: Control = source.get_child(0) if source.get_child_count() > 0 else source
+	var rect := anchor.get_global_rect()
+	var at := Vector2(rect.get_center().x - note.size.x / 2, rect.position.y - note.size.y - 6)
+	note.position = at.clamp(Vector2.ZERO, size - note.size)
+	var tween := note.create_tween()
+	tween.tween_interval(COPIED_TIME * 0.7)
+	tween.tween_property(note, "modulate:a", 0.0, COPIED_TIME * 0.3)
+	tween.tween_callback(note.queue_free)
 
 
 ## 弹出 popup（天赋的小牌子、事件卡）指着 source：摆在它右边（放不下时左边），上下对着它的中间，不出安全区；天赋的小牌子带尖角。
