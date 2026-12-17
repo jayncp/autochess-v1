@@ -12,24 +12,25 @@ func run() -> Array[String]:
 	var fail := func(label: String, message: String) -> void: failures.append("[save-%s] %s" % [label, message])
 	GameSettings.speed = 0.5
 	GameSettings.compact = true
+	GameSettings.split_equip = false
 	GameSettings.dev_mode = true
 	GameSettings.hide_welcome = true
 	GameSettings.save()
 	GameSettings.load()
-	var loaded := [GameSettings.speed, GameSettings.compact, GameSettings.dev_mode, GameSettings.hide_welcome]
-	if loaded != [0.5, true, true, true]:
-		fail.call("settings", "读写往返应是 0.5×、打开、打开、不再弹出，实际 %s" % [loaded])
-	TestFiles.write(GameSettings.path, "[battle]\nspeed=3\n[board]\ncompact=\"yes\"\n[dev]\ndev_mode=1\n[welcome]\nhide=\"yes\"\n")
+	var loaded := [GameSettings.speed, GameSettings.compact, GameSettings.split_equip, GameSettings.dev_mode, GameSettings.hide_welcome]
+	if loaded != [0.5, true, false, true, true]:
+		fail.call("settings", "读写往返应是 0.5×、打开、不拆装备、打开、不再弹出，实际 %s" % [loaded])
+	TestFiles.write(GameSettings.path, "[battle]\nspeed=3\n[board]\ncompact=\"yes\"\nsplit_equip=0\n[dev]\ndev_mode=1\n[welcome]\nhide=\"yes\"\n")
 	GameSettings.load()
-	loaded = [GameSettings.speed, GameSettings.compact, GameSettings.dev_mode, GameSettings.hide_welcome]
-	if loaded != [1.0, false, false, false]:
+	loaded = [GameSettings.speed, GameSettings.compact, GameSettings.split_equip, GameSettings.dev_mode, GameSettings.hide_welcome]
+	if loaded != [1.0, false, true, false, false]:
 		fail.call("settings", "不合法的值应该用默认值，实际 %s" % [loaded])
-	# 旧的设置文件没有首次打开的对话框那一项：当作没选过"不再弹出"
+	# 旧的设置文件没有首次打开的对话框、下场时拆开装备那两项：当作没选过"不再弹出"、拆开
 	TestFiles.write(GameSettings.path, "[battle]\nspeed=2.0\n[board]\ncompact=true\n[dev]\ndev_mode=true\n")
 	GameSettings.load()
-	loaded = [GameSettings.speed, GameSettings.compact, GameSettings.dev_mode, GameSettings.hide_welcome]
-	if loaded != [2.0, true, true, false]:
-		fail.call("settings", "旧的设置文件应照常读、没选过不再弹出，实际 %s" % [loaded])
+	loaded = [GameSettings.speed, GameSettings.compact, GameSettings.split_equip, GameSettings.dev_mode, GameSettings.hide_welcome]
+	if loaded != [2.0, true, true, true, false]:
+		fail.call("settings", "旧的设置文件应照常读、拆开装备、没选过不再弹出，实际 %s" % [loaded])
 
 	var path := SaveData.path
 	SaveData.load()

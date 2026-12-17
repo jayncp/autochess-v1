@@ -1,6 +1,7 @@
 class_name SettingsScene
 extends Control
-## 设置：默认速度、紧凑模式、再看首次打开的对话框、存档位置、清除闯关记录、开发模式（docs/design/ui.md 6.7），最下面一行是游戏的版本号。
+## 设置：默认速度、紧凑模式、下场时拆开装备、再看首次打开的对话框、存档位置、清除闯关记录、开发模式（docs/design/ui.md 6.7），
+## 最下面一行是游戏的版本号。
 ## 改了立刻生效、立刻保存，没有"保存"按钮。
 ## 默认速度在开战时读（见 GameSettings）；紧凑模式在页面布局时读，从齿轮菜单打开的设置关掉时页面按新的值重新布局（GameMenu.settings_closed）。
 ## 两种打开方式，内容相同：从主菜单进是一个页面（背景用主菜单的，压暗）；从齿轮菜单进是盖在当前页面上面的一层（open_overlay，
@@ -27,6 +28,7 @@ var _clear: UiButton
 var _cleared_hint: Label
 var _dev: CheckButton
 var _compact: CheckButton
+var _split: CheckButton
 ## 装着这一列的滚动区域（放得下时不出滚动条）
 var _scroll := ScrollContainer.new()
 
@@ -77,6 +79,13 @@ func set_compact(on: bool) -> void:
 	GameSettings.compact = on
 	GameSettings.save()
 	_compact.set_pressed_no_signal(on)
+
+
+## 下场时拆开装备：从场上拿回手牌的角色拆不拆装备（GameSettings.split_equip）
+func set_split_equip(on: bool) -> void:
+	GameSettings.split_equip = on
+	GameSettings.save()
+	_split.set_pressed_no_signal(on)
 
 
 ## 开发模式：开着时才有调试的入口（GameSettings.dev_mode）
@@ -147,11 +156,13 @@ func _build() -> void:
 		speeds.add_child(button)
 		_speed_buttons[speed] = button
 	_compact = _switch("Compact", GameSettings.compact, set_compact)
+	_split = _switch("SplitEquip", GameSettings.split_equip, set_split_equip)
 	# 再看首次打开的对话框：放在第一组里，不单开一组（单开一组页面太高，手机上最下面的版本号进了安全区）
 	var welcome := _button("ui.settings.welcome_open", open_welcome)
 	welcome.name = "Welcome"
 	_group("ui.settings.game", [_row("ui.settings.speed", _hint("ui.settings.speed_hint"), speeds),
 		_row("ui.settings.compact", _hint("ui.settings.compact_hint"), _compact),
+		_row("ui.settings.split_equip", _hint("ui.settings.split_equip_hint"), _split),
 		_row("ui.settings.welcome", _hint("ui.settings.welcome_hint"), welcome)])
 
 	# 存档位置：路径框可以选中复制；PC 上还有"复制路径""打开文件夹"

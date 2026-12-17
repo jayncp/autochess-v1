@@ -36,6 +36,7 @@ func run_all(manager: Node) -> void:
 		_fail("[smoke-levels] 没有开场文字的关不弹开场的框")
 	await _check_lineup_rules(manager)
 	await _check_hand_order(manager.current_scene)
+	await _check_insert(manager.current_scene)
 	await _check_setup_detail(manager.current_scene)
 	_check_hand(manager.current_scene)
 	await _check_hover(manager.current_scene)
@@ -445,6 +446,97 @@ func _check_hand_order(setup: Node) -> void:
 	if s[0].card_in_slot.card_id != "half_elf" or s.slice(1).any(func(slot): return slot.card_in_slot != null):
 		fail.call("结束时应是第 1 位半精灵人，其余空着")
 	await _frames(1)
+
+
+## 插入（接着 _check_hand_order：第 1 位半精灵人，其余空着；结束时还是这样）：缝在哪；没停够就松手，在缝上弹回原处、
+## 在卡牌的边缘按那张牌算（替换）；停够了旁边的牌滑开、往后让一格，让出来的那一格也算插入，松手插进去；场上的牌往它原来的格让；
+## 滑开之后移出去牌滑回去；在卡牌上停多久都是替换、互换；装备没有缝；"下场时拆开装备"关着时，场上带装备的角色拖到手牌、
+## 细看的"回手牌"都整张回手牌（手牌那一排写"放回手牌"）
+func _check_insert(setup: Node) -> void:
+	var fail := func(text: String) -> void: failures.append("[smoke-insert] " + text)
+	var cards: Node = setup.get_node("advanced_card_manager")
+	var hand: Node = setup.get_node("player_hand")
+	var s: Array = setup.get_node("player_card_slots").get_children()
+	var lineup := func() -> Array: return s.slice(0, 4).map(func(slot): return _card_name(slot.card_in_slot) if slot.card_in_slot else "")
+	var expect := func(want: Array, label: String) -> void:
+		if lineup.call() != want:
+			fail.call("%s：期望 %s，实际 %s" % [label, want, lineup.call()])
+	_place(setup, _hand_card(setup, "maneater"), s[1])
+	_place(setup, _hand_card(setup, "vulture"), s[2])
+	var tiger := _hand_card(setup, "tiger_man")
+	cards.start_drag(tiger)
+	cards.drag_to(_gap_at(cards, s, 1))
+	if _gaps(cards) != [0, 1, 2]:
+		fail.call("手牌的角色能插的缝应是第 1、2、3 张的左边，实际 %s" % [_gaps(cards)])
+	if cards.layer.hot.get("style") != "gap":
+		fail.call("指针在缝上应点亮这条缝")
+	cards.finish_drag()
+	await _frames(1)
+	expect.call(["half_elf", "maneater", "vulture", ""], "没停够松在缝上：弹回原处")
+	if tiger not in hand.player_hand:
+		fail.call("没停够松在缝上：牌回到手牌")
+	_drag(cards, tiger, _gap_at(cards, s, 1, true))
+	await _frames(1)
+	expect.call(["half_elf", "tiger_man", "vulture", ""], "没停够松在卡牌的边缘：按那张牌算（替换）")
+	cards.start_drag(_hand_card(setup, "maneater"))
+	await _dwell(cards, _gap_at(cards, s, 1))
+	if cards.layer.opened.is_empty() or s[1].card_in_slot.destination() != s[2].position or s[2].card_in_slot.destination() != s[3].position:
+		fail.call("停够了旁边的牌应滑开、往后让一格")
+	cards.drag_to(s[1].global_position)
+	if cards.layer.opened.is_empty() or not is_same(cards.layer.hot, cards.layer.opened):
+		fail.call("滑开之后让出来的那一格也算插入")
+	cards.finish_drag()
+	await _frames(1)
+	expect.call(["half_elf", "maneater", "tiger_man", "vulture"], "滑开之后松手：插进去")
+	cards.start_drag(s[0].card_in_slot)
+	await _dwell(cards, _gap_at(cards, s, 3))
+	cards.finish_drag()
+	await _frames(1)
+	expect.call(["maneater", "tiger_man", "half_elf", "vulture"], "场上的牌往右插：中间的牌往它原来的格让")
+	cards.start_drag(s[3].card_in_slot)
+	await _dwell(cards, _gap_at(cards, s, 1))
+	var opened: bool = not cards.layer.opened.is_empty()
+	cards.drag_to(Vector2(setup.size.x - 20, setup.size.y / 2))
+	if not opened or not cards.layer.opened.is_empty() or s[1].card_in_slot.destination() != s[1].position:
+		fail.call("滑开之后移出去：牌应滑回去")
+	cards.finish_drag()
+	await _frames(1)
+	expect.call(["maneater", "tiger_man", "half_elf", "vulture"], "滑开之后移到空白处松手：弹回原处")
+	cards.start_drag(s[3].card_in_slot)
+	await _dwell(cards, s[1].global_position)
+	cards.finish_drag()
+	await _frames(1)
+	expect.call(["maneater", "vulture", "half_elf", "tiger_man"], "在卡牌上停多久都是互换")
+	cards.start_drag(_hand_card(setup, "war_banner"))
+	cards.drag_to(s[1].global_position)
+	if _gaps(cards) != []:
+		fail.call("装备没有能插的缝，实际 %s" % [_gaps(cards)])
+	cards.cancel_drag()
+	# 下场时不拆装备：拖到手牌、细看的"回手牌"都整张回手牌
+	GameSettings.split_equip = false
+	_place(setup, _hand_card(setup, "war_banner"), s[0])
+	cards.start_drag(s[0].card_in_slot)
+	cards.drag_to(hand.row_rect().get_center())
+	if _lit_zones(cards, s).get("hand") != "ui.drop.hand":
+		fail.call("不拆装备时拖场上带装备的角色，手牌那一排应写“放回手牌”")
+	cards.finish_drag()
+	await _frames(1)
+	if s[0].card_in_slot != null or not "maneater+war_banner" in _hand_ids(setup):
+		fail.call("不拆装备时拖到手牌应整张回手牌，实际手牌 %s" % [_hand_ids(setup)])
+	_place(setup, _hand_card(setup, "maneater"), s[0])
+	cards.to_hand(s[0].card_in_slot)
+	await _frames(1)
+	if _hand_ids(setup)[-1] != "maneater+war_banner":
+		fail.call("不拆装备时细看的“回手牌”应整张放在手牌最后，实际 %s" % [_hand_ids(setup)])
+	GameSettings.split_equip = true
+	cards.split(_hand_card(setup, "maneater"))
+	for slot in s:
+		if slot.card_in_slot:
+			cards.to_hand(slot.card_in_slot)
+	_place(setup, _hand_card(setup, "half_elf"), s[0])
+	await _frames(1)
+	if s[0].card_in_slot.card_id != "half_elf" or s.slice(1).any(func(slot): return slot.card_in_slot != null) or "maneater+war_banner" in _hand_ids(setup):
+		fail.call("结束时应是第 1 位半精灵人，其余空着、手牌都拆开")
 
 
 ## 闯关布阵的细看面板（接着 _check_hand_order：第 1 位半精灵人，其余空着）：

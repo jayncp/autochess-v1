@@ -1,7 +1,9 @@
 class_name GameSettings
-## 玩家设置：默认速度、紧凑模式、开发模式、首次打开的对话框选没选"不再弹出"。存在 user://settings.cfg（ConfigFile 文本），改了立刻保存。
+## 玩家设置：默认速度、紧凑模式、下场时拆不拆装备、开发模式、首次打开的对话框选没选"不再弹出"。存在 user://settings.cfg（ConfigFile 文本），改了立刻保存。
 ## 静态类，启动时 load() 一次。缺的项用默认值，不认识的项和不合法的值忽略。
-## 速度是默认值，每场开战时读，战斗中临时切的不写回；紧凑模式只有一个值（齿轮菜单里切），闯关布阵、科研模式、战斗共用。
+## 速度是默认值，每场开战时读，战斗中临时切的不写回；紧凑模式只有一个值（设置里切），闯关布阵、科研模式、战斗共用。
+## split_equip：手动从场上移下来的角色（拖到手牌、细看的"回手牌"）拆不拆装备，闯关布阵、冒险的备战页面读它；
+## 冒险的对局状态不读设置，由页面传给 RunState.drop（重演才对得上）。
 ## 开发模式（docs/design/ui.md 6.7）：默认关，设置页面里切；开着时才有调试的入口（冒险的调试控制台、对局记录的
 ## "从这里开始""接着打"）。要不要显示调试的入口只问 dev_mode；测试、截图脚本里要用调试入口的地方自己打开它。
 ## 导出的包分两种（just export，见 AGENTS.md 的命令）：玩家版没有开发者选项（dev_available 是 false：设置页面不放开关，
@@ -15,6 +17,7 @@ const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 5.0, 20.0]
 static var path := "user://settings.cfg"
 static var speed := 1.0
 static var compact := false
+static var split_equip := true
 static var dev_mode := false
 static var hide_welcome := false
 
@@ -27,6 +30,7 @@ static func dev_available() -> bool:
 static func load() -> void:
 	speed = 1.0
 	compact = false
+	split_equip = true
 	dev_mode = false
 	hide_welcome = false
 	var file := ConfigFile.new()
@@ -38,6 +42,9 @@ static func load() -> void:
 	var saved_compact = file.get_value("board", "compact", compact)
 	if saved_compact is bool:
 		compact = saved_compact
+	var saved_split = file.get_value("board", "split_equip", split_equip)
+	if saved_split is bool:
+		split_equip = saved_split
 	var saved_dev = file.get_value("dev", "dev_mode", dev_mode)
 	if saved_dev is bool:
 		dev_mode = saved_dev and dev_available()
@@ -50,6 +57,7 @@ static func save() -> void:
 	var file := ConfigFile.new()
 	file.set_value("battle", "speed", speed)
 	file.set_value("board", "compact", compact)
+	file.set_value("board", "split_equip", split_equip)
 	file.set_value("dev", "dev_mode", dev_mode)
 	file.set_value("welcome", "hide", hide_welcome)
 	if file.save(path) != OK:

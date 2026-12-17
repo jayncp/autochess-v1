@@ -38,6 +38,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 |---|---|---|---|
 | `battle` | `speed` | `1.0` | 默认速度，0.5、1、2、5、20 之一。每场开战时读；战斗中可以临时切，临时切的不写回 |
 | `board` | `compact` | `false` | 紧凑模式（闯关布阵、科研模式、战斗的队列用紧凑卡）。只有这一个值，在设置页面里切，切了立刻写回；从齿轮菜单打开的设置关掉时页面按新的值重新布局 |
+| `board` | `split_equip` | `true` | 下场时拆开装备（[ui.md](ui.md) 6.7）：场上带装备的角色拖到手牌、细看的"回手牌"拆不拆。闯关布阵、冒险的备战页面读它；冒险的对局状态不读设置，由页面传给 `RunState.drop`（记进对局记录，重演不看设置）。旧的设置文件没有这一项，当作开 |
 | `dev` | `dev_mode` | `false` | 开发模式（[ui.md](ui.md) 6.7）。设置页面里切，开着时才有调试的入口：冒险的调试控制台、图鉴里改钻石和皮肤，教学关、难度都能选。玩家版的包里没有这个开关、读的时候当作关 |
 | `welcome` | `hide` | `false` | 首次打开的对话框选了"不再弹出"（[ui.md](ui.md) 6.1），启动时不再弹。旧的设置文件没有这一项，当作没选过 |
 
@@ -276,11 +277,11 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 | 种类 | 操作 |
 |---|---|
-| 备战（`RunState.PLAYER_OPS`） | `refresh`、`set_locked`、`buy`、`buy_level`、`sell`、`drop`（摆阵的每种拖放）、`split`、`unequip`、`sort_hand`、`use`（对着一张牌用的效果牌多一个目标的位置：`[区域, 下标]`，角色身上的装备是 `[区域, 下标, "equip"]`）、`choose_card`、`discard_talent`、`choose_talent`、`choose_event`（两个里选一个）、`event_step`（办一步：选项、目标的位置）、`skip_event`（放弃或停下）；调试控制台的 `debug_gold`（加金币）、`debug_life`（加生命）、`debug_card`（拿一张牌）、`debug_item`（拿一张效果牌）、`debug_event`（指定下一个事件）、`debug_talent`（给一条天赋）、`debug_next_talent`（指定下一次天赋） |
+| 备战（`RunState.PLAYER_OPS`） | `refresh`、`set_locked`、`buy`、`buy_level`、`sell`、`drop`（摆阵的每种拖放；场上的角色回手牌不拆装备时多一个参数 `false`，拆的时候没有这一项，同以前的写法）、`insert`（插到两张牌中间：从哪、插到第几个卡位前面；商店、待选的牌先买、先选再插，记的牌同 `buy`、`choose_card`）、`split`、`unequip`、`sort_hand`、`use`（对着一张牌用的效果牌多一个目标的位置：`[区域, 下标]`，角色身上的装备是 `[区域, 下标, "equip"]`）、`choose_card`、`discard_talent`、`choose_talent`、`choose_event`（两个里选一个）、`event_step`（办一步：选项、目标的位置）、`skip_event`（放弃或停下）；调试控制台的 `debug_gold`（加金币）、`debug_life`（加生命）、`debug_card`（拿一张牌）、`debug_item`（拿一张效果牌）、`debug_event`（指定下一个事件）、`debug_talent`（给一条天赋）、`debug_next_talent`（指定下一次天赋） |
 | 流程（`AdventureRun.FLOW_OPS`） | `pick_opponent`、`battle`、`rewind`（调整阵容）、`retry`（重来这回合）、`settle`（结算，之后是下一个回合）；调试的 `debug_win`、`debug_lose`（赢、输这一回合：不开战，之后同结算；没选对手时前面先记一笔 `pick_opponent`）、`debug_bot`（代打的标记，参数是打到第几回合；自己不做事，之后机器人做的每一步照常记） |
 | 读档 | `resume`：退出再进来，读回最近的存档点（回合开始、带 `save` 的那一笔或选定对手那一刻；之后的操作不算数，`RunRecord.effective`）；另记当时的数据指纹 `fingerprint` |
 
-重来、读档也是一步操作，之后的接着往下记：文件里是玩家真实做过的全部事情。
+重来、读档也是一步操作，之后的接着往下记：文件里是玩家真实做过的全部事情。加一种操作、给已有的操作加一个可以不给的参数（不给时和原来一样，如 `drop` 的 `false`）不改记录格式：重演按名字和参数调同一个方法，旧的记录照样重演；旧版本的游戏重演到新的操作时报"不认得的操作"。
 
 ### 版本
 

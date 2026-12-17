@@ -7,6 +7,8 @@ extends ZoneLayer
 ##   指针总在另一半边，大图不挡指针所在的区域；一排的区域（手牌、选卡区）和大图重叠时让开大图。
 ## - 跟手的小卡：手机在手指上方 FINGER_GAP（手指从下面伸过来，挡不住上面），PC 在光标处；不出安全区。
 ## 从商店拖的牌：follow_price 不为 0 时跟手的小卡左上角带着价格金币（压住星级）。
+## 插入（BoardDrag 管停顿、谁挪到哪）：能插入的缝画一条亮线（style gap）；滑开的那一条（opened）最亮，判定的范围换成 open
+##（缝隙区加上让出来的那一格，先找它），那一排卡位上的动作名不写。
 ## 盖住整个界面、接收点击（拖动时页面上的按钮不响应）。
 
 ## 跟手的小卡：缩放（PC、手机）、手机上离手指的距离、倾斜
@@ -88,6 +90,30 @@ func point(p: Vector2) -> void:
 	if zone != hot:
 		hot = zone
 		_marks.queue_redraw()
+
+
+## p 所在的区域：滑开的那条缝按它插入的范围（缝隙区加上让出来的那一格）先找，别的同 ZoneLayer
+func zone_at(p: Vector2, skip_gaps := false) -> Dictionary:
+	if not skip_gaps and opened and opened.open.has_point(p):
+		return opened
+	return super.zone_at(p, skip_gaps)
+
+
+## 牌滑开了：这条缝最亮，那一排卡位上的动作名不写
+func open_gap(zone: Dictionary) -> void:
+	opened = zone
+	for z in zones:
+		if z["style"] == "slot" and z.target in zone.slots:
+			z["quiet"] = true
+	_marks.queue_redraw()
+
+
+## 牌滑回去了
+func close_gap() -> void:
+	opened = {}
+	for z in zones:
+		z.erase("quiet")
+	_marks.queue_redraw()
 
 
 ## 跟手的小卡的中心（松手时卡牌从这里飞到落点）

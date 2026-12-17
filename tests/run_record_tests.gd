@@ -23,6 +23,7 @@ func run() -> Array[String]:
 	_test_resume_fresh()
 	_test_tagged_record()
 	_test_choose_drop()
+	_test_insert_split_ops()
 	_test_talent_save_point()
 	_test_limit()
 	_clean()
@@ -380,6 +381,37 @@ func _test_choose_drop() -> void:
 	_same(args.slice(0, 3), [[0, [RunState.LINEUP, 0]], [0, [RunState.HAND, 0]], [0]], "记的参数：拖的带着放到哪，点的只有一个")
 	_check(args.slice(3).all(func(a): return a.size() == 1), "机器人点选的只有一个参数")
 	_same([int(record.header.format), RunRecord.replay(record).ok], [RunRecord.FORMAT, true], "格式不升；拖到场上的、只带一个参数的都能重演")
+	AdventureRun.current = null
+	_clean()
+
+
+## 插入、下场不拆装备（issue #108）：insert 和多一个参数 false 的 drop 记进记录，重演对得上；以前写法的 drop（两个参数）
+## 重演照样是拆开装备（记录的格式不升）
+func _test_insert_split_ops() -> void:
+	_groups += 1
+	_clean()
+	var run := AdventureRun.start(49)
+	var state := run.player
+	var H := RunState.HAND
+	var L := RunState.LINEUP
+	var at := func(id: String) -> Array: return [H, state.hand.find_custom(func(item): return item.card == id)]
+	for id in ["tiger", "soldier", "minotaur", "lionheart"]:
+		state.debug_card(id)
+	var steps := [state.drop(at.call("tiger"), [L, 0]), state.drop(at.call("soldier"), [L, 1]), state.drop(at.call("lionheart"), [L, 0]),
+		state.drop([L, 0], [H, 0])]
+	_same(state.hand.slice(0, 2).map(func(item): return [item.card, RunState.equip_id(item)]), [["tiger", ""], ["lionheart", ""]], "以前写法的 drop：拆开")
+	steps.append_array([state.drop(at.call("tiger"), [L, 0]), state.drop(at.call("lionheart"), [L, 0]), state.drop([L, 0], [H, 0], false),
+		state.drop(at.call("minotaur"), [L, 2]), state.insert(at.call("tiger"), 2), state.insert([L, 3], 2)])
+	_check(steps.all(func(out): return out.ok()), "每一步都做成：%s" % [steps.map(func(out): return out.reason)])
+	_same(state.lineup_slots.slice(0, 4).map(func(item): return [item.get("card", ""), RunState.equip_id(item)]),
+		[["", ""], ["soldier", ""], ["minotaur", ""], ["tiger", "lionheart"]], "不拆下场、插入之后的阵容")
+	_play(run, 3)
+	var record := RunRecord.read(RunRecord.current_path())
+	var ops: Array = record.rounds[0].ops.filter(func(e): return e.op in ["drop", "insert"]).slice(0, 10)
+	_same(ops.map(func(e): return [e.op, e.args.size(), e.card]), [["drop", 2, "tiger"], ["drop", 2, "soldier"], ["drop", 2, "lionheart"],
+		["drop", 2, "tiger"], ["drop", 2, "tiger"], ["drop", 2, "lionheart"], ["drop", 3, "tiger"], ["drop", 2, "minotaur"], ["insert", 2, "tiger"],
+		["insert", 2, "minotaur"]], "记的操作：不拆的 drop 多一个参数，插入记从哪、第几个卡位前面")
+	_same([int(record.header.format), RunRecord.replay(record).ok], [RunRecord.FORMAT, true], "格式不升；两种写法的 drop、插入都能重演")
 	AdventureRun.current = null
 	_clean()
 

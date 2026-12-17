@@ -3,11 +3,13 @@ extends BoardDrag
 ## 状态记在节点上（卡位的 card_in_slot、手牌的 player_hand），不走 RunState。
 ## 卡牌的样子由布阵界面给出：队列（lineup_look）、手牌（由 player_hand 设置）、手牌区（hand_zone，往下到屏幕边）。
 ## 拖动时能放的区域：手牌的角色（带不带装备）是空卡位"上场"、有人的卡位"替换"；手牌的装备是有角色的卡位"装备"；
-## 场上的卡是别的卡位"移到这里"、"互换"；都可以放回手牌那一排（按松手的位置排进去，带装备的角色拆开，装备紧跟在后面）。
+## 场上的卡是别的卡位"移到这里"、"互换"；都可以放回手牌那一排（按松手的位置排进去；带装备的角色拆开，装备紧跟在后面，
+## 场上拿下来的拆不拆看设置"下场时拆开装备"）。角色（手牌的、场上的）还能插到两张牌中间（停顿和滑开在 BoardDrag，
+## 谁挪到哪是 RunState.insert_plan）。
 ## 松在别处（空白处、对方那一排、没解锁的卡位）弹回原处；手牌里带装备的角色弹回原处时照样拆开。
 ## 被替换下来的牌、被换下来的装备放到拖上去的那张牌原来在手牌里的位置。没解锁的卡位不亮；大图放在对方那一排。
 ## 点卡打开细看面板：手牌的角色"上场"（放到第一个空卡位，没有空位时灰掉）、带装备的多一个"拆开"（装备放在它后面）；
-## 场上的卡"回手牌"（放在手牌最后，带装备的拆开）、带装备的多一个"卸下装备"（装备放在手牌最后，角色留在场上）；对方的卡没有按钮。
+## 场上的卡"回手牌"（放在手牌最后，带装备的拆不拆看设置）、带装备的多一个"卸下装备"（装备放在手牌最后，角色留在场上）；对方的卡没有按钮。
 ## 双击手牌的角色（带不带装备）上场到第一个空卡位，没有空位时牌抖一下；装备、场上的卡、对方的卡双击没有作用。
 
 const DEFAULT_CARD_MOVE_SPEED = 0.1
@@ -91,12 +93,12 @@ func split(card) -> void:
 		_to_hand(card, player_hand_reference.player_hand.find(card))
 
 
-## 场上的卡回手牌：放在手牌最后，带装备的拆开
+## 场上的卡回手牌：放在手牌最后，带装备的拆不拆看设置
 func to_hand(card) -> void:
 	if not is_instance_valid(card) or card.card_slot_card_is_in == null:
 		return
 	_leave_slot(card)
-	_to_hand(card, player_hand_reference.player_hand.size())
+	_to_hand(card, player_hand_reference.player_hand.size(), GameSettings.split_equip)
 	lineup_changed.emit()
 
 
@@ -129,6 +131,14 @@ func drop_zones(card) -> Array:
 	return zones
 
 
+## 能插入的队列：解锁了的卡位，角色才有（装备没有）
+func insert_rows(card) -> Array:
+	if card.card_id == "":
+		return []
+	var slots := _slots()
+	return [{"slots": slots, "from": slots.find(drag_origin_slot)}]
+
+
 func preview_band() -> Rect2:
 	return preview
 
@@ -140,8 +150,8 @@ func return_card(card) -> void:
 		player_hand_reference.add_card_to_hand(card, DEFAULT_CARD_MOVE_SPEED)
 
 
-## 把正在拖动的卡放下（docs/design/ui.md 5.1）：target 是卡位、"hand"（手牌那一排：按松手的位置排进去），
-## 不在任何区域上（空白处、对方那一排、没解锁的卡位）是 null：弹回原处，手牌里带装备的角色照样拆开
+## 把正在拖动的卡放下（docs/design/ui.md 5.1）：target 是卡位、"hand"（手牌那一排：按松手的位置排进去）、
+## {insert: k}（插到第 k 个卡位前面），不在任何区域上（空白处、对方那一排、没解锁的卡位）是 null：弹回原处，手牌里带装备的角色照样拆开
 func drop_card(target) -> void:
 	var card = card_being_dragged
 	var origin_slot = drag_origin_slot
@@ -149,8 +159,10 @@ func drop_card(target) -> void:
 	end_drag()
 	var hand: Array = player_hand_reference.player_hand
 	var slot: CardSlot = target if target is CardSlot and target.interactable else null
-	if target is String and target == "hand":
-		_to_hand(card, _hand_index(pointer.x, card))
+	if target is Dictionary:
+		_insert(card, target.insert, origin_slot)
+	elif target is String and target == "hand":
+		_to_hand(card, _hand_index(pointer.x, card), origin_slot == null or GameSettings.split_equip)
 	elif slot == null or (slot.card_in_slot == null and card.card_id == ""):
 		# 别处，或者装备拖到空卡位（装备不能单独上场）：弹回原处
 		if origin_slot != null:
@@ -210,6 +222,31 @@ func place_card(card, slot):
 	slot.card_in_slot = card
 
 
+## 插到第 k 个卡位前面（解锁了的卡位里数）：旁边的牌按 RunState.insert_plan 让开一格（拖动时已经滑过去了），这张放在让出来的那一格
+func _insert(card, k: int, origin_slot) -> void:
+	var slots := _slots()
+	var filled := slots.map(func(s): return s == origin_slot or s.card_in_slot != null)
+	var plan := RunState.insert_plan(filled, k, slots.find(origin_slot))
+	if plan.is_empty():
+		return_card(card)
+		return
+	var moving := {}
+	for i in plan.moves:
+		moving[i] = slots[i].card_in_slot
+		slots[i].card_in_slot = null
+	for i in plan.moves:
+		var target: CardSlot = slots[plan.moves[i]]
+		target.card_in_slot = moving[i]
+		moving[i].card_slot_card_is_in = target
+		moving[i].move_to(target.position, DEFAULT_CARD_MOVE_SPEED)
+	place_card(card, slots[plan.at])
+
+
+## 解锁了的卡位（从前往后）
+func _slots() -> Array:
+	return $"../player_card_slots".get_children().filter(func(s): return s.interactable)
+
+
 ## 场上的卡离开卡位（之后放进手牌）
 func _leave_slot(card) -> void:
 	if card.card_slot_card_is_in != null:
@@ -217,10 +254,10 @@ func _leave_slot(card) -> void:
 		card.card_slot_card_is_in = null
 
 
-## 放进手牌的第 index 张（之前在手牌里的先拿出来）：带装备的角色拆成两张，角色在 index，装备紧跟在后面
-func _to_hand(card, index: int) -> void:
+## 放进手牌的第 index 张（之前在手牌里的先拿出来）：带装备的角色拆成两张，角色在 index，装备紧跟在后面；split 为假时整张放进去
+func _to_hand(card, index: int, split := true) -> void:
 	var hand = player_hand_reference
-	if card.card_id == "" or card.equip_id == "":
+	if card.card_id == "" or card.equip_id == "" or not split:
 		hand.insert_card(card, index, DEFAULT_CARD_MOVE_SPEED)
 		return
 	var chara = _spawn(card.card_id, "", card.position)

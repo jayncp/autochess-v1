@@ -91,13 +91,36 @@ func _stock_shop(state: RunState, ids: Array) -> void:
 	state.shop = ids.duplicate()
 
 
-## 拖动层里亮着的区域和动作名：卡位按在 slots 里的序号，一排按 target（"hand"、"remove"、"sell"）；不画的区域（原来的卡位）不算
+## 拖动层里亮着的区域和动作名：卡位按在 slots 里的序号，一排按 target（"hand"、"remove"、"sell"）；不画的区域（原来的卡位）、
+## 能插入的缝（_gaps）不算
 func _lit_zones(board: BoardDrag, slots: Array) -> Dictionary:
 	var got := {}
 	for zone in board.layer.zones:
-		if zone.style != "":
+		if not zone.style in ["", "gap"]:
 			got[slots.find(zone.target) if zone.target is CardSlot else zone.target] = zone.label
 	return got
+
+
+## 拖动层里能插入的缝：每条是 k（插到第 k 个卡位前面）；有几排时（科研模式）是 [哪一排的 side, k]
+func _gaps(board: BoardDrag) -> Array:
+	return board.layer.zones.filter(func(zone): return zone.style == "gap").map(func(zone):
+		return [zone.target.row.side, zone.target.insert] if zone.target.row.has("side") else zone.target.insert)
+
+
+## 第 k 条缝（插到第 k 个卡位前面，slots 是那一排的卡位）上的一点：缝本身的正中；edge 为真时是第 k 格左边那一小条
+## （缝隙区里、卡牌的边缘）
+func _gap_at(board: BoardDrag, slots: Array, k: int, edge := false) -> Vector2:
+	var right: Rect2 = board.slot_rect(slots[k])
+	if edge:
+		return Vector2(right.position.x + 6, right.get_center().y)
+	var gap: float = board.slot_rect(slots[1]).position.x - board.slot_rect(slots[0]).end.x
+	return Vector2(right.position.x - gap / 2, right.get_center().y)
+
+
+## 拖着的牌停在 at 等牌滑开（多等一点，停顿的计时器到点）
+func _dwell(board: BoardDrag, at: Vector2) -> void:
+	board.drag_to(at)
+	await runner.create_timer(BoardDrag.INSERT_DELAY + 0.1).timeout
 
 
 ## 主菜单点"单人模式"，返回弹出来的选择框（SoloSelect）

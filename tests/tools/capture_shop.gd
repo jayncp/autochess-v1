@@ -4,7 +4,9 @@ extends "res://tests/page_harness.gd"
 
 ## 冒险模式的备战页面（商店那一半），摆成样稿 mockups/shop/default_*.png 的样子（第 6 回合、3 级、21 金币，商店、队列、手牌同样的牌）；
 ## 名字和样稿的截图对应：default、states（买不起、已有 2、买走、钱不够升级、锁定）、detail_shop / hand / equip、drag_buy / hand / sell、
-## hand_equip、hand_mid（8 张）、hand_many（12 张）、awake_queue、menu；手机另有 safe（安全区外画成斜纹）
+## hand_equip、hand_mid（8 张）、hand_many（12 张）、awake_queue、menu；手机另有 safe（安全区外画成斜纹）。
+## 没有样稿的：插入 drag_gap（指针在缝上，亮线变亮）、drag_insert（停够了，旁边的牌滑开）、drag_gap_zones（缝隙区的判定范围画成
+## 半透明的蓝框、缝本身是红的，截图专用，游戏里不画）
 func run(manager: Node) -> void:
 	var run := AdventureRun.start(6, "easy", false)
 	var state := run.player
@@ -86,6 +88,30 @@ func run(manager: Node) -> void:
 	await runner.shot("shop_drag_sell")
 	board.cancel_drag()
 	await _frames(3)
+	# 插入：手牌的老虎。先停在空卡位上，把缝隙区的范围画出来；再到第 2、3 张中间的缝上（亮线变亮），停够了旁边的牌滑开
+	board.start_drag(board.hand_node.player_hand[0])
+	board.drag_to(board.slots[4].position)
+	var outline := Control.new()
+	outline.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	outline.z_as_relative = false
+	outline.z_index = ZoneLayer.Z + 1
+	outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	outline.draw.connect(func() -> void:
+		for zone in board.layer.zones.filter(func(z): return z.style == "gap"):
+			outline.draw_rect(zone.rect, Color(0.3, 0.75, 1, 0.22))
+			outline.draw_rect(zone.rect, Color(0.3, 0.75, 1, 0.9), false, 2)
+			outline.draw_rect(zone.line, Color(1, 0.3, 0.3, 0.4)))
+	page.add_child(outline)
+	await _frames(5)
+	await runner.shot("shop_drag_gap_zones")
+	outline.free()
+	board.drag_to(_gap_at(board, board.slots, 2))
+	await _frames(3)
+	await runner.shot("shop_drag_gap")
+	await runner.create_timer(BoardDrag.INSERT_DELAY + BoardDrag.MOVE_TIME + 0.1).timeout
+	await runner.shot("shop_drag_insert")
+	board.cancel_drag()
+	await _frames(10)
 	# 各种状态：已有 2（士兵）、买走的空位、买不起、钱不够升级、锁定
 	state.gold = 2
 	_stock_shop(state, ["soldier", "", "tiger", "holy_lion", "lionheart", "spiked_gauntlet"])

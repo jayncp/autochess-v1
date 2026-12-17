@@ -21,6 +21,8 @@ extends BoardDrag
 ##   事件的点选目标也走它，能选的目标由页面给（RunState.event_targets）。
 ##   角色和它身上的装备都能选时（复制、变化、熔炼），装备是卡上装备的那一小块（先找它），角色是整张卡。
 ## 拖动时能放的区域和动作名都问 RunState.can_drop（待选的牌问 can_choose_card）。
+## 插入（docs/design/ui.md 5.1，停顿和滑开在 BoardDrag）：手牌、商店、待选的角色和场上的牌能插到两张牌中间（RunState.can_insert、insert）。
+## 场上的牌回手牌（拖到手牌区、细看的"回手牌"）拆不拆装备按设置（GameSettings.split_equip），传给 RunState.drop。
 
 ## 卡位、手牌之间移动的时长（放回原处用 BoardDrag.MOVE_TIME）
 const SETTLE_TIME := 0.14
@@ -421,7 +423,7 @@ func detail_actions(card) -> Array:
 	if ItemDB.has(item.card):
 		return [CardDetail.Action.new(CardFace.item_verb(item.card), func(): page.use_item(card), state.can_use(at[1]) != "", true), sell]
 	if at[0] == RunState.LINEUP:
-		var actions := [CardDetail.Action.new("ui.level_setup.to_hand", func(): _apply_from(card, state.drop(place_of(card), [RunState.HAND, state.hand.size()]))), sell]
+		var actions := [CardDetail.Action.new("ui.level_setup.to_hand", func(): _apply_from(card, state.drop(place_of(card), [RunState.HAND, state.hand.size()], GameSettings.split_equip))), sell]
 		if RunState.equip_id(item):
 			actions.append(CardDetail.Action.new("ui.sandbox.unequip", func(): _apply_from(card, state.unequip(place_of(card)[1]))))
 		return actions
@@ -543,6 +545,15 @@ func drop_zones(card) -> Array:
 	return zones
 
 
+## 能插入的队列：解锁了的卡位，有一条缝能插时才有（问 RunState.can_insert：角色，场上的牌，别处来的要有空卡位）
+func insert_rows(card) -> Array:
+	var from := _from(card)
+	if from.is_empty() or not range(state.slots()).any(func(k): return state.can_insert(from, k) == ""):
+		return []
+	var row_from: int = from[1] if from[0] == RunState.LINEUP and from[1] < state.slots() else -1
+	return [{"slots": slots.slice(0, state.slots()), "from": row_from}]
+
+
 ## 一张牌从哪里拿起来：待选的牌是 [PENDING, 第几张]，别的同 place_of
 func _from(card) -> Array:
 	return [RunState.PENDING, card.pending] if card.pending >= 0 else place_of(card)
@@ -561,29 +572,34 @@ func _sell_zone(from: Array) -> Array:
 		"price": state.sell_price(state.item_at(from).card)}]
 
 
-## 放下：卡位、手牌区（按松手的位置排进去）、卖出；松在别处放回原处。
-## 手牌的牌松在别处也按"放回手牌原来的位置"交给 RunState（带装备的角色拖起来又留在手牌里就拆开）。
-## 待选的牌放到卡位、手牌区是选它、放在那里（交给页面的 choose_pending，放到场上的新牌从松手的地方过去）
+## 放下：卡位、手牌区（按松手的位置排进去）、两张牌中间（插入）、卖出；松在别处放回原处。
+## 手牌的牌松在别处也按"放回手牌原来的位置"交给 RunState（带装备的角色拖起来又留在手牌里就拆开）；场上的牌回手牌拆不拆装备看设置。
+## 待选的牌放到卡位、手牌区、两张牌中间是选它、放在那里（交给页面的 choose_pending，放到场上的新牌从松手的地方过去）
 func drop_card(target) -> void:
 	var card = card_being_dragged
 	var from := _from(card)
 	var pointer: Vector2 = layer.pointer if layer else card.position
 	end_drag()
 	var to := []
+	var k := -1
 	if target is CardSlot:
 		to = [RunState.LINEUP, slots.find(target)]
 	elif target is String and target == "hand":
 		to = [RunState.HAND, _hand_index(pointer.x, card)]
+	elif target is Dictionary:
+		k = target.insert
 	if from[0] == RunState.PENDING:
 		_spawn = card.position
-		var done: bool = not to.is_empty() and page.choose_pending(from[1], to)
+		var done: bool = (to or k >= 0) and page.choose_pending(from[1], to, k)
 		_spawn = null
 		if not done:
 			return_card(card)
 		return
 	var out: RunState.Outcome = null
-	if to:
-		out = state.drop(from, to)
+	if k >= 0:
+		out = state.insert(from, k)
+	elif to:
+		out = state.drop(from, to, GameSettings.split_equip if from[0] == RunState.LINEUP and to[0] == RunState.HAND else true)
 	elif target is String and target == "sell":
 		out = state.sell(from)
 	elif target is String and target == "use":
