@@ -2,6 +2,8 @@ extends "res://tests/page_harness.gd"
 ## 手机上的安全区和点击范围（按样稿的数模拟安全区，页面画在 2376 × 1080 的视口里）：科研模式、闯关布阵的齿轮、按钮、卡位、手牌、选卡区都在安全区里面；
 ## 右列按钮、选卡区顶栏的点击范围不小于 110、相邻的不重叠，勾选块排在顶栏里（屏幕窄时收进"筛选"按钮和面板，觉醒、我方 / 对方留在顶栏）；
 ## 右列不压住齿轮和选卡区（安全区上下多留一些也是）；冒险模式的备战页面和新加的各层、调试工具同样查。
+## 松手的范围铺到屏幕边：冒险的备战页面松在安全区外面的右下角是卖出、松在手牌下面的边上是放回手牌；闯关布阵的手牌那一排同样到下边。
+## 设置页面（开发版多一组）放不下时那一列上下滚动，在安全区里面，滚到底看得到版本号。
 ## 由 smoke_tests.gd 的冒烟流程最后调用。
 
 
@@ -107,7 +109,28 @@ func run_all() -> void:
 	for slot in setup.get_node("player_card_slots").get_children():
 		_inside("闯关布阵的卡位", Rect2(slot.global_position - slot.size / 2, slot.size), safe)
 	_inside("手牌那一排", setup.get_node("player_hand").row_rect().grow_individual(0, -12, 0, -12), safe)
+	# 手牌那一排松手的范围往下到屏幕边：拖场上的牌，指针在手牌下面的边上（安全区外面）是放回手牌
+	var level_cards: BoardDrag = setup.get_node("advanced_card_manager")
+	var level_hand: Node = setup.get_node("player_hand")
+	level_cards.place_card(level_hand.player_hand[0], setup.get_node("player_card_slots").get_child(0))
+	level_cards.start_drag(setup.get_node("player_card_slots").get_child(0).card_in_slot)
+	level_cards.drag_to(Vector2(level_hand.row_rect().get_center().x, view.size.y - 4))
+	if level_cards.layer == null or level_cards.layer.hot.get("target") != "hand":
+		_fail("闯关布阵：指针在手牌下面的边上（安全区外面）应是放回手牌")
+	level_cards.cancel_drag()
 	setup.free()
+
+	# 设置页面：开发版多一组，手机上这一列放不下，上下滚动；滚动区域在安全区里面，滚到底看得到最下面的版本号
+	var settings: Control = load("res://scenes/settings/settings.tscn").instantiate()
+	view.add_child(settings)
+	await _frames(3)
+	var scroll: ScrollContainer = settings.get_node("Scroll")
+	_inside("设置的那一列", scroll.get_global_rect(), safe)
+	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+	await _frames(2)
+	if not scroll.get_global_rect().grow(0.5).encloses(settings.find_child("Version", true, false).get_global_rect()):
+		_fail("设置：滚到底应看得到最下面的版本号")
+	settings.free()
 
 	# 冒险模式的备战页面：齿轮、经济区的按钮、战斗区的按钮点击范围不小于 110、不重叠，都在安全区里面；
 	# 商店的牌、卡位、手牌那一排、卖出的判定范围、左下角的牌子也在里面（卖出的底色铺到屏幕边）
@@ -157,6 +180,7 @@ func run_all() -> void:
 		_fail("左下角的牌子不应压住手牌那一排")
 	if not build.board.sell_paint.encloses(build.board.sell_rect) or build.board.sell_paint.end.x < view.size.x - 0.5:
 		_fail("卖出的底色应铺到屏幕边")
+	await _check_edge_drops(build, view)
 	# 收起成细栏：细栏里的简写和经济区的按钮、齿轮、收起按钮，点击范围不小于 110、不重叠，都在安全区里面；队列让开齿轮那一竖条
 	build.set_collapsed(true)
 	await _frames(2)
@@ -313,28 +337,39 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2) -> vo
 	var record_page := RecordPage.create(RunRecord.dir.path_join(RunRecord.files()[0]))
 	view.add_child(record_page)
 	await _frames(3)
-	var page_buttons: Array = [record_page.find_child("Back", true, false), record_page.get_node("Gear"),
-		record_page.find_child("Share", true, false), record_page.find_child("Round1", true, false).find_child("Watch", true, false),
-		record_page.find_child("Round2", true, false).find_child("Watch", true, false)]
+	# 每个回合最右边一列：看战斗下面叠着"从这里开始"
+	var page_buttons: Array = [record_page.find_child("Back", true, false), record_page.get_node("Gear"), record_page.find_child("Share", true, false)]
+	for n in ["Round1", "Round2"]:
+		var round_row: Node = record_page.find_child(n, true, false)
+		page_buttons.append_array([round_row.find_child("Watch", true, false), round_row.find_child("PlayFrom", true, false)])
 	_check_hits("一局的页面", page_buttons)
 	for control in page_buttons:
 		_inside("一局的页面的 " + control.name, _hit(control), safe)
 	record_page.free()
-	# 开发模式：看战斗下面叠着"从这里开始"
-	GameSettings.dev_mode = true
-	record_page = RecordPage.create(RunRecord.dir.path_join(RunRecord.files()[0]))
-	view.add_child(record_page)
-	await _frames(3)
-	page_buttons = []
-	for n in ["Round1", "Round2"]:
-		var round_row: Node = record_page.find_child(n, true, false)
-		page_buttons.append_array([round_row.find_child("Watch", true, false), round_row.find_child("PlayFrom", true, false)])
-	_check_hits("一局的页面（开发模式）", page_buttons)
-	for control in page_buttons:
-		_inside("一局的页面（开发模式）的 " + control.name, _hit(control), safe)
-	record_page.free()
-	GameSettings.dev_mode = false
 	RunRecord.dir = records
+
+
+## 松手的范围和画出来的一样铺到屏幕边：拖手牌，指针在安全区外面的右下角是卖出（松手就卖掉）、在手牌下面的边上和两边的空带下面是放回手牌
+func _check_edge_drops(build: Control, view: SubViewport) -> void:
+	build.state.gain("soldier")
+	build.refresh()
+	await _frames(1)
+	var board: BuildBoard = build.board
+	var hot_at := func(p: Vector2) -> Variant:
+		board.drag_to(p)
+		return board.layer.hot.get("target") if board.layer else null
+	board.start_drag(board.hand_node.player_hand[-1])
+	var corner := Vector2(view.size) - Vector2(4, 4)
+	var got := [hot_at.call(corner), hot_at.call(Vector2(board.hand_zone.get_center().x, view.size.y - 4)),
+		hot_at.call(Vector2(board.band_zones[0].get_center().x, view.size.y - 4)), hot_at.call(Vector2(board.band_zones[1].get_center().x, view.size.y - 4))]
+	if got != ["sell", "hand", "hand", "hand"]:
+		_fail("安全区外面：右下角应是卖出，手牌、两边的空带下面应是放回手牌，实际 %s" % [got])
+	var count: int = build.state.hand.size()
+	board.drag_to(corner)
+	board.finish_drag()
+	await _frames(1)
+	if build.state.hand.size() != count - 1:
+		_fail("松在安全区外面的右下角应卖掉这张牌")
 
 
 ## 手机上一个控件的点击范围（全局坐标）

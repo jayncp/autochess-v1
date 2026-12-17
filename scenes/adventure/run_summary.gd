@@ -3,7 +3,8 @@ extends Control
 ## 一局结束的整页（docs/design/ui.md 6.9，样稿 mockups/adventure/result_out_*.png、result_stop_*.png、result_clear_*.png），
 ## 一个页面三种样子：出局（裂开的心）、止步（最后一个回合没打赢、结束了这一局：灰的王冠、银灰的字）、通关（王冠、金色的大字、
 ## 后面一圈光芒、各块金框）。内容：四块数（回合、胜场、生命、天赋：三个座，有额外的天赋时竖线后面小一点的徽章）、每个回合的结果一条（RoundTrack，没打到的淡）、
-## 最后的阵容（头像，点一下是细看）和"阵容码"（只能导出）、这一局挣到的钻石（一个圆角的长条）、
+## 最后的阵容（头像，点一下是细看）和"阵容码"（只能导出）、这一局挣到的钻石（一个圆角的长条；从对局记录接出来的一局换成一行
+## "接自对局记录，不计奖励"）、
 ## "主菜单""对局记录"（有这一局的记录文件时）"再来一局"。这一局结束时拿到了皮肤（第一次通关一档难度）时，进来先弹获得皮肤的提示（SkinGain），
 ## "去图鉴看看"发 to_book。
 ## 右上角齿轮（设置、返回主菜单）。
@@ -98,7 +99,7 @@ func _ready() -> void:
 	track_box.add_child(track)
 	_column.add_child(track_box)
 	_column.add_child(_lineup_row(look.line))
-	_column.add_child(_diamond_row(look.line))
+	_column.add_child(_diamond_row(look.line) if info.from.is_empty() else _no_reward_row(look.line))
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 48)
@@ -123,7 +124,7 @@ func _ready() -> void:
 
 ## 齿轮菜单：继续、设置、返回主菜单
 func open_menu() -> GameMenu:
-	var menu := GameMenu.open(self, false, "ui.adventure.main_menu", HOME)
+	var menu := GameMenu.open(self, "ui.adventure.main_menu", HOME)
 	menu.back_pressed.connect(func(): to_menu.emit())
 	return menu
 
@@ -198,14 +199,8 @@ func _lineup_row(line: Color) -> PanelContainer:
 
 ## 这一局挣到的钻石：钻石的图标，进度、强对手、通关三项（是 0 的不画），一道竖线后面是合计
 func _diamond_row(line: Color) -> PanelContainer:
-	var block := _block(line)
+	var block := _diamond_block(line)
 	block.name = "Diamonds"
-	var box: StyleBoxFlat = block.get_theme_stylebox("panel")
-	box.set_corner_radius_all(30)
-	box.content_margin_left = 26
-	box.content_margin_right = 30
-	box.content_margin_top = 6
-	box.content_margin_bottom = 6
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 26)
 	row.mouse_filter = MOUSE_FILTER_IGNORE
@@ -229,6 +224,14 @@ func _diamond_row(line: Color) -> PanelContainer:
 	return block
 
 
+## 从对局记录接出来的一局（不给局外的奖励）：钻石那一条换成一行"接自对局记录，不计奖励"
+func _no_reward_row(line: Color) -> PanelContainer:
+	var block := _diamond_block(line)
+	block.name = "NoReward"
+	block.add_child(UiLabel.make(tr("ui.adventure.no_reward"), UiStyle.SERIF_HEAVY, 26, Color(1, 0.94, 0.84, 0.75)))
+	return block
+
+
 ## 钻石的一项：小字的名字，后面"+N"
 func _diamond_part(key: String, amount: int, font_size: int, node_name: String) -> HBoxContainer:
 	var part := HBoxContainer.new()
@@ -243,6 +246,18 @@ func _diamond_part(key: String, amount: int, font_size: int, node_name: String) 
 	value.size_flags_vertical = SIZE_SHRINK_CENTER
 	part.add_child(value)
 	return part
+
+
+## 钻石那一条的底：圆角的长条，边同各块
+func _diamond_block(line: Color) -> PanelContainer:
+	var block := _block(line)
+	var box: StyleBoxFlat = block.get_theme_stylebox("panel")
+	box.set_corner_radius_all(30)
+	box.content_margin_left = 26
+	box.content_margin_right = 30
+	box.content_margin_top = 6
+	box.content_margin_bottom = 6
+	return block
 
 
 func _block(line: Color) -> PanelContainer:

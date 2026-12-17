@@ -219,20 +219,26 @@ func _expect_compact(scene: Node, on: bool, label: String) -> void:
 		failures.append("[smoke-compact] %s：紧凑模式应是 %s，实际设置 %s、队列 %s" % [label, on, GameSettings.compact, board.lineup_look[1]])
 
 
-## 在页面的齿轮菜单里切紧凑模式：立刻存进设置文件
+## 从页面的齿轮菜单打开设置切紧凑模式：立刻存进设置文件；关掉设置时页面按新的值重新布局，再关掉菜单。
+## 齿轮菜单里没有紧凑模式
 func _toggle_compact(page: Node) -> void:
 	var menu: GameMenu = page.open_menu()
-	var item: Button = menu.find_child("Compact", true, false)
+	if menu.find_child("Compact", true, false) != null:
+		failures.append("[smoke-compact] %s 的齿轮菜单里不应有紧凑模式（在设置里）" % page.name)
+	var layer := menu.open_settings()
+	var item: CheckButton = layer.find_child("Compact", true, false)
 	if item == null:
-		failures.append("[smoke-compact] %s 的菜单里应有紧凑模式" % page.name)
-		menu.close()
-		return
-	var on := not GameSettings.compact
-	item.pressed.emit()
+		failures.append("[smoke-compact] 设置里应有紧凑模式的开关")
+	else:
+		var on := not GameSettings.compact
+		item.button_pressed = on
+		GameSettings.load()
+		if GameSettings.compact != on:
+			failures.append("[smoke-compact] 设置里切了紧凑模式应立刻存进设置文件")
+	layer.close()
+	await _frames(1)
 	menu.close()
-	GameSettings.load()
-	if GameSettings.compact != on:
-		failures.append("[smoke-compact] 菜单里切了紧凑模式应立刻存进设置文件")
+	await _frames(1)
 
 
 ## 模拟玩家点击：开始战斗 → 跳过 → 等结束 → 返回；开战速度是默认值，速度按钮按顺序循环。返回胜负

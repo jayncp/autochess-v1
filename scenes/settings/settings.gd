@@ -1,16 +1,20 @@
 class_name SettingsScene
 extends Control
-## 设置：默认速度、存档位置、清除闯关记录、再看首次打开的对话框、开发模式（docs/design/ui.md 6.7），最下面一行是游戏的版本号。
+## 设置：默认速度、紧凑模式、再看首次打开的对话框、存档位置、清除闯关记录、开发模式（docs/design/ui.md 6.7），最下面一行是游戏的版本号。
 ## 改了立刻生效、立刻保存，没有"保存"按钮。
-## 默认速度在开战时读（见 GameSettings）；紧凑模式不在这里，在齿轮菜单里。
+## 默认速度在开战时读（见 GameSettings）；紧凑模式在页面布局时读，从齿轮菜单打开的设置关掉时页面按新的值重新布局（GameMenu.settings_closed）。
 ## 两种打开方式，内容相同：从主菜单进是一个页面（背景用主菜单的，压暗）；从齿轮菜单进是盖在当前页面上面的一层（open_overlay，
 ## 背景是压暗的当前页面，下面的页面照常运行），左上角的返回关掉这一层。
-## 内容是居中的一列：分组标题，下面一个面板，面板里一项一行（名称和说明在左，控件在右）。
+## 内容是居中的一列：分组标题，下面一个面板，面板里一项一行（名称和说明在左，控件在右）。放不下时（手机上开发版多一组）
+## 这一列在标题下面到安全区的下沿之间上下滚动，滚动条在这一列的右边。
 
 signal back_to_menu
 
 const WIDTH := 1160.0
 const TOP := 110.0
+## 这一列离屏幕下边至少多远（手机上是安全区的下沿）；滚动时滚动条离这一列多远
+const BOTTOM := 30.0
+const SCROLL_GAP := 30.0
 
 ## PC 上可以复制路径、打开存档文件夹；手机上存档在应用内部，改成一行说明
 var desktop := not OS.has_feature("mobile")
@@ -22,6 +26,9 @@ var _copy: UiButton
 var _clear: UiButton
 var _cleared_hint: Label
 var _dev: CheckButton
+var _compact: CheckButton
+## 装着这一列的滚动区域（放得下时不出滚动条）
+var _scroll := ScrollContainer.new()
 
 @onready var _content: VBoxContainer = %Content
 
@@ -43,6 +50,10 @@ func _ready() -> void:
 		$Background.visible = false
 		$Shade.color = Color(0.02, 0.027, 0.063, 0.9)
 	_build()
+	_scroll.name = "Scroll"
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(_scroll)
+	_content.reparent(_scroll)
 	resized.connect(_layout)
 	# 左上角的返回在安全区里面，离边和右上角的齿轮一样
 	var safe := SafeArea.margins(get_viewport())
@@ -59,6 +70,13 @@ func set_speed(speed: float) -> void:
 	GameSettings.speed = speed
 	GameSettings.save()
 	_speed_buttons[speed].button_pressed = true
+
+
+## 紧凑模式：闯关、科研模式、战斗里队列用矮的卡（GameSettings.compact）
+func set_compact(on: bool) -> void:
+	GameSettings.compact = on
+	GameSettings.save()
+	_compact.set_pressed_no_signal(on)
 
 
 ## 开发模式：开着时才有调试的入口（GameSettings.dev_mode）
@@ -97,11 +115,15 @@ static func save_dir() -> String:
 	return dir.replace("/", "\\") if OS.get_name() == "Windows" else dir
 
 
+## 这一列在标题下面上下居中；比标题下面到安全区的下沿之间高时贴着标题、上下滚动（滚动条在右边，这一列不挪）
 func _layout() -> void:
 	var width := minf(WIDTH, size.x - 160)
 	var height := _content.get_combined_minimum_size().y
-	_content.size = Vector2(width, height)
-	_content.position = Vector2((size.x - width) / 2, maxf(TOP, TOP + (size.y - TOP - height - 40) / 2))
+	var room := size.y - TOP - maxf(BOTTOM, SafeArea.margins(get_viewport()).bottom)
+	var fits := height <= room
+	_content.custom_minimum_size.x = width
+	_scroll.size = Vector2(width + (0.0 if fits else SCROLL_GAP), minf(height, room))
+	_scroll.position = Vector2((size.x - width) / 2, maxf(TOP, TOP + (size.y - TOP - height - 40) / 2) if fits else TOP)
 
 
 # ---------- 内容 ----------
@@ -124,10 +146,12 @@ func _build() -> void:
 		button.pressed.connect(set_speed.bind(speed))
 		speeds.add_child(button)
 		_speed_buttons[speed] = button
+	_compact = _switch("Compact", GameSettings.compact, set_compact)
 	# 再看首次打开的对话框：放在第一组里，不单开一组（单开一组页面太高，手机上最下面的版本号进了安全区）
 	var welcome := _button("ui.settings.welcome_open", open_welcome)
 	welcome.name = "Welcome"
 	_group("ui.settings.game", [_row("ui.settings.speed", _hint("ui.settings.speed_hint"), speeds),
+		_row("ui.settings.compact", _hint("ui.settings.compact_hint"), _compact),
 		_row("ui.settings.welcome", _hint("ui.settings.welcome_hint"), welcome)])
 
 	# 存档位置：路径框可以选中复制；PC 上还有"复制路径""打开文件夹"
@@ -155,12 +179,8 @@ func _build() -> void:
 	_group("ui.settings.save", [location, _row("ui.settings.records", _cleared_hint, _clear)])
 	_refresh_records()
 
-	# 开发模式：开关画在右边（主题里的 CheckButton）；玩家版的包里没有这一组（GameSettings.dev_available）
-	_dev = CheckButton.new()
-	_dev.name = "DevMode"
-	_dev.focus_mode = FOCUS_NONE
-	_dev.button_pressed = GameSettings.dev_mode
-	_dev.toggled.connect(set_dev_mode)
+	# 开发模式：玩家版的包里没有这一组（GameSettings.dev_available）
+	_dev = _switch("DevMode", GameSettings.dev_mode, set_dev_mode)
 	if GameSettings.dev_available():
 		_group("ui.settings.dev", [_row("ui.settings.dev_mode", _hint("ui.settings.dev_mode_hint"), _dev)])
 
@@ -240,6 +260,16 @@ func _row(title_key: String, hint: Label, control: Control) -> HBoxContainer:
 		control.size_flags_vertical = SIZE_SHRINK_CENTER
 		row.add_child(control)
 	return row
+
+
+## 一个开关（主题里的 CheckButton，画在一行的右边）
+func _switch(name_: String, on: bool, action: Callable) -> CheckButton:
+	var button := CheckButton.new()
+	button.name = name_
+	button.focus_mode = FOCUS_NONE
+	button.button_pressed = on
+	button.toggled.connect(action)
+	return button
 
 
 func _hint(key: String) -> Label:

@@ -3,8 +3,8 @@ extends "res://tests/page_harness.gd"
 ## 调试控制台：选的面板（拿一张牌：默认是角色、按星级筛、觉醒版；给一条天赋：按品质筛、拿了的灰着；指定下一次天赋）；
 ## 代打这一回合、代打到第 N 回合（默认是后面第一个天赋或事件的回合；重新载入备战页面，天赋没选时自动打开选天赋的弹窗）；
 ## 赢这一回合（进下一回合、卡包进手牌）、输这一回合（扣生命）、有天赋没选时灰着、输到出局进结算页；
-## 对局记录的一局的页面：调试的赢、输的回合有调试的标记、没有"看战斗"；开发模式开着时每个回合有"从这里开始"、没打完的记录最后一个回合
-## 有"接着打"（关着时都没有）；从这里开始进备战页面、有正在打的一局时先确认；接着打回到记录停下的那一刻；接不了的暗着、点了说原因；
+## 对局记录的一局的页面：调试的赢、输的回合有调试的标记、没有"看战斗"；每个回合有"从这里开始"、没打完的记录最后一个回合
+## 有"接着打"（开发模式关着也有）；从这里开始进备战页面、有正在打的一局时先确认；接着打回到记录停下的那一刻；接不了的暗着、点了说原因；
 ## 对局记录的列表：用过调试的有调试的标记，接出来的有"接自 xx 第 N 回合"，构造出来的写脚本的名字、能接着打。
 ## 存档、记录用这一组自己的文件和目录。
 
@@ -207,14 +207,10 @@ func _check_play_from() -> void:
 	var path := RunRecord.dir.path_join(RunRecord.files()[0])
 	GameSettings.dev_mode = false
 	var record_page := await _open_record(path)
-	if not record_page.find_children("PlayFrom", "", true, false).is_empty():
-		_fail("开发模式关着：没有“从这里开始”")
-	GameSettings.dev_mode = true
-	record_page = await _open_record(path)
 	var rows: Array = record_page._rows.get_children()
 	if rows.size() != 4 or rows.any(func(r): return r.find_child("PlayFrom", true, false) == null) \
 			or rows.filter(func(r): return r.find_child("PlayOn", true, false) != null) != [rows[-1]]:
-		_fail("开发模式开着：每个回合有“从这里开始”，最后一个回合有“接着打”")
+		_fail("开发模式关着也有：每个回合有“从这里开始”，最后一个回合有“接着打”")
 		return
 	# 从第 2 回合开始：没有正在打的一局，直接进备战页面
 	rows[1].find_child("PlayFrom", true, false).pressed.emit()
@@ -232,8 +228,20 @@ func _check_play_from() -> void:
 		return
 	dialogs[0]._close(true)
 	await _frames(3)
-	if AdventureRun.current == null or RunRecord._norm(AdventureRun.current.to_dict()) != stopped:
+	var now: Dictionary = AdventureRun.current.to_dict() if AdventureRun.current else {}
+	if now.get("from") != {"file": path.get_file(), "turn": 4}:
+		_fail("接着打：接出来的一局应记着 from（原记录、第 4 回合）")
+	now.erase("from")
+	if AdventureRun.current == null or RunRecord._norm(now) != stopped:
 		_fail("接着打：应回到记录停下的那一刻")
+	# 结算页：接出来的一局，钻石那一条换成"接自对局记录，不计奖励"
+	var ended := AdventureRun.from_dict(AdventureRun.current.to_dict(), AdventureRun.current.config)
+	ended.end = "out"
+	var summary := RunSummary.create(ended)
+	manager._switch(summary)
+	await _frames(2)
+	if summary.find_child("NoReward", true, false) == null or summary.find_child("Diamonds", true, false) != null:
+		_fail("结算页：接出来的一局，钻石那一条应换成“接自对局记录，不计奖励”")
 	# 接不了的：暗着、点了说原因
 	var data := RunRecord.read(path)
 	data.rounds[1].start.player.version = RunState.VERSION - 1
@@ -252,7 +260,7 @@ func _check_play_from() -> void:
 	for note in notes:
 		note.close()
 	DirAccess.remove_absolute(old_path)
-	# 列表：接出来的这一局放弃之后，有调试的标记（原来那一局用过调试）和"接自"
+	# 列表：接出来的这一局放弃之后，有调试的标记（接出来的一律是）和"接自"
 	RunRecord.abandon()
 	AdventureRun.current = null
 	RunSave.clear()

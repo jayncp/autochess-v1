@@ -41,6 +41,7 @@ func run_all(manager: Node) -> void:
 	await _check_keys()
 	await _check_sell_streak()
 	await _check_target_items()
+	await _check_stacked_targets()
 	await _check_pending_drag()
 	await _check_menu(manager)
 	await _check_battle(manager)
@@ -369,6 +370,38 @@ func _clear_cards() -> void:
 			state._lose([RunState.HAND, 0], CardPool.RETURN)
 
 
+## 手牌叠压时点选目标：手牌里每个目标的框只取露出来的那一部分（右边到下一张的左边为止），点的判定跟着它；
+## 指针在一张牌被下一张压住的地方，选中的是上面那张（不叠压时是整张牌，_check_target_items 里点的就是）
+func _check_stacked_targets() -> void:
+	var H := RunState.HAND
+	_clear_cards()
+	_give(["angel", "pixie", "wisp", "toad", "fairy", "butterfly", "sludge", "paladin", "captain", "maneater", "tiger", "copier_high"])
+	await _frames(1)
+	var cards: Array = range(state.hand.size()).map(func(i): return board.card_at([H, i]))
+	var step: float = cards[1].position.x - cards[0].position.x
+	if step >= cards[0].face.get_size().x:
+		_fail("要测叠压，手牌应叠着排（多给几张）")
+	page.use_item(cards[-1])
+	var zones: Dictionary = {}
+	for zone in board.picker.zones if board.picker else []:
+		zones[zone.target[1]] = zone.rect
+	# 最后一张是效果牌自己（不是目标），它也压着前面那张
+	for i in range(state.hand.size() - 1):
+		var rect: Rect2 = zones.get(i, Rect2())
+		var next_left: float = board._rect(cards[i + 1]).position.x
+		if not is_equal_approx(rect.end.x, next_left) or not is_equal_approx(rect.position.x, board._rect(cards[i]).position.x):
+			_fail("叠压时第 %d 张的框应只到下一张的左边（%d），实际 %s" % [i + 1, next_left, rect])
+			break
+	# 第 1 张被第 2 张压住的地方：选中的是第 2 张
+	var hidden := Vector2(board._rect(cards[1]).position.x + 4, cards[0].position.y)
+	if board.picker and board.picker.zone_at(hidden).get("target") != [H, 1]:
+		_fail("指针在第 1 张被第 2 张压住的地方，应选中第 2 张，实际 %s" % [board.picker.zone_at(hidden).get("target")])
+	board.cancel_drag()
+	_clear_cards()
+	page.refresh()
+	await _frames(1)
+
+
 ## 拖到场上的老虎上就用（打上标签、飘一个数）；点"使用"进入点选目标：场上、手牌里能用的都亮，Esc、点空白处取消，点手牌里的目标就用；
 ## 置换摆出几张、左边写"换掉 X"，选一张原地换掉
 func _check_target_items() -> void:
@@ -521,15 +554,16 @@ func _check_pending_drag() -> void:
 		_fail("点一下待选的牌照常选、进手牌末尾")
 
 
-## 菜单：继续、设置、保存并退出（不确认，最后检查），开发模式开着也一样；开发模式开着时收起商店下面有"调试"（调试控制台：金币 +50 不关、
+## 菜单：继续、阵容码、设置、保存并退出（不确认，最后检查），开发模式开着也一样；阵容码在场上没有牌时灰着，有牌时打开阵容码面板
+## （只能导出，写的是场上的阵容），菜单关掉；开发模式开着时收起商店下面有"调试"（调试控制台：金币 +50 不关、
 ## 拿一张效果牌），关着时没有；在菜单里的设置开关了开发模式，关掉设置时"调试"跟着变
 func _check_menu(_manager: Node) -> void:
 	for dev in [false, true]:
 		GameSettings.dev_mode = dev
 		var menu: GameMenu = page.open_menu()
 		var items: Array = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
-		if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.adventure.save_quit"]:
-			_fail("菜单项应是继续、设置、保存并退出，实际 %s" % [items])
+		if items != ["ui.game_menu.continue", "ui.game_menu.lineup_code", "ui.menu.settings", "ui.adventure.save_quit"]:
+			_fail("菜单项应是继续、阵容码、设置、保存并退出，实际 %s" % [items])
 		var settings: Modal = menu.open_settings()
 		settings.close()
 		await _frames(1)
@@ -537,6 +571,7 @@ func _check_menu(_manager: Node) -> void:
 			_fail("开发模式%s：关掉设置后“调试”应%s" % ["开着" if dev else "关着", "出现" if dev else "藏起来"])
 		menu.close()
 		await _frames(1)
+	await _check_menu_code()
 	var fold: Rect2 = page.fold_button.get_global_rect()
 	var debug: Rect2 = page.debug_button.get_global_rect()
 	if not is_equal_approx(debug.position.x, fold.position.x) or debug.position.y <= fold.end.y or debug.intersects(page.econ.get_global_rect()):
@@ -568,6 +603,35 @@ func _check_menu(_manager: Node) -> void:
 	state.hand.pop_back()
 	page.refresh()
 	GameSettings.dev_mode = false
+
+
+## 菜单里的阵容码：场上没有牌时灰着；有牌时点了关掉菜单、打开阵容码面板（只能导出，只有我方，写的是场上的阵容，带加成的提示不含加成）
+func _check_menu_code() -> void:
+	var kept: Array = state.lineup_slots.duplicate()
+	state.lineup_slots.assign(kept.map(func(_s): return {}))
+	var menu: GameMenu = page.open_menu()
+	if not menu.find_child("LineupCode", true, false).disabled:
+		_fail("场上没有牌时阵容码应灰着")
+	menu.close()
+	state.lineup_slots.assign(kept)
+	if state.lineup().is_empty():
+		_give(["soldier"])
+		state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, 0])
+		page.refresh()
+	await _frames(1)
+	menu = page.open_menu()
+	var code: Button = menu.find_child("LineupCode", true, false)
+	if code.disabled:
+		_fail("场上有牌时阵容码应能点")
+	code.pressed.emit()
+	await _frames(1)
+	var panels := page.find_children("*", "LineupCodePanel", true, false)
+	if panels.size() != 1 or panels[0].importable or panels[0].code != LineupCode.write(state.lineup()) \
+			or is_instance_valid(menu) and not menu.is_queued_for_deletion():
+		_fail("阵容码应关掉菜单、打开只能导出的面板，写的是场上的阵容")
+	for panel in panels:
+		panel.close()
+	await _frames(1)
 
 
 ## 开战：双方的阵容交给战斗（对手是这一回合选定的那个）；打完回来进入下一回合（发了金币、商店锁着就不换）

@@ -139,6 +139,7 @@ func _on_select_level(level_id: String) -> void:
 	var setup := LEVEL_SETUP.instantiate()
 	setup.level_id = level_id
 	setup.back_to_level_select.connect(_show_level_select)
+	setup.next_level.connect(_on_select_level)
 	setup.start_battle.connect(_on_start_battle)
 	_switch(setup)
 

@@ -8,8 +8,8 @@ extends Control
 ## sell 屏幕右下角的卖出；use / use_off 整屏的"用"（冒险模式的效果牌拖出手牌那一排：平时不画，指针在上面时整屏铺一层淡青、
 ## 在 label_at 写"松开就打开 / 使用"；不能用时是灰色的"现在不能用"）；chosen 已经选了的牌（点选目标时熔炼的第一张：青色的实线框、
 ## 不写字，和能选的金色虚线分开）；空字符串是不画的区域，比如原来的卡位：松在那里是放回原处）。区域按先后找，整屏的"用"排在最后。
-## 卖出（商店页面，样稿 mockups/shop/drag_sell_*.png）是右下角的一条红色窄条：rect 是判定范围（安全区里面），
-## paint 是底色的范围（手机上铺到屏幕边），price 是卖出得几金币，写在"卖出"下面。
+## 卖出（商店页面，样稿 mockups/shop/drag_sell_*.png）是右下角的一条红色窄条：rect 是写字的范围（安全区里面），
+## paint 是底色和判定的范围（手机上铺到屏幕边：画出来的地方松手都算），price 是卖出得几金币，写在"卖出"下面。
 
 const Z := 1400
 const DIM_SHADER := preload("res://scenes/components/board/drag_dim.gdshader")
@@ -71,10 +71,10 @@ func _add_dim_and_marks() -> void:
 	add_child(_marks)
 
 
-## p 所在的区域（先找卡位）；不在任何区域上是空字典
+## p 所在的区域（先找卡位；有底色范围 paint 的按它判定）；不在任何区域上是空字典
 func zone_at(p: Vector2) -> Dictionary:
 	for zone in zones:
-		if zone.rect.has_point(p):
+		if zone.get("paint", zone.rect).has_point(p):
 			return zone
 	return {}
 

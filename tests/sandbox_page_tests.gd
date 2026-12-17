@@ -1,11 +1,12 @@
 extends "res://tests/page_harness.gd"
 ## 科研模式的冒烟检查：选卡、放卡、拖动的区域和动作名、细看面板、双击、交换双方、清空、选卡区的觉醒、阵容码；
-## 齿轮菜单和 Esc（菜单项、盖着的设置）、战斗中的菜单（不暂停、中途返回）；紧凑模式在菜单里切、战斗里跟着。由 smoke_tests.gd 的冒烟流程调用。
+## 齿轮菜单和 Esc（菜单项、盖着的设置）、战斗中的菜单（不暂停、中途退出）；紧凑模式在设置里切（从齿轮菜单打开）、战斗里跟着。
+## 由 smoke_tests.gd 的冒烟流程调用。
 
 
 func run_all(manager: Node) -> void:
 	# 科研模式：选卡、拖放规则；设置阵容 → 开始战斗 → 跳过 → 返回 → 主菜单
-	# 紧凑模式只有一个值：在科研模式的菜单里打开，战斗里也是打开的；战斗里关掉，回到科研模式也是关的
+	# 紧凑模式只有一个值：在科研模式里（齿轮菜单打开的设置）打开，战斗里也是打开的；战斗里关掉，回到科研模式也是关的
 	manager.get_node("MenuScene")._on_test_mode_pressed()
 	await _frames(2)
 	var sandbox: Node = manager.current_scene
@@ -15,17 +16,17 @@ func run_all(manager: Node) -> void:
 		sandbox.set_unit(slot[0], slot[1], slot[2], slot[3])
 	await _check_menu(manager, sandbox)
 	await _check_battle_menu(manager, sandbox)
-	_toggle_compact(sandbox)
-	_expect_compact(sandbox, true, "在科研模式的菜单里打开")
+	await _toggle_compact(sandbox)
+	_expect_compact(sandbox, true, "在科研模式的设置里打开")
 	sandbox._on_start_battle_pressed()
 	await _frames(2)
 	var battle: Control = manager.get_node("main")
 	var first_card: Node = battle.get_node("battle_manager").player_battle_fields[2][0]
 	if not battle.compact or not first_card.face.compact:
 		failures.append("[smoke-compact] 科研模式里打开了紧凑模式，战斗也应是紧凑卡")
-	_toggle_compact(battle)
+	await _toggle_compact(battle)
 	if battle.compact or first_card.face.compact:
-		failures.append("[smoke-compact] 战斗的菜单里关掉，应立刻换成完整卡")
+		failures.append("[smoke-compact] 战斗里（齿轮菜单打开的设置）关掉，关掉设置时应换成完整卡")
 	await _play_battle_and_return(manager)
 	_expect_compact(sandbox, false, "战斗里关掉，回到科研模式")
 	sandbox._on_back_button_pressed()
@@ -356,8 +357,8 @@ func _check_menu(manager: Node, page: Control) -> void:
 		return
 	var menu: GameMenu = menus.call()[0]
 	var items: Array = menu.find_children("*", "UiButton", true, false).map(func(b): return b.text)
-	if items != ["ui.game_menu.continue", "ui.board.compact", "ui.menu.settings", "ui.common.back"]:
-		fail.call("有队列的页面，菜单项应是 继续、紧凑模式、设置、返回，实际 %s" % [items])
+	if items != ["ui.game_menu.continue", "ui.menu.settings", "ui.game_menu.exit"]:
+		fail.call("科研模式的菜单项应是 继续、设置、退出，实际 %s" % [items])
 	menu.find_child("Settings", true, false).pressed.emit()
 	var layers := page.find_children("SettingsLayer", "", true, false)
 	if layers.size() != 1 or menu.visible:
@@ -390,7 +391,7 @@ func _check_menu(manager: Node, page: Control) -> void:
 		fail.call("“继续”应关掉菜单")
 
 
-## 战斗中打开菜单：回放照常推进（不暂停）；菜单里"返回"中途回到开战前的页面，不报错
+## 战斗中打开菜单：回放照常推进（不暂停）；菜单里"退出"中途回到开战前的页面，不报错
 func _check_battle_menu(manager: Node, page: Control) -> void:
 	var fail := func(text: String) -> void: failures.append("[smoke-battle-menu] " + text)
 	page._on_start_battle_pressed()
@@ -412,7 +413,7 @@ func _check_battle_menu(manager: Node, page: Control) -> void:
 	await _frames(1)
 	if battle_manager.winner != 0:
 		fail.call("测试要在战斗中途返回，战斗已经结束了（调慢速度）")
-	menu.find_child("Back", true, false).pressed.emit()
+	menu.find_child("Exit", true, false).pressed.emit()
 	await _frames(3)
 	if manager.has_node("main") or not page.visible or manager.current_scene != page:
-		fail.call("菜单里的“返回”应回到开战前的页面")
+		fail.call("菜单里的“退出”应回到开战前的页面")

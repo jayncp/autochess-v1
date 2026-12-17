@@ -20,6 +20,8 @@ ui.menu.single,单人模式
 ui.menu.multi,多人模式
 ui.menu.book,图鉴模式
 ui.menu.settings,设置
+ui.menu.quit,退出游戏
+ui.menu.quit_title,退出游戏？
 ui.menu.locked,未开放
 ui.welcome.title,欢迎来到魔法队列
 ui.welcome.close,关闭
@@ -27,12 +29,13 @@ ui.welcome.never,不再弹出
 ui.welcome.text,第一次玩，先去[b]单人模式 → 闯关[/b]，把十关[b]教学关[/b]从头打一遍：每一关讲一点规则，打完就会了。\n然后去[b]单人模式 → 冒险[/b]：从第 1 回合打起，买牌、摆阵、选天赋，一直打到通关。\n冒险打到一定进度、教学关第一次通关都给[b]钻石[/b]。在[b]图鉴[/b]里用钻石换卡牌的皮肤，通关也会送皮肤。\n这段话以后可以在[b]设置[/b]里再看。\n水友群号：[b]1013044587[/b]，验证问题：魔法队列
 ui.game_menu.title,菜单
 ui.game_menu.continue,继续
+ui.game_menu.lineup_code,阵容码
+ui.game_menu.exit,退出
 ui.board.enemy,对方
 ui.board.ally,我方
 ui.board.front,交战位
 ui.board.locked,未解锁
 ui.board.deployed,上场
-ui.board.compact,紧凑模式
 ui.drop.deploy,上场
 ui.drop.replace,替换
 ui.drop.equip,装备
@@ -69,6 +72,9 @@ ui.level_setup.sort_hand,整理手牌
 ui.level_setup.deploy,上场
 ui.level_setup.split,拆开
 ui.level_setup.to_hand,回手牌
+ui.level_setup.retry,再试一次
+ui.level_setup.next_level,下一关
+ui.level_setup.level_select,关卡选择
 ui.sandbox.title,科研模式
 ui.sandbox.swap,交换双方
 ui.sandbox.clear,清空全部
@@ -166,6 +172,8 @@ ui.settings.title,设置
 ui.settings.game,游戏
 ui.settings.speed,默认速度
 ui.settings.speed_hint,每场战斗开始时的速度，战斗中可以临时切换
+ui.settings.compact,紧凑模式
+ui.settings.compact_hint,闯关、科研模式、战斗里，队列用矮的卡
 ui.settings.welcome,新手指引
 ui.settings.welcome_hint,打开游戏时弹出的那段说明，选过“不再弹出”也能在这里再看
 ui.settings.welcome_open,查看
@@ -183,7 +191,7 @@ ui.settings.clear_text,所有关卡的通关记录都会清除，设置不受影
 ui.settings.version,版本 %s
 ui.settings.dev,开发
 ui.settings.dev_mode,开发模式
-ui.settings.dev_mode_hint,打开后冒险里有调试控制台，对局记录里能从某一回合接着打
+ui.settings.dev_mode_hint,打开后冒险里有调试控制台，图鉴里能改钻石和皮肤，关卡和难度都能选
 ui.save.restored,存档读取失败，已用备份恢复。
 ui.save.reset,存档读取失败，进度已重置。
 ui.save.newer,存档来自更新版本的游戏，这次的进度不会保存。
@@ -323,6 +331,7 @@ ui.adventure.diamond_progress,进度
 ui.adventure.diamond_strong,强对手
 ui.adventure.diamond_clear,通关
 ui.adventure.diamond_total,合计
+ui.adventure.no_reward,接自对局记录，不计奖励
 ui.skin_gain.title,获得皮肤
 ui.skin_gain.to_book,去图鉴看看
 ui.adventure.lineup_code,阵容码

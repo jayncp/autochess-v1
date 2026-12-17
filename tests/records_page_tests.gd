@@ -1,6 +1,6 @@
 extends "res://tests/page_harness.gd"
 ## 主菜单和对局记录的页面的冒烟检查，由 smoke_tests.gd 的冒烟流程调用：
-## 主菜单五项；单人模式的选择框（三种情况：没有、能继续、不能继续；闯关、对局记录的数）；
+## 主菜单六项（退出游戏先确认）；单人模式的选择框（三种情况：没有、能继续、不能继续；闯关、对局记录的数）；
 ## 对局记录的列表（新的在上面、几局、点头像是细看而不进这一局、留着是改文件名、删除先确认、点框外不删、删完空着写一句、返回回到选择框）；
 ## 一局的页面（点列表的一行进去：标题是怎么结束的、回合进度、每个回合一行、点头像是细看、天赋和事件弹出小牌子和事件卡；看战斗：重算的结果和记录的一样、播完只有返回、回到这一页；
 ## 战斗规则变了的写一句不能重看战斗、看战斗都灰着；只是数值变了的照样能看，重算的结果和记录的不一样时提示一句、不播；
@@ -30,12 +30,21 @@ func run_all(manager_: Node) -> void:
 	_restore_records()
 
 
-## 主菜单五项：单人模式、多人模式（灰着）、科研模式、图鉴、设置
+## 主菜单六项：单人模式、多人模式（灰着）、科研模式、图鉴、设置、退出游戏；退出游戏先确认一次（"退出游戏？"，确定、取消），
+## 取消了不退出（确定就真的退出了，不在这里点）
 func _check_menu() -> void:
-	var items: Array = manager.get_node("MenuScene/Menu").get_children()
+	var menu: Node = manager.get_node("MenuScene")
+	var items: Array = menu.get_node("Menu").get_children()
 	var names := items.map(func(b): return String(b.name))
-	if names != ["single_mode", "multi_mode", "test_mode", "book_mode", "settings"] or not items[1].disabled:
-		_fail("主菜单应是五项（多人模式灰着），实际 %s" % [names])
+	if names != ["single_mode", "multi_mode", "test_mode", "book_mode", "settings", "quit"] or not items[1].disabled:
+		_fail("主菜单应是六项（多人模式灰着），实际 %s" % [names])
+	items[-1].pressed.emit()
+	var dialogs := menu.find_children("*", "Dialog", true, false)
+	var texts: Array = dialogs[0].find_children("*", "Button", true, false).map(func(b): return b.text) if dialogs.size() == 1 else []
+	if texts != ["ui.dialog.cancel", "ui.dialog.confirm"]:
+		_fail("退出游戏应先弹确认框（取消、确定），实际 %s" % [texts])
+	for dialog in dialogs:
+		dialog._close(false)
 
 
 ## 选择框的三种情况（冒险那一块的内容和按钮），闯关、对局记录的数

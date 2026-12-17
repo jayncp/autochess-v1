@@ -7,6 +7,7 @@ extends RefCounted
 ## 生命、出局、通关；存档点和"重来"。纯逻辑，不依赖场景。多人以后是另一个流程，共用 RunState。
 ## 钻石（局外货币）：每次结算记下这一局挣到的（diamonds，跟着存档点走：重来、退出重进都不会多算），一局结束（出局、通关、止步）时
 ## 一次加进进度存档（SaveData）；没打完就放弃的不给。
+## 从对局记录接出来的一局（from 不空）不给局外的奖励：不加钻石、不记战绩（开了几局、最远的回合、通关），不算第一次通关。
 ## 开局时抽这一局三次天赋的品质（设定里的 talent_order）；对手的强度分按拿到的天赋补偿（talent_shift，现在补偿的比例是 0）。
 ##
 ## 操作和 RunState 一样：先检查（can_*），不能做什么都不改、返回带原因的 Outcome；能做就改状态，Outcome 带"发生了什么"。
@@ -93,6 +94,9 @@ var end := ""
 var diamonds := {"progress": 0, "strong": 0, "clear": 0}
 ## 打完还没结算的这一场：{foe, result, fortune, sim}，sim 是 BattleSim.simulate 的结果（界面拿去回放）；没有是 {}。不存
 var fight := {}
+## 从对局记录接出来的一局：{file: 原记录的文件名, turn: 第几回合}（同对局记录文件头的 from）；不是是 {}。
+## 跟着存档走（to_dict 里不空时才有），接出来的一局不给局外的奖励
+var from := {}
 ## 存档点要不要写存档文件（RunSave）
 var persist := false
 ## 最近一个存档点的全部状态（to_dict）：退出重进读的那份；能重来时（选定对手之后）就是选定对手那一刻，"重来这回合"读它
@@ -133,9 +137,9 @@ static func start(seed_value := randi(), difficulty_name := "easy", save := true
 	return run
 
 
-## 从对局记录的一个回合开始的那一刻接着打（调试）：读这个回合的 start（file 是记录的文件名），
-## 写存档，开一份新的对局记录（文件头的 from 记原记录的文件名和第几回合；原记录用过调试的，debug 也是真），放进 current；
-## 正在打的那一局记成放弃。这一档难度的战绩照常记一局。
+## 从对局记录的一个回合开始的那一刻接着打：读这个回合的 start（file 是记录的文件名），记下 from（原记录的文件名和第几回合；
+## 从接出来的局的记录再接，读出来的旧的 from 换成这一份），写存档，开一份新的对局记录（文件头的 from 同它，debug 一律是真），放进 current；
+## 正在打的那一局记成放弃。接出来的一局不给局外的奖励（不记战绩、不给钻石）。
 ## redo 为真时（"接着打"）再把这个回合算数的操作（RunRecord.redo_ops）重做一遍（记进新的记录），回到记录停下的那一刻。
 ## 能不能接先用 RunRecord.can_continue 查，重做得下去先用 RunRecord.redoable 查
 static func start_from(record: Dictionary, round: Dictionary, file: String, redo := false) -> AdventureRun:
@@ -143,10 +147,10 @@ static func start_from(record: Dictionary, round: Dictionary, file: String, redo
 	RunSave.clear()
 	var config := RunConfig.for_saved(record.header)
 	var run := AdventureRun.from_dict(round.start.duplicate(true), config)
+	run.from = {"file": file, "turn": int(round.turn)}
 	run.persist = true
 	run._save()
-	SaveData.note_run_start(config.difficulty, run.player.turn)
-	RunRecord.begin(run, true, {"from": {"file": file, "turn": int(round.turn)}, "debug": record.header.debug})
+	RunRecord.begin(run, true, {"from": run.from.duplicate(), "debug": true})
 	if redo:
 		for entry in RunRecord.redo_ops(round):
 			RunRecord.apply_op(run, entry.op, entry.args)
@@ -351,6 +355,7 @@ func summary() -> Dictionary:
 		"lineup": player.lineup(),
 		"end": end,
 		"diamonds": diamonds.duplicate(),
+		"from": from.duplicate(),
 	}
 
 
@@ -468,6 +473,7 @@ func _settle() -> Array:
 		events.append({"type": "end", "end": end})
 		if persist:
 			RunSave.clear()
+		if persist and from.is_empty():
 			if end == "clear":
 				SaveData.note_clear(config.difficulty)
 			SaveData.add_diamonds(diamond_total())
@@ -500,7 +506,7 @@ func _earn_diamonds(result: String) -> void:
 
 ## 全部状态，可以直接写成 JSON
 func to_dict() -> Dictionary:
-	return {
+	var data := {
 		"seed": str(config.rng_seed),
 		"difficulty": config.difficulty,
 		"player": RunStateCodec.to_dict(player),
@@ -512,6 +518,10 @@ func to_dict() -> Dictionary:
 		"event_rng": JsonIO.save_rng(event_rng),
 		"diamonds": diamonds.duplicate(),
 	}
+	# 只有从对局记录接出来的一局有 from：别的局的存档、对局记录里回合开始时的状态和原来一样
+	if from:
+		data.from = from.duplicate()
+	return data
 
 
 ## 存档（to_dict 的结果）里认不得的：难度、对手的阵容里的卡、对手的卡包，加上玩家的（RunStateCodec.unknown）。有就不能接着打
@@ -553,7 +563,7 @@ func _start_round() -> RunState.Outcome:
 	picked = -1
 	events.append({"type": "foes", "foes": foes.duplicate(true)})
 	_save()
-	if persist:
+	if persist and from.is_empty():
 		SaveData.note_turn(config.difficulty, player.turn)
 	return RunState.Outcome.new("", events)
 
@@ -716,3 +726,4 @@ func _restore(data: Dictionary) -> void:
 	JsonIO.load_rng(rng, data.rng)
 	JsonIO.load_rng(event_rng, data.event_rng)
 	diamonds = JsonIO.ints(data.diamonds)
+	from = JsonIO.ints(data.get("from", {}))

@@ -1,8 +1,10 @@
 extends "res://tests/page_harness.gd"
 ## 闯关的冒烟检查：关卡选择（标签页、教学关按顺序解锁：压暗、锁、点了抖一下；开发模式下都能打；同时只展开一个、点头像细看）、
-## 布阵的交互规则（拖动的区域和动作名、取消、互换、拆开回手、整理手牌）、布阵的细看面板（上场、拆开、回手牌、双击）、
+## 布阵的交互规则（拖动的区域和动作名、取消、互换、松在别处弹回、拖回手牌按松手的位置排进去并拆开、手牌换顺序、被换下来的牌回到
+## 原来的位置、整理手牌）、布阵的细看面板（上场、拆开、回手牌、卸下装备、双击）、
 ## 手牌的排法（8 张、12 张）、悬停（这几项用示例关卡 SAMPLE_LEVEL：7 个卡位、带装备）；
-## 教学关从第一关按顺序打到第十关（开场的框、再看的按钮、输了不记、通关给钻石和下一关、第十关的皮肤和"去图鉴看看"）；设置里清除闯关记录。
+## 教学关从第一关按顺序打到第十关（开场的框、再看的按钮、输了不记、"再试一次"、通关给钻石、"下一关""关卡选择"、第十关的皮肤和"去图鉴看看"）；
+## 设置里清除闯关记录。
 ## 由 smoke_tests.gd 的冒烟流程调用。
 
 ## 教学关能打赢的摆法（docs/design/levels.md 里每关的第一个解），按关卡的顺序
@@ -33,6 +35,7 @@ func run_all(manager: Node) -> void:
 	if not manager.current_scene.find_children("*", "LevelIntro", true, false).is_empty():
 		_fail("[smoke-levels] 没有开场文字的关不弹开场的框")
 	await _check_lineup_rules(manager)
+	await _check_hand_order(manager.current_scene)
 	await _check_setup_detail(manager.current_scene)
 	_check_hand(manager.current_scene)
 	await _check_hover(manager.current_scene)
@@ -120,15 +123,19 @@ func _check_level_select(manager: Node) -> void:
 
 
 ## 教学关从第一关按顺序打到第十关（开发模式关着）：每关进来先弹开场的框（这一关的文字、说明的条数），"开始"关掉；
-## 第一关试关卡名旁边的按钮（再打开，Esc 关掉），先输一次（不记通关、结果没有钻石、第二关还不能打）。
-## 摆上能赢的摆法打赢：记通关、结果带"钻石 +1"、存档多 1 个钻石、下一关能打；紧凑模式在布阵的菜单里切，打完回来还是切过的。
-## 第一关再打赢一次不再给钻石。第十关打完弹获得皮肤的提示（精灵公主-校服，没换上），"去图鉴看看"进图鉴的皮肤分区、停在这张皮肤上
+## 第一关试关卡名旁边的按钮（再打开，Esc 关掉），先输一次（不记通关、结果没有钻石、第二关还不能打；按钮是"再试一次""关卡选择"，
+## "再试一次"回到布阵、阵容留着）。摆上能赢的摆法打赢：记通关、结果带"钻石 +1"、存档多 1 个钻石、下一关能打；按钮是"下一关""关卡选择"：
+## 单数关点"下一关"直接进下一关的布阵，双数关点"关卡选择"再从那里进；第十关只有"关卡选择"。紧凑模式在设置里切（从布阵的齿轮菜单打开），
+## 进下一关还是切过的。第一关再打赢一次不再给钻石。第十关打完弹获得皮肤的提示（精灵公主-校服，没换上），"去图鉴看看"进图鉴的皮肤分区、
+## 停在这张皮肤上
 func _play_tutorial(manager: Node) -> void:
 	var ids := LevelDB.in_group("tutorial")
 	for i in ids.size():
 		var id: String = ids[i]
 		var label := "第 %d 关" % (i + 1)
-		manager.current_scene.enter_level(id)
+		# 上一关点了"下一关"的已经在这一关的布阵里
+		if manager.current_scene.get("level_id") != id:
+			manager.current_scene.enter_level(id)
 		await runner.create_timer(0.3).timeout
 		var setup: Node = manager.current_scene
 		await _check_intro(setup, id, label)
@@ -145,14 +152,19 @@ func _play_tutorial(manager: Node) -> void:
 			var lost := await _fight(manager)
 			if lost[0] == 2 or lost[1] or SaveData.is_cleared(id) or LevelDB.is_unlocked(ids[1]):
 				_fail("[smoke-tutorial] 第一关没打赢：不记通关、没有钻石、第二关还不能打，实际 %s" % [lost])
-			await _back_from_battle(manager)
+			if _ending_buttons(manager) != ["Retry", "LevelSelect"]:
+				_fail("[smoke-tutorial] 输了的按钮应是“再试一次”“关卡选择”，实际 %s" % [_ending_buttons(manager)])
+			var kept: Array = setup.lineup()
+			await _press_ending(manager, "Retry")
+			if manager.has_node("main") or manager.current_scene != setup or not setup.visible or setup.lineup() != kept:
+				_fail("[smoke-tutorial] “再试一次”应回到布阵、阵容留着")
 			_clear_lineup(setup)
 		_expect_compact(setup, GameSettings.compact, "进入构筑阶段")
 		var column: Rect2 = setup.get_node("RightColumn").get_rect()
 		if setup.get_node("player_hand")._top < column.end.y:
 			_fail("[smoke-layout] 紧凑模式下手牌（顶边 %d）压住了右列（底边 %d）" % [setup.get_node("player_hand")._top, column.end.y])
 		_lineup(setup, WINNING[i])
-		_toggle_compact(setup)
+		await _toggle_compact(setup)
 		var compact_now := GameSettings.compact
 		var diamonds := SaveData.diamonds()
 		var result := await _fight(manager)
@@ -161,14 +173,23 @@ func _play_tutorial(manager: Node) -> void:
 		if got != expect:
 			_fail("[smoke-tutorial] %s：胜负、结果的钻石、通关、存档的钻石、获得皮肤的提示应是 %s，实际 %s" % [label, expect, got])
 		if i < ids.size() - 1:
-			await _back_from_battle(manager)
-			_expect_compact(setup, compact_now, "从战斗回到构筑阶段")
-			setup._on_back_button_pressed()
-			await _frames(2)
-			if manager.current_scene.find_children("*", "LevelTile", true, false)[i + 1].locked:
-				_fail("[smoke-tutorial] %s通关之后下一关应能打" % label)
+			if _ending_buttons(manager) != ["NextLevel", "LevelSelect"]:
+				_fail("[smoke-tutorial] %s打赢了的按钮应是“下一关”“关卡选择”，实际 %s" % [label, _ending_buttons(manager)])
+			if i % 2 == 0:
+				await _press_ending(manager, "NextLevel")
+				if manager.has_node("main") or manager.current_scene.get("level_id") != ids[i + 1]:
+					_fail("[smoke-tutorial] %s“下一关”应进第 %d 关的布阵" % [label, i + 2])
+				else:
+					_expect_compact(manager.current_scene, compact_now, "进下一关的布阵")
+			else:
+				await _press_ending(manager, "LevelSelect")
+				var tiles: Array = manager.current_scene.find_children("*", "LevelTile", true, false)
+				if manager.has_node("main") or tiles.size() != ids.size() or tiles[i + 1].locked:
+					_fail("[smoke-tutorial] %s“关卡选择”应回到关卡选择、下一关能打" % label)
 			continue
-		# 第十关：获得皮肤的提示里"去图鉴看看"
+		# 第十关：这一组的最后一关没有"下一关"；获得皮肤的提示里"去图鉴看看"
+		if _ending_buttons(manager) != ["LevelSelect"]:
+			_fail("[smoke-tutorial] 最后一关打赢了只有“关卡选择”，实际 %s" % [_ending_buttons(manager)])
 		var gain: SkinGain = result[2]
 		if gain == null or gain.skins != ["elf_princess.uniform"] or SkinDB.using("elf_princess") != "":
 			_fail("[smoke-tutorial] 十关都通关应发精灵公主-校服、不自动换上")
@@ -195,9 +216,7 @@ func _play_tutorial(manager: Node) -> void:
 	var again := await _fight(manager)
 	if again[0] != 2 or again[1] or SaveData.diamonds() != diamonds:
 		_fail("[smoke-tutorial] 再通关不再给钻石，实际 %s" % [again])
-	await _back_from_battle(manager)
-	manager.current_scene._on_back_button_pressed()
-	await _frames(2)
+	await _press_ending(manager, "LevelSelect")
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
 
@@ -228,7 +247,7 @@ func _lineup(setup: Node, lineup: Array) -> void:
 				_place(setup, _hand_card(setup, id), slots[i])
 
 
-## 场上的卡都拖回手牌（拆开）
+## 场上的卡都拖回手牌（放在最后，拆开）
 func _clear_lineup(setup: Node) -> void:
 	for slot in setup.get_node("player_card_slots").get_children():
 		if slot.card_in_slot:
@@ -251,10 +270,15 @@ func _fight(manager: Node) -> Array:
 	return [battle_manager.winner, battle._diamonds.get_node("Amount").text if battle._diamonds.visible else "", gains[0] if gains else null]
 
 
-## 结果上的"返回"：回到布阵
-func _back_from_battle(manager: Node) -> void:
-	manager.get_node("main/battle_manager")._on_start_battle_pressed_battle()
-	await _frames(2)
+## 战斗结束时的按钮（开战的一方给的），按先后
+func _ending_buttons(manager: Node) -> Array:
+	return manager.get_node("main")._buttons.get_children().filter(func(b): return not b.is_queued_for_deletion()).map(func(b): return String(b.name))
+
+
+## 点战斗结束时的一个按钮（name），等回到开战前的页面（或按钮换的页面）
+func _press_ending(manager: Node, name: String) -> void:
+	manager.get_node("main")._buttons.get_node(name).pressed.emit()
+	await _frames(3)
 
 
 ## 布阵交互规则（docs/design/ui.md 5.1），用示例关卡的手牌：
@@ -296,30 +320,45 @@ func _check_lineup_rules(manager: Node) -> void:
 	cards.drag_to(s[0].global_position)
 	_expect_zones(cards, s, {"hand": "ui.drop.hand"}, "闯关：拖装备，队列空着（空卡位不亮）")
 	cards.cancel_drag()
+	# 每一步：拖哪张（手牌的 id 或卡位的序号）、松在哪（卡位的序号，或 blank 空白处、enemy 对方那一排、
+	# hand_at_1 手牌第 1、2 张之间）、之后的队列（前几个卡位）和手牌（带装备的写"角色+装备"）
 	var steps := [
-		["war_banner", 0, [[]], "装备不能单独上场"],
-		["vulture", 0, [["vulture", ""]], "角色放入空格"],
-		["maneater", 1, [["vulture", ""], ["maneater", ""]], "角色放入空格"],
-		["war_banner", 0, [["vulture", "war_banner"], ["maneater", ""]], "装备拖到角色上：合并"],
-		["spiked_gauntlet", 0, [["vulture", "spiked_gauntlet"], ["maneater", ""]], "装备拖到已合并的卡上：换装备"],
-		[1, 0, [["maneater", ""], ["vulture", "spiked_gauntlet"]], "场上互换"],
-		["half_elf", 0, [["half_elf", ""], ["vulture", "spiked_gauntlet"]], "手牌占位"],
-		[1, -1, [["half_elf", ""], []], "拖到格子以外：拆开回手"],
-		[0, 0, [["half_elf", ""], []], "拖回原来的格子：不变"],
+		["war_banner", 0, [[]], ["vulture", "maneater", "half_elf", "tiger_man", "war_banner", "spiked_gauntlet"], "装备不能单独上场：弹回原处"],
+		["vulture", 0, [["vulture", ""]], ["maneater", "half_elf", "tiger_man", "war_banner", "spiked_gauntlet"], "角色放入空格"],
+		["maneater", 1, [["vulture", ""], ["maneater", ""]], ["half_elf", "tiger_man", "war_banner", "spiked_gauntlet"], "角色放入空格"],
+		["war_banner", 0, [["vulture", "war_banner"], ["maneater", ""]], ["half_elf", "tiger_man", "spiked_gauntlet"], "装备拖到角色上：合并"],
+		["spiked_gauntlet", 0, [["vulture", "spiked_gauntlet"], ["maneater", ""]], ["half_elf", "tiger_man", "war_banner"],
+			"装备拖到已合并的卡上：换装备，旧装备放到拖上去的那张原来的位置"],
+		[1, 0, [["maneater", ""], ["vulture", "spiked_gauntlet"]], ["half_elf", "tiger_man", "war_banner"], "场上互换"],
+		["half_elf", 0, [["half_elf", ""], ["vulture", "spiked_gauntlet"]], ["maneater", "tiger_man", "war_banner"],
+			"手牌占位：换下来的放到拖上去的那张原来的位置"],
+		[1, "blank", [["half_elf", ""], ["vulture", "spiked_gauntlet"]], ["maneater", "tiger_man", "war_banner"], "松在空白处：弹回原处"],
+		[1, "enemy", [["half_elf", ""], ["vulture", "spiked_gauntlet"]], ["maneater", "tiger_man", "war_banner"], "松在对方那一排：弹回原处"],
+		[1, "hand_at_1", [["half_elf", ""], []], ["maneater", "vulture", "spiked_gauntlet", "tiger_man", "war_banner"],
+			"拖回手牌：按松手的位置排进去，拆开，装备紧跟在后面"],
+		[0, 0, [["half_elf", ""], []], ["maneater", "vulture", "spiked_gauntlet", "tiger_man", "war_banner"], "拖回原来的格子：不变"],
 	]
+	var hand: Node = setup.get_node("player_hand")
 	for step in steps:
 		var card = s[step[0]].card_in_slot if step[0] is int else _hand_card(setup, step[0])
-		_place(setup, card, s[step[1]] if step[1] >= 0 else null)
+		var at: Vector2
+		match step[1]:
+			"blank":
+				at = Vector2(setup.size.x - 20, setup.size.y / 2)
+			"enemy":
+				at = cards.enemy_cards[2].global_position
+			"hand_at_1":
+				at = Vector2((hand.player_hand[0].starting_position.x + hand.player_hand[1].starting_position.x) / 2, hand.row_rect().get_center().y)
+			_:
+				at = s[step[1]].global_position
+		_drag(cards, card, at)
 		await _frames(1)
 		var got := []
 		for i in step[2].size():
 			var c = s[i].card_in_slot
 			got.append([c.card_id, c.equip_id] if c else [])
-		if got != step[2]:
-			failures.append("[smoke-lineup] %s：期望 %s，实际 %s" % [step[3], step[2], got])
-	for id in ["war_banner", "maneater", "vulture", "spiked_gauntlet"]:
-		if _hand_card(setup, id) == null:
-			failures.append("[smoke-lineup] %s 应该回到手牌" % id)
+		if got != step[2] or _hand_ids(setup) != step[3]:
+			failures.append("[smoke-lineup] %s：期望 %s、手牌 %s，实际 %s、手牌 %s" % [step[4], step[2], step[3], got, _hand_ids(setup)])
 	# 区域和动作名：第 1 位半精灵人。手牌的角色：有人"替换"、空的"上场"；装备：只有有人的"装备"；场上的卡：别的卡位"移到这里"、"互换"，原来的卡位不亮
 	var labels := {"hand": "ui.drop.hand", 0: "ui.drop.replace"}
 	for i in range(1, s.size()):
@@ -348,7 +387,6 @@ func _check_lineup_rules(manager: Node) -> void:
 	_place(setup, s[3].card_in_slot, null)
 	_place(setup, _hand_card(setup, "half_elf"), s[0])
 	# 整理手牌：按图鉴的默认顺序（卡牌序号）
-	var hand: Node = setup.get_node("player_hand")
 	hand.sort_hand()
 	var numbers: Array = hand.player_hand.map(func(c): return CardDB.card(c.card_id if c.card_id else c.equip_id).no)
 	var sorted := numbers.duplicate()
@@ -357,8 +395,61 @@ func _check_lineup_rules(manager: Node) -> void:
 		failures.append("[smoke-lineup] 整理手牌后应按序号排列，实际 %s" % [numbers])
 
 
-## 闯关布阵的细看面板（接着 _check_lineup_rules：第 1 位半精灵人，其余空着）：
-## 手牌的角色"上场"到第一个空卡位，带装备的多一个"拆开"；场上的卡"回手牌"；对方的卡没有按钮；没有空位时"上场"灰掉
+## 手牌的先后（接着 _check_lineup_rules：第 1 位半精灵人，其余空着；结束时还是这样）：手牌里拖到第一张前面是换顺序；
+## 场上带装备的角色拖到手牌两张中间，排进去、拆开，装备紧跟在后面；手牌占位换下来的带装备的角色整张放到拖上去的那张原来的位置；
+## 手牌里带装备的角色松在空白处弹回原处、拆开；手牌那一排往下到屏幕边
+func _check_hand_order(setup: Node) -> void:
+	var fail := func(text: String) -> void: failures.append("[smoke-hand-order] " + text)
+	var cards: Node = setup.get_node("advanced_card_manager")
+	var hand: Node = setup.get_node("player_hand")
+	var s: Array = setup.get_node("player_card_slots").get_children()
+	var row: Rect2 = hand.row_rect()
+	if not is_equal_approx(cards.hand_zone.end.y, setup.size.y) or cards.hand_zone.position.y > row.position.y:
+		fail.call("手牌区应往下一直到屏幕边，实际 %s（屏幕高 %d）" % [cards.hand_zone, setup.size.y])
+	var y: float = row.get_center().y
+	hand.sort_hand()
+	await _frames(1)
+	var ids := _hand_ids(setup)
+	_drag(cards, hand.player_hand[-1], Vector2(hand.player_hand[0].starting_position.x - 20, y))
+	await _frames(1)
+	var expect := [ids[-1]] + ids.slice(0, -1)
+	if _hand_ids(setup) != expect:
+		fail.call("拖到第一张前面应换到最前面：期望 %s，实际 %s" % [expect, _hand_ids(setup)])
+	# 场上带装备的角色拖到手牌第 1、2 张中间
+	_place(setup, _hand_card(setup, "war_banner"), s[0])
+	ids = _hand_ids(setup)
+	_drag(cards, s[0].card_in_slot, Vector2((hand.player_hand[0].starting_position.x + hand.player_hand[1].starting_position.x) / 2, y))
+	await _frames(1)
+	expect = ids.slice(0, 1) + ["half_elf", "war_banner"] + ids.slice(1)
+	if s[0].card_in_slot != null or _hand_ids(setup) != expect:
+		fail.call("场上带装备的角色拖到手牌中间应排进去、拆开：期望 %s，实际 %s" % [expect, _hand_ids(setup)])
+	# 手牌占位：带装备的半精灵人整张放到虎人原来的位置；再松在空白处：弹回原处、拆开
+	_place(setup, _hand_card(setup, "half_elf"), s[0])
+	_place(setup, _hand_card(setup, "war_banner"), s[0])
+	ids = _hand_ids(setup)
+	var k := ids.find("tiger_man")
+	_place(setup, _hand_card(setup, "tiger_man"), s[0])
+	await _frames(1)
+	expect = ids.duplicate()
+	expect[k] = "half_elf+war_banner"
+	if _hand_ids(setup) != expect:
+		fail.call("换下来的带装备的角色应整张放到虎人原来的位置：期望 %s，实际 %s" % [expect, _hand_ids(setup)])
+	_drag(cards, hand.player_hand[k], Vector2(setup.size.x - 20, setup.size.y / 2))
+	await _frames(1)
+	expect = ids.duplicate()
+	expect[k] = "half_elf"
+	expect.insert(k + 1, "war_banner")
+	if _hand_ids(setup) != expect:
+		fail.call("手牌里带装备的角色松在空白处应弹回原处、拆开：期望 %s，实际 %s" % [expect, _hand_ids(setup)])
+	_place(setup, _hand_card(setup, "half_elf"), s[0])
+	if s[0].card_in_slot.card_id != "half_elf" or s.slice(1).any(func(slot): return slot.card_in_slot != null):
+		fail.call("结束时应是第 1 位半精灵人，其余空着")
+	await _frames(1)
+
+
+## 闯关布阵的细看面板（接着 _check_hand_order：第 1 位半精灵人，其余空着）：
+## 手牌的角色"上场"到第一个空卡位，带装备的多一个"拆开"（装备紧跟在后面）；场上的卡"回手牌"，带装备的多一个"卸下装备"
+## （装备放在手牌最后，角色留在场上）；对方的卡没有按钮；没有空位时"上场"灰掉
 func _check_setup_detail(setup: Node) -> void:
 	var fail := func(text: String) -> void: failures.append("[smoke-setup-detail] " + text)
 	var cards: Node = setup.get_node("advanced_card_manager")
@@ -411,6 +502,17 @@ func _check_setup_detail(setup: Node) -> void:
 	_place(setup, _hand_card(setup, "war_banner"), s[0])
 	if hand_label.call(s[0].card_in_slot) != "ui.drop.split_hand":
 		fail.call("拖场上带装备的角色，手牌那一排应写“拆开放回手牌”")
+	detail = tap.call(s[0].card_in_slot)
+	found = buttons.call(detail)
+	if found.keys() != ["ui.level_setup.to_hand", "ui.sandbox.unequip"]:
+		fail.call("场上带装备的角色应有“回手牌”“卸下装备”，实际 %s" % [found.keys()])
+		detail.close()
+	else:
+		found["ui.sandbox.unequip"].pressed.emit()
+		await _frames(1)
+		if s[0].card_in_slot == null or s[0].card_in_slot.equip_id != "" or _hand_ids(setup)[-1] != "war_banner":
+			fail.call("“卸下装备”后角色应留在场上、战旗放在手牌最后，实际手牌 %s" % [_hand_ids(setup)])
+		_place(setup, _hand_card(setup, "war_banner"), s[0])
 	_place(setup, _hand_card(setup, "vulture"), s[0])
 	await _frames(1)
 	var combined: Node = null
@@ -431,10 +533,11 @@ func _check_setup_detail(setup: Node) -> void:
 		fail.call("带装备的手牌应有“上场”“拆开”，实际 %s" % [found.keys()])
 		detail.close()
 	else:
+		var k: int = setup.get_node("player_hand").player_hand.find(combined)
 		found["ui.level_setup.split"].pressed.emit()
 		await _frames(1)
-		if _hand_card(setup, "half_elf") == null or _hand_card(setup, "war_banner") == null:
-			fail.call("“拆开”后手牌里应有半精灵人和战旗两张")
+		if _hand_ids(setup).slice(k, k + 2) != ["half_elf", "war_banner"]:
+			fail.call("“拆开”后半精灵人应留在原处、战旗紧跟在后面，实际 %s" % [_hand_ids(setup)])
 	# 对方的卡：没有按钮，不会进手牌
 	var enemy: Node = cards.enemy_cards[0]
 	detail = tap.call(enemy)
@@ -548,8 +651,21 @@ func _check_hover(setup: Node) -> void:
 
 
 ## 模拟玩家把卡拖到某个格子（null 表示空白处：右列下面，不在任何区域里）：按下、移过去、松开
+## 拖一张卡到卡位上；slot 是 null 时放回手牌那一排的最右边（放在最后，带装备的拆开）
 func _place(setup: Node, card: Node, slot: Node) -> void:
-	_drag(setup.get_node("advanced_card_manager"), card, slot.global_position if slot else Vector2(setup.size.x - 20, setup.size.y / 2))
+	var row: Rect2 = setup.get_node("player_hand").row_rect()
+	_drag(setup.get_node("advanced_card_manager"), card, slot.global_position if slot else Vector2(row.end.x - 4, row.get_center().y))
+
+
+## 手牌从左到右：卡的 id，带装备的角色写"角色+装备"
+func _hand_ids(setup: Node) -> Array:
+	return setup.get_node("player_hand").player_hand.map(_card_name)
+
+
+func _card_name(card: Node) -> String:
+	if card.card_id and card.equip_id:
+		return "%s+%s" % [card.card_id, card.equip_id]
+	return card.card_id if card.card_id else card.equip_id
 
 
 func _hand_card(setup: Node, id: String) -> Node:

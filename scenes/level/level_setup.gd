@@ -1,12 +1,21 @@
 extends Control
 ## 闯关布阵（构筑阶段）：上面一排是对方，中间一排是我方的卡位，底部一整行是手牌；
-## 右列是关卡名（和对方一排对齐）、上场计数、"开始战斗"、整理手牌（和我方一排对齐）。右上角齿轮菜单（紧凑模式、返回关卡选择）。
+## 右列是关卡名（和对方一排对齐）、上场计数、"开始战斗"、整理手牌（和我方一排对齐）。
+## 右上角齿轮菜单（阵容码、设置、退出回关卡选择）。
 ## 有开场文字的关（教学关）进来先弹开场的框（LevelIntro），关卡名左边一个书的按钮再打开。
 ## 打赢了记通关，第一次通关给钻石、按条件发皮肤（LevelDB.clear），战斗结束时的结果那里带"+钻石"、弹获得皮肤的提示。
+## 战斗结束时的按钮：输了、平了是"再试一次"（回这一页，阵容留着）、"关卡选择"；赢了是"下一关"（同一组里的下一关，
+## 这一组的最后一关没有）、"关卡选择"。
 ## 布局按画布大小算，多出来的高度给手牌；紧凑模式下双方队列换成紧凑卡，腾出的高度也给手牌。拖放规则在 advanced_card_manager。
 
 signal back_to_level_select
+## 战斗结束时点了"下一关"：进同一组里的下一关（id）
+signal next_level(id: String)
 signal start_battle(options: Dictionary)
+
+const PLAY_ICON := preload("res://assets/ui/icons/play.png")
+const RETRY_ICON := preload("res://assets/ui/icons/refresh.png")
+const BACK_ICON := preload("res://assets/ui/icons/back.png")
 
 ## 对方一排的缩放（非紧凑模式）
 const ENEMY_SCALE := 0.6
@@ -77,49 +86,52 @@ func _on_back_button_pressed() -> void:
 	back_to_level_select.emit()
 
 
+## 齿轮菜单：继续、阵容码（我方场上的，只能导出）、设置（关掉时按新的紧凑模式重新布局）、退出回关卡选择
 func open_menu() -> GameMenu:
-	var menu := GameMenu.open(self, true)
+	var menu := GameMenu.open(self)
+	menu.add_lineup_code(lineup())
 	menu.back_pressed.connect(_on_back_button_pressed)
-	menu.compact_changed.connect(_layout)
+	menu.settings_closed.connect(_layout)
 	return menu
 
 
 func _on_start_battle_pressed() -> void:
-	var lineup = generate_battle_list()
+	var mine := lineup()
 	# 至少上场一个角色（装备不能单独上场，所以场上的卡都有角色）
-	if lineup[0].is_empty():
+	if mine.is_empty():
 		Dialog.notice(self, tr("ui.dialog.hint"), tr("ui.level_setup.need_character"))
 		return
 	var enemy: Array = LevelDB.level(level_id).enemy.map(func(u): return [u[0], u[1]])
-	var mine := []
-	for i in lineup[0].size():
-		mine.append([lineup[0][i], lineup[1][i]])
 	start_battle.emit({"lineups": {1: enemy, 2: mine}, "ending": _ending})
 
 
-## 战斗结束时（battle.gd 的 options.ending）：打赢了记通关，结果那里带这次给的钻石，新拿到的皮肤弹提示；按钮是默认的"返回"
+## 战斗结束时（battle.gd 的 options.ending）：输了、平了是"再试一次"（回这一页，阵容留着）、"关卡选择"；
+## 打赢了记通关，结果那里带这次给的钻石，新拿到的皮肤弹提示，按钮是"下一关"（这一组的最后一关没有）、"关卡选择"
 func _ending(winner: int) -> Dictionary:
+	var to_select := {"text": "ui.level_setup.level_select", "icon": BACK_ICON, "style": "plain", "on_press": _on_back_button_pressed}
 	if winner != 2:
-		return {}
+		return {"buttons": [{"text": "ui.level_setup.retry", "icon": RETRY_ICON, "style": "primary", "on_press": func(): pass}, to_select]}
 	var got := LevelDB.clear(level_id)
-	return {"diamonds": got.diamonds, "skins": got.skins}
+	var buttons := [to_select]
+	var next := LevelDB.next(level_id)
+	if next:
+		buttons.push_front({"text": "ui.level_setup.next_level", "icon": PLAY_ICON, "style": "primary", "on_press": func(): next_level.emit(next)})
+	else:
+		to_select.style = "primary"
+	return {"diamonds": got.diamonds, "skins": got.skins, "buttons": buttons}
 
 
-# 检索我方队伍：按卡槽从左到右
-func generate_battle_list():
-	var battle_card_list = []
-	var battle_equip_list = []
-	for slot in $"player_card_slots".get_children():
-		var card = slot.card_in_slot
-		if card == null:
-			continue
-		battle_card_list.append(card.card_id)
-		battle_equip_list.append(card.equip_id)
-	return [battle_card_list,battle_equip_list]
+## 我方场上的阵容：按卡位从左到右，每个单位 [角色, 装备]（装备为空字符串表示不带）
+func lineup() -> Array:
+	var units := []
+	for slot in $player_card_slots.get_children():
+		if slot.card_in_slot:
+			units.append([slot.card_in_slot.card_id, slot.card_in_slot.equip_id])
+	return units
 
 
 func _update_count() -> void:
-	%Deployed.text = str(generate_battle_list()[0].size())
+	%Deployed.text = str(lineup().size())
 
 
 ## 对方、我方、手牌三行上下居中排开；我方一排的缩放受宽度和高度限制；
@@ -171,6 +183,9 @@ func _layout() -> void:
 			slot.card_in_slot.set_look(card_scale, compact)
 			slot.card_in_slot.move_to(slot.position, 0)
 	_hand.layout(hand_y, safe.left + 40, size.x - safe.right - 40, hand_scale)
+	# 手牌那一排（拖动时"放回手牌"）往下一直到屏幕边：牌在安全区里面，松手的范围放大
+	var row: Rect2 = _hand.row_rect()
+	_cards.hand_zone = Rect2(row.position, Vector2(row.size.x, size.y - row.position.y))
 
 	var tag_x: float = safe.left + (BoardLayout.TAG_COLUMN - SideTag.WIDTH) / 2 + 8
 	_enemy_tag.position = Vector2(tag_x, enemy_y + (enemy_height - _enemy_tag.size.y) / 2)

@@ -12,8 +12,9 @@ extends Control
 ## 移开、点别处、滚动时关掉）
 ## 开战时的金币、等级、生命；"看战斗"。精英的回合：牌子写"精英"，卡包的位置是精英的图标。
 ## 结果是调试的赢、输（不开战）的回合：结果的右下角一个小的调试标记，没有"看战斗"。
-## 开发模式开着时（第 5 节）每个回合最右边多一个"从这里开始"（从这个回合开始的那一刻接着打）；没打完的记录最后一个回合另有"接着打"
+## 每个回合最右边"看战斗"下面一个"从这里开始"（从这个回合开始的那一刻接着打）；没打完的记录最后一个回合另有"接着打"
 ## （回到记录停下的那一刻；这个回合没有做过事时不放）。接不了的（同读档的规则）按钮暗着，点了说原因；有正在打的一局时先确认一次。
+## 接出来的一局不给局外的奖励（AdventureRun.from）。
 ## 不展示买卖、摆阵这些操作。
 ## "看战斗"播这个回合最后一次开战的那一场（按记录里的双方阵容重算），速度、跳过照常，播完只有"返回"，回到这一页。
 ## 战斗规则的版本不一样、双方有认不得的卡、这个回合没开战时灰着（RunRecord.watchable）；只是数值变了的照样能点，
@@ -113,7 +114,7 @@ func watch(round: Dictionary) -> void:
 	start_battle.emit({"sim": sim, "lineups": {1: enemy, 2: mine}})
 
 
-## 从第 index 个回合接着打（开发模式）：接不了的说原因；有正在打的一局时先确认一次（会放弃它）
+## 从第 index 个回合接着打：接不了的说原因；有正在打的一局时先确认一次（会放弃它）
 func start_from(index: int, redo := false) -> void:
 	var why := RunRecord.can_continue(record, record.rounds[index])
 	if why:
@@ -366,8 +367,7 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 	# 金币、等级、生命（开战时的，没开战的是回合开始时的）
 	var stats: Dictionary = round.at_battle if round.at_battle else round.at_start
 	line.add_child(_stats(stats))
-	# 最右边一列：看战斗（调试的赢、输的回合没有）；开发模式下面再叠"从这里开始""接着打"，按钮矮一点
-	var dev: bool = GameSettings.dev_mode
+	# 最右边一列：看战斗（调试的赢、输的回合没有），下面叠"从这里开始""接着打"，按钮矮一点
 	var actions := VBoxContainer.new()
 	actions.name = "Actions"
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -375,36 +375,35 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 	actions.custom_minimum_size.x = 150
 	actions.size_flags_vertical = SIZE_SHRINK_CENTER
 	if not round.debug:
-		var watch_button := _action_button("Watch", "ui.records.watch", dev)
+		var watch_button := _action_button("Watch", "ui.records.watch")
 		watch_button.icon = PLAY
 		watch_button.disabled = RunRecord.watchable(record, round) != ""
 		watch_button.pressed.connect(watch.bind(round))
 		actions.add_child(watch_button)
-	if dev:
-		_add_dev_buttons(actions, round, index)
+	_add_continue_buttons(actions, round, index)
 	line.add_child(actions)
 	row.add_child(line)
 	return row
 
 
-## 最右边那一列的一个按钮；compact 是开发模式（几个叠在一起，PC 上矮一点）
-func _action_button(name_: String, key: String, compact: bool) -> UiButton:
-	var height: float = HitButton.PHONE_BUTTON if global_var.touch else 42.0 if compact else 58.0
-	var button := UiButton.make(key, &"SmallButton", Vector2(0, height), 20 if compact and not global_var.touch else 0)
+## 最右边那一列的一个按钮（几个叠在一起，PC 上矮一点）
+func _action_button(name_: String, key: String) -> UiButton:
+	var height: float = HitButton.PHONE_BUTTON if global_var.touch else 42.0
+	var button := UiButton.make(key, &"SmallButton", Vector2(0, height), 0 if global_var.touch else 20)
 	button.name = name_
 	button.touch_hit = true
 	button.focus_mode = FOCUS_NONE
 	return button
 
 
-## 开发模式："从这里开始"；没打完的记录最后一个回合（这个回合做过事）另有"接着打"。接不了的暗着（点了说原因）
-func _add_dev_buttons(actions: VBoxContainer, round: Dictionary, index: int) -> void:
+## "从这里开始"；没打完的记录最后一个回合（这个回合做过事）另有"接着打"。接不了的暗着（点了说原因）
+func _add_continue_buttons(actions: VBoxContainer, round: Dictionary, index: int) -> void:
 	var buttons := [["PlayFrom", "ui.records.play_from", false]]
 	if index == record.rounds.size() - 1 and not record.header.end in ["out", "clear", "stop"] and RunRecord.redo_ops(round):
 		buttons.append(["PlayOn", "ui.records.play_on", true])
 	var blocked := RunRecord.can_continue(record, round) != ""
 	for spec in buttons:
-		var button := _action_button(spec[0], spec[1], true)
+		var button := _action_button(spec[0], spec[1])
 		button.modulate.a = 0.45 if blocked else 1.0
 		button.pressed.connect(start_from.bind(index, spec[2]))
 		actions.add_child(button)

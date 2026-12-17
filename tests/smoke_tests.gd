@@ -31,7 +31,7 @@ func run_all() -> void:
 	if welcomes.size() == 1:
 		await _check_welcome(manager, welcomes[0])
 
-	# 设置：改默认速度，立刻保存；紧凑模式不在设置里（在齿轮菜单里）
+	# 设置：改默认速度、紧凑模式，立刻保存
 	manager.get_node("MenuScene")._on_settings_pressed()
 	await _frames(2)
 	var settings: Node = manager.current_scene
@@ -39,8 +39,15 @@ func run_all() -> void:
 	GameSettings.load()
 	if GameSettings.speed != 0.5 or not settings._speed_buttons[0.5].button_pressed:
 		failures.append("[smoke-settings] 改了设置应立刻保存，实际 %s×" % GameSettings.speed)
-	if settings.has_method("set_compact"):
-		failures.append("[smoke-settings] 紧凑模式应只在齿轮菜单里")
+	var compact: CheckButton = settings.find_child("Compact", true, false)
+	if compact == null or compact.button_pressed != GameSettings.compact:
+		failures.append("[smoke-settings] 设置里应有紧凑模式的开关，和设置里的值一样")
+	else:
+		compact.button_pressed = not GameSettings.compact
+		GameSettings.load()
+		if GameSettings.compact != compact.button_pressed:
+			failures.append("[smoke-settings] 切了紧凑模式应立刻保存")
+		settings.set_compact(false)
 	# 开发模式：默认关，切了立刻保存
 	var dev: CheckButton = settings.find_child("DevMode", true, false)
 	if dev == null or dev.button_pressed or GameSettings.dev_mode:
