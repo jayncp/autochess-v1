@@ -485,7 +485,8 @@ func _open_round() -> void:
 	})
 
 
-## 回合的概要里从操作和状态算的：这个回合拿到的天赋（含别的天赋给的），开的卡包和选的牌（被退回去的不算；置换、事件摆的不算），
+## 回合的概要里从操作和状态算的：这个回合拿到的天赋（含别的天赋给的），开的卡包和选的牌（选了放到哪都算：choose_card、
+## 从待选的牌插入的 insert；被退回去的不算；置换、事件摆的不算），
 ## 事件选了哪个、怎么结束的、办了几步（RunState.event_log 里这个回合的那一项；还没处理完时是选了的那个）
 func _summarize(round: Dictionary) -> void:
 	var run := _adventure()
@@ -499,7 +500,7 @@ func _summarize(round: Dictionary) -> void:
 	round.event.event = info.event
 	round.event.end = info.end
 	round.event.steps = int(info.steps)
-	var opened := effective(round.ops).filter(func(entry): return entry.op == "choose_card" and ItemDB.has(entry.get("source", "")))
+	var opened := effective(round.ops).filter(func(entry): return entry.op in ["choose_card", "insert"] and ItemDB.has(entry.get("source", "")))
 	round.packs = opened.filter(func(entry): return ItemDB.item(entry.source).kind == "pack").map(func(entry): return {"item": entry.source, "card": entry.card})
 
 

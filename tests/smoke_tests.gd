@@ -31,7 +31,7 @@ func run_all() -> void:
 	if welcomes.size() == 1:
 		await _check_welcome(manager, welcomes[0])
 
-	# 设置：改默认速度、紧凑模式，立刻保存
+	# 设置：改默认速度、紧凑模式、下场时拆开装备，立刻保存
 	manager.get_node("MenuScene")._on_settings_pressed()
 	await _frames(2)
 	var settings: Node = manager.current_scene
@@ -48,6 +48,16 @@ func run_all() -> void:
 		if GameSettings.compact != compact.button_pressed:
 			failures.append("[smoke-settings] 切了紧凑模式应立刻保存")
 		settings.set_compact(false)
+	# 下场时拆开装备：默认开，切了立刻保存
+	var split: CheckButton = settings.find_child("SplitEquip", true, false)
+	if split == null or not split.button_pressed or not GameSettings.split_equip:
+		failures.append("[smoke-settings] 应有下场时拆开装备的开关，默认开")
+	else:
+		split.button_pressed = false
+		GameSettings.load()
+		if GameSettings.split_equip:
+			failures.append("[smoke-settings] 关掉下场时拆开装备应立刻保存")
+		settings.set_split_equip(true)
 	# 开发模式：默认关，切了立刻保存
 	var dev: CheckButton = settings.find_child("DevMode", true, false)
 	if dev == null or dev.button_pressed or GameSettings.dev_mode:

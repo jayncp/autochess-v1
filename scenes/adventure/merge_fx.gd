@@ -7,7 +7,7 @@ extends Node2D
 ## 3. 0.28–0.40 秒：叠在落点，一团金光收拢，飞过来的两张淡掉；
 ## 4. 0.40–0.60 秒：落点那张换成觉醒的卡面，放大再落回，一圈金光散开。
 ## 飞的两张是从手牌、队列、商店里拿下来的节点（状态里已经没有它们了），播完就去掉。落点那张一直是页面上的正式节点，
-## 播放中又有操作重新摆卡时它照常移动、换卡面（动画不会把它换回去）。
+## 播放中又有操作重新摆卡时它照常移动、换卡面（动画不会把它换回去）；播放中被卖掉、清掉也行（回调里只拿着它的弱引用），动画照常收尾。
 
 const LIFT := 0.12
 const FLY := 0.16
@@ -50,6 +50,8 @@ func _run(landing: Node2D, flyers: Array, awakened: String, delay: float) -> voi
 	var base := CardDB.base_id(awakened)
 	if landing.card_id == awakened:
 		load_card.show_cards(landing, base, landing.equip_id, landing.tags)
+	# 回调里不直接拿着落点那张：它播放中可能被卖掉、清掉，拿着已经删掉的节点调回调会报错
+	var landed: WeakRef = weakref(landing)
 	for flyer in flyers:
 		flyer.z_index = 800
 		flyer.face.glow = true
@@ -78,11 +80,12 @@ func _run(landing: Node2D, flyers: Array, awakened: String, delay: float) -> voi
 		for flyer in flyers:
 			if is_instance_valid(flyer):
 				flyer.queue_free()
-		if is_instance_valid(landing):
-			if landing.card_id == base:
-				load_card.show_cards(landing, awakened, landing.equip_id, landing.tags)
-			landing.scale = Vector2.ONE * POP_SCALE
-			landing.create_tween().tween_property(landing, "scale", Vector2.ONE, POP).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		var card = landed.get_ref()
+		if card:
+			if card.card_id == base:
+				load_card.show_cards(card, awakened, card.equip_id, card.tags)
+			card.scale = Vector2.ONE * POP_SCALE
+			card.create_tween().tween_property(card, "scale", Vector2.ONE, POP).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		ring = true)
 	tween.tween_property(self, "radius", 220.0, POP).from(60.0)
 	tween.parallel().tween_property(self, "strength", 0.0, POP).from(0.9)

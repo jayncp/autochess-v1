@@ -28,6 +28,8 @@ func run() -> Array[String]:
 	_test_sell()
 	_test_drops()
 	_test_shop_drops()
+	_test_insert()
+	_test_drop_split()
 	_test_merge()
 	_test_tags_follow()
 	_test_entries()
@@ -519,6 +521,121 @@ func _test_shop_drops() -> void:
 	_conserved(state, "从商店拖之后")
 
 
+## 插入（docs/design/ui.md 5.1）：缝在哪（三个模式共用的 insert_gaps、insert_plan）；往后让、往前让、从场上拿起来的往它原来的格让、
+## 没有空位；从手牌（带着装备）、场上、商店、待选的牌插；不能插的什么都不改、不记；插完合成；记的参数；张数守恒
+func _test_insert() -> void:
+	_groups += 1
+	var H := RunState.HAND
+	var L := RunState.LINEUP
+	var S := RunState.SHOP
+	var P := RunState.PENDING
+	_same(RunState.insert_gaps([true, true, false, true, true]), [0, 1, 4], "缝：第 0 格有牌时它的左边、相邻两格都有牌的中间")
+	_same(RunState.insert_gaps([false, true, true]), [2], "第 0 格空着时最前面那张的左边不算")
+	_same(RunState.insert_gaps([true, true, true]), [], "没有空位：一条缝都没有")
+	_same(RunState.insert_gaps([true, true, true], 1), [0], "从这一排拿起来的：它原来的格算空位，紧挨着它两边的缝不算")
+	_same(RunState.insert_plan([true, true, false, true, true], 1), {"at": 1, "moves": {1: 2}}, "往后让：到后面最近的空位为止，往后挪一格")
+	_same(RunState.insert_plan([true, true, true, false, false], 0), {"at": 0, "moves": {0: 1, 1: 2, 2: 3}}, "插到最前面")
+	_same(RunState.insert_plan([false, true, true, true, true], 3), {"at": 2, "moves": {1: 0, 2: 1}}, "往前让：后面没有空位，前面的牌往前挪一格，落在 k - 1")
+	_same(RunState.insert_plan([true, true, true, true, false, false], 3, 1), {"at": 2, "moves": {2: 1}}, "从这一排往右插：中间的牌往它原来的格挪（后面有空位也一样）")
+	_same(RunState.insert_plan([true, true, true, true, false], 1, 3), {"at": 1, "moves": {1: 2, 2: 3}}, "从这一排往左插：中间的牌往后挪到它原来的格")
+	_same([RunState.insert_plan([true, true, false], 2), RunState.insert_plan([true, true, true], 1)], [{}, {}], "不是缝、没有空位：插不了")
+
+	var state := _state()
+	state.level = 5  # 5 个卡位
+	var ops := []
+	state.on_op = func(op: String, args: Array, _events: Array) -> void: ops.append([op, args])
+	_deal(state, [_item("soldier"), _item("tiger_man", "venom_sac"), _item("lionheart")], {0: _item("tiger"), 1: _item("minotaur"), 3: _item("soldier")})
+	_same([state.can_insert([H, 1], 0), state.can_insert([H, 1], 1), state.can_insert([H, 1], 3), state.can_insert([H, 2], 1), state.can_insert([H, 9], 1)],
+		["", "", "invalid", "invalid", "empty"], "能插的缝（第 2 格空着，第 3 格前面不是缝）、装备不能插、没有牌")
+	var before: Variant = _json(RunStateCodec.to_dict(state))
+	_same([state.insert([H, 2], 1).reason, _json(RunStateCodec.to_dict(state)), ops], ["invalid", before, []], "插不了：什么都不改、不记")
+	var out := state.insert([H, 1], 1)
+	_same(state.lineup_slots.slice(0, 5), [_item("tiger"), _item("tiger_man", "venom_sac"), _item("minotaur"), _item("soldier"), {}], "往后让：带着装备插进去")
+	_same(out.events, [{"type": "move", "card": "tiger_man", "from": [H, 1], "to": [L, 1]}, {"type": "move", "card": "minotaur", "from": [L, 1], "to": [L, 2]}],
+		"插入记的事：插进来的那张、让开的每张")
+	_same(ops[-1], ["insert", [[H, 1], 1]], "记的参数：从哪、插到第几个卡位前面")
+	state.insert([H, 0], 0)
+	_same(state.lineup_slots.slice(0, 5).map(func(i): return i.card), ["soldier", "tiger", "tiger_man", "minotaur", "soldier"], "插到最前面：一直让到最后的空位")
+	state.gain("tiger_man")
+	_same([state.can_insert([H, 1], 1), state.insert([H, 1], 1).reason], ["no_slot", "no_slot"], "没有空位：手牌插不了")
+	out = state.insert([L, 1], 4)
+	_same(state.lineup_slots.slice(0, 5).map(func(i): return i.card), ["soldier", "tiger_man", "minotaur", "tiger", "soldier"], "场上的牌没有空位也能插：中间的牌往它原来的格挪")
+	_same(_types(out.events), ["move", "move", "move"], "场上的插入记的事")
+	_same([state.can_insert([L, 1], 1), state.can_insert([L, 1], 2), state.can_insert([L, 1], 0)], ["invalid", "invalid", ""], "紧挨着自己两边的缝不算")
+	_conserved(state, "插入之后")
+
+	state = _state()
+	state.level = 3
+	_deal(state, [], {1: _item("soldier"), 2: _item("minotaur")})
+	_same(state.can_insert([H, 0], 0), "empty", "没有牌")
+	_stock_shop(state, ["tiger", "", "lionheart"])
+	_same([state.can_insert([S, 2], 2), state.can_insert([S, 1], 2)], ["invalid", "empty"], "商店的装备不能插、空格")
+	state.gold = 0
+	_same(state.can_insert([S, 0], 2), "no_gold", "买不起")
+	state.gold = 5
+	out = state.insert([S, 0], 2)
+	_same([state.lineup_slots.slice(0, 3), _types(out.events), state.gold], [[_item("soldier"), _item("tiger"), _item("minotaur")], ["buy", "gain", "move"], 4],
+		"从商店插：先买，后面没有空位就往前让")
+	_conserved(state, "从商店插之后")
+
+	state = _state()
+	state.level = 4
+	_deal(state, [_item("tiger")], {0: _item("soldier"), 1: _item("tiger")})
+	_stock_shop(state, ["tiger", "", ""])
+	out = state.insert([S, 0], 1)
+	_same([state.lineup_slots.slice(0, 4), state.hand], [[_item("soldier"), _item("tiger_awakened"), {}, {}], []], "插完凑够三张：落在场上最靠前那张的位置")
+	_same(_types(out.events), ["buy", "gain", "move", "awaken"], "插入之后合成")
+	_conserved(state, "插入合成之后")
+
+	state = _state()
+	state.level = 4
+	ops.clear()
+	state.on_op = func(op: String, args: Array, _events: Array) -> void: ops.append([op, args])
+	_deal(state, [_item("soldier")], {0: _item("tiger"), 1: _item("minotaur")})
+	for id in ["tiger_man", "soldier", "lionheart"]:
+		state.pool.take(id)
+	state.pending_cards.append({"kind": "pack", "source": "beast_low", "cards": ["tiger_man", "soldier", "lionheart"]})
+	_same([state.can_insert([P, 2], 1), state.can_insert([P, 0], 1), state.can_refresh()], ["invalid", "", "pending_cards"], "待选的装备不能插")
+	out = state.insert([P, 0], 1)
+	_same([state.lineup_slots.slice(0, 3), state.card_offer(), _types(out.events)], [[_item("tiger"), _item("tiger_man"), _item("minotaur")], {}, ["choose", "gain", "move"]],
+		"从待选的牌插：先选再插")
+	_same(ops[-1], ["insert", [[P, 0], 1]], "从待选的牌插记的参数")
+	state.gain("soldier")
+	for id in ["soldier", "lionheart"]:
+		state.pool.take(id)
+	state.pending_cards.append({"kind": "pack", "source": "beast_low", "cards": ["soldier", "lionheart"]})
+	out = state.insert([P, 0], 1)
+	_same([state.lineup_slots.slice(0, 4), state.hand, _types(out.events)], [[_item("tiger"), _item("tiger_man"), _item("minotaur"), {}], [_item("soldier_awakened")],
+		["choose", "gain", "awaken"]], "正好凑够三张：只算选中，进手牌末尾再合成")
+	_conserved(state, "从待选的牌插之后")
+	for id in ["minotaur", "lionheart"]:
+		state.pool.take(id)
+	state.pending_cards.append({"kind": "swap", "source": "beast_low", "cards": ["minotaur", "lionheart"]})
+	_same(state.can_insert([P, 0], 1), "invalid", "置换的不能插")
+
+
+## 下场时拆不拆装备（drop 的 split，页面按设置传）：不拆时场上的角色带着装备整张回手牌；手牌里拖一下、被替换下来的不看它；
+## 记的参数：拆时和以前一样，不拆时多一项 false
+func _test_drop_split() -> void:
+	_groups += 1
+	var H := RunState.HAND
+	var L := RunState.LINEUP
+	var state := _state()
+	state.level = 3
+	var ops := []
+	state.on_op = func(op: String, args: Array, _events: Array) -> void: ops.append([op, args])
+	_deal(state, [_item("soldier")], {0: _item("tiger", "lionheart"), 1: _item("minotaur", "venom_sac")})
+	var out := state.drop([L, 0], [H, 1], false)
+	_same([state.hand, out.events], [[_item("soldier"), _item("tiger", "lionheart")], [{"type": "move", "card": "tiger", "from": [L, 0], "to": [H, 1]}]],
+		"不拆：带着装备整张回手牌")
+	state.drop([H, 1], [H, 1], false)
+	_same(state.hand, [_item("soldier"), _item("tiger"), _item("lionheart")], "手牌里带装备的角色拖一下照样拆开")
+	state.drop([L, 1], [H, 0])
+	_same(state.hand.slice(0, 2), [_item("minotaur"), _item("venom_sac")], "不给是拆")
+	_same(ops, [["drop", [[L, 0], [H, 1], false]], ["drop", [[H, 1], [H, 1], false]], ["drop", [[L, 1], [H, 0]]]], "记的参数：不拆时多一项 false")
+	_conserved(state, "下场之后")
+
+
 ## 三张合成：三张都在手牌、两张在场一张买来、三张都带装备；落点和空出来的位置；觉醒的不再合成；买第三张时钱不够不合成
 func _test_merge() -> void:
 	_groups += 1
@@ -778,9 +895,9 @@ func _card_kind(state: RunState, at: Array) -> String:
 	return "" if at[0] == RunState.SHOP else state._kind(state.item_at(at))
 
 
-## 随机做一个操作（拿到、拿走、原地换，摆阵、买卖、刷新、升级、进入回合……），偶尔发点钱
+## 随机做一个操作（拿到、拿走、原地换，摆阵、插入、买卖、刷新、升级、进入回合……），偶尔发点钱
 func _random_op(state: RunState, pick: RandomNumberGenerator) -> RunState.Outcome:
-	match pick.randi_range(0, 15):
+	match pick.randi_range(0, 16):
 		0:
 			return state.start_round()
 		1:
@@ -813,6 +930,8 @@ func _random_op(state: RunState, pick: RandomNumberGenerator) -> RunState.Outcom
 			return state._finish(state._replace(at, id, to)) if fits else null
 		13:
 			return state.drop([RunState.HAND, pick.randi_range(0, state.hand.size())], [RunState.LINEUP, state.first_empty_slot()])
+		14:
+			return state.insert(_random_place(state, pick), pick.randi_range(-1, RunState.LINEUP_SIZE))
 	state.gold += 15
 	return null
 

@@ -174,6 +174,8 @@ ui.settings.speed,默认速度
 ui.settings.speed_hint,每场战斗开始时的速度，战斗中可以临时切换
 ui.settings.compact,紧凑模式
 ui.settings.compact_hint,闯关、科研模式、战斗里，队列用矮的卡
+ui.settings.split_equip,下场时拆开装备
+ui.settings.split_equip_hint,从场上拿回手牌时，角色和装备拆成两张；关掉就整张回手牌
 ui.settings.welcome,新手指引
 ui.settings.welcome_hint,打开游戏时弹出的那段说明，选过“不再弹出”也能在这里再看
 ui.settings.welcome_open,查看

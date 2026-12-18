@@ -192,8 +192,48 @@ func _check_sandbox(sandbox: Node) -> void:
 		failures.append("[smoke-sandbox] 我方没有角色时应该提示")
 	sandbox.clear_all()
 	expect.call("清空全部", 1, 0, [])
+	await _check_insert(sandbox)
 	await _check_picker_awakened(sandbox)
 	await _check_lineup_code(sandbox)
+
+
+## 插入：双方的队列各自能插。选卡区的角色要这一方有空卡位（满了的一方没有缝），停够了插进去；场上的卡插到自己这一排总能插、
+## 往它原来的格让；插到另一方同选卡区的角色（那一方要有空位）；选卡区的装备没有缝。结束时清空
+func _check_insert(sandbox: Node) -> void:
+	var board: Node = sandbox.get_node("board")
+	var slots: Dictionary = sandbox._slots
+	var units := func(side: int) -> Array: return sandbox.lineups[side].slice(0, 4).map(func(u): return u[0] if u else "")
+	var expect := func(side: int, want: Array, label: String) -> void:
+		if units.call(side) != want:
+			failures.append("[smoke-sandbox-insert] %s：期望 %s，实际 %s" % [label, want, units.call(side)])
+	for i in BoardLayout.SLOTS:
+		sandbox.lineups[1][i] = ["toad", ""]
+	sandbox.lineups[2][0] = ["tiger", ""]
+	sandbox.lineups[2][1] = ["soldier", ""]
+	sandbox.refresh()
+	board.start_drag_new("holy_shield")
+	if _gaps(board) != []:
+		failures.append("[smoke-sandbox-insert] 选卡区的装备不应有能插的缝，实际 %s" % [_gaps(board)])
+	board.cancel_drag()
+	board.start_drag_new("paladin")
+	await _dwell(board, _gap_at(board, slots[2], 1))
+	if _gaps(board) != [[2, 0], [2, 1]] or board.layer.opened.is_empty():
+		failures.append("[smoke-sandbox-insert] 选卡区的角色：只有有空位的一方有缝，停够了滑开，实际 %s" % [_gaps(board)])
+	board.finish_drag()
+	expect.call(2, ["tiger", "paladin", "soldier", ""], "选卡区的角色插进去")
+	sandbox.lineups[1][2] = ["fairy", ""]
+	sandbox.refresh()
+	board.start_drag(slots[1][2].card_in_slot)
+	await _dwell(board, _gap_at(board, slots[1], 0))
+	board.finish_drag()
+	expect.call(1, ["fairy", "toad", "toad", "toad"], "场上的卡插到自己这一排：满了也能插，往它原来的格让")
+	board.start_drag(slots[1][0].card_in_slot)
+	await _dwell(board, _gap_at(board, slots[2], 2))
+	board.finish_drag()
+	expect.call(2, ["tiger", "paladin", "fairy", "soldier"], "场上的卡插到另一方")
+	expect.call(1, ["", "toad", "toad", "toad"], "原来的卡位空出来")
+	sandbox.clear_all()
+	await _frames(1)
 
 
 ## 选卡区的"觉醒"勾选块：角色都显示觉醒版，点开、双击、拖出来的都是觉醒牌；装备不变，装备页没有勾选块；关掉换回原版

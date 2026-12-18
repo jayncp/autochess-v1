@@ -9,6 +9,10 @@ extends Node2D
 ## - 按下后几乎没动就松开算"点一下"（tap_card），不改变布阵，打开细看面板；紧接着再点一下是双击（default_action）；
 ##   长按看过再松开不算点一下（long_press_release，默认放回原处）；
 ## - 不能拖的卡（敌方）只能点一下、长按；PC 右键直接打开细看面板（open_detail）。
+## - 插入（docs/design/ui.md 5.1、5.3）：能插入时（insert_rows），两张牌中间的缝有一条淡的亮线，缝两边各加卡牌宽度的 GAP_EDGE 是缝隙区
+##   （排在别的区域前面）。指针进了缝隙区亮线变亮；停够 INSERT_DELAY 秒，旁边的牌滑开、让出一格（谁挪到哪是 RunState.insert_plan），
+##   这时缝隙区加上让出来的那一格都算插入，松手交给子类的是 {insert: 第几个卡位前面, row: 那一排}；移出这两块牌滑回去。
+##   没停够就松手：在缝上（亮线那一条）弹回原处，在卡牌的边缘那一小条上按那张牌算（drop_zones 里那个卡位）。
 ## - 悬停（PC）：一律是指针下最上面那张（raycast_check_for_card），叠压的牌下面那张露出来的边不算；进出哪张牌的范围都重新找一次，
 ##   换了才调 on_hovered_off_card（旧的）、on_hovered_over_card（新的）；指针没动、牌换了位置时，子类摆好之后调 recheck_hover 再找一次。
 ##   快看按牌的落点放（牌正滑过来时也不偏）。
@@ -25,6 +29,9 @@ const GHOST := Color(0.75, 0.75, 0.8, 0.35)
 const MOVE_TIME := 0.12
 ## 牌到位之后多等一点再找指针下的牌（recheck_hover：拾取用的物理位置晚一帧更新）
 const HOVER_SETTLE := 0.05
+## 插入：指针在缝隙区里停多久旁边的牌滑开；缝隙区是缝两边各加卡牌宽度的多少（都是先定的，试了手感再调）
+const INSERT_DELAY := 0.35
+const GAP_EDGE := 0.12
 
 ## 按住的卡（按下以后，还没动时也是）；没有为 null
 var card_being_dragged = null
@@ -43,6 +50,11 @@ var _ghost := true
 var _held = null
 ## 悬停着的牌：指针下最上面那张；没有为 null
 var hovered = null
+## 插入：在等停够时间的那条缝（拖动层的区域）、换一条缝或离开时加一（停够时对一下还是不是同一次）
+var _waiting := {}
+var _wait_count := 0
+## 松手是插入：让开的牌留在滑开的位置，由子类按新的阵容摆
+var _inserting := false
 
 
 func _init() -> void:
@@ -116,9 +128,16 @@ func drop_zones(_card) -> Array:
 	return []
 
 
-## 手牌那一排写的动作名：带装备的角色松在那里会拆开
+## 这次拖动能插入的队列：每项一排 {slots: 能放牌的卡位（从前往后，没解锁的不算）, from: 拖起来的那一格在里面的序号（不在这一排是 -1）}，
+## 子类可以多带几项（松手时原样交回去）。能插的缝按卡位上有没有牌算（RunState.insert_gaps）。默认没有（装备、效果牌也不给）
+func insert_rows(_card) -> Array:
+	return []
+
+
+## 手牌那一排写的动作名：带装备的角色松在那里会拆开（从场上拿起来的看设置"下场时拆开装备"）
 func hand_label(card) -> String:
-	return "ui.drop.split_hand" if card.card_id != "" and card.equip_id != "" else "ui.drop.hand"
+	var splits: bool = card.card_id != "" and card.equip_id != "" and (drag_origin_slot == null or GameSettings.split_equip)
+	return "ui.drop.split_hand" if splits else "ui.drop.hand"
 
 
 ## 放大图的那一排（这次拖动不能投放的一排）
@@ -136,7 +155,8 @@ func safe_rect() -> Rect2:
 	return SafeArea.rect(get_viewport())
 
 
-## 把正在拖动的卡放下：target 是松手处区域的 target（卡位、子类定的区域名），不在任何区域上是 null；开头要调用 end_drag()
+## 把正在拖动的卡放下：target 是松手处区域的 target（卡位、子类定的区域名，插入是 {insert, row}），不在任何区域上是 null；
+## 开头要调用 end_drag()
 func drop_card(_target) -> void:
 	pass
 
@@ -209,6 +229,15 @@ func drag_to(p: Vector2) -> void:
 			return
 		begin_drag()
 	layer.point(p)
+	var hot := layer.hot
+	if is_same(hot, layer.opened) or is_same(hot, _waiting):
+		return
+	# 换了区域：滑开的滑回去，在等的作废；进了一条缝就从头等
+	_close_gap()
+	_waiting = hot if hot.get("style", "") == "gap" else {}
+	_wait_count += 1
+	if _waiting:
+		_wait_for(hot)
 
 
 ## 开始拖动：原卡变成影子，打开拖动层（从选卡区拖出的卡一按下就开始）
@@ -220,7 +249,7 @@ func begin_drag() -> void:
 		card.modulate = GHOST
 	else:
 		card.visible = false
-	var zones := drop_zones(card)
+	var zones := _gap_zones(card) + drop_zones(card)
 	if drag_origin_slot:
 		zones.append({"rect": slot_rect(drag_origin_slot), "label": "", "target": drag_origin_slot, "style": ""})
 	layer = DragLayer.open(get_parent(), card.card_id, card.equip_id, zones, preview_band(), safe_rect(), drag_price(card), card.tags)
@@ -229,7 +258,7 @@ func begin_drag() -> void:
 ## 松开：拖动过就按松手处的区域放下；没动就放回原处，算"点一下"（长按看过的不算）
 func finish_drag() -> void:
 	if layer:
-		var zone := layer.zone_at(_pointer)
+		var zone := _release_zone(_pointer)
 		# 卡牌从跟手的小卡那里飞到落点
 		card_being_dragged.position = layer.follow_position()
 		drop_card(zone.get("target"))
@@ -263,16 +292,21 @@ func cancel_drag() -> bool:
 	return true
 
 
-## 结束拖动：原卡恢复，关掉拖动层和快看
+## 结束拖动：原卡恢复，关掉拖动层和快看；滑开的牌滑回去（松手是插入时留着）
 func end_drag() -> void:
 	var card = card_being_dragged
 	card_being_dragged = null
 	drag_origin_slot = null
 	if card and _ghost:
 		card.modulate = Color.WHITE
+	_waiting = {}
+	_wait_count += 1
 	if layer:
+		if not _inserting:
+			_close_gap()
 		layer.queue_free()
 		layer = null
+	_inserting = false
 	if peek:
 		peek.cancel()
 
@@ -280,6 +314,72 @@ func end_drag() -> void:
 ## 卡位在画布上的范围
 func slot_rect(slot) -> Rect2:
 	return Rect2(slot.global_position - slot.size / 2, slot.size)
+
+
+# ---------- 插入 ----------
+
+## 能插的缝的区域（排在别的区域前面）：rect 是缝隙区（缝两边各加卡牌宽度的 GAP_EDGE），line 是缝本身（两个卡位中间那一条，
+## 第 0 格左边同样宽），open 是牌滑开之后插入的范围（加上让出来的那一格）；target 是 {insert: k, row: 那一排}；
+## 滑开时用的 slots、plan（RunState.insert_plan）
+func _gap_zones(card) -> Array:
+	var zones := []
+	for row in insert_rows(card):
+		var slots: Array = row.slots
+		var from: int = row.from
+		var filled := []
+		for i in slots.size():
+			filled.append(i == from or slots[i].card_in_slot != null)
+		for k in RunState.insert_gaps(filled, from):
+			var right := slot_rect(slots[k])
+			var gap := slot_rect(slots[1]).position.x - slot_rect(slots[0]).end.x
+			var line := Rect2(right.position.x - gap, right.position.y, gap, right.size.y)
+			var edge := right.size.x * GAP_EDGE
+			var rect := line.grow_individual(edge, 0, edge, 0)
+			var plan := RunState.insert_plan(filled, k, from)
+			zones.append({"rect": rect, "line": line, "label": "", "style": "gap", "target": {"insert": k, "row": row},
+				"slots": slots, "plan": plan, "open": rect.merge(slot_rect(slots[plan.at]))})
+	return zones
+
+
+## 指针进了一条缝：停够 INSERT_DELAY 秒（中途没有离开、没换别的缝：_wait_count 没变）就滑开
+func _wait_for(zone: Dictionary) -> void:
+	var count := _wait_count
+	get_tree().create_timer(INSERT_DELAY).timeout.connect(func() -> void:
+		if count == _wait_count and layer and is_same(layer.hot, zone):
+			_open_gap(zone))
+
+
+## 停够了：旁边的牌滑开、让出一格（按 insert_plan），拖动层把这一条记成滑开的
+func _open_gap(zone: Dictionary) -> void:
+	_waiting = {}
+	layer.open_gap(zone)
+	for i in zone.plan.moves:
+		var card = zone.slots[i].card_in_slot
+		if card:
+			card.move_to(zone.slots[zone.plan.moves[i]].position, MOVE_TIME)
+
+
+## 滑开的牌滑回去（指针移出、取消拖动）；没有滑开的什么都不做
+func _close_gap() -> void:
+	if layer == null or layer.opened.is_empty():
+		return
+	var zone: Dictionary = layer.opened
+	layer.close_gap()
+	for i in zone.plan.moves:
+		var card = zone.slots[i].card_in_slot
+		if is_instance_valid(card):
+			card.move_to(zone.slots[i].position, MOVE_TIME)
+
+
+## 松手处的区域：滑开的那条缝是插入（让开的牌留着）；没停够时在缝本身上是 {}（弹回原处），在卡牌的边缘那一小条上按那张牌算
+func _release_zone(p: Vector2) -> Dictionary:
+	var zone := layer.zone_at(p)
+	if zone.get("style", "") != "gap":
+		return zone
+	if is_same(zone, layer.opened):
+		_inserting = true
+		return zone
+	return {} if zone.line.has_point(p) else layer.zone_at(p, true)
 
 
 # ---------- 快看 ----------

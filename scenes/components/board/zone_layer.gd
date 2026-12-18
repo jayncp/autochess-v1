@@ -7,7 +7,9 @@ extends Control
 ## style（slot 卡位，金色虚线、动作名写在卡位中间偏下；hand 手牌那一排、remove 移除，银色或红色虚线、动作名在右端；
 ## sell 屏幕右下角的卖出；use / use_off 整屏的"用"（冒险模式的效果牌拖出手牌那一排：平时不画，指针在上面时整屏铺一层淡青、
 ## 在 label_at 写"松开就打开 / 使用"；不能用时是灰色的"现在不能用"）；chosen 已经选了的牌（点选目标时熔炼的第一张：青色的实线框、
-## 不写字，和能选的金色虚线分开）；空字符串是不画的区域，比如原来的卡位：松在那里是放回原处）。区域按先后找，整屏的"用"排在最后。
+## 不写字，和能选的金色虚线分开）；gap 两张牌中间能插入的缝（拖动层：line 那一条画一条竖的亮线，不写字；rect 是缝隙区，
+## 判定用、不画）；空字符串是不画的区域，比如原来的卡位：松在那里是放回原处）。区域按先后找，整屏的"用"排在最后。
+## quiet 为真的区域不写动作名（插入时牌滑开了，这一排卡位上的"替换"之类的已经不对了）。
 ## 卖出（商店页面，样稿 mockups/shop/drag_sell_*.png）是右下角的一条红色窄条：rect 是写字的范围（安全区里面），
 ## paint 是底色和判定的范围（手机上铺到屏幕边：画出来的地方松手都算），price 是卖出得几金币，写在"卖出"下面。
 
@@ -28,6 +30,9 @@ const STYLES := {
 }
 ## 已经选了的牌（点选目标时）：青色的实线框
 const CHOSEN := Color("4fd1c5")
+## 能插入的缝的亮线：平时淡、指针在缝隙区里亮、牌滑开之后最亮（颜色、粗细）；线的高是卡位的多少
+const GAP_LINE := {"idle": [Color(1, 0.87, 0.6, 0.4), 4.0], "hot": [Color("ffe7a8"), 6.0], "open": [Color("fff4d6"), 8.0]}
+const GAP_LINE_HEIGHT := 0.86
 ## 右下角卖出那一条：底色（平时、指针在上面时）、里侧上角的圆角
 const SELL := {"fill": Color(0.5, 0.1, 0.09, 0.94), "hot": Color(0.78, 0.16, 0.12, 0.97), "edge": Color(1, 0.55, 0.45, 0.8)}
 const SELL_RADIUS := 44.0
@@ -43,6 +48,8 @@ const DIM := Color(0.012, 0.02, 0.055, 0.5)
 var zones: Array = []
 ## 指针所在的区域；不在任何区域上是空字典
 var hot := {}
+## 牌滑开了的那条缝（拖动层设，style gap 的区域）；没有是空字典
+var opened := {}
 ## 安全区（跟手的小卡、大图、提示不出去）
 var _bounds: Rect2
 var _dim := ColorRect.new()
@@ -71,9 +78,11 @@ func _add_dim_and_marks() -> void:
 	add_child(_marks)
 
 
-## p 所在的区域（先找卡位；有底色范围 paint 的按它判定）；不在任何区域上是空字典
-func zone_at(p: Vector2) -> Dictionary:
+## p 所在的区域（按先后找；有底色范围 paint 的按它判定）；skip_gaps 为真时不算能插入的缝。不在任何区域上是空字典
+func zone_at(p: Vector2, skip_gaps := false) -> Dictionary:
 	for zone in zones:
+		if skip_gaps and zone["style"] == "gap":
+			continue
 		if zone.get("paint", zone.rect).has_point(p):
 			return zone
 	return {}
@@ -83,7 +92,7 @@ func zone_at(p: Vector2) -> Dictionary:
 func _update_dim() -> void:
 	var holes := PackedVector4Array()
 	for zone in zones:
-		if not zone["style"] in ["", "use", "use_off"] and holes.size() < MAX_HOLES:
+		if not zone["style"] in ["", "use", "use_off", "gap"] and holes.size() < MAX_HOLES:
 			var rect: Rect2 = zone.get("paint", zone.rect)
 			holes.append(Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
 	_dim.material.set_shader_parameter("size", size)
@@ -104,6 +113,9 @@ func _draw_zones() -> void:
 			continue
 		if zone["style"] == "chosen":
 			_draw_chosen(zone.rect, zone == hot)
+			continue
+		if zone["style"] == "gap":
+			_draw_gap(zone.line, "open" if is_same(zone, opened) else "hot" if zone == hot else "idle")
 			continue
 		var style: Dictionary = STYLES[zone["style"]]
 		var on: bool = zone == hot
@@ -132,7 +144,7 @@ func _draw_zones() -> void:
 		else:
 			UiDraw.dashed_rect(_marks, rect.grow(-1.5), style.line, 3.0 if zone["style"] == "slot" else 2.5, RADIUS)
 		var text := tr(zone.label)
-		if text == "":
+		if text == "" or zone.get("quiet", false):
 			continue
 		var font_size := HOT_LABEL_SIZE if on else LABEL_SIZE
 		var pad := Vector2(26, 8) if on else Vector2(18, 6)
@@ -152,6 +164,21 @@ func _draw_zones() -> void:
 			center = Vector2(rect.get_center().x, minf(y, rect.end.y - 8 - pill.y / 2))
 		_pill(_marks, Rect2(center - pill / 2, pill), text, font_size,
 			style.hot if on else Color(0.03, 0.04, 0.094, 0.88), style.hot_text if on else style.text, Color.BLACK if on else style.edge, on)
+
+
+## 能插入的缝：一条竖的亮线（圆头），在 line 的正中；state 是 idle、hot、open（亮的带外发光）
+func _draw_gap(line: Rect2, state: String) -> void:
+	var look: Array = GAP_LINE[state]
+	var width: float = look[1]
+	var height := line.size.y * GAP_LINE_HEIGHT
+	var bar := Rect2(line.get_center() - Vector2(width, height) / 2, Vector2(width, height))
+	var box := StyleBoxFlat.new()
+	box.bg_color = look[0]
+	box.set_corner_radius_all(ceili(width / 2))
+	if state != "idle":
+		box.shadow_color = Color(1, 0.8, 0.45, 0.75 if state == "open" else 0.5)
+		box.shadow_size = 22 if state == "open" else 14
+	_marks.draw_style_box(box, bar)
 
 
 ## 已经选了的牌：青色的实线框和外发光，不写字；指针在上面时更亮

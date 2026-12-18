@@ -6,7 +6,8 @@ extends RefCounted
 ## 操作（refresh、buy、buy_level、sell、drop……）先检查能不能做：不能做什么都不改，返回的 Outcome 带原因；
 ## 能做就改状态，Outcome 带"发生了什么"的列表。查询（can_*、*_cost、interest……）不改状态；
 ## 界面显示的数、能不能的判断、实际扣的钱问的是同一个函数，改数的条目（3.7）只在 stat、weight 里算。
-## 摆阵的每种拖放都是 drop(从哪, 到哪)（docs/design/ui.md 5.1、6.8）。给牌、收牌、换牌是 _gain、_lose、_replace：
+## 摆阵的每种拖放都是 drop(从哪, 到哪)，插到两张牌中间是 insert(从哪, 第几个卡位前面)（docs/design/ui.md 5.1、6.8）。
+## 插入时谁挪到哪（insert_gaps、insert_plan）是静态函数，闯关、科研模式的页面也用它们。给牌、收牌、换牌是 _gain、_lose、_replace：
 ## 不检查、不触发天赋，天赋、事件、效果牌在自己的效果里直接用，做完由那个操作一起触发；流程给牌（卡包、精英的奖励）走 gain。
 ## 买、卖也走它们里面的同一套。手里的牌变多之后都检查三张合成。
 ##
@@ -85,7 +86,8 @@ extends RefCounted
 ## - gain {card, to}：得到一张牌（买来的、给的），放在 to
 ## - lose {card, from, to}：失去一张牌，to 是去向（CardPool.RETURN 回牌库、CardPool.REMOVE 这一局移除）
 ## - unequip {card, from, to}：装备离开角色，变成手牌里的一张
-## - move {card, from, to}：自己的牌换了位置（上场、替换、移动、互换、回手牌、调整顺序；替换、互换是两条）
+## - move {card, from, to}：自己的牌换了位置（上场、替换、移动、互换、回手牌、调整顺序；替换、互换是两条；插入是插进来的那张一条、
+##   让开的每张一条）
 ## - equip {card, from, at}：装备放到 at 的角色身上（从手牌或商店）
 ## - replace {at, old, card}：原地换了一张牌（位置和装备不变）
 ## - awaken {card, at, from}：三张合成了觉醒的 card，落在 at；from 是另外两张合成前的位置（空出来了）
@@ -153,7 +155,7 @@ const OVER_LEVEL_5STAR := 0.1
 const TALENT_SLOTS := 3
 const TALENT_OFFER := 6
 ## 玩家的操作（方法名）：做成之后调 on_op。流程调的（start_round、offer_talents、after_battle、gain、lose、replace）不算
-const PLAYER_OPS := ["refresh", "set_locked", "buy", "buy_level", "sell", "drop", "split", "unequip", "sort_hand", "use",
+const PLAYER_OPS := ["refresh", "set_locked", "buy", "buy_level", "sell", "drop", "insert", "split", "unequip", "sort_hand", "use",
 	"choose_card", "discard_talent", "choose_talent", "choose_event", "event_step", "skip_event", "debug_gold", "debug_life", "debug_card",
 	"debug_item", "debug_event", "debug_talent", "debug_next_talent"]
 
@@ -530,6 +532,35 @@ func _can_place(item: Dictionary, from: Array, to: Array) -> String:
 	return "invalid"
 
 
+## 能不能把 from 的角色插到第 k 个卡位前面（拖动时哪些缝亮）：商店的牌先看买不买得起，待选的牌先看能不能选（置换的不行）；
+## 只有角色能插（装备 invalid，效果牌 unknown）；k 要是解锁了的卡位里能插的缝（insert_gaps），一条缝都没有（没有空位）是 no_slot
+func can_insert(from: Array, k: int) -> String:
+	var item := {}
+	match from[0]:
+		SHOP:
+			var why := can_buy(from[1])
+			if why:
+				return why
+			item = item_at(from)
+		PENDING:
+			var why := can_choose_card(from[1])
+			if why:
+				return why
+			if card_offer().kind == "swap":
+				return "invalid"
+			item = new_item(card_offer().cards[from[1]])
+		HAND, LINEUP:
+			item = item_at(from)
+	if item.is_empty():
+		return "empty"
+	if _kind(item) != "character":
+		return "unknown" if _kind(item) == "" else "invalid"
+	var gaps := insert_gaps(_filled(), _row_from(from))
+	if gaps.is_empty():
+		return "no_slot"
+	return "" if k in gaps else "invalid"
+
+
 ## 第一个空的、解锁了的卡位（双击上场用），没有是 -1
 func first_empty_slot() -> int:
 	for i in slots():
@@ -693,39 +724,85 @@ func sell(at: Array) -> Outcome:
 ## - 手牌的角色 → 卡位：空的上场（带着装备）；有人的替换，原来的人带着装备回到手牌里这张牌原来的位置；
 ## - 手牌的装备 → 有人的卡位：装备上，原来的装备回到手牌里这张牌原来的位置；
 ## - 场上的角色 → 另一个卡位：空的移过去，有人的互换（各带各的装备）；
-## - 场上的角色 → 手牌、手牌里带装备的角色 → 手牌（放回原处也算）：角色和装备拆成两张手牌，装备紧跟在角色后面；
-##   别的手牌 → 手牌：调整顺序；
+## - 场上的角色 → 手牌：split 为真（不给也是）时角色和装备拆成两张手牌，装备紧跟在角色后面；为假时带着装备整张回手牌
+##   （下场时拆不拆装备是玩家的设置，由页面按设置传，这里不读设置）；
+## - 手牌里带装备的角色 → 手牌（放回原处也算）：拆成两张，同上（不看 split）；别的手牌 → 手牌：调整顺序；
 ## - 商店的牌 → 手牌、卡位：先买，再按上面对应的一条（被换下来的放在手牌末尾）；买不起整个操作不发生。
-func drop(from: Array, to: Array) -> Outcome:
-	return _done("drop", [from, to], _drop(from, to))
+## 记录里的参数：split 为真时只有 [from, to]（和以前的写法一样），为假时多一项 false
+func drop(from: Array, to: Array, split := true) -> Outcome:
+	return _done("drop", [from, to] if split else [from, to, false], _drop(from, to, split))
 
 
 ## drop、buy 的里面
-func _drop(from: Array, to: Array) -> Outcome:
+func _drop(from: Array, to: Array, split := true) -> Outcome:
 	var why := can_drop(from, to)
 	if why:
 		return Outcome.new(why)
 	var events := []
-	var item: Dictionary
-	var back := hand.size()  # 被换下来的牌放回手牌的位置
-	match from[0]:
-		SHOP:
-			var id: String = shop[from[1]]
-			var cost := buy_cost(id)
-			gold -= cost
-			shop[from[1]] = ""
-			events.append({"type": "buy", "slot": from[1], "card": id, "cost": cost})
-			item = new_item(id)
-		HAND:
-			item = hand[from[1]]
-			hand.remove_at(from[1])
-			back = from[1]
-		LINEUP:
-			item = lineup_slots[from[1]]
-			lineup_slots[from[1]] = {}
-	events.append_array(_place(item, from, to, back))
+	var back: int = from[1] if from[0] == HAND else hand.size()  # 被换下来的牌放回手牌的位置
+	var item := _pick_up(from, events)
+	events.append_array(_place(item, from, to, back, split))
 	events.append_array(_merge())
 	return _finish(events)
+
+
+## 插入（docs/design/ui.md 5.1）：把 from 的角色（带着装备）插到第 k 个卡位前面，旁边的牌让开一格（谁挪到哪见 insert_plan）。
+## 商店的牌先买、待选的牌先选再插（同 drop、choose_card；待选的牌正好凑够三张时只算选中，照常进手牌末尾）。
+## 发生的事：插进来的那张的 move（商店、待选的牌是 gain），再是让开的每张牌的 move；之后照常检查合成
+func insert(from: Array, k: int) -> Outcome:
+	if from[0] == PENDING:
+		return _done("insert", [from, k], _choose(from[1], [], k))
+	var why := can_insert(from, k)
+	if why:
+		return Outcome.new(why)
+	var plan := insert_plan(_filled(), k, _row_from(from))
+	var events := []
+	var item := _pick_up(from, events)
+	events.append_array(_insert_at(item, from, plan))
+	events.append_array(_merge())
+	return _done("insert", [from, k], _finish(events))
+
+
+## 一排卡位里能插的缝（docs/design/ui.md 5.1；闯关、科研模式的页面也用）：filled 是每格有没有牌（只给能放牌的卡位，
+## 拖起来的那一格也算有），from 是拖起来的那一格（不在这一排是 -1）。缝写成 k（插到第 k 格前面）：相邻两格都有牌的中间，
+## 第 0 格有牌时它的左边；紧挨着 from 两边的不算（插进去等于没动）；这一排没有空位（from 算空位）时一条都没有
+static func insert_gaps(filled: Array, from := -1) -> Array:
+	var gaps := []
+	if not range(filled.size()).any(func(i): return i == from or not filled[i]):
+		return gaps
+	for k in filled.size():
+		if filled[k] and (k == 0 or filled[k - 1]) and (from < 0 or k != from and k != from + 1):
+			gaps.append(k)
+	return gaps
+
+
+## 插到第 k 格前面时每张牌去哪（参数同 insert_gaps，k 要是其中的一条缝）：{at: 插进来的牌落在哪一格, moves: {原来的格: 新的格}}；
+## 插不了是 {}。从这一排拿起来的（from 不是 -1）：中间的牌往 from 那边挪一格；别处来的：k 和它后面最近的空位之间有牌就往后挪一格、
+## 落在 k，后面没有空位就把前面最近的空位到 k 之间的牌往前挪一格、落在 k - 1
+static func insert_plan(filled: Array, k: int, from := -1) -> Dictionary:
+	if not k in insert_gaps(filled, from):
+		return {}
+	var empty := func(i: int) -> bool: return i == from or not filled[i]
+	var back := range(k, filled.size()).filter(empty)
+	var moves := {}
+	if back and (from < 0 or from > k):
+		for i in range(k, back[0]):
+			moves[i] = i + 1
+		return {"at": k, "moves": moves}
+	var front: int = range(k).filter(empty)[-1]
+	for i in range(front + 1, k):
+		moves[i] = i - 1
+	return {"at": k - 1, "moves": moves}
+
+
+## 解锁了的卡位每格有没有牌（insert_gaps 的 filled）
+func _filled() -> Array:
+	return range(slots()).map(func(i): return not lineup_slots[i].is_empty())
+
+
+## 拖起来的那一格在解锁了的卡位里的位置（insert_gaps 的 from）；不是从那里拿起来的是 -1
+func _row_from(from: Array) -> int:
+	return from[1] if from[0] == LINEUP and from[1] < slots() else -1
 
 
 ## 手牌里带装备的角色拆开：角色留在原处，装备（带着自己的标签）放在它后面
@@ -895,9 +972,15 @@ func can_choose_card(index: int, to := []) -> String:
 ## 给了 to（拖到场上、手牌里）：这一张按从商店拖放过去（空卡位、替换、装备上、手牌里的位置），天赋给的其余几张进手牌末尾；
 ## 这一张正好凑够三张合成时不放，照常进手牌末尾（只算选中）
 func choose_card(index: int, to := []) -> Outcome:
-	var why := can_choose_card(index, to)
+	return _done("choose_card", [index, to] if to else [index], _choose(index, to))
+
+
+## choose_card、从待选的牌插入（insert）的里面：k 不是 -1 时这一张插到第 k 个卡位前面（不给 to）
+func _choose(index: int, to: Array, k := -1) -> Outcome:
+	var why := can_insert([PENDING, index], k) if k >= 0 else can_choose_card(index, to)
 	if why:
 		return Outcome.new(why)
+	var plan := insert_plan(_filled(), k) if k >= 0 else {}
 	var head := card_offer()
 	pending_cards.pop_back()
 	for c in head.cards:
@@ -910,14 +993,15 @@ func choose_card(index: int, to := []) -> Outcome:
 		item_at(marked).erase(SWAPPING)
 		events.append_array(_replace(marked, card))
 		count = 0
-	elif to and not _would_merge(card):
+	elif (to or plan) and not _would_merge(card):
 		pool.take(CardDB.base_id(card), _pooled(card))
-		events.append_array(_place(new_item(card), [PENDING, index], to, hand.size()))
+		var item := new_item(card)
+		events.append_array(_insert_at(item, [PENDING, index], plan) if plan else _place(item, [PENDING, index], to, hand.size()))
 		events.append_array(_merge())
 		count -= 1
 	for n in count:
 		events.append_array(_gain(card))
-	return _done("choose_card", [index, to] if to else [index], _finish(events))
+	return _finish(events)
 
 
 ## 再拿到一张 id 会不会正好凑够三张合成：它能参与合成，场上加手牌已经有两张同样的（_mergeable）
@@ -1466,13 +1550,34 @@ func _hand_slot(i: int, last: int) -> int:
 	return i if i >= 0 and i <= last else last
 
 
-## 把已经拿起来的 item（从 from 来）放到 to；被换下来的牌放回手牌的 back。从商店、待选的牌来的是新拿到的（gain）
-func _place(item: Dictionary, from: Array, to: Array, back: int) -> Array:
+## 把 from 的牌拿起来（drop、insert）：商店的先买（记一条 buy），手牌、场上的拿走（位置空出来）。返回这一项
+func _pick_up(from: Array, events: Array) -> Dictionary:
+	var item: Dictionary
+	match from[0]:
+		SHOP:
+			var id: String = shop[from[1]]
+			var cost := buy_cost(id)
+			gold -= cost
+			shop[from[1]] = ""
+			events.append({"type": "buy", "slot": from[1], "card": id, "cost": cost})
+			item = new_item(id)
+		HAND:
+			item = hand[from[1]]
+			hand.remove_at(from[1])
+		LINEUP:
+			item = lineup_slots[from[1]]
+			lineup_slots[from[1]] = {}
+	return item
+
+
+## 把已经拿起来的 item（从 from 来）放到 to；被换下来的牌放回手牌的 back。从商店、待选的牌来的是新拿到的（gain）。
+## 场上的角色回手牌时 split 为假就带着装备（见 drop）
+func _place(item: Dictionary, from: Array, to: Array, back: int, split := true) -> Array:
 	var events := []
 	var fresh: bool = from[0] in [SHOP, PENDING]
 	if to[0] == HAND:
 		var at := _hand_slot(to[1], hand.size())
-		var equip: Dictionary = item.get("equip", {})
+		var equip: Dictionary = item.get("equip", {}) if split or from[0] != LINEUP else {}
 		if equip:
 			item.equip = {}
 		hand.insert(at, item)
@@ -1507,6 +1612,23 @@ func _place(item: Dictionary, from: Array, to: Array, back: int) -> Array:
 	else:
 		hand.insert(back, target)
 		events.append({"type": "move", "card": target.card, "from": to, "to": [HAND, back]})
+	return events
+
+
+## 把已经拿起来的 item（从 from 来）插进队列：让开的牌按 plan 挪一格（insert_plan），item 落在 plan.at。
+## 插进来的那张记一条 move（商店、待选的牌是 gain），让开的每张一条 move
+func _insert_at(item: Dictionary, from: Array, plan: Dictionary) -> Array:
+	var to := [LINEUP, plan.at]
+	var events: Array = [{"type": "gain", "card": item.card, "to": to} if from[0] in [SHOP, PENDING]
+		else {"type": "move", "card": item.card, "from": from, "to": to}]
+	var moving := {}
+	for i in plan.moves:
+		moving[i] = lineup_slots[i]
+		lineup_slots[i] = {}
+	for i in plan.moves:
+		lineup_slots[plan.moves[i]] = moving[i]
+		events.append({"type": "move", "card": moving[i].card, "from": [LINEUP, i], "to": [LINEUP, plan.moves[i]]})
+	lineup_slots[plan.at] = item
 	return events
 
 

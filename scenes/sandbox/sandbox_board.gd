@@ -2,6 +2,8 @@ extends BoardDrag
 ## 科研模式的拖放：阵容在 sandbox.gd 里（lineups），这里按阵容摆卡，拖放后改阵容再重摆。
 ## - 从选卡区拖出的卡（双方都可以）：角色是空卡位"上场"、有人的卡位"替换"（装备保留）；装备是有角色的卡位"装备"（已有就换掉）；放到别处作废；
 ## - 场上的卡：拖到另一个卡位"移到这里"、"互换"，拖到选卡区那一排"移除"，松在空白处放回原处；
+## - 插入（停顿和滑开在 BoardDrag）：双方的队列各自能插。场上的卡插到自己这一排总能插（原来的卡位就是空位）；
+##   选卡区的角色、另一方的场上的卡同手牌的角色，要这一方有空卡位；装备不能插；
 ## - 大图放在选卡区那一排（拖场上的卡时"移除"区域让开大图）；
 ## - 点场上的卡（或 PC 右键）打开细看面板（设为觉醒版 / 设为原版、卸下装备、移除）；点空卡位没有作用。
 
@@ -65,18 +67,31 @@ func drop_zones(card) -> Array:
 	return zones
 
 
+## 能插入的队列：双方各一排（side 是哪一方），角色才有
+func insert_rows(card) -> Array:
+	if card.picked != "" and CardDB.card(card.picked).type != "character":
+		return []
+	return [1, 2].map(func(side): return {"slots": sandbox._slots[side], "from": sandbox._slots[side].find(drag_origin_slot), "side": side})
+
+
 ## 选卡区那一排
 func preview_band() -> Rect2:
 	return sandbox.get_node("Picker").get_global_rect()
 
 
-## target：卡位，或者 "remove"（选卡区那一排）、null（空白处）
+## target：卡位、{insert: k, row}（插到 row 那一方第 k 个卡位前面），或者 "remove"（选卡区那一排）、null（空白处）
 func drop_card(target) -> void:
 	var card = card_being_dragged
 	var origin = drag_origin_slot
 	end_drag()
 	var slot: CardSlot = target if target is CardSlot else null
-	if card.picked != "":
+	if target is Dictionary:
+		if card.picked != "":
+			card.queue_free()
+			sandbox.insert_unit(target.row.side, target.insert, [card.picked, ""])
+		else:
+			sandbox.insert_unit(target.row.side, target.insert, [], origin.get_meta("side"), origin.get_meta("index"))
+	elif card.picked != "":
 		card.queue_free()
 		if slot:
 			sandbox.place(slot.get_meta("side"), slot.get_meta("index"), card.picked)

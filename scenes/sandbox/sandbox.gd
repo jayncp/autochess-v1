@@ -89,6 +89,28 @@ func move_unit(from_side: int, from_index: int, to_side: int, to_index: int) -> 
 	refresh()
 
 
+## 插到 side 这一方第 k 个卡位前面，旁边的让开一格（RunState.insert_plan）：从选卡区来的给 unit；
+## 场上的给它原来的位置 from_side、from_index（unit 不用给），这一方的原来的卡位就是空位
+func insert_unit(side: int, k: int, unit: Array, from_side := 0, from_index := -1) -> void:
+	var line: Array = lineups[side]
+	var from := from_index if from_side == side else -1
+	var plan := RunState.insert_plan(line.map(func(u): return not u.is_empty()), k, from)
+	if plan.is_empty():
+		refresh()
+		return
+	if from_side:
+		unit = lineups[from_side][from_index]
+		lineups[from_side][from_index] = []
+	var moving := {}
+	for i in plan.moves:
+		moving[i] = line[i]
+		line[i] = []
+	for i in plan.moves:
+		line[plan.moves[i]] = moving[i]
+	line[plan.at] = unit
+	refresh()
+
+
 func swap_sides() -> void:
 	var top: Array = lineups[1]
 	lineups[1] = lineups[2]
