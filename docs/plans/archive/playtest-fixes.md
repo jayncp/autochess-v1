@@ -148,7 +148,7 @@
 - 另加的（用户 12-18 在审之前加的）：对局记录的一局的页面上，点一下对手的强弱的牌子、"我方"那块牌子，复制这一方的阵容码（这一行显示的阵容，只有角色和装备），牌子上方飘一句"已复制阵容码"；有认不得的卡时抖一下。没有剪贴板的平台（无头的测试）不放进剪贴板，页面记着最近一次复制的（`RecordPage.copied`）。
 - 截图：战斗页面 1920×1080、2376×1080、2000×909 的完整卡和紧凑卡（开战前、战斗中、结束时），`tut_loss`、`tut_win`、`tut_skin`，`battle_menu`、`level_menu`、`level_lineup_code`、`adv_build_menu`，`settings`，`menu`、`menu_quit`，`adv_item_pick_stacked`，`adv_result_from`，`record_copied`。
 
-### PR 2 插入、下场拆不拆装备（分支 `playtest-fixes-2`，已开 PR，等合并）
+### PR 2 插入、下场拆不拆装备（分支 `playtest-fixes-2`，已合并：PR #110）
 
 - 开工时问过用户的三处（12-18 定的，3.1 已经改成定下来的写法）：场上的牌往右插、后面还有空位时（A B C D _ _ 把 B 插到 C、D 之间），中间的牌往它原来的格让（A C B D _ _），不往后让（A _ C B D _）；牌滑开之后，让出来的那一格也算插入，移出缝隙区和这一格才滑回去，滑开时这一排卡位不写动作名；第 0 格空着时最前面那张的左边不算缝。
 - 对局状态：`RunState.insert(from, k)`、`can_insert`；谁挪到哪是两个静态函数 `insert_gaps`（能插的缝）、`insert_plan`（每张牌去哪），闯关（`advanced_card_manager.gd`）、科研模式（`Sandbox.insert_unit`）也用它们。商店的牌先买、待选的牌先选再插（`choose_card` 的里面拆成 `_choose`，正好凑够三张的只算选中）；发生的事是插进来的那张一条 move（商店、待选的是 gain），让开的每张一条 move。对局记录里从待选的牌插的那一笔同样算进这个回合开的卡包（`RunRecord._summarize`）。
