@@ -99,7 +99,7 @@
 - 新增皮肤：`data/skins.json` 加一行（字段见 `data/README.md`），新系列在 `i18n/data.csv` 加 `skin.<系列>`，图放 `assets/skins/<卡>/<系列>.png`（仓库外的设计工作区定稿，用户看过再放进来）；测试的数据检查核对卡、图、翻译。
 - 调试的入口（冒险的调试控制台、图鉴皮肤分区的"钻石 +100""钻石清零"和细看里的"解锁 / 收回"这张皮肤）只看 `GameSettings.dev_mode`（设置里的开发模式，默认关；玩家版的包里没有这个开关、读设置时也当作关，开发版的包和编辑器里有，`GameSettings.dev_available`）；测试、截图里要用的地方自己打开。调试的每一项都是一步正常的操作，记进对局记录（文件头记 `debug`），重演照样对得上。
 - 存档在 `user://`（目录 `magicqueue`），文件和字段见 `docs/design/save-data.md`（含对局记录 `records/adventure/`）；改存档格式时按那里的规则升版本，改了对局记录的结构 `RunRecord.FORMAT` 加一。测试和截图的临时文件放在带进程号的目录里（`user://test_<进程号>/`、`capture_<进程号>/`，`tests/test_files.gd`），两个进程同时跑不会互相覆盖，不读写玩家的存档。
-- 游戏的版本 `x.y.z` 在项目设置里（`application/config/version`），手动改：每个阶段性成果加中间一位，中间的试玩包加最后一位；阶段性的版本打 tag（`v0.2.0`）；现在是 0.3.0。
+- 游戏的版本 `x.y.z` 在项目设置里（`application/config/version`），手动改：每个阶段性成果加中间一位，中间的试玩包加最后一位；阶段性的版本打 tag（`v0.2.0`）；还在试的版本后面加 `-alpha`；现在是 0.3.1-alpha。
 - 协议暂定：代码 AGPL-3.0-or-later，美术/数据/文档 CC BY-SA 4.0。
 - 开发流程：阶段性任务先在 `docs/plans/` 写计划，用户确认后开 issue，在分支上开发，通过 PR 合并；小修改直接提交到 main。
 - 每次开 PR 之前检查文档：`AGENTS.md`、`PROCESS.md` 和 `docs/` 下的活文档，删掉过时内容，同步代码改动，更新进度。

@@ -57,11 +57,11 @@ func _play(run: AdventureRun, stop_turn := 0) -> AdventureRun:
 	return run
 
 
-## 游戏的版本号在项目设置里（x.y.z），数据的指纹是 16 位十六进制、算一次之后不变；冒险模式读的数据文件（卡牌、觉醒牌、衍生卡、
+## 游戏的版本号在项目设置里（x.y.z，还在试的版本后面加 -alpha），数据的指纹是 16 位十六进制、算一次之后不变；冒险模式读的数据文件（卡牌、觉醒牌、衍生卡、
 ## 天赋、效果牌、经济规则、回合表、对手库）都算进指纹
 func _test_version() -> void:
 	_groups += 1
-	_check(RegEx.create_from_string("^\\d+\\.\\d+\\.\\d+$").search(GameVersion.number()) != null, "版本号是 x.y.z：%s" % GameVersion.number())
+	_check(RegEx.create_from_string("^\\d+\\.\\d+\\.\\d+(-alpha)?$").search(GameVersion.number()) != null, "版本号是 x.y.z（还在试的加 -alpha）：%s" % GameVersion.number())
 	var print_ := GameVersion.fingerprint()
 	_check(print_.length() == 16 and print_.is_valid_hex_number() and GameVersion.fingerprint() == print_, "数据的指纹：%s" % print_)
 	var used := [CardDB.PATH, CardDB.AWAKENED_PATH, CardDB.DERIVED_PATH, TalentDB.PATH, ItemDB.PATH, RunConfig.ECONOMY_PATH,
