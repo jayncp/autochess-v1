@@ -392,7 +392,7 @@ talent_desc.t028,每回合开始时额外获得 {0.value} 经验
 talent_desc.t029,获得 {0.amount} 经验；每回合开始时额外获得 {1.value} 经验
 talent_desc.t030,每回合开始时额外获得 {0.value} 经验
 talent_desc.t031,每回合开始时获得 {0.value} 次免费刷新
-talent_desc.t032,获得 {0.amount} 次免费刷新；每回合开始时再获得 {1.value} 次
+talent_desc.t032,接下来 {0.limit} 个回合，每回合开始时获得 {0.amount} 次免费刷新
 talent_desc.t033,获得 {0.amount} 次免费刷新；每回合开始时再获得 {1.value} 次
 talent_desc.t034,获得 {0.amount} 经验、{1.amount} 次免费刷新；第 {2.turns} 回合开始时各再获得一次
 talent_desc.t035,每回合开始时获得 {0.value} 金币、{1.value} 经验、{2.value} 次免费刷新

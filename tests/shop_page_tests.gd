@@ -352,8 +352,8 @@ func _check_buttons() -> void:
 	var gold := state.gold
 	page.econ.refresh_pressed.emit()
 	await _frames(1)
-	if state.gold != gold - 1 or board.shop_cards.filter(func(c): return c != null).size() != state.shop.filter(func(id): return id != "").size():
-		_fail("刷新应花 1 金币、换一批")
+	if state.gold != gold - 2 or board.shop_cards.filter(func(c): return c != null).size() != state.shop.filter(func(id): return id != "").size():
+		_fail("刷新应花 2 金币、换一批")
 	page.econ.lock_pressed.emit()
 	if not state.locked or page.econ.lock_button.style != "lock_on":
 		_fail("锁定后按钮应是蓝的")
