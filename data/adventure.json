@@ -18,8 +18,8 @@
     "clear": {"easy": 3, "medium": 6, "hard": 9}
   },
   "rounds": [
-    {"weak": -28.0, "strong": -20.052, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
-    {"weak": -20.413, "strong": -16.892, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
+    {"weak": -28.0, "strong": -23.0, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
+    {"weak": -22.0, "strong": -18.5, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
     {"weak": -16.369, "strong": -12.28, "gold": 2, "talent": true, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
     {"weak": -11.609, "strong": -8.183, "gold": 4, "talent": false, "event": {}, "packs": {"weak": ["mix_2"], "strong": ["mix_2"]}},
     {"weak": -7.876, "strong": -5.527, "gold": 4, "talent": false, "event": {"count": 2, "elite_plus": 0.3}, "packs": {"weak": ["mix_2"], "strong": ["mix_2"]}},
