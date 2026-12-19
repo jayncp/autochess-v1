@@ -109,9 +109,9 @@
     "mix_2": ["star_2", "star_2", "star_2", "star_2", "race_low", "equip_low"], "mix_4": [...]},
   "talent_orders": [[3, 3, 1], [3, 1, 3], [1, 3, 3], [3, 2, 2], [2, 3, 2], [2, 2, 3]],
   "difficulties": {
-    "easy": {"life": 5, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0, "talent_comp": 0, "mask": ["all"]},
-    "medium": {"life": 4, ..., "harder": 0.25, "mask": ["half"]},
-    "hard": {"life": 3, ..., "harder": 0.35, "mask": ["equip", "order", "half"]}
+    "easy": {"life": 5, "retries": 4, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0, "talent_comp": 0, "mask": ["all"]},
+    "medium": {"life": 4, "retries": 3, ..., "harder": 0.25, "mask": ["half"]},
+    "hard": {"life": 3, "retries": 2, ..., "harder": 0.35, "mask": ["equip", "order", "half"]}
   },
   "diamonds": {
     "progress": {"5": 2, "10": 2, "15": 2},
@@ -133,6 +133,7 @@
 | `talent_orders` | 一局三次天赋的品质（1 银、2 金、3 彩）有哪几种顺序：开局时随机一种，玩家看不到；平均每次的星数（7/3）是补偿的基准 |
 | `difficulties` | 按难度各一份，从易到难（`easy`、`medium`、`hard`；这个先后就是选难度时的先后和解锁的顺序，`RunConfig.difficulties`）；`RunConfig.load_adventure` 把三档共用的 `rounds`、`pack_groups`、`talent_orders`、`diamonds` 并进去 |
 | `life` | 生命（也是上限） |
+| `retries` | 每个回合能重来几次：平了、输了之后"调整阵容""重来这回合"共用，各算一次，进入新的回合回满（`AdventureRun.retry_limit`） |
 | `share` | 弱、强对手里凑出来的阵容占多少（其余是均衡的） |
 | `harder` | 第 4 回合起，对手的目标强度分整体加多少 |
 | `talent_comp` | 天赋的补偿：拿到的天赋星数比平均多一星，对手的目标分加多少（这个回合选的天赋从下一个回合起算）；现在是 0（关掉） |

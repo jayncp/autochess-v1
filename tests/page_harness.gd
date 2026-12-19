@@ -165,7 +165,7 @@ func _finish_battle(manager: Node, button: String) -> int:
 		await runner.process_frame
 	var winner: int = battle_manager.winner
 	var ui: Node = manager.get_node("main")
-	var found: Node = ui._buttons.find_child(button, false, false)
+	var found: Node = ui._buttons.find_child(button, true, false)
 	if found == null:
 		return -1
 	found.pressed.emit()

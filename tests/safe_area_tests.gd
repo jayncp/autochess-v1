@@ -281,7 +281,7 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2) -> vo
 	await _frames(2)
 	battle.show_result(run.fight.sim.winner, "")
 	await _frames(2)
-	var ending: Array = battle._buttons.get_children()
+	var ending: Array = battle.ending_buttons()
 	if ending.map(func(b): return String(b.name)) != ["Rewind", "Retry", "Continue"]:
 		_fail("输了应有调整阵容、重来这回合、继续三个按钮，实际 %s" % [ending.map(func(b): return b.name)])
 	_check_hits("战斗结束的按钮", ending + [battle.get_node("Gear")])

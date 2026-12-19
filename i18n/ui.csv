@@ -319,6 +319,8 @@ ui.adventure.rewind,调整阵容
 ui.adventure.rewind_note,回到开战前
 ui.adventure.retry,重来这回合
 ui.adventure.retry_note,回到选定对手时
+ui.adventure.retries_left,还能重打 %d 次
+ui.adventure.retries_out,这一回合的次数用完了
 ui.adventure.end,结束这一局
 ui.adventure.end_title,结束这一局？
 ui.adventure.win,赢
@@ -360,6 +362,7 @@ ui.difficulty.view_order,顺序未知
 ui.difficulty.random_view,每个对手随机一种：
 ui.difficulty.stronger_medium,对手稍强
 ui.difficulty.stronger_hard,对手更强
+ui.difficulty.retries,每回合重打 %d 次
 ui.difficulty.cleared,通关 %d / %d 局
 ui.difficulty.best,最远第 %d 回合
 ui.difficulty.locked,通关%s后解锁

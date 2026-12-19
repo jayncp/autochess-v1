@@ -17,7 +17,8 @@ extends RefCounted
 ## 接出来的是独立的一份新记录，文件头的 from 记原记录的文件名和第几回合，debug 一律是真；一步都没做就放弃的不写文件（untouched）。
 ## 构造出来的（RunBuild）文件头的 built 是脚本的名字。
 ##
-## 正在打的一局在 <dir>/current.json，和 run.json 同一个时机写（进入回合、选定天赋、选定事件、事件办完或放弃、选定对手、开战）。
+## 正在打的一局在 <dir>/current.json，和 run.json 同一个时机写（进入回合、选定天赋、选定事件、事件办完或放弃、选定对手、开战、
+## 两种重来（用掉的次数））。
 ## 存档点的那一笔带 save（AdventureRun.is_save_point）。退出再进来接着记，先记一笔 resume（读回最近的存档点：回合开始、
 ## 带 save 的那一笔或选定对手那一刻）。一局结束（out、clear、stop）或放弃（abandon：开了新的一局）时写成
 ## <dir>/<结束的时间>-<结果>.json.gz，留最近 LIMIT 局，更早的删掉。标记了"留着"的文件名结尾加 -keep（set_kept 改名；
@@ -260,6 +261,11 @@ static func redo_ops(round: Dictionary) -> Array:
 	return ops
 
 
+## 一个回合重来（调整阵容、重来这回合）一共几次："接着打"把用掉的次数照记上（重做的 redo_ops 里没有被退回去的那几场）
+static func retries_in(round: Dictionary) -> int:
+	return round.ops.filter(func(entry): return entry.op in ["retry", "rewind"]).size()
+
+
 ## "接着打"重做得下去：在一个不存档、不记录的局里从这个回合的 start 把 redo_ops 试一遍，每一步都做成（数据变了做不下去时是 false）
 static func redoable(record: Dictionary, round: Dictionary) -> bool:
 	var run := AdventureRun.from_dict(round.start.duplicate(true), RunConfig.for_saved(record.header))
@@ -420,8 +426,10 @@ func _on_op(op: String, args: Array, events: Array) -> void:
 			_save()
 		"retry":
 			round.retries += 1
+			_save()
 		"rewind":
 			round.rewinds += 1
+			_save()
 		"settle":
 			round.result = run.results[-1]
 			_after_settle()

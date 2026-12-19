@@ -17,8 +17,10 @@ extends RefCounted
 ## 每个存档点把全部状态记进 snapshot，persist 为真时写进 RunSave。选定天赋、事件的存档点在选定对手之前（有天赋、事件没处理完时
 ## 不能选对手），选定对手之后只有它自己。事件办到一半（办了一步、还没办完）时不存（is_save_point）。
 ## 平了、输了有两种重来：retry 读回 snapshot（选定对手那一刻，"重来这回合"）；rewind 读回开战那一刻（before_fight，"调整阵容"，
-## 只想调一下站位时用），它只在内存里，不写存档文件、不算存档点。两种都连随机数一起退回，之后同样的操作得到同样的结果，可以交替用。
-## 退出重进读的是存档文件，和 retry 一样。开战不存档：战斗中途退出等于 retry。
+## 只想调一下站位时用），它只在内存里、不算存档点。两种都连随机数一起退回，之后同样的操作得到同样的结果，可以交替用。
+## 重来的次数：一个回合两种一共能用 retry_limit 次（难度的 retries），各算一次，进入新的回合清零（retries_used）。用掉的次数不跟着读回去：
+## 读回之后再记上，并写进 snapshot（要写文件就写），退出重进也不回满。
+## 退出重进读的是存档文件，和 retry 一样。开战不存档：战斗中途退出等于 retry，不算用掉一次（PROCESS.md 留着的问题）。
 ##
 ## 对局记录（RunRecord）：start、resume 开一份记录接在 on_op 上；流程的操作（FLOW_OPS）和玩家的备战操作（RunState.on_op 转过来）
 ## 做成之后都调 on_op。没有记录时（测试、机器人的统计）on_op 是空的，什么都不多做。
@@ -39,6 +41,7 @@ extends RefCounted
 ## - fought：已经打完这一场，等结算
 ## - not_fought：还没开战
 ## - won：赢了不能重来
+## - no_retries：这一回合重来的次数用完了（retry_limit）
 ##
 ## 发生了什么（除了 RunState 的那些）：
 ## - foes {foes}：这个回合的两个对手（foes 的格式见下）
@@ -103,6 +106,8 @@ var persist := false
 var snapshot := {}
 ## 开战那一刻的全部状态（to_dict），"调整阵容"读它；只在内存里（不写存档文件），没开战、结算了、读回选定对手那一刻之后是 {}
 var before_fight := {}
+## 这个回合重来了几次（调整阵容、重来这回合各算一次），进入新的回合清零；跟着存档走
+var retries_used := 0
 ## 每个做成了的操作调用一次：on_op.call(操作名, 参数, 发生了什么)，流程的和玩家的（RunState.on_op）都在这里。不存档
 var on_op := Callable()
 
@@ -140,7 +145,8 @@ static func start(seed_value := randi(), difficulty_name := "easy", save := true
 ## 从对局记录的一个回合开始的那一刻接着打：读这个回合的 start（file 是记录的文件名），记下 from（原记录的文件名和第几回合；
 ## 从接出来的局的记录再接，读出来的旧的 from 换成这一份），写存档，开一份新的对局记录（文件头的 from 同它，debug 一律是真），放进 current；
 ## 正在打的那一局记成放弃。接出来的一局不给局外的奖励（不记战绩、不给钻石）。
-## redo 为真时（"接着打"）再把这个回合算数的操作（RunRecord.redo_ops）重做一遍（记进新的记录），回到记录停下的那一刻。
+## redo 为真时（"接着打"）再把这个回合算数的操作（RunRecord.redo_ops）重做一遍（记进新的记录），回到记录停下的那一刻；
+## 用掉的重来次数照原记录（RunRecord.retries_in）记上。
 ## 能不能接先用 RunRecord.can_continue 查，重做得下去先用 RunRecord.redoable 查
 static func start_from(record: Dictionary, round: Dictionary, file: String, redo := false) -> AdventureRun:
 	RunRecord.abandon()
@@ -154,6 +160,9 @@ static func start_from(record: Dictionary, round: Dictionary, file: String, redo
 	if redo:
 		for entry in RunRecord.redo_ops(round):
 			RunRecord.apply_op(run, entry.op, entry.args)
+		var used := RunRecord.retries_in(round)
+		if used:
+			run._use_retry(used)
 	current = run
 	return run
 
@@ -257,6 +266,16 @@ func life_cap() -> int:
 	return int(config.adventure.life)
 
 
+## 一个回合能重来几次（这个难度的 retries；调整阵容、重来这回合共用）
+func retry_limit() -> int:
+	return int(config.adventure.retries)
+
+
+## 这个回合还能重来几次
+func retries_left() -> int:
+	return maxi(retry_limit() - retries_used, 0)
+
+
 ## 这个回合是第几次天赋（回合表里到这个回合为止有几个天赋的回合）；这个回合没有天赋也照数
 func talent_stage() -> int:
 	var count := 0
@@ -315,11 +334,13 @@ func can_battle() -> String:
 	return "" if player.lineup() else "no_units"
 
 
-## 平了、输了可以重来（两种都是）；赢了不行
+## 平了、输了，这一回合还有次数时可以重来（两种都是）；赢了不行
 func can_retry() -> String:
 	if not fight:
 		return "not_fought"
-	return "won" if fight.result == "win" else ""
+	if fight.result == "win":
+		return "won"
+	return "" if retries_left() > 0 else "no_retries"
 
 
 func can_settle() -> String:
@@ -388,25 +409,29 @@ func battle() -> RunState.Outcome:
 	return _done("battle", [], [{"type": "battle", "foe": picked, "result": result, "fortune": fight.fortune}])
 
 
-## 重来这回合（平了、输了）：读回选定对手那一刻，之后的操作、随机数都退回去。player 换成读回来的新对象，界面要重新取
+## 重来这回合（平了、输了）：读回选定对手那一刻，之后的操作、随机数都退回去；用掉一次。player 换成读回来的新对象，界面要重新取
 func retry() -> RunState.Outcome:
 	var why := can_retry()
 	if why:
 		return RunState.Outcome.new(why)
+	var used := retries_used + 1
 	_restore(snapshot.duplicate(true))
 	fight = {}
 	before_fight = {}
+	_use_retry(used)
 	return _done("retry", [], [{"type": "retry"}])
 
 
-## 调整阵容（平了、输了）：读回开战那一刻（阵容、手牌、金币、商店、随机数都和开战时一样），不动存档点。
+## 调整阵容（平了、输了）：读回开战那一刻（阵容、手牌、金币、商店、随机数都和开战时一样），存档点只记上用掉的次数；用掉一次。
 ## player 换成读回来的新对象，界面要重新取
 func rewind() -> RunState.Outcome:
 	var why := can_retry()
 	if why:
 		return RunState.Outcome.new(why)
+	var used := retries_used + 1
 	_restore(before_fight.duplicate(true))
 	fight = {}
+	_use_retry(used)
 	return _done("rewind", [], [{"type": "rewind"}])
 
 
@@ -517,6 +542,7 @@ func to_dict() -> Dictionary:
 		"rng": JsonIO.save_rng(rng),
 		"event_rng": JsonIO.save_rng(event_rng),
 		"diamonds": diamonds.duplicate(),
+		"retries_used": retries_used,
 	}
 	# 只有从对局记录接出来的一局有 from：别的局的存档、对局记录里回合开始时的状态和原来一样
 	if from:
@@ -549,9 +575,10 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> AdventureRun:
 
 # ---- 内部 ----
 
-## 进入下一回合：玩家进入回合（发钱、利息、商店），天赋的回合摆出天赋，事件的回合摆出事件，抽两个对手和各自的卡包。
+## 进入下一回合：重来的次数清零，玩家进入回合（发钱、利息、商店），天赋的回合摆出天赋，事件的回合摆出事件，抽两个对手和各自的卡包。
 ## 存档，这一档难度最远的回合跟着更新
 func _start_round() -> RunState.Outcome:
+	retries_used = 0
 	var events := player.start_round().events
 	if round_info().talent:
 		events.append_array(player.offer_talents(talent_stage()).events)
@@ -700,6 +727,14 @@ func _save() -> void:
 		RunSave.write(snapshot)
 
 
+## 重来（两种）读回之后：用掉的次数记成 used，存档点（选定对手那一刻）只改这一项，要写文件就写：退出重进不回满
+func _use_retry(used: int) -> void:
+	retries_used = used
+	snapshot.retries_used = used
+	if persist:
+		RunSave.write(snapshot)
+
+
 ## 流程的一个操作做成了：告诉 on_op，返回 Outcome
 func _done(op: String, args: Array, events: Array) -> RunState.Outcome:
 	_forward(op, args, events)
@@ -726,4 +761,5 @@ func _restore(data: Dictionary) -> void:
 	JsonIO.load_rng(rng, data.rng)
 	JsonIO.load_rng(event_rng, data.event_rng)
 	diamonds = JsonIO.ints(data.diamonds)
+	retries_used = int(data.get("retries_used", 0))  # 旧的存档没有这一项：当作 0 次
 	from = JsonIO.ints(data.get("from", {}))

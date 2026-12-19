@@ -35,8 +35,10 @@ const BUTTON_H := {false: 86.0, true: HitButton.PHONE_PRIMARY}
 ## - sim：算好的结算（BattleSim.simulate 的结果，对手是第 1 方），不给就按 lineups 现算；
 ## - ending：Callable(winner) -> 结束时放什么 {mark: 结果上面的图标（assets/ui/adventure/ 的名字）, reward: 原因后面的卡包,
 ##   reward_art: 卡包以外的奖励的图（精英的奖励：事件的图标；有它时不用卡包的卡图）, reward_gold: 卡包后面另给的金币（0 是没有）,
-##   reward_lost: 卡包和金币灰掉、卡包划掉（平局）, buttons: [{text, icon, style（primary 金色、plain、danger 红色）, note: 按钮里的一句说明,
-##   life: 按钮上的生命变化（−1 画"♥ −1"）, confirm: {title, ok, emblem}（点了先确认一次）, on_press}],
+##   reward_lost: 卡包和金币灰掉、卡包划掉（平局）, hint: 标了 hinted 的那几个按钮上面的一句（冒险模式还能重来几次）,
+##   buttons: [{text, icon, style（primary 金色、plain、danger 红色）, note: 按钮里的一句说明,
+##   life: 按钮上的生命变化（−1 画"♥ −1"）, confirm: {title, ok, emblem}（点了先确认一次）, disabled: 灰着、点不动,
+##   hinted: 归在 hint 下面（这几个排在最前面）, on_press}],
 ##   diamonds: 原因后面"钻石 +N"（闯关第一次通关；0 是没有）, skins: 新拿到的皮肤（弹获得皮肤的提示，"去图鉴看看"发 to_book）}。
 ##   点了按钮先执行 on_press，再回到开战前的页面。不给按钮就是"返回"；
 ## - menu_back：齿轮菜单里"返回"那一项换成什么（见 open_menu）
@@ -202,7 +204,7 @@ func show_result(winner: int, sub: String) -> void:
 	if _diamonds.visible:
 		_diamonds.get_node("Amount").text = "+%d" % ending.diamonds
 	if ending.has("buttons"):
-		_fill_buttons(ending.buttons)
+		_fill_buttons(ending.buttons, ending.get("hint", ""))
 		shown.append(_buttons)
 	else:
 		shown.append(%BackButton)
@@ -326,18 +328,42 @@ func _draw_reward() -> void:
 		_reward.draw_line(Vector2(r.x * 0.1, r.y * 0.85), Vector2(r.x * 0.9, r.y * 0.15), Color("ff6a55"), 3)
 
 
-func _fill_buttons(specs: Array) -> void:
+## 结束时的按钮（按先后，归在 hint 下面的也在里面）
+func ending_buttons() -> Array:
+	return _buttons.find_children("*", "Button", true, false)
+
+
+## 按钮排一行；有 hint 时，标了 hinted 的几个（排在最前面）归成一组，上面一句 hint，别的按钮和它们的底边对齐
+func _fill_buttons(specs: Array, hint := "") -> void:
 	for child in _buttons.get_children():
+		_buttons.remove_child(child)
 		child.queue_free()
 	var touch: bool = global_var.touch
-	# 三个按钮（两种重来和继续 / 结束这一局）时排得紧一点
-	_buttons.add_theme_constant_override("separation", 48 if specs.size() < 3 else 28)
+	# 三个以上按钮（两种重来和继续 / 结束这一局）时排得紧一点
+	var gap := 48 if specs.size() < 3 else 28
+	_buttons.add_theme_constant_override("separation", gap)
+	var group := _buttons
+	if hint:
+		var column := VBoxContainer.new()
+		column.name = "Hinted"
+		column.mouse_filter = MOUSE_FILTER_IGNORE
+		column.add_theme_constant_override("separation", 8)
+		var label := UiLabel.make(hint, UiStyle.SANS_BOLD, 24, Color(1, 0.84, 0.47, 0.9))
+		label.name = "Hint"
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(label)
+		group = HBoxContainer.new()
+		group.mouse_filter = MOUSE_FILTER_IGNORE
+		group.add_theme_constant_override("separation", gap)
+		column.add_child(group)
+		_buttons.add_child(column)
 	for spec in specs:
 		var style: StringName = {"primary": &"PrimaryButton", "danger": &"DangerButton"}.get(spec.get("style", "plain"), &"")
 		var button := UiButton.make("", style, Vector2(300, BUTTON_H[touch]))
 		button.name = String(spec.get("name", spec.text.get_slice(".", 2).capitalize().replace(" ", "")))
 		button.touch_hit = true
 		button.focus_mode = FOCUS_NONE
+		button.disabled = spec.get("disabled", false)
 		var content := VBoxContainer.new()
 		content.mouse_filter = MOUSE_FILTER_IGNORE
 		content.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -375,9 +401,12 @@ func _fill_buttons(specs: Array) -> void:
 			note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			note.mouse_filter = MOUSE_FILTER_IGNORE
 			content.add_child(note)
+		if button.disabled:
+			content.modulate = Color(1, 1, 1, 0.4)
 		button.add_child(content)
 		button.pressed.connect(_press_ending.bind(spec))
-		_buttons.add_child(button)
+		button.size_flags_vertical = SIZE_SHRINK_END
+		(group if spec.get("hinted", false) else _buttons).add_child(button)
 
 
 ## 一个按钮被点了：要确认的先确认一次（不放叉），再执行，回到开战前的页面

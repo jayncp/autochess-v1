@@ -23,6 +23,7 @@ func run() -> Array[String]:
 	_test_bot()
 	_test_continue()
 	_test_continue_rewards()
+	_test_continue_retries()
 	_test_continue_rules()
 	_test_builds()
 	_test_build_errors()
@@ -299,6 +300,24 @@ func _test_continue() -> void:
 	clean.header.debug = false
 	AdventureRun.start_from(clean, clean.rounds[3], path.get_file())
 	_same(RunRecord.read(RunRecord.current_path()).header.debug, true, "原记录没用过调试：接出来的记录 debug 也是真")
+	AdventureRun.current = null
+	_clean()
+
+
+## "接着打"：用掉的重来次数照原记录记上（重做的操作里没有被退回去的那几场），写进存档；"从这里开始"是回合开始，次数是满的
+func _test_continue_retries() -> void:
+	_groups += 1
+	_clean()
+	var path: String = _abandoned(70)[1]
+	var record := RunRecord.read(path)
+	var last: Dictionary = record.rounds[-1]
+	_same(AdventureRun.start_from(record, last, path.get_file(), true).retries_used, 0, "没重来过：接着打的次数是满的")
+	last.ops.append_array([{"op": "battle", "args": []}, {"op": "retry", "args": []}, {"op": "battle", "args": []}, {"op": "rewind", "args": []}])
+	_same(RunRecord.retries_in(last), 2, "这一回合重来了两次")
+	var run := AdventureRun.start_from(record, last, path.get_file(), true)
+	_same([run.retries_used, run.retries_left(), run.snapshot.retries_used, RunSave.load_run().retries_used], [2, 2, 2, 2],
+		"接着打：用掉的照算，写进存档")
+	_same(AdventureRun.start_from(record, last, path.get_file()).retries_used, 0, "从这里开始：回合开始，次数是满的")
 	AdventureRun.current = null
 	_clean()
 

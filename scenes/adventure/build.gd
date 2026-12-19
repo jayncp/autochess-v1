@@ -456,7 +456,7 @@ func _start_battle() -> void:
 ## 战斗结束时战斗页面放什么（battle.gd 的 options.ending，docs/design/ui.md 6.9）：
 ## - 赢："继续"，原因后面是赢到的卡包和另给的金币（精英是事件的图标：精英的奖励）；
 ## - 输：金色的"调整阵容"（回到开战前）、"重来这回合"（回到选定对手时）和"继续 ♥−1"；平：同样，卡包灰掉、划掉，"继续"不扣生命；
-##   两种重来下面各一句回到哪一刻；
+##   两种重来下面各一句回到哪一刻；按钮上面一句这一回合还能重来几次，用完了两种重来灰着、那一句换成"这一回合的次数用完了"；
 ## - 只剩 1 点生命时输了："继续"换成红色的"结束这一局"，确认一次；
 ## - 最后一个回合输了、平了：结果上面一个王冠，两种重来和"结束这一局"，确认一次。
 ## 点了之后结算（settle）或重来（rewind、retry），回到这一页再按发生了什么重新摆
@@ -469,10 +469,12 @@ func battle_ending(_winner: int) -> Dictionary:
 	if result == "win":
 		return {"reward": pack, "reward_art": art, "reward_gold": gold,
 			"buttons": [{"text": "ui.adventure.continue", "icon": PLAY_ICON, "style": "primary", "on_press": _settle}]}
+	var spent := run.can_retry() == "no_retries"
 	var buttons := [{"text": "ui.adventure.rewind", "icon": REWIND_ICON, "style": "primary", "note": tr("ui.adventure.rewind_note"),
-		"on_press": _rewind}, {"text": "ui.adventure.retry", "icon": RETRY_ICON, "style": "plain", "note": tr("ui.adventure.retry_note"),
-		"on_press": _retry}]
-	var ending := {"buttons": buttons}
+		"on_press": _rewind, "disabled": spent, "hinted": true}, {"text": "ui.adventure.retry", "icon": RETRY_ICON, "style": "plain",
+		"note": tr("ui.adventure.retry_note"), "on_press": _retry, "disabled": spent, "hinted": true}]
+	var ending := {"buttons": buttons,
+		"hint": tr("ui.adventure.retries_out") if spent else tr("ui.adventure.retries_left") % run.retries_left()}
 	if result == "draw":
 		ending.reward = pack
 		ending.reward_art = art

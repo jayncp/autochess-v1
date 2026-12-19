@@ -12,7 +12,7 @@ const FOES := [
 
 ## 冒险模式的一局：备战页面（没选对手、选了强敌、手牌里的卡包、点一下、拖到场上、概况、收起、菜单），选对手（两个、7 个都带装备、查看），
 ## 打开卡包（三帧、摆好、只开出两张、细看），选天赋的弹窗（6 张、删了露出、删空、只剩 1 张、收起后的备战页面、选对手只能看、
-## 选中飞到一半、落到牌子上），战斗之后（战斗中、赢、输、只剩 1 点生命、
+## 选中飞到一半、落到牌子上），战斗之后（战斗中、赢、输、重来的次数用完了、只剩 1 点生命、
 ## 确认、平、最后一个回合、确认），结算页（出局、止步、通关、从对局记录接出来的 adv_result_from），手牌叠压时点选目标（adv_item_pick_stacked），入口（主菜单、继续还是新的一局、放弃的确认）；手机另有安全区
 func run(manager: Node) -> void:
 	var run := await mockup_run(manager)
@@ -233,6 +233,7 @@ func run(manager: Node) -> void:
 	await _adventure_battle(manager, "fight", [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]], 1)
 	await _adventure_battle(manager, "win", [["erlang", ""], ["erlang", ""]], 1)
 	await _adventure_battle(manager, "loss", [["soldier", ""], ["pixie", ""]], 1)
+	await _adventure_battle(manager, "spent", [["soldier", ""], ["pixie", ""]], 1)
 	await _adventure_battle(manager, "last", [["soldier", ""]], 1)
 	await _adventure_battle(manager, "draw", [["soldier", ""]], 1, "soldier")
 	await _adventure_battle(manager, "final", [["soldier", ""]], 1)
@@ -425,13 +426,15 @@ func _talent_sheet() -> Control:
 	return sheet
 
 
-## 战斗之后的一张：kind 是 fight（战斗中）、win、loss、last（只剩 1 点生命）、draw、final（最后一个回合）；
+## 战斗之后的一张：kind 是 fight（战斗中）、win、loss、spent（这一回合重来的次数用完了）、last（只剩 1 点生命）、draw、final（最后一个回合）；
 ## last、final 另截点了"结束这一局"的确认。我方是 lineup，对手是样稿的第 foe 个（draw 换成 foe_code）
 func _adventure_battle(manager: Node, kind: String, lineup: Array, foe: int, foe_code := "") -> void:
 	var run := await mockup_run(manager, [], lineup)
 	var page: Control = manager.current_scene
 	if kind == "last":
 		run.player.life = 1
+	if kind == "spent":
+		run.retries_used = run.retry_limit()
 	if kind == "final":
 		run.player.turn = run.rounds()
 		run.results = range(19).map(func(i): return "win")

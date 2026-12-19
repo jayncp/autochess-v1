@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_test_refuse()
 	_test_abandon()
 	_test_resume_fresh()
+	_test_retry_saves()
 	_test_tagged_record()
 	_test_choose_drop()
 	_test_insert_split_ops()
@@ -212,6 +213,35 @@ func _test_abandon() -> void:
 	_clean()
 
 
+## 两种重来都写 current.json（和 run.json 同一个时机）：退出再进来，用掉的次数不回满；打到底重演对得上（重演里读档读回的次数也对）
+func _test_retry_saves() -> void:
+	_groups += 1
+	_clean()
+	var run := AdventureRun.start(44)
+	var bot := RunBot.new(run.player)
+	while run.end == "":
+		bot.play(run)
+		run.battle()
+		if run.fight.result != "win":
+			break
+		run.settle()
+	_check(run.fight.get("result", "win") != "win", "要有一场没赢（换个种子）")
+	run.rewind()
+	var saved: Dictionary = RunRecord.read(RunRecord.current_path()).rounds[-1]
+	_same([saved.rewinds, saved.ops[-1].op], [1, "rewind"], "调整阵容写 current.json")
+	run.battle()
+	run.retry()
+	saved = RunRecord.read(RunRecord.current_path()).rounds[-1]
+	_same([saved.retries, saved.ops[-1].op], [1, "retry"], "重来这回合写 current.json")
+	run = AdventureRun.resume()
+	_same(run.retries_used, 2, "退出再进来：次数不回满")
+	_play(run)
+	var record := RunRecord.read(records_dir.path_join(_finished()[0]))
+	var replayed := RunRecord.replay(record)
+	_check(replayed.ok, "重来之后退出再进来的一局能重演：%s" % replayed)
+	_clean()
+
+
 ## 读档时没有 current.json（这个功能之前开的一局）：读回来的是回合开始就从这一回合记起，已经选了对手就从下一回合记起
 func _test_resume_fresh() -> void:
 	_groups += 1
@@ -315,7 +345,8 @@ func _test_talent_save_point() -> void:
 		run.player.lineup_slots[i] = {}
 	run.player.lineup_slots[0] = RunState.new_item("soldier")
 	run.battle()
-	_same([run.retry().reason, _json(run.to_dict())], ["", at_pick], "重来这回合读回选定对手那一刻（带着之前选定的天赋）")
+	at_pick.retries_used = 1.0
+	_same([run.retry().reason, _json(run.to_dict())], ["", at_pick], "重来这回合读回选定对手那一刻（带着之前选定的天赋；用掉的次数另记）")
 	RunSave.clear()
 
 

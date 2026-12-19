@@ -46,6 +46,7 @@ func run() -> Array[String]:
 	_test_save_points()
 	_test_save_file()
 	_test_diamonds()  # 写进度存档：放在核对这一档战绩的 _test_save_file 后面
+	_test_retry_limit()  # 同上
 	_test_lenient_load()
 	_test_whole_runs()
 	RunSave.clear()
@@ -54,14 +55,14 @@ func run() -> Array[String]:
 
 
 ## 小回合表：rounds 个回合，弱、强的目标分 -1、1，-1、1，1、2，2、3……，强的赢了给 3 金币；弱的给 1★ 包、强的给种族包（分组）；
-## 凑出来的占一半，不加难度；钻石：通过第 2 回合 2 个，强对手 1 个、精英 2 个，通关 3 个
+## 凑出来的占一半，不加难度，每回合重来 4 次；钻石：通过第 2 回合 2 个，强对手 1 个、精英 2 个，通关 3 个
 func _rules(rounds := 4, life := 2) -> Dictionary:
 	var list := []
 	for i in rounds:
 		var weak: float = [-1.0, -1.0, 1.0, 2.0][mini(i, 3)]
 		list.append({"weak": weak, "strong": maxf(weak + 1, 1.0), "gold": 3, "talent": false, "event": {},
 			"packs": {"weak": ["star_1"], "strong": ["race"]}})
-	return {"life": life, "share": {"weak": 0.5, "strong": 0.5}, "harder": 0, "talent_comp": 0.5, "mask": ["all"],
+	return {"life": life, "retries": 4, "share": {"weak": 0.5, "strong": 0.5}, "harder": 0, "talent_comp": 0.5, "mask": ["all"],
 		"pack_groups": {"race": ["beast_low", "human_low"]}, "rounds": list,
 		"diamonds": {"progress": {"2": 2}, "strong": 1, "elite": 2, "clear": 3}}
 
@@ -84,12 +85,13 @@ func _run(seed_value := 1, rules := _rules(), persist := false) -> AdventureRun:
 func _test_formal_data() -> void:
 	_groups += 1
 	var library := RunConfig.load_opponents()
-	# 三档难度：生命、第 4 回合起对手的上调、对手的信息、通关给的钻石；三档共用的钻石：通过第 5、10、15 回合各 2 个，强对手 1 个、精英 2 个
-	var levels := {"easy": [5, 0.0, ["all"], 3], "medium": [4, 0.25, ["half"], 6], "hard": [3, 0.35, ["equip", "order", "half"], 9]}
+	# 三档难度：生命、第 4 回合起对手的上调、对手的信息、通关给的钻石、每回合重来几次；三档共用的钻石：通过第 5、10、15 回合各 2 个，强对手 1 个、精英 2 个
+	var levels := {"easy": [5, 0.0, ["all"], 3, 4], "medium": [4, 0.25, ["half"], 6, 3], "hard": [3, 0.35, ["equip", "order", "half"], 9, 2]}
 	_same(RunConfig.difficulties(), levels.keys(), "难度和先后")
 	for level in levels:
 		var rules := RunConfig.load_adventure(level)
-		_same([int(rules.life), float(rules.harder), rules.mask, rules.diamonds.clear], levels[level], "难度 %s 的生命、上调、看法、通关的钻石" % level)
+		_same([int(rules.life), float(rules.harder), rules.mask, rules.diamonds.clear, rules.retries], levels[level],
+			"难度 %s 的生命、上调、看法、通关的钻石、重来的次数" % level)
 		_same([rules.diamonds.progress, rules.diamonds.strong, rules.diamonds.elite], [{"5": 2, "10": 2, "15": 2}, 1, 2], "难度 %s 的钻石" % level)
 		_check(rules.share.weak >= 0 and rules.share.strong <= 1 and rules.mask.all(func(v): return v in AdventureRun.VIEWS), "难度 %s 的两类的比例、看法" % level)
 	var rules := RunConfig.load_adventure("easy")
@@ -135,6 +137,13 @@ func _test_formal_data() -> void:
 		if item.kind == "pack":
 			_check(pool.draw_distinct(item.count, CardPool.card_filter(item.filter)).size() == item.count, "卡包 %s 在满牌库里抽不出 %d 种" % [id, item.count])
 	_same(ItemDB.all().values().filter(func(i): return i.kind == "pack").size(), 17, "卡包的种数")
+
+
+## 存档的内容（经过 JSON 的 to_dict）换上用掉的重来次数 n
+func _used(data: Dictionary, n: int) -> Dictionary:
+	var copy := data.duplicate(true)
+	copy.retries_used = float(n)
+	return copy
 
 
 ## 一项（卡包或分组）展开到底的卡包
@@ -676,7 +685,7 @@ func _test_retry() -> void:
 	_same(run.fight.result, "loss", "第一次")
 	var out := run.retry()
 	_same(_types(out.events), ["retry"], "重来记一条")
-	_same(_json(run.to_dict()), picked, "重来回到选定对手那一刻")
+	_same(_json(run.to_dict()), _used(picked, 1), "重来回到选定对手那一刻（用掉的次数另记）")
 	_check(run.fight.is_empty() and run.player.hand.any(func(i): return i.card == "star_1"), "开了的卡包退回成没开的那张牌")
 	_same(steps.call(run.player), first, "重来之后同样的操作，刷出来、开出来的一样")
 	run.battle()
@@ -703,13 +712,13 @@ func _test_rewind() -> void:
 	var first: Dictionary = run.fight.duplicate()
 	var out := run.rewind()
 	_same(_types(out.events), ["rewind"], "调整阵容记一条")
-	_same(_json(run.to_dict()), at_battle, "调整阵容回到开战那一刻")
-	_same(_json(run.snapshot), picked, "调整阵容不动存档点")
+	_same(_json(run.to_dict()), _used(at_battle, 1), "调整阵容回到开战那一刻（用掉的次数另记）")
+	_same(_json(run.snapshot), _used(picked, 1), "调整阵容不动存档点，只记上用掉的次数")
 	_same([run.fight, run.settle().reason], [{}, "not_fought"], "调整阵容之后要再打一次才能结算")
 	run.battle()
 	_same([run.fight.result, run.fight.fortune], [first.result, first.fortune], "同样的阵容再开战结果相同")
 	run.rewind()
-	_same(_json(run.to_dict()), at_battle, "再调整阵容又回到开战那一刻")
+	_same(_json(run.to_dict()), _used(at_battle, 2), "再调整阵容又回到开战那一刻")
 	var after := func(r: AdventureRun) -> Array:
 		var s := r.player
 		s.refresh()
@@ -721,13 +730,48 @@ func _test_rewind() -> void:
 	_same(after.call(run), after.call(AdventureRun.from_dict(at_battle, run.config)), "调整阵容之后同样的操作，刷出来、开出来的一样")
 	run.battle()
 	run.retry()
-	_same([_json(run.to_dict()), run.before_fight], [picked, {}], "接着重来这回合回到选定对手那一刻")
+	_same([_json(run.to_dict()), run.before_fight], [_used(picked, 3), {}], "接着重来这回合回到选定对手那一刻")
 	run.battle()
 	run.rewind()
-	_same(_json(run.to_dict()), picked, "再调整阵容回到这次开战那一刻（选定之后没动过）")
+	_same(_json(run.to_dict()), _used(picked, 4), "再调整阵容回到这次开战那一刻（选定之后没动过）")
 	run.battle()
 	run.settle()
 	_same(run.before_fight, {}, "结算之后没有开战那一刻")
+
+
+## 重来的次数：两种重来共用这一回合的次数（retry_limit），各算一次；用完了两种都不能用，只能结算。读回去的存档点、开战那一刻里是那时的数，
+## 次数不跟着读回去：记进存档点和存档文件，退出重进不回满；进入新的回合清零；旧的存档没有这一项当作 0 次
+func _test_retry_limit() -> void:
+	_groups += 1
+	RunSave.clear()
+	var rules := _rules(4, 3)
+	rules.retries = 2
+	var run := _run(11, rules, true)
+	_field(run.player, ["tiger"])
+	run.pick_opponent(1)
+	var at_pick: Dictionary = _json(run.to_dict())
+	var saved := func() -> int: return int(JSON.parse_string(FileAccess.get_file_as_string(RunSave.path)).run.retries_used)
+	run.battle()
+	_same([run.fight.result, run.retry_limit(), run.retries_left(), run.can_retry(), at_pick.retries_used], ["loss", 2, 2, "", 0.0], "输了，两次都在")
+	run.rewind()
+	_same([run.retries_used, run.retries_left(), run.snapshot.retries_used, saved.call()], [1, 1, 1, 1], "调整阵容用掉一次，记进存档点和存档文件")
+	_same(AdventureRun.from_dict(_json(run.snapshot), run.config).retries_used, 1, "退出重进（读存档点）不回满")
+	run.battle()
+	run.retry()
+	at_pick.retries_used = 2.0
+	_same([run.retries_used, run.retries_left(), saved.call(), _json(run.to_dict())], [2, 0, 2, at_pick],
+		"重来这回合也用掉一次（两种共用）：回到选定对手那一刻，次数不跟着读回去")
+	run.battle()
+	_same([run.can_retry(), run.retry().reason, run.rewind().reason, run.retries_used, run.can_settle()], ["no_retries", "no_retries", "no_retries", 2, ""],
+		"用完了两种重来都不能用，只能结算")
+	var life := run.player.life
+	run.settle()
+	_same([run.player.turn, run.player.life, run.retries_used, run.retries_left(), run.snapshot.retries_used, saved.call()], [2, life - 1, 0, 2, 0, 0],
+		"进入新的回合回满")
+	var old: Dictionary = _json(run.to_dict())
+	old.erase("retries_used")
+	_same(AdventureRun.from_dict(old, run.config).retries_used, 0, "旧的存档没有这一项：当作 0 次")
+	RunSave.clear()
 
 
 ## 存档点：进入回合、选定对手各存一次（snapshot），经过 JSON 读回来接着打，结果逐项相同；开战、开卡包不存
