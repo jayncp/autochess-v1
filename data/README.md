@@ -120,7 +120,7 @@
     "clear": {"easy": 3, "medium": 6, "hard": 9}
   },
   "rounds": [
-    {"weak": -28.0, "strong": -20.052, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
+    {"weak": -28.0, "strong": -23.0, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
     {"weak": -7.876, "strong": -5.527, "gold": 4, "talent": false, "event": {"count": 2, "elite_plus": 0.3}, "packs": {...}},
     ...
   ]
