@@ -16,9 +16,20 @@ static func path_arg(args: PackedStringArray) -> String:
 	return args[1] if args[1].is_absolute_path() else args[0].path_join(args[1])
 
 
-## 对手是精英、强的还是弱的
+## 对手是首领、精英、强的还是弱的
 static func foe_kind(foe: Dictionary) -> String:
+	if foe.get("boss", false):
+		return "首领"
 	return "精英" if foe.get("elite", "") else "强" if foe.strong else "弱"
+
+
+## 对手赢了给什么：首领是通关，精英是精英的奖励，别的是卡包（强的另有金币）
+static func foe_reward(foe: Dictionary) -> String:
+	if foe.get("boss", false):
+		return "通关"
+	if foe.get("elite", ""):
+		return "精英的奖励"
+	return name_of(foe.pack) + ("、%d 金币" % foe.gold if foe.gold else "")
 
 
 ## 对手的看法（当时玩家看得到多少）：全部是 ""，别的是"· 只看得到前一半"这样的一段

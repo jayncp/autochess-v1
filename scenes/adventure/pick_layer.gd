@@ -1,7 +1,8 @@
 class_name PickLayer
 extends Modal
 ## 选对手（docs/design/ui.md 6.9，样稿 mockups/adventure/pick_*.png）：盖在备战页面上的整屏的一层，左上角返回（Esc 也是）。
-## - 两个对手上下两排（精英的回合只有一排：牌子写"精英"，奖励是精英的图标和赢了给什么），位置对齐（交战位都在最左）：
+## - 两个对手上下两排（精英的回合只有一排：牌子写"精英"，奖励是精英的图标和赢了给什么；最后一个回合只有首领一排：牌子写"首领"，
+##   奖励是通关的王冠、"通关"），位置对齐（交战位都在最左）：
 ##   左边强弱的牌子（普通钢蓝、强敌暗红，整排的边框和底色跟着变）、赢了给的卡包
 ##   （图、"赢了给"、名字（强敌的后面是另给的金币）、说明）、"选这个"；右边 7 个位置的完整卡，空的位置是虚线框。每张牌点开细看、PC 悬停快看（allow_peek）。
 ##   卡按对手的看法画（FoeRow.seen）：看不到的是未知的牌（没有快看，点了抖一下）；第一张上面标"交战位"，顺序未知时换成"顺序未知"。
@@ -122,7 +123,8 @@ func _build_row(i: int) -> Dictionary:
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	info.add_theme_constant_override("separation", INFO_GAP[touch])
 	var elite: String = foe.get("elite", "")
-	info.add_child(TierBadge.make(strong, 26, true, elite != ""))
+	var boss := bool(foe.get("boss", false))
+	info.add_child(TierBadge.make(strong, 26, true, TierBadge.special_of(foe)))
 	var reward := HBoxContainer.new()
 	reward.mouse_filter = MOUSE_FILTER_IGNORE
 	reward.add_theme_constant_override("separation", 14)
@@ -132,7 +134,7 @@ func _build_row(i: int) -> Dictionary:
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
 	text.add_theme_constant_override("separation", 2)
 	text.add_child(UiLabel.make(tr("ui.adventure.win_gives"), UiStyle.SANS_MEDIUM, 18, Color(1, 0.94, 0.84, 0.6)))
-	var title := tr("ui.adventure.elite_reward") if elite else ItemDB.item_name(foe.pack)
+	var title := tr("ui.adventure.clear") if boss else tr("ui.adventure.elite_reward") if elite else ItemDB.item_name(foe.pack)
 	var title_row := HBoxContainer.new()
 	title_row.mouse_filter = MOUSE_FILTER_IGNORE
 	title_row.add_theme_constant_override("separation", 10)
@@ -141,7 +143,8 @@ func _build_row(i: int) -> Dictionary:
 	if gold:
 		title_row.add_child(gold)
 	text.add_child(title_row)
-	var about := EventCard.reward_text({"reward": run.elite_reward()}) if elite else tr("item_desc." + foe.pack)
+	var about := tr("ui.adventure.boss_desc") if boss else EventCard.reward_text({"reward": run.elite_reward()}) if elite \
+		else tr("item_desc." + foe.pack)
 	var desc := UiLabel.make(about, UiStyle.SANS_MEDIUM, 19, Color(1, 0.94, 0.84, 0.8))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size.x = INFO[touch] - PACK[touch] - 14

@@ -255,11 +255,13 @@ ui.adventure.extra,额外
 ui.adventure.extra_from,来自
 ui.adventure.extra_from_talent,第 %d 回合的天赋
 ui.adventure.extra_from_debug,调试
-ui.adventure.mark_final,最终对手
+ui.adventure.mark_final,首领
 ui.adventure.mark_finale,收尾
 ui.adventure.tier_normal,普通
 ui.adventure.tier_strong,强敌
 ui.adventure.tier_elite,精英
+ui.adventure.tier_boss,首领
+ui.adventure.boss_desc,最后一战
 ui.adventure.elite_reward,精英的奖励
 ui.adventure.win_gives,赢了给
 ui.adventure.or,或
@@ -321,6 +323,7 @@ ui.adventure.retry,重来这回合
 ui.adventure.retry_note,回到选定对手时
 ui.adventure.retries_left,还能重打 %d 次
 ui.adventure.retries_out,这一回合的次数用完了
+ui.adventure.rematch,再战
 ui.adventure.end,结束这一局
 ui.adventure.end_title,结束这一局？
 ui.adventure.win,赢

@@ -458,8 +458,9 @@ func _start_battle() -> void:
 ## - 输：金色的"调整阵容"（回到开战前）、"重来这回合"（回到选定对手时）和"继续 ♥−1"；平：同样，卡包灰掉、划掉，"继续"不扣生命；
 ##   两种重来下面各一句回到哪一刻；按钮上面一句这一回合还能重来几次，用完了两种重来灰着、那一句换成"这一回合的次数用完了"；
 ## - 只剩 1 点生命时输了："继续"换成红色的"结束这一局"，确认一次；
-## - 最后一个回合输了、平了：结果上面一个王冠，两种重来和"结束这一局"，确认一次。
-## 点了之后结算（settle）或重来（rewind、retry），回到这一页再按发生了什么重新摆
+## - 最后一个回合（首领）输了、平了：结果上面一个王冠，两种重来、"再战 ♥−1"（生命大于 1 时；扣 1 点生命、次数回满、回到选定对手时）
+##   和"结束这一局"（止步，不扣生命），结束这一局确认一次。
+## 点了之后结算（settle）、重来（rewind、retry）或再战（rematch），回到这一页再按发生了什么重新摆
 func battle_ending(_winner: int) -> Dictionary:
 	var result: String = run.fight.result
 	var foe: Dictionary = run.foes[run.fight.foe]
@@ -482,6 +483,8 @@ func battle_ending(_winner: int) -> Dictionary:
 		ending.reward_lost = true
 	if run.final_round():
 		ending.mark = "round_final"
+		if run.can_rematch() == "":
+			buttons.append({"text": "ui.adventure.rematch", "style": "plain", "life": -1, "on_press": _rematch})
 		buttons.append({"text": "ui.adventure.end", "icon": CROWN, "style": "danger", "on_press": _settle,
 			"confirm": {"title": "ui.adventure.end_title", "ok": "ui.adventure.end", "emblem": CROWN}})
 	elif result == "loss" and state.life <= 1:
@@ -502,6 +505,10 @@ func _retry() -> void:
 
 func _rewind() -> void:
 	_after_battle = run.rewind()
+
+
+func _rematch() -> void:
+	_after_battle = run.rematch()
 
 
 ## 进这一页（读档回来）、打完回来时天赋还没选、事件没处理完：自动打开在等的那一层（点选目标时不打开事件的）
@@ -527,7 +534,7 @@ func open_view() -> PickLayer:
 	return PickLayer.open(self, run, peek, true) if run.picked >= 0 else null
 
 
-## 打完回来（战斗页面里点了继续、两种重来、结束这一局）：这一局结束了去结算页；重来是整个状态换了，卡牌节点重新生成；
+## 打完回来（战斗页面里点了继续、两种重来、再战、结束这一局）：这一局结束了去结算页；重来、再战是整个状态换了，卡牌节点重新生成；
 ## 结算了按发生了什么重新摆（赢到的卡包从画面中间飞进手牌）
 func _on_visibility_changed() -> void:
 	if not visible:
@@ -543,7 +550,7 @@ func _on_visibility_changed() -> void:
 		return
 	if out == null:
 		refresh()
-	elif out.events and out.events[0].type in ["retry", "rewind"]:
+	elif out.events and out.events[0].type in ["retry", "rewind", "rematch"]:
 		board.reset()
 		board.sync([], 0)
 		refresh()

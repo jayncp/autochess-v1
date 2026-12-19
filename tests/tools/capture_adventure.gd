@@ -8,9 +8,13 @@ const FOES := [
 	{"code": "tiger+wooden_sword / soldier+lionheart / pixie / sludge+halo / butterfly", "rating": -5.5, "kind": "built", "pack": "beast_low", "gold": 0, "strong": false, "view": "all"},
 	{"code": "minotaur+iron_sword / shield_guard+holy_shield / half_elf / fairy+halo / dryad / tiger_man", "rating": -3.7, "kind": "meta", "pack": "star_3", "gold": 4, "strong": true, "view": "all"},
 ]
+## 最后一个回合的首领（样稿的强敌的阵容，没有卡包和金币）
+const BOSS := {"code": "minotaur+iron_sword / shield_guard+holy_shield / half_elf / fairy+halo / dryad / tiger_man", "rating": 5.9, "kind": "meta",
+	"pack": "", "gold": 0, "strong": true, "boss": true, "view": "all"}
 
 
 ## 冒险模式的一局：备战页面（没选对手、选了强敌、手牌里的卡包、点一下、拖到场上、概况、收起、菜单），选对手（两个、7 个都带装备、查看），
+## 最后一个回合的首领（对手那一行、选对手的一层、选了之后），
 ## 打开卡包（三帧、摆好、只开出两张、细看），选天赋的弹窗（6 张、删了露出、删空、只剩 1 张、收起后的备战页面、选对手只能看、
 ## 选中飞到一半、落到牌子上），战斗之后（战斗中、赢、输、重来的次数用完了、只剩 1 点生命、
 ## 确认、平、最后一个回合、确认），结算页（出局、止步、通关、从对局记录接出来的 adv_result_from），手牌叠压时点选目标（adv_item_pick_stacked），入口（主菜单、继续还是新的一局、放弃的确认）；手机另有安全区
@@ -106,6 +110,21 @@ func run(manager: Node) -> void:
 	await _frames(4)
 	await runner.shot("adv_pick_view")
 	layer.free()
+	# 最后一个回合的首领：对手那一行、牌子（还没选）、选对手的一层、选了之后
+	run.player.turn = run.rounds()
+	run.foes = [BOSS.duplicate(true)]
+	run.picked = -1
+	page.refresh()
+	await _frames(4)
+	await runner.shot("adv_build_boss")
+	layer = page.open_pick()
+	await _frames(4)
+	await runner.shot("adv_pick_boss")
+	layer.free()
+	run.pick_opponent(0)
+	page.refresh()
+	await _frames(4)
+	await runner.shot("adv_build_boss_chosen")
 	# 手牌里的卡包：留着、点一下（细看面板里是"打开"）、拖出手牌那一排（整屏的"松开就打开"）
 	run = await mockup_run(manager, ["beast_low"])
 	page = manager.current_scene
@@ -236,7 +255,7 @@ func run(manager: Node) -> void:
 	await _adventure_battle(manager, "spent", [["soldier", ""], ["pixie", ""]], 1)
 	await _adventure_battle(manager, "last", [["soldier", ""]], 1)
 	await _adventure_battle(manager, "draw", [["soldier", ""]], 1, "soldier")
-	await _adventure_battle(manager, "final", [["soldier", ""]], 1)
+	await _adventure_battle(manager, "final", [["soldier", ""]], 0)
 	await _bonus_shots(manager)
 	await _target_item_shots(manager)
 	await _skin_shots(manager)
@@ -426,7 +445,8 @@ func _talent_sheet() -> Control:
 	return sheet
 
 
-## 战斗之后的一张：kind 是 fight（战斗中）、win、loss、spent（这一回合重来的次数用完了）、last（只剩 1 点生命）、draw、final（最后一个回合）；
+## 战斗之后的一张：kind 是 fight（战斗中）、win、loss、spent（这一回合重来的次数用完了）、last（只剩 1 点生命）、draw、
+## final（最后一个回合的首领：两种重来、再战、结束这一局）；
 ## last、final 另截点了"结束这一局"的确认。我方是 lineup，对手是样稿的第 foe 个（draw 换成 foe_code）
 func _adventure_battle(manager: Node, kind: String, lineup: Array, foe: int, foe_code := "") -> void:
 	var run := await mockup_run(manager, [], lineup)
@@ -438,6 +458,7 @@ func _adventure_battle(manager: Node, kind: String, lineup: Array, foe: int, foe
 	if kind == "final":
 		run.player.turn = run.rounds()
 		run.results = range(19).map(func(i): return "win")
+		run.foes = [BOSS.duplicate(true)]
 	if foe_code:
 		run.foes[foe].code = foe_code
 	run.pick_opponent(foe)

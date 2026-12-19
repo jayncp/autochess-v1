@@ -73,8 +73,8 @@ func _print_round(round: Dictionary) -> void:
 	var foe := ""
 	if picked >= 0:
 		var f: Dictionary = round.foes[picked]
-		foe = "选了%s的（%.2f 分 · %s%s · 卡包 %s%s）" % [Common.foe_kind(f), f.rating, Common.KINDS[f.kind], Common.view_note(f),
-			Common.name_of(f.pack), "、%d 金币" % f.gold if f.gold else ""]
+		foe = "选了%s的（%.2f 分 · %s%s · 赢了给 %s）" % [Common.foe_kind(f), f.rating, Common.KINDS[f.kind], Common.view_note(f),
+			Common.foe_reward(f)]
 	else:
 		foe = "还没选对手"
 	var again := []
@@ -82,6 +82,9 @@ func _print_round(round: Dictionary) -> void:
 		again.append("调整阵容 %d 次" % round.rewinds)
 	if round.retries:
 		again.append("重来这回合 %d 次" % round.retries)
+	var rematches := RunRecord.rematches_in(round)
+	if rematches:
+		again.append("再战 %d 次" % rematches)
 	var result: String = Common.RESULTS[round.result] + ("（调试的结果，没开战）" if round.debug else "")
 	print("\n第 %d 回合：%s→ %s%s" % [round.turn, foe, result, "；" + "、".join(again) if again else ""])
 	var a: Dictionary = round.at_start

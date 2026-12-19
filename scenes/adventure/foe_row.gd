@@ -1,10 +1,10 @@
 class_name FoeRow
 extends HBoxContainer
 ## 备战页面战斗区上面一行：这一回合的对手（docs/design/ui.md 6.8，样稿 mockups/adventure/build_states_*.png）。
-## - 还没选：两个对手各自赢了给的卡包，"赢了给 A 或 B"，强的卡包旁边是另给的金币（金币加数字）；精英的回合（只有一个）是"精英"的小标签、
-##   "赢了给"和精英的图标；
-## - 选了：一块圆角的牌子（强弱的小标签、阵容的头像叠着排，按对手的看法画：seen）→ 赢了给的卡包和金币（精英是精英的图标）。
-##   普通是钢蓝，强敌、精英是暗红。
+## - 还没选：两个对手各自赢了给的卡包，"赢了给 A 或 B"，强的卡包旁边是另给的金币（金币加数字）；精英、首领的回合（只有一个）是
+##   "精英""首领"的小标签、"赢了给"和精英的图标、通关的王冠；
+## - 选了：一块圆角的牌子（强弱的小标签、阵容的头像叠着排，按对手的看法画：seen）→ 赢了给的卡包和金币（精英是精英的图标，首领是王冠）。
+##   普通是钢蓝，强敌、精英、首领是暗红。
 ## 整行能点（pressed）：选了之后是查看对手，没选时打开选对手的那一层（有东西没选完时那一层只能看）；这一局结束了（disabled）没有反应。
 ## 点击范围是内容的范围，手机上扩到 110 高（往上、往下各伸多少由页面按旁边的按钮定：hit_up、hit_down）、至少 110 宽。
 ## 数都问 AdventureRun（show_run），这里只排。
@@ -103,7 +103,7 @@ func show_run(run: AdventureRun) -> void:
 	var touch: bool = global_var.touch
 	custom_minimum_size.y = PACK[touch]
 	if run.picked < 0 and run.foes.size() == 1:
-		add_child(TierBadge.make(true, 18, false, true))
+		add_child(TierBadge.make(true, 18, false, TierBadge.special_of(run.foes[0])))
 		add_child(_text("ui.adventure.win_gives"))
 		add_child(reward_image(run.foes[0], PACK[touch]))
 		return
@@ -135,7 +135,7 @@ func show_run(run: AdventureRun) -> void:
 	var inside := HBoxContainer.new()
 	inside.mouse_filter = MOUSE_FILTER_IGNORE
 	inside.add_theme_constant_override("separation", 6)
-	inside.add_child(TierBadge.make(bool(foe.strong), 18, false, foe.get("elite", "") != ""))
+	inside.add_child(TierBadge.make(bool(foe.strong), 18, false, TierBadge.special_of(foe)))
 	var units := HBoxContainer.new()
 	units.mouse_filter = MOUSE_FILTER_IGNORE
 	var lineup := seen(foe)
@@ -192,7 +192,7 @@ func _add_gold(foe: Dictionary) -> void:
 		add_child(gold)
 
 
-## 一个对手赢了给的：卡包的图，精英是事件的图标
+## 一个对手赢了给的：卡包的图，精英是事件的图标，首领是通关的王冠
 static func reward_image(foe: Dictionary, size: float) -> TextureRect:
 	var image := pack_image(foe.pack, size)
 	image.texture = reward_texture(foe)
@@ -201,6 +201,8 @@ static func reward_image(foe: Dictionary, size: float) -> TextureRect:
 
 ## 同上，只要贴图（对局记录的页面用）
 static func reward_texture(foe: Dictionary) -> Texture2D:
+	if foe.get("boss", false):
+		return RunLook.icon_of("round_final")
 	return EventCard.icon(foe.elite) if foe.get("elite", "") != "" else CardArt.item_art(foe.get("pack", ""))
 
 

@@ -1,7 +1,7 @@
 class_name TierBadge
 extends PanelContainer
-## 对手强弱的牌子（docs/design/ui.md 6.8、6.9）：普通是钢蓝（交叉的剑），强敌是暗红（角盔），精英
-## 是强敌的颜色、王冠、写"精英"；圆角的底加字，可以带图标；
+## 对手强弱的牌子（docs/design/ui.md 6.8、6.9）：普通是钢蓝（交叉的剑），强敌是暗红（角盔），精英、首领
+## 是强敌的颜色、王冠、写"精英""首领"；圆角的底加字，可以带图标；
 ## 大小按字号（选对手那一层的大牌子 26 带图标，备战页面对手那一行的小牌子 18 不带）。
 ## STYLES 是这两种的颜色表，带着这个牌子的整块（选对手的一排、对手那一行的圆角牌子）的边框和底色也用它。
 
@@ -16,7 +16,15 @@ const ICONS := {false: preload("res://assets/ui/icons/tier_normal.png"), true: p
 const ELITE_ICON := preload("res://assets/ui/icons/tier_elite.png")
 
 
-static func make(strong: bool, font_size: int, with_icon: bool, elite := false) -> TierBadge:
+## 一个对手是不是精英、首领（make 的 special）：boss、elite，都不是是 ""
+static func special_of(foe: Dictionary) -> String:
+	if foe.get("boss", false):
+		return "boss"
+	return "elite" if foe.get("elite", "") != "" else ""
+
+
+## special 是 elite、boss 时换成王冠和"精英""首领"（special_of）
+static func make(strong: bool, font_size: int, with_icon: bool, special := "") -> TierBadge:
 	var style: Dictionary = STYLES[strong]
 	var badge := TierBadge.new()
 	badge.mouse_filter = MOUSE_FILTER_IGNORE
@@ -40,14 +48,14 @@ static func make(strong: bool, font_size: int, with_icon: bool, elite := false) 
 	row.add_theme_constant_override("separation", 8)
 	if with_icon:
 		var icon := TextureRect.new()
-		icon.texture = ELITE_ICON if elite else ICONS[strong]
+		icon.texture = ELITE_ICON if special else ICONS[strong]
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.custom_minimum_size = Vector2.ONE * roundf(font_size * 1.15)
 		icon.modulate = style.text
 		icon.size_flags_vertical = SIZE_SHRINK_CENTER
 		icon.mouse_filter = MOUSE_FILTER_IGNORE
 		row.add_child(icon)
-	var key := "ui.adventure.tier_elite" if elite else "ui.adventure.tier_strong" if strong else "ui.adventure.tier_normal"
+	var key := "ui.adventure.tier_" + special if special else "ui.adventure.tier_strong" if strong else "ui.adventure.tier_normal"
 	row.add_child(UiLabel.make(key, UiStyle.SERIF_HEAVY, font_size, style.text))
 	badge.add_child(row)
 	return badge

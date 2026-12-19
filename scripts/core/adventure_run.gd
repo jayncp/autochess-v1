@@ -1,7 +1,8 @@
 class_name AdventureRun
 extends RefCounted
 ## 冒险模式（单人）的一局（规则见 docs/design/adventure.md）：玩家的 RunState 加上一局的流程：
-## 进入回合时抽两个对手（一弱一强，按强度分从对手库里抽，各带一个卡包，按难度定下玩家看得到多少（看法 view）；上一回合办了精英的只有一个精英），
+## 进入回合时抽两个对手（一弱一强，按强度分从对手库里抽，各带一个卡包，按难度定下玩家看得到多少（看法 view）；上一回合办了精英的只有一个精英，
+## 最后一个回合只有一个首领），
 ## 天赋的回合摆出天赋，事件的回合摆出两个事件；
 ## 选定一个对手，开战，结算，下一回合；
 ## 生命、出局、通关；存档点和"重来"。纯逻辑，不依赖场景。多人以后是另一个流程，共用 RunState。
@@ -21,11 +22,12 @@ extends RefCounted
 ## 重来的次数：一个回合两种一共能用 retry_limit 次（难度的 retries），各算一次，进入新的回合清零（retries_used）。用掉的次数不跟着读回去：
 ## 读回之后再记上，并写进 snapshot（要写文件就写），退出重进也不回满。
 ## 退出重进读的是存档文件，和 retry 一样。开战不存档：战斗中途退出等于 retry，不算用掉一次（PROCESS.md 留着的问题）。
+## 最后一个回合平了、输了，生命大于 1 时另有"再战"（rematch）：扣 1 点生命、重来的次数回满，读回选定对手那一刻（同 retry），存档。
 ##
 ## 对局记录（RunRecord）：start、resume 开一份记录接在 on_op 上；流程的操作（FLOW_OPS）和玩家的备战操作（RunState.on_op 转过来）
 ## 做成之后都调 on_op。没有记录时（测试、机器人的统计）on_op 是空的，什么都不多做。
 ##
-## 调试：赢、输这一回合（debug_win、debug_lose）是两个流程的操作：没选对手先选弱的（精英的回合是精英），
+## 调试：赢、输这一回合（debug_win、debug_lose）是两个流程的操作：没选对手先选弱的（精英、首领的回合是它），
 ## 不开战，直接把结果记成赢或输，走平常的结算（settle 的里面那一半）；财富的金币是 0。代打的标记（debug_bot）自己不做事，
 ## 之后机器人做的每一步照常记。三个都记进对局记录（文件头记 debug），重演照样对得上。
 ##
@@ -42,6 +44,8 @@ extends RefCounted
 ## - not_fought：还没开战
 ## - won：赢了不能重来
 ## - no_retries：这一回合重来的次数用完了（retry_limit）
+## - not_final：不是最后一个回合（再战只在最后一个回合）
+## - low_life：只剩 1 点生命（不能再战）
 ##
 ## 发生了什么（除了 RunState 的那些）：
 ## - foes {foes}：这个回合的两个对手（foes 的格式见下）
@@ -49,6 +53,7 @@ extends RefCounted
 ## - battle {foe, result, fortune}：打完一场（结果、财富的金币；金币到结算时才给）
 ## - retry：读回选定对手那一刻
 ## - rewind：读回开战那一刻
+## - rematch：再战（读回选定对手那一刻，之后是一个 life：扣 1 点生命）
 ## - end {end}：这一局结束，out 出局、clear 通关、stop 止步（最后一回合没打赢，选了结束）
 ## - debug_result {result}：调试的赢、输这一回合（不开战），之后同结算
 ## - debug_bot {turn}：代打的标记（打到第 turn 回合的开始）
@@ -66,7 +71,7 @@ const FEW_FOES := 6
 ## 难度的 mask 是这几种里的一种或几种，每个对手从里面随机一种
 const VIEWS := ["all", "half", "equip", "order"]
 ## 流程的操作（方法名）：做成之后调 on_op
-const FLOW_OPS := ["pick_opponent", "battle", "retry", "rewind", "settle", "debug_win", "debug_lose", "debug_bot"]
+const FLOW_OPS := ["pick_opponent", "battle", "retry", "rewind", "rematch", "settle", "debug_win", "debug_lose", "debug_bot"]
 ## 玩家的操作（RunState.PLAYER_OPS）里做成之后存一次档的（条件见 is_save_point）：选定天赋、选定事件、事件办一步
 ## （办完了才存）、放弃或停下事件。对局记录按 is_save_point 写 current.json、记下哪一步是存档点（RunRecord.effective 算读档退回到哪）
 const SAVE_OPS := ["choose_talent", "choose_event", "event_step", "skip_event"]
@@ -79,7 +84,8 @@ var player: RunState
 ## 这个回合的两个对手：[弱的, 强的]，每个 {code: 阵容码（英文 id）, rating: 强度分, kind: 哪一类（meta 均衡的、built 凑出来的）,
 ## pack: 赢了给的卡包, gold: 赢了另给的金币（弱的是 0）, strong: 是不是强的, view: 玩家看得到多少（VIEWS）}，
 ## 顺序未知的另有 order（打乱的顺序：第 k 个位置摆阵容里的第 order[k] 个）；
-## 精英的回合只有一个 [精英]，pack 是 ""、gold 是 0，elite 是办了的那个事件的 id（赢了给它的 reward）
+## 精英的回合只有一个 [精英]，pack 是 ""、gold 是 0，elite 是办了的那个事件的 id（赢了给它的 reward）；
+## 最后一个回合只有一个 [首领]，pack 是 ""、gold 是 0、strong 是真，boss 是真
 var foes: Array = []
 ## 选定了第几个对手，没选是 -1
 var picked := -1
@@ -146,7 +152,7 @@ static func start(seed_value := randi(), difficulty_name := "easy", save := true
 ## 从接出来的局的记录再接，读出来的旧的 from 换成这一份），写存档，开一份新的对局记录（文件头的 from 同它，debug 一律是真），放进 current；
 ## 正在打的那一局记成放弃。接出来的一局不给局外的奖励（不记战绩、不给钻石）。
 ## redo 为真时（"接着打"）再把这个回合算数的操作（RunRecord.redo_ops）重做一遍（记进新的记录），回到记录停下的那一刻；
-## 用掉的重来次数照原记录（RunRecord.retries_in）记上。
+## 被退回去的几场不重做，它们留下的照原记录记上（_carry）：再战扣掉的生命（RunRecord.rematches_in）、用掉的重来次数（RunRecord.retries_in）。
 ## 能不能接先用 RunRecord.can_continue 查，重做得下去先用 RunRecord.redoable 查
 static func start_from(record: Dictionary, round: Dictionary, file: String, redo := false) -> AdventureRun:
 	RunRecord.abandon()
@@ -160,9 +166,7 @@ static func start_from(record: Dictionary, round: Dictionary, file: String, redo
 	if redo:
 		for entry in RunRecord.redo_ops(round):
 			RunRecord.apply_op(run, entry.op, entry.args)
-		var used := RunRecord.retries_in(round)
-		if used:
-			run._use_retry(used)
+		run._carry(RunRecord.rematches_in(round), RunRecord.retries_in(round))
 	current = run
 	return run
 
@@ -199,7 +203,7 @@ func final_round() -> bool:
 	return player.turn >= rounds()
 
 
-## 第 r 个回合有什么（界面的回合标记）：final（最后一个回合的对手）、elite（打精英：这一回合是，或者这一回合办了精英、下一回合打）、
+## 第 r 个回合有什么（界面的回合标记）：final（最后一个回合：首领）、elite（打精英：这一回合是，或者这一回合办了精英、下一回合打）、
 ## talent（选天赋）、event（事件）、""（普通的回合）
 func round_mark(r: int) -> String:
 	if r < rounds() and r == elite_round():
@@ -343,6 +347,17 @@ func can_retry() -> String:
 	return "" if retries_left() > 0 else "no_retries"
 
 
+## 再战：最后一个回合平了、输了，生命大于 1 时（不看重来的次数）
+func can_rematch() -> String:
+	if not fight:
+		return "not_fought"
+	if fight.result == "win":
+		return "won"
+	if not final_round():
+		return "not_final"
+	return "" if player.life > 1 else "low_life"
+
+
 func can_settle() -> String:
 	return "" if fight else "not_fought"
 
@@ -435,6 +450,21 @@ func rewind() -> RunState.Outcome:
 	return _done("rewind", [], [{"type": "rewind"}])
 
 
+## 再战（最后一个回合平了、输了）：读回选定对手那一刻（同 retry），扣 1 点生命，这一回合重来的次数回满；
+## 这一刻存档（生命、次数跟着存，重来、退出重进都退不回去）。player 换成读回来的新对象，界面要重新取
+func rematch() -> RunState.Outcome:
+	var why := can_rematch()
+	if why:
+		return RunState.Outcome.new(why)
+	_restore(snapshot.duplicate(true))
+	fight = {}
+	before_fight = {}
+	retries_used = 0
+	player.life -= 1
+	_save()
+	return _done("rematch", [], [{"type": "rematch"}, {"type": "life", "change": -1, "life": player.life}])
+
+
 ## 结算（赢了，或者平了、输了选"继续"）：财富的金币入账，输了扣 1 点生命，赢了这个对手的卡包进手牌、另给它的金币（强对手；
 ## 和事件的金币一样走 RunEffects 的 gold），精英给事件的 reward（elite_reward）；
 ## 记下挣到的钻石（_earn_diamonds）；
@@ -457,7 +487,7 @@ func debug_lose() -> RunState.Outcome:
 	return _debug_result("debug_lose", "loss")
 
 
-## 赢、输这一回合：没选对手先选弱的（选对手是一步自己记的操作；精英的回合只有精英，也是第 0 个），把结果记成 result、财富 0，结算
+## 赢、输这一回合：没选对手先选弱的（选对手是一步自己记的操作；精英、首领的回合只有它，也是第 0 个），把结果记成 result、财富 0，结算
 func _debug_result(op: String, result: String) -> RunState.Outcome:
 	var why := can_debug_result()
 	if why:
@@ -575,7 +605,8 @@ static func from_dict(data: Dictionary, run_config: RunConfig) -> AdventureRun:
 
 # ---- 内部 ----
 
-## 进入下一回合：重来的次数清零，玩家进入回合（发钱、利息、商店），天赋的回合摆出天赋，事件的回合摆出事件，抽两个对手和各自的卡包。
+## 进入下一回合：重来的次数清零，玩家进入回合（发钱、利息、商店），天赋的回合摆出天赋，事件的回合摆出事件，抽两个对手和各自的卡包
+## （最后一个回合是首领，办了精英的下一回合是精英，都只有一个）。
 ## 存档，这一档难度最远的回合跟着更新
 func _start_round() -> RunState.Outcome:
 	retries_used = 0
@@ -586,7 +617,12 @@ func _start_round() -> RunState.Outcome:
 		var ids := _draw_events(int(round_info().event.count))
 		if ids:
 			events.append_array(player.offer_events(ids).events)
-	foes = _draw_elite() if elite_event() != "" else _draw_foes()
+	if final_round():
+		foes = _draw_boss()
+	elif elite_event() != "":
+		foes = _draw_elite()
+	else:
+		foes = _draw_foes()
 	picked = -1
 	events.append({"type": "foes", "foes": foes.duplicate(true)})
 	_save()
@@ -692,6 +728,16 @@ func _draw_elite() -> Array:
 	return [foe]
 
 
+## 首领（最后一个回合）：只有一个对手，照强对手抽（这一回合强对手的目标分，两类按强对手的比例），看法同普通的对手；
+## 没有卡包和金币（打完这一局就结束了），赢了的钻石照强对手算
+func _draw_boss() -> Array:
+	var foe := _draw_foe(_target(float(round_info().strong)), _kind_for("strong"))
+	foe.merge({"pack": "", "gold": 0, "strong": true, "boss": true})
+	_set_view(foe)
+	used.append(foe.code)
+	return [foe]
+
+
 ## 抽 count 个不同的事件（docs/design/adventure.md 第 7 节）：办过的不出，要求的生命（min_life）不够的不出；按定义的顺序等概率抽，不够有几个出几个。
 ## 调试控制台指定了下一个事件（RunState.next_event）时先放它（办过的也行，生命不够的不放），用掉
 func _draw_events(count: int) -> Array:
@@ -733,6 +779,17 @@ func _use_retry(used: int) -> void:
 	snapshot.retries_used = used
 	if persist:
 		RunSave.write(snapshot)
+
+
+## "接着打"：重做的操作里没有被退回去的那几场，它们留下的记上：再战扣掉 rematches 点生命、这一回合用掉 used 次重来；
+## 存档点（选定对手那一刻）跟着改，要写文件就写。不是一步操作（新的记录里只有重做的那几步）
+func _carry(rematches: int, used: int) -> void:
+	if rematches == 0 and used == 0:
+		return
+	player.life -= rematches
+	if snapshot.has("player"):
+		snapshot.player.life = int(snapshot.player.life) - rematches
+	_use_retry(used)
 
 
 ## 流程的一个操作做成了：告诉 on_op，返回 Outcome

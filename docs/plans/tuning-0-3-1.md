@@ -167,3 +167,8 @@ t032 的"持续 10 回合"用 `round_start` 给 1 次、`limit: 10` 写（同 t0
   - 存档：两种重来读回之后再记上次数，写进存档点（`snapshot`，还是选定对手那一刻）和 `run.json`，`current.json` 同时写。存档、记录都只多一个有默认值的字段，`RunSave.VERSION`、`RunRecord.FORMAT` 不变。
   - "接着打"：重做的操作里没有被退回去的几场，用掉的次数按原记录这一回合两种重来一共几笔（`RunRecord.retries_in`）直接记上。
   - 界面：战斗页面的按钮可以灰着（`disabled`）；标了 `hinted` 的几个归成一组，上面一句 `hint`。最后一回合会有四个按钮，居中的一句会像在说"再战"，所以只放在两种重来上面。
+- **第 7 项 首领和再战**：
+  - 规则：首领 `AdventureRun._draw_boss`（同精英只有一个，`boss: true`）。再战 `rematch`（`can_rematch`：`not_final`、`low_life`）读回选定对手那一刻，扣生命、次数清零之后存档。
+  - 对局记录：`effective` 里再战同重来这回合。"接着打"另按原记录扣掉再战的生命（`RunRecord.rematches_in`），次数只数最后一次再战之后的。
+  - 界面：回合进度、牌子上的标记沿用 `final`（王冠），小标签的字从"最终对手"改成"首领"。对手那一行、选对手的一层、对局记录用 `TierBadge` 的 `special`（`elite`、`boss`）。首领的奖励画通关的王冠，写"通关""最后一战"。
+  - 命令行：`just run-demo`、`just run-record` 的对手写首领和"通关"，`run-record` 每回合另写再战几次。

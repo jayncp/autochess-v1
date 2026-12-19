@@ -579,7 +579,7 @@ func _tier(foe: Dictionary) -> VBoxContainer:
 	tier.mouse_filter = MOUSE_FILTER_IGNORE
 	tier.alignment = BoxContainer.ALIGNMENT_CENTER
 	tier.add_theme_constant_override("separation", 4)
-	tier.add_child(TierBadge.make(foe.strong, 18, true, foe.get("elite", "") != ""))
+	tier.add_child(TierBadge.make(foe.strong, 18, true, TierBadge.special_of(foe)))
 	if foe.view != "all":
 		var view := _icon(FoeRow.VIEW_ICONS[foe.view], 26)
 		view.name = "View"

@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	_test_abandon()
 	_test_resume_fresh()
 	_test_retry_saves()
+	_test_rematch()
 	_test_tagged_record()
 	_test_choose_drop()
 	_test_insert_split_ops()
@@ -239,6 +240,46 @@ func _test_retry_saves() -> void:
 	var record := RunRecord.read(records_dir.path_join(_finished()[0]))
 	var replayed := RunRecord.replay(record)
 	_check(replayed.ok, "重来之后退出再进来的一局能重演：%s" % replayed)
+	_clean()
+
+
+## 再战记进对局记录（流程的操作，写 current.json），重演对得上；"接着打"把再战扣掉的生命、之后用掉的重来次数照记上，
+## 接出来的一局打完，它的记录也能重演
+func _test_rematch() -> void:
+	_groups += 1
+	_clean()
+	var run := AdventureRun.start(45)
+	var bot := RunBot.new(run.player)
+	while not run.final_round():
+		bot.play(run)
+		run.debug_win()
+	bot.play(run)
+	run.battle()
+	_check(run.fight.result != "win", "机器人打不过首领（换个种子）")
+	var life := run.player.life
+	_check(life > 1, "最后一个回合生命大于 1")
+	run.rematch()
+	var saved: Dictionary = RunRecord.read(RunRecord.current_path()).rounds[-1]
+	_same([run.player.life, saved.ops[-1].op], [life - 1, "rematch"], "再战扣 1 点生命，写 current.json")
+	run.battle()
+	run.retry()
+	RunRecord.abandon()
+	AdventureRun.current = null
+	var path: String = records_dir.path_join(_finished()[0])
+	var record := RunRecord.read(path)
+	var replayed := RunRecord.replay(record)
+	_check(replayed.ok, "带再战的记录能重演：%s" % replayed)
+	var last: Dictionary = record.rounds[-1]
+	_same([RunRecord.rematches_in(last), RunRecord.retries_in(last)], [1, 1], "这一回合再战 1 次，之后重来 1 次")
+	run = AdventureRun.start_from(record, last, path.get_file(), true)
+	_same([run.player.life, run.retries_used, run.picked, run.snapshot.player.life, run.snapshot.retries_used], [life - 1, 1, 0, life - 1, 1],
+		"接着打：再战扣掉的生命、之后用掉的次数照记上（存档点也是）")
+	run.battle()
+	run.settle()
+	_same(run.end, "stop", "止步")
+	var finished := RunRecord.read(RunRecord.last_path)
+	replayed = RunRecord.replay(finished)
+	_check(replayed.ok, "接出来的一局的记录能重演：%s" % replayed)
 	_clean()
 
 

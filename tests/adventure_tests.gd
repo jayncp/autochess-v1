@@ -47,6 +47,7 @@ func run() -> Array[String]:
 	_test_save_file()
 	_test_diamonds()  # 写进度存档：放在核对这一档战绩的 _test_save_file 后面
 	_test_retry_limit()  # 同上
+	_test_boss()
 	_test_lenient_load()
 	_test_whole_runs()
 	RunSave.clear()
@@ -430,7 +431,7 @@ func _test_draw_foes() -> void:
 		run.pick_opponent(0)
 		run.battle()
 		run.settle()
-	_same(seen.size(), 8, "4 个回合 8 个对手")
+	_same(seen.size(), 7, "4 个回合 7 个对手（最后一个回合只有首领）")
 	_same(run.used, seen, "出现过的都记下")
 
 
@@ -538,10 +539,10 @@ func _test_settle() -> void:
 	_same(run.fight.result, "draw", "平局")
 	out = run.settle()
 	_same([_types(out.events)[0], _types(out.events)[1], run.player.life, run.results], ["result", "round", 2, ["win", "draw"]], "平了不扣生命、没有卡包")
-	# 最后一个回合输了：止步，不扣生命
+	# 最后一个回合（首领）输了：止步，不扣生命
 	state = run.player
 	_field(state, ["tiger"])
-	run.pick_opponent(1)
+	run.pick_opponent(0)
 	run.battle()
 	_same(run.fight.result, "loss", "最后一个回合输了")
 	out = run.settle()
@@ -556,10 +557,12 @@ func _test_settle() -> void:
 		out = run.settle()
 	_same([run.end, run.player.life, run.player.turn, run.results], ["out", 0, 2, ["loss", "loss"]], "两条命输两次出局")
 	_same(out.events.filter(func(e): return e.type == "life"), [{"type": "life", "change": -1, "life": 0}], "扣 1 点生命")
-	# 打赢最后一个回合：通关
+	# 打赢最后一个回合：通关（首领换成打得过的）
 	run = _run(10, _rules(2, 2))
 	for i in 2:
 		_field(run.player, ["erlang"])
+		if run.final_round():
+			run.foes[0].code = "soldier"
 		run.pick_opponent(0)
 		run.battle()
 		out = run.settle()
@@ -636,16 +639,16 @@ func _test_diamonds() -> void:
 	run.debug_win()
 	_same(SaveData.diamonds(), before, "没结束不加")
 	run.debug_win()
-	_same([run.end, SaveData.diamonds()], ["clear", before + 5], "通关时一次加进进度存档：第 2 回合 2 个、通关 3 个")
+	_same([run.end, SaveData.diamonds()], ["clear", before + 6], "通关时一次加进进度存档：第 2 回合 2 个、首领（照强对手）1 个、通关 3 个")
 	run = _run(34, _rules(3, 1))
 	for i in 3:
 		run.debug_win()
-	_same([run.end, SaveData.diamonds()], ["clear", before + 5], "不写存档的一局不加")
+	_same([run.end, SaveData.diamonds()], ["clear", before + 6], "不写存档的一局不加")
 	run = _run(35, _rules(4, 1), true)
 	run.debug_win()
 	run.debug_win()
 	run.debug_lose()
-	_same([run.end, SaveData.diamonds()], ["out", before + 7], "出局也加挣到的")
+	_same([run.end, SaveData.diamonds()], ["out", before + 8], "出局也加挣到的")
 	# 存档文件里带着挣到的钻石：读回来接着打完，只加一次
 	run = _run(36, _rules(3, 1), true)
 	run.debug_win()
@@ -655,7 +658,7 @@ func _test_diamonds() -> void:
 	var loaded := AdventureRun.from_dict(file.run, run.config)
 	loaded.persist = true
 	loaded.debug_win()
-	_same([loaded.end, SaveData.diamonds()], ["clear", before + 12], "读回来接着打完：第 2 回合 2 个、通关 3 个，只加一次")
+	_same([loaded.end, SaveData.diamonds()], ["clear", before + 14], "读回来接着打完：第 2 回合 2 个、首领 1 个、通关 3 个，只加一次")
 
 
 ## 重来：回到选定对手那一刻（阵容、金币、商店、随机数、手牌里没开的卡包都是那时的，之后的操作都没了）；
@@ -774,6 +777,61 @@ func _test_retry_limit() -> void:
 	RunSave.clear()
 
 
+## 最后一个回合只有一个首领：照强对手的目标分和抽法，看法同普通的，没有卡包和金币，打赢的钻石照强对手算（加上通关的）。
+## 输了、平了，生命大于 1 时可以再战：扣 1 点生命、重来的次数回满，回到选定对手那一刻（同重来这回合），存档；可以一直用到只剩 1 点生命；
+## 不是最后一个回合、赢了不能再战；止步（结算）不扣生命
+func _test_boss() -> void:
+	_groups += 1
+	RunSave.clear()
+	var rules := _rules(4, 3)
+	rules.share = {"weak": 1.0, "strong": 0.0}
+	var run := _run(31, rules, true)
+	_field(run.player, ["tiger"])
+	run.pick_opponent(1)
+	run.battle()
+	_same([run.can_rematch(), run.rematch().reason], ["not_final", "not_final"], "不是最后一个回合不能再战")
+	run.retry()
+	for i in 3:
+		run.debug_win()
+	_same([run.player.turn, run.round_mark(4), run.final_round()], [4, "final", true], "第 4 回合是最后一个")
+	var boss: Dictionary = run.foes[0]
+	_same([run.foes.size(), boss.boss, boss.strong, boss.pack, boss.gold, boss.kind, boss.view], [1, true, true, "", 0, "meta", "all"],
+		"最后一个回合只有一个首领，照强对手的比例抽（这里强的全是均衡的），没有卡包和金币")
+	# 小对手库里 3 分附近的均衡阵容不到 FEW_FOES 套，范围放宽到 2 分那一档
+	_check(absf(boss.rating - 3.0) <= 1.0 and boss.code in run.used, "首领按强对手的目标分抽：%s" % [boss])
+	_same([run.can_pick(1), run.pick_opponent(0).reason], ["invalid", ""], "只能选首领")
+	run.battle()
+	var life := run.player.life
+	var at_pick: Dictionary = _json(run.snapshot)
+	run.rewind()
+	run.battle()
+	_same([run.fight.result, run.retries_used, run.can_rematch()], ["loss", 1, ""], "输了，生命大于 1：能再战（不看重来的次数）")
+	var out := run.rematch()
+	at_pick.player.life = float(life - 1)
+	_same(_types(out.events), ["rematch", "life"], "再战记一条，扣生命")
+	_same([run.player.life, run.retries_used, run.retries_left(), run.fight, run.before_fight], [life - 1, 0, 4, {}, {}], "扣 1 点生命，次数回满")
+	_same([_json(run.to_dict()), _json(run.snapshot), JSON.parse_string(FileAccess.get_file_as_string(RunSave.path)).run],
+		[at_pick, at_pick, at_pick], "回到选定对手那一刻（少 1 点生命），存档")
+	run.battle()
+	run.retry()
+	_same([run.player.life, run.retries_used], [life - 1, 1], "再战之后重来，扣掉的生命退不回去")
+	run.battle()
+	run.rematch()
+	_same(run.player.life, 1, "再战到只剩 1 点生命")
+	run.battle()
+	_same([run.can_rematch(), run.rematch().reason], ["low_life", "low_life"], "只剩 1 点生命不能再战")
+	var copy := AdventureRun.from_dict(_json(run.snapshot), run.config)
+	copy.battle()
+	copy.fight.result = "win"
+	var gems: Dictionary = copy.diamonds.duplicate()
+	copy.settle()
+	_same([copy.end, copy.diamonds.strong - gems.strong, copy.diamonds.clear], ["clear", 1, 3], "打赢首领：通关，钻石照强对手算")
+	run.persist = false  # 结束时不往进度存档里加钻石
+	var settled := run.settle()
+	_same([run.end, run.player.life, _types(settled.events).has("life")], ["stop", 1, false], "止步：不扣生命，这一局结束")
+	RunSave.clear()
+
+
 ## 存档点：进入回合、选定对手各存一次（snapshot），经过 JSON 读回来接着打，结果逐项相同；开战、开卡包不存
 func _test_save_points() -> void:
 	_groups += 1
@@ -839,7 +897,7 @@ func _test_save_file() -> void:
 	# 一局结束删掉存档
 	run = _run(14, _rules(1, 1), true)
 	_field(run.player, ["tiger"])
-	run.pick_opponent(1)
+	run.pick_opponent(0)
 	run.battle()
 	_check(RunSave.exists(), "打完还没结算时存档还在")
 	run.settle()

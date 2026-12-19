@@ -206,9 +206,8 @@ func _print_foes() -> void:
 		run.talent_shift()])
 	for i in run.foes.size():
 		var foe: Dictionary = run.foes[i]
-		var reward := "精英的奖励" if foe.get("elite", "") else Common.name_of(foe.pack) + ("、%d 金币" % foe.gold if foe.gold else "")
 		print("    %s · %.2f 分 · %s%s · 赢了给 %s：%s" % [Common.foe_kind(foe), foe.rating, Common.KINDS[foe.kind], Common.view_note(foe),
-			reward, LineupCode.write(AdventureRun.lineup_of(foe.code))])
+			Common.foe_reward(foe), LineupCode.write(AdventureRun.lineup_of(foe.code))])
 
 
 func _print_board() -> void:

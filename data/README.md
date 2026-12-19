@@ -139,7 +139,7 @@
 | `talent_comp` | 天赋的补偿：拿到的天赋星数比平均多一星，对手的目标分加多少（这个回合选的天赋从下一个回合起算）；现在是 0（关掉） |
 | `mask` | 对手的信息：每个对手从这几种看法里随机一种（只有一种时都是它）：`all` 全部、`half` 前一半、`equip` 装备未知、`order` 顺序未知（`AdventureRun.VIEWS`） |
 | `diamonds` | 钻石（`docs/design/adventure.md` 第 11 节），三档共用：`progress` 活着过了第几回合（结算之后进到下一回合，输了没出局也算；键是回合，写成字符串）给几个、`strong` 打赢一个强对手给几个、`elite` 打赢一个精英给几个（不另算强对手）、`clear` 各难度通关给几个；`RunConfig.load_adventure` 把 `clear` 换成这一档的数 |
-| `rounds` | 20 项，三档共用，第几回合：`weak`、`strong` 弱、强对手的目标强度分；`gold` 赢了强对手另给的金币（弱的不给）；`talent` 有没有天赋；`event` 特殊事件（`docs/design/adventure.md` 第 7 节）：没有是 `{}`，有是 `{count: 摆出几个事件, elite_plus: 在这一回合办了精英，下一回合的精英比那一回合的强对手高几分}`，现在是第 5、9、13、15 回合各两个、高 0.3 分；`packs` 弱的、强的对手赢了给的卡包，各写几种（效果牌的 id 或分组），进入回合时各抽一种（强的尽量和弱的不一样）。`weak`、`strong`、`gold` 由 `just balance trial export --rounds` 从定下来的曲线写进来，试玩后可以直接改（改了重跑 `just balance trial export` 更新对手库） |
+| `rounds` | 20 项，三档共用，第几回合：`weak`、`strong` 弱、强对手的目标强度分；`gold` 赢了强对手另给的金币（弱的不给）；`talent` 有没有天赋；`event` 特殊事件（`docs/design/adventure.md` 第 7 节）：没有是 `{}`，有是 `{count: 摆出几个事件, elite_plus: 在这一回合办了精英，下一回合的精英比那一回合的强对手高几分}`，现在是第 5、9、13、15 回合各两个、高 0.3 分；`packs` 弱的、强的对手赢了给的卡包，各写几种（效果牌的 id 或分组），进入回合时各抽一种（强的尽量和弱的不一样）。最后一个回合只有首领（照 `strong` 抽），这一项的 `weak`、`gold`、`packs` 不用。`weak`、`strong`、`gold` 由 `just balance trial export --rounds` 从定下来的曲线写进来，试玩后可以直接改（改了重跑 `just balance trial export` 更新对手库） |
 
 ## items.json
 

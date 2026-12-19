@@ -18,7 +18,7 @@ extends RefCounted
 ## 构造出来的（RunBuild）文件头的 built 是脚本的名字。
 ##
 ## 正在打的一局在 <dir>/current.json，和 run.json 同一个时机写（进入回合、选定天赋、选定事件、事件办完或放弃、选定对手、开战、
-## 两种重来（用掉的次数））。
+## 两种重来（用掉的次数）、再战）。
 ## 存档点的那一笔带 save（AdventureRun.is_save_point）。退出再进来接着记，先记一笔 resume（读回最近的存档点：回合开始、
 ## 带 save 的那一笔或选定对手那一刻）。一局结束（out、clear、stop）或放弃（abandon：开了新的一局）时写成
 ## <dir>/<结束的时间>-<结果>.json.gz，留最近 LIMIT 局，更早的删掉。标记了"留着"的文件名结尾加 -keep（set_kept 改名；
@@ -261,9 +261,21 @@ static func redo_ops(round: Dictionary) -> Array:
 	return ops
 
 
-## 一个回合重来（调整阵容、重来这回合）一共几次："接着打"把用掉的次数照记上（重做的 redo_ops 里没有被退回去的那几场）
+## 一个回合最后一次再战之后重来（调整阵容、重来这回合）了几次（再战让次数回满）："接着打"把用掉的次数照记上
+## （重做的 redo_ops 里没有被退回去的那几场）
 static func retries_in(round: Dictionary) -> int:
-	return round.ops.filter(func(entry): return entry.op in ["retry", "rewind"]).size()
+	var count := 0
+	for entry in round.ops:
+		if entry.op == "rematch":
+			count = 0
+		elif entry.op in ["retry", "rewind"]:
+			count += 1
+	return count
+
+
+## 一个回合再战了几次（每次扣 1 点生命）："接着打"把扣掉的生命照记上
+static func rematches_in(round: Dictionary) -> int:
+	return round.ops.filter(func(entry): return entry.op == "rematch").size()
 
 
 ## "接着打"重做得下去：在一个不存档、不记录的局里从这个回合的 start 把 redo_ops 试一遍，每一步都做成（数据变了做不下去时是 false）
@@ -326,7 +338,7 @@ static func fingerprints(record: Dictionary) -> Array:
 	return found
 
 
-## 一个回合里最后算数的操作：去掉被退回去的（重来退回选定对手那一刻，调整阵容退回开战前，
+## 一个回合里最后算数的操作：去掉被退回去的（重来、再战退回选定对手那一刻，调整阵容退回开战前，
 ## 读档退回最近的存档点：回合开始、带 save 的那一笔（选定天赋、选定事件、事件办完这类，AdventureRun.is_save_point）或选定对手）
 static func effective(ops: Array) -> Array:
 	var kept := []
@@ -335,7 +347,7 @@ static func effective(ops: Array) -> Array:
 	var at_battle := 0
 	for entry in ops:
 		match entry.op:
-			"retry":
+			"retry", "rematch":
 				kept.resize(at_pick)
 				at_save = at_pick
 			"resume":
@@ -429,6 +441,8 @@ func _on_op(op: String, args: Array, events: Array) -> void:
 			_save()
 		"rewind":
 			round.rewinds += 1
+			_save()
+		"rematch":
 			_save()
 		"settle":
 			round.result = run.results[-1]
