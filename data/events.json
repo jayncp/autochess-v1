@@ -1,13 +1,13 @@
 [
 {"id": "supply", "steps": 1, "skip": true, "options": [
-  {"id": "packs", "effects": [{"do": "pack", "count": 2, "packs": {"by_turn": [[1, ["race_low", "equip_low"]], [9, ["star_3"]], [13, ["race_high", "star_4"]]]}}]},
+  {"id": "character", "effects": [{"do": "card", "count": 3, "odds": 0, "filter": {"type": "character"}}]},
   {"id": "life", "effects": [{"do": "life", "amount": 1}]},
-  {"id": "refresh", "effects": [{"do": "free_refreshes", "amount": 15}]},
-  {"id": "xp", "effects": [{"do": "xp", "amount": 15}]},
-  {"id": "equip", "effects": [{"do": "card", "filter": {"type": "equipment"}, "star": {"by_turn": [[1, [3, 4]], [9, 4], [13, 5]]}}]}
+  {"id": "refresh", "effects": [{"do": "free_refreshes", "amount": 5}]},
+  {"id": "xp", "effects": [{"do": "xp", "amount": 8}]},
+  {"id": "equip", "effects": [{"do": "card", "count": 3, "odds": 0, "filter": {"type": "equipment"}}]}
 ]},
-{"id": "copy", "steps": 1, "skip": true, "target": {"type": ["character", "equipment"]}, "price": [2, 3, 5, 6, 8], "act": {"do": "copy"}},
-{"id": "training", "steps": 1, "skip": true, "target": {"type": "character"}, "price": 5, "options": [
+{"id": "copy", "steps": 1, "skip": true, "target": {"type": ["character", "equipment"]}, "price": [1, 3, 6, 10, 15], "act": {"do": "copy"}},
+{"id": "training", "steps": 1, "skip": true, "target": {"type": "character"}, "price": 7, "options": [
   {"id": "strength", "act": {"do": "tags", "tags": [{"kind": "strength", "amount": 15}]}},
   {"id": "skills", "act": {"do": "tags", "tags": [{"kind": "skills", "amount": 2}]}},
   {"id": "timing", "act": {"do": "random_timing"}}

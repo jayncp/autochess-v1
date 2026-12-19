@@ -300,6 +300,7 @@ ui.event.chosen,选过的事件
 ui.event.skipped,（放弃）
 ui.event.next,下一个事件会摆出：%s
 ui.event.fx.card,%s★ %s
+ui.event.fx.by_level,按等级的%s
 ui.event.fx.character,角色
 ui.event.fx.equipment,装备
 ui.event.fx.gold,%d 金币
