@@ -184,6 +184,14 @@ func _test_event_details() -> void:
 	var by_mirror := "on_enemy_resolve_gain_all"
 	if gains != [["1-0", "1-0", by_mirror, 0], ["1-0", "1-1", by_mirror, 0], ["1-0", "1-0", by_mirror, 1], ["1-0", "1-1", by_mirror, 1]]:
 		failures.append("[unit-events] 镜子的加成应是每一下己方全体各一条，实际 %s" % [gains])
+	# 致命：带 lethal，amount、sturdy、dealt 都是 0，战斗力不变（坚固、减半不管它）；被庇护挡下时 shelter 为真
+	var clash: Dictionary = events.call("rule-lethal-sturdy").filter(func(e): return e.type == "clash")[0]
+	var hit: Dictionary = clash.effects[1]
+	if [clash.attacks, hit.unit, hit.by, hit.get("lethal"), hit.amount, hit.sturdy, hit.dealt, hit.shelter, hit.strength] != [[2, 9999], "2-0", "1-0", true, 0, 0, 0, false, 9999]:
+		failures.append("[unit-events] 致命对撞应记 lethal、0 点、战斗力不变，实际 %s %s" % [clash.attacks, hit])
+	var blocked: Dictionary = events.call("rule-execute-shelter").filter(func(e): return e.type == "special" and e.skill == "execute")[0].effects[0]
+	if [blocked.get("lethal"), blocked.shelter, blocked.dealt] != [true, true, 0]:
+		failures.append("[unit-events] 被庇护挡下的致命伤害应记 lethal、shelter，实际 %s" % [blocked])
 	# 致命伤害打在免疫致命的单位上：0 点，带 immune；战前减半的伤害带 halved
 	var immune: Dictionary = events.call("rule-execute-immune").filter(func(e): return e.type == "special" and e.skill == "execute")[0].effects[0]
 	if [immune.amount, immune.dealt, immune.get("immune")] != [0, 0, true]:

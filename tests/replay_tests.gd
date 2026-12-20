@@ -35,6 +35,8 @@ func run_all() -> void:
 		# 触发时造成伤害：二郎真君自己交战时振奋，别人入场振奋也打；被庇护挡下的一下
 		["trigger-damage", [["angel", ""], ["erlang", ""]], [["paladin", ""], ["tiger", ""], ["soldier", ""]], -1,
 			["on_trigger_damage", "on_trigger_damage@shelter"]],
+		# 致命：眼镜王蛇入场击杀将军，将军同一个时点里集结加了战斗力也不复活（卡面显示 0）；之后对撞击杀士兵
+		["lethal", [["king_cobra", ""]], [["general", ""], ["soldier", ""]], -1, ["execute", "killed-buff", "lethal"]],
 		# 财富：战前、入场、交战三种时机，角色和装备都有
 		["wealth", [["mimic", ""], ["golden_elf", "clover"], ["leopard", "necklace"]], [["soldier", "ring"], ["tiger", ""], ["fortune_god", ""]], -1,
 			["wealth"]],
@@ -75,6 +77,7 @@ func run_all() -> void:
 ## 事件日志里出现了哪些新机制（回放检查用来确认阵容覆盖到）
 func _event_marks(events: Array) -> Array:
 	var marks := {}
+	var killed := {}
 	for e in events:
 		marks[e.type] = true
 		for f in e.get("effects", []):
@@ -93,10 +96,18 @@ func _event_marks(events: Array) -> Array:
 					marks[f.source + "@shelter"] = true
 			if f.has("halved"):
 				marks["halved"] = true
+		# 致命：对撞击杀；被击杀之后同一个时点里又加了战斗力
+		for f in e.get("effects", []):
+			if f.get("lethal", false) and not f.shelter:
+				killed[f.unit] = true
+				if e.type == "clash":
+					marks["lethal"] = true
+			elif f.kind == "buff" and killed.has(f.unit):
+				marks["killed-buff"] = true
 		if e.type == "clash":
 			for k in 2:
 				var attacker: Dictionary = _unit_info(events, e.effects[1 - k].by)
-				if attacker.special_skills.has("lethal") and e.attacks[k] != BattleSim.LETHAL_ATTACK:
+				if attacker.special_skills.has("lethal") and not e.effects[1 - k].get("lethal", false):
 					marks["immune"] = true
 		# 觉醒牌：一个持有者带来的第二次多结算、第三轮；一下清除、获得了三位（前三位、下三位）
 		for f in e.get("effects", []):

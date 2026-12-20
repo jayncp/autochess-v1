@@ -96,5 +96,8 @@
 {"id": "t_lily_three", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 10, "timing_1": ["pre_battle"], "special_skills": {"grant": {"timings": ["pre_battle"], "target": "next_three", "skill": "lethal", "amount": null}}},
 {"id": "t_medusa_three", "no": 0, "type": "character", "star": 5, "races": ["beast", "nature"], "strength": 18, "timing_1": ["on_engage"], "skills_1": {"rage": 3}, "special_skills": {"clear_skills": {"timings": ["on_enter"], "target": "enemy_first_three"}}},
 {"id": "t_erlang", "no": 0, "type": "character", "star": 5, "races": ["divine"], "strength": 10, "timing_1": ["on_enter"], "skills_1": {"inspire": 1, "corrode": 3}, "special_skills": {"on_trigger_damage": {"skill": "inspire", "amount": 5}}},
-{"id": "t_inspire_fan", "no": 0, "type": "character", "star": 3, "races": ["divine"], "strength": 6, "special_skills": {"on_trigger_damage": {"skill": "inspire", "amount": 5}}}
+{"id": "t_inspire_fan", "no": 0, "type": "character", "star": 3, "races": ["divine"], "strength": 6, "special_skills": {"on_trigger_damage": {"skill": "inspire", "amount": 5}}},
+{"id": "t_titan", "no": 0, "type": "character", "star": 5, "races": ["beast"], "strength": 20000},
+{"id": "t_bulwark", "no": 0, "type": "character", "star": 5, "races": ["human"], "strength": 9999, "special_skills": {"sturdy": 4, "halve_pre_battle_damage": null}},
+{"id": "t_pre_executioner", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 3, "timing_1": ["pre_battle"], "special_skills": {"execute": {"timings": ["pre_battle"]}}}
 ]

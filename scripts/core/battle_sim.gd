@@ -17,7 +17,7 @@ extends RefCounted
 ##   （带来两轮的持有者在第 2、3 轮都是来源）
 ## - special：特殊技能的一步里的一个技能（如神佑、唤醒）。skill 为技能，effects 为效果
 ## - beat：一拍。skill 为技能，effects 为这一拍的全部效果（含被动的效果）；woken 为真表示是被唤醒那一组的拍
-## - clash：attacks 为双方攻击值（致命为 LETHAL_ATTACK），effects 为双方受到的伤害
+## - clash：attacks 为双方攻击值（各自的战斗力），effects 为双方受到的伤害（致命的一下见下面的 lethal）
 ## - assist：协战，同一位置的双方持有者一个事件，从第 2 位往后。effects 为伤害
 ## - backlash：effects 为反噬伤害
 ## - death：units 为阵亡单位
@@ -27,7 +27,9 @@ extends RefCounted
 ##              source（clash/corrode/annihilate/assist/backlash，或造成伤害的特殊技能的 id，如 on_trigger_damage）, amount, sturdy,
 ##              shelter（是否被庇护挡下）, dealt, strength,
 ##              有结算加成（on_resolve_bonus）时还有 boosts（加成来自哪些单位）；减半生效时有 halved；
-##              致命伤害（execute）打在免疫致命的单位上时 amount 是 0，带 immune}；
+##              致命伤害（execute）打在免疫致命的单位上时 amount 是 0，带 immune；
+##              致命的一下（对撞的致命、致命伤害，kill）带 lethal，amount、sturdy、dealt 都是 0、战斗力不变，
+##              shelter 为假就是击杀：这个单位判死时一定阵亡}；
 ##       wealth {source, unit, amount}（财富：带时机的特殊技能，不改战力，数值记进结果的 wealth）；awaken {source, unit}（unit 是被唤醒的单位）；
 ##       grant {source, unit, skill, amount, value}（获得技能或词条，value 是获得后的数值，如神佑给的庇护层数；致命这类没有数值的是 null）；
 ##       copy {source, unit, from, skills}（unit 额外获得一份 from 的基础技能，skills 是获得之后 unit 的基础技能；获得两份时也只有一个效果）；
@@ -37,9 +39,7 @@ extends RefCounted
 ##       带来两次的持有者，两次的 again_by 都是它）
 
 ## 事件日志的版本，规则或事件格式变化时加一，供以后的重播判断版本是否一致
-const VERSION := 13
-## 致命的攻击值
-const LETHAL_ATTACK := 10000
+const VERSION := 14
 ## 平局：连续多少次交战无人阵亡
 const NO_DEATH_ENGAGES := 20
 ## 一个时点里特殊技能的步骤（battle-rules.md 4.1）：记 → 增 → 删 → 改 → 加 → 减 → 醒 → 财，之后才是基础技能。
@@ -81,6 +81,8 @@ class Unit:
 	var doubled := false
 	var done_pre_battle := false
 	var done_entering := false
+	## 被致命击杀（kill）：战斗力不变，这个时点剩下的步骤里照常行动，判死时一定阵亡
+	var killed := false
 
 	func _init(side_: int, index_: int, card_id_: String, equip_id_: String, tags: Array, equip_tags: Array) -> void:
 		uid = "%d-%d" % [side_, index_]
@@ -105,6 +107,10 @@ class Unit:
 
 	func acts_at(timing: String) -> bool:
 		return timing in acting_timings
+
+	## 判死时会不会阵亡：战斗力 ≤0，或者被击杀了
+	func dying() -> bool:
+		return killed or strength <= 0
 
 	func describe() -> Dictionary:
 		return {"uid": uid, "card_id": card_id, "equip_id": equip_id, "strength": strength, "timings": timings,
@@ -213,15 +219,18 @@ func engage_step() -> void:
 	var actors := fronts.filter(func(u): return u.acts_at("on_engage"))
 	events.append({"type": "engage", "units": fronts.map(func(u): return u.uid), "actors": actors.map(func(u): return u.uid)})
 	resolve_timing(actors, "on_engage")
-	if fronts[0].strength <= 0 or fronts[1].strength <= 0:
+	if fronts[0].dying() or fronts[1].dying():
 		return
-	# 致命：攻击视为无穷大；对方免疫致命时按普通对撞算
-	var attacks := []
+	# 致命：没被庇护挡下就击杀对方；对方免疫致命时按普通对撞算。攻击值在双方受到伤害之前取
+	var attacks: Array = fronts.map(func(u): return u.strength)
+	var effects := []
 	for k in 2:
-		var lethal: bool = fronts[k].special_skills.has("lethal") and not fronts[1 - k].special_skills.has("immune_lethal")
-		attacks.append(LETHAL_ATTACK if lethal else fronts[k].strength)
-	events.append({"type": "clash", "attacks": attacks,
-		"effects": [damage(fronts[0], attacks[1], "clash", fronts[1]), damage(fronts[1], attacks[0], "clash", fronts[0])]})
+		var attacker: Unit = fronts[1 - k]
+		if attacker.special_skills.has("lethal") and not fronts[k].special_skills.has("immune_lethal"):
+			effects.append(kill(fronts[k], "clash", attacker))
+		else:
+			effects.append(damage(fronts[k], attacks[1 - k], "clash", attacker))
+	events.append({"type": "clash", "attacks": attacks, "effects": effects})
 	if _holders[1].has("assist") or _holders[2].has("assist"):
 		assist(fronts)
 	var backlash := []
@@ -464,7 +473,7 @@ func apply_special(u: Unit, skill: String, params: Dictionary, woken: Array) -> 
 			var record: Array = _record(u, skill)
 			return [damage(record[0], record[1], skill, u)] if record[0] else []
 		"execute":
-			# 致命伤害：庇护能挡（消耗一层）；对免疫致命的单位是 0 点，不消耗庇护
+			# 致命伤害：庇护能挡（消耗一层），没挡下就击杀；对免疫致命的单位是 0 点，不消耗庇护
 			var target = _record(u, skill)
 			if target == null:
 				return []
@@ -472,7 +481,7 @@ func apply_special(u: Unit, skill: String, params: Dictionary, woken: Array) -> 
 				var hit := damage(target, 0, skill, u)
 				hit.immune = true
 				return [hit]
-			return [damage(target, LETHAL_ATTACK, skill, u)]
+			return [kill(target, skill, u)]
 		"awaken":
 			var next := next_unit(u)
 			if next == null:
@@ -629,9 +638,7 @@ func damage(target: Unit, amount: int, source: String, by: Unit) -> Dictionary:
 	var dealt := 0
 	var halved := false
 	if sheltered:
-		target.special_skills.shelter -= 1
-		if target.special_skills.shelter <= 0:
-			target.special_skills.erase("shelter")
+		_consume_shelter(target)
 	else:
 		sturdy = target.special_skills.get("sturdy", 0)
 		dealt = maxi(0, amount - sturdy)
@@ -648,16 +655,35 @@ func damage(target: Unit, amount: int, source: String, by: Unit) -> Dictionary:
 	return hit
 
 
-## 判死：一次性移除双方所有战力 ≤0 的单位，返回是否有人阵亡
+## 致命（对撞的致命、致命伤害）：有庇护就挡下、消耗一层，别的什么都不发生；没挡下就击杀（killed），
+## 不吃坚固和减半、不改战斗力，这个时点剩下的步骤里照常行动，判死时一定阵亡（battle-rules.md 第 5 节）
+func kill(target: Unit, source: String, by: Unit) -> Dictionary:
+	var sheltered: bool = target.special_skills.has("shelter")
+	if sheltered:
+		_consume_shelter(target)
+	else:
+		target.killed = true
+	return {"kind": "damage", "unit": target.uid, "by": by.uid, "source": source, "amount": 0,
+		"sturdy": 0, "shelter": sheltered, "dealt": 0, "strength": target.strength, "lethal": true}
+
+
+## 庇护消耗一层，用完就移除
+func _consume_shelter(target: Unit) -> void:
+	target.special_skills.shelter -= 1
+	if target.special_skills.shelter <= 0:
+		target.special_skills.erase("shelter")
+
+
+## 判死：一次性移除双方所有战力 ≤0 和被击杀的单位，返回是否有人阵亡
 func settle_death() -> bool:
 	var dead := []
 	for side in [1, 2]:
 		var count := dead.size()
 		for u in fields[side]:
-			if u.strength <= 0:
+			if u.dying():
 				dead.append(u.uid)
 		if dead.size() > count:
-			fields[side] = fields[side].filter(func(u): return u.strength > 0)
+			fields[side] = fields[side].filter(func(u): return not u.dying())
 			_index_holders(side)
 	if dead.is_empty():
 		return false

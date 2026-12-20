@@ -93,6 +93,7 @@ var _cards := {}  # uid -> 卡牌节点
 var _base := {}  # uid -> 当前基础技能（集结的光点从带集结值的队友飞来；战斗中会获得、清除、改数值）
 var _specials := {}  # uid -> 当前特殊技能（庇护会被消耗，也会获得）
 var _special_sources := {}  # uid -> 特殊技能来自哪张卡（描述型效果的飘字用它的名字）
+var _killed := {}  # 被致命击杀的 uid（判死时一定阵亡）：卡面的战斗力从那一下起显示 0
 var _tweens: Array[Tween] = []
 
 
@@ -589,7 +590,8 @@ func play_clash(e: Dictionary, unit_cards: Array) -> void:
 		return
 	var lethal := false
 	for k in 2:
-		if e.attacks[k] == BattleSim.LETHAL_ATTACK:
+		# 第 k 方的这一下打在对方身上，是 effects[1 - k]；致命被庇护挡下也弹"致命"
+		if e.effects[1 - k].get("lethal", false):
 			_badge(unit_cards[k], FloatBadge.keyword("lethal"))
 			_light_special(unit_cards[k])
 			lethal = true
@@ -722,7 +724,7 @@ func _land(f: Dictionary, delay: float, trigger = null) -> void:
 			_damage(f)
 
 
-## 受到伤害：庇护挡下 → 保护罩亮一圈（还有层数）或碎开（用完），只弹庇护；
+## 受到伤害：庇护挡下 → 保护罩亮一圈（还有层数）或碎开（用完），只弹庇护（致命也一样）；致命命中 → 弹 −∞，记下击杀；
 ## 坚固 → 金属光、弹坚固，减完还有伤害再弹实际扣的数值；战前减半同样先弹卡名再弹数值；否则直接弹数值，卡泛红抖动
 func _damage(f: Dictionary) -> void:
 	var card = _cards[f.unit]
@@ -738,6 +740,15 @@ func _damage(f: Dictionary) -> void:
 		_badge(card, FloatBadge.keyword("shelter"))
 		_light_special(card)
 		apply_effect(f)
+		return
+	if f.get("lethal", false):
+		# 致命命中（对撞的致命、致命伤害）：击杀，弹 −∞，卡面的战斗力从这里起显示 0；致命伤害和致命对撞一样重震一下
+		_killed[f.unit] = true
+		_badge(card, FloatBadge.clash(-INF))
+		apply_effect(f)
+		_hurt(card)
+		if f.source != "clash" and _detail() > 0:
+			_fx.shake(14.0 * _ui.card_scale, 0.22)
 		return
 	if f.sturdy > 0:
 		_spawn(FxEffect.Kind.STEEL, 0.45, {to = card})
@@ -760,21 +771,16 @@ func _damage(f: Dictionary) -> void:
 	apply_effect(f)
 	if f.dealt > 0:
 		_hurt(card)
-		# 致命伤害命中：和致命对撞一样重震一下
-		if f.source == "execute" and _detail() > 0:
-			_fx.shake(14.0 * _ui.card_scale, 0.22)
 
 
-## 伤害的飘字：交战是大号数字（致命命中是 −∞），反噬、协战是词条，腐蚀、湮灭是基础技能；没有造成伤害就不带数值
+## 伤害的飘字：交战是大号数字，反噬、协战是词条，腐蚀、湮灭是基础技能；没有造成伤害就不带数值（致命命中的 −∞ 在 _damage 里）
 func _damage_badge(f: Dictionary) -> FloatBadge:
 	var change = -f.dealt if f.dealt > 0 else null
 	match f.source:
 		"clash":
-			return FloatBadge.clash(-INF if f.amount >= BattleSim.LETHAL_ATTACK else -f.dealt)
+			return FloatBadge.clash(-f.dealt)
 		"backlash", "assist":
 			return FloatBadge.keyword(f.source, change)
-	if f.source == "execute":
-		return FloatBadge.clash(-INF) if f.dealt > 0 else FloatBadge.card_name(_special_sources[f.by], null)
 	if f.source in CardDB.DESCRIPTIVE_SPECIALS:
 		return FloatBadge.card_name(_special_sources[f.by], change)
 	return FloatBadge.skill(f.source, change)
@@ -864,17 +870,12 @@ func apply_effect(f: Dictionary) -> void:
 		return  # 跳过后最终局面已经摆好
 	var card = _cards[f.unit]
 	var before: int = card.face.live.strength
-	card.face.set_strength(_shown_strength(f.strength))
+	card.face.set_strength(0 if _killed.has(f.unit) else f.strength)
 	if card.face.live.strength != before and _detail() > 0:
 		card.face.pulse_strength(card.face.live.strength > before, 0.45 / battle_speed)
 	if f.kind == "damage" and f.shelter:
 		_consume_shelter(f.unit)
 		card.face.set_specials(_specials[f.unit])
-
-
-## 卡面上显示的战斗力：致命命中后是一个很大的负数（攻击按 LETHAL_ATTACK 算），显示成 0
-func _shown_strength(value: int) -> int:
-	return 0 if value <= -BattleSim.LETHAL_ATTACK / 4 else value
 
 
 ## 庇护消耗一层，用完就去掉（和 BattleSim.damage 一致）

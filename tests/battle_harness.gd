@@ -60,10 +60,12 @@ static func outcome(result: Dictionary) -> Dictionary:
 
 
 ## 事件自洽：从 start 的初始战力出发，按每个效果的增减推演，
-## 中途记录的战力、判死和最终结果都要对得上。返回第一处不一致，没有则返回空字符串
+## 中途记录的战力、判死和最终结果都要对得上；致命没被庇护挡下（lethal）的单位判死时一定阵亡。
+## 返回第一处不一致，没有则返回空字符串
 static func check_events(result: Dictionary) -> String:
 	var events: Array = result.events
 	var strength := {}
+	var killed := {}
 	var alive := {1: [], 2: []}
 	for side in [1, 2]:
 		for u in events[0]["p%d" % side]:
@@ -80,10 +82,12 @@ static func check_events(result: Dictionary) -> String:
 			strength[f.unit] += f.amount if f.kind == "buff" else -f.dealt
 			if strength[f.unit] != f.strength:
 				return "%s 的战力推演为 %d，事件记录为 %d" % [f.unit, strength[f.unit], f.strength]
+			if f.get("lethal", false) and not f.shelter:
+				killed[f.unit] = true
 		if e.type == "death":
 			for side in [1, 2]:
-				var dead: Array = alive[side].filter(func(uid): return strength[uid] <= 0)
-				alive[side] = alive[side].filter(func(uid): return strength[uid] > 0)
+				var dead: Array = alive[side].filter(func(uid): return strength[uid] <= 0 or killed.has(uid))
+				alive[side] = alive[side].filter(func(uid): return uid not in dead)
 				for uid in dead:
 					if uid not in e.units:
 						return "%s 战力 ≤0 但没有阵亡" % uid
