@@ -783,8 +783,6 @@ GAME = DATA.parents[1] / "data"
 """游戏的数据目录：回合表 adventure.json、对手库 opponents.json"""
 KINDS = ("meta", "built")
 """对手池里的 kind 0、1 在游戏里的名字：均衡的、凑出来的"""
-STRONG_BONUS = 2
-"""游戏里强对手的金币是 STRONG_GOLD 的几倍（定曲线时的 --bonus）"""
 KEEP_EACH = 150
 """导出：每个目标分、每一类最多留几套"""
 SAME = 2
@@ -870,14 +868,13 @@ def export(args: argparse.Namespace) -> None:
     """导出游戏的对手库 data/opponents.json：对手池里只留回合表用得到的强度分附近的。
     每个目标分、每一类：先取上下 WIDTH 以内的（不到 FEW 套就翻倍），再留 KEEP_EACH 套：各个来源（池的 source：
     原有的均衡阵容、对局里的、变异的、各个主题）轮着取，角色完全一样的最多留 SAME 套；去掉重复，按强度分排。
-    --rounds：先把曲线（--curve）的强度分和强对手的金币写进回合表 data/adventure.json。"""
+    --rounds：先把曲线（--curve）的强度分写进回合表 data/adventure.json（强对手的金币、卡包以回合表为准，不写）。"""
     rules_path = GAME / "adventure.json"
     rules = json.loads(rules_path.read_text())
     if args.rounds:
         curve = json.loads(args.curve.read_text())
         for r, info in enumerate(rules["rounds"], 1):
             info["weak"], info["strong"] = curve["weak"][r - 1], curve["strong"][r - 1]
-            info["gold"] = upto(STRONG_GOLD, r) * STRONG_BONUS
         write_rules(rules_path, rules)
     found = json.loads(args.pool.read_text())
     source = found.get("source") or [KINDS[k] for k in found["kind"]]

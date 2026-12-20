@@ -3,7 +3,7 @@ extends Modal
 ## 选难度（docs/design/ui.md 6.10）：开新的一局之前的一步，单人模式的"开始""新的一局"、结算页的"再来一局"打开，盖在那一层上面；
 ## 关掉回到那里。标题"选择难度"，右上角叉，点框外关；手机和电脑同一个排法。
 ## 三块并排（RunConfig.difficulties 的先后），各写这一档的规则（docs/design/adventure.md 第 8 节）：难度的名字、生命（一颗颗心）、
-## 每回合重打几次、对手的信息（看法的图标和名字）、对手强不强，最下面是这一档的战绩（SaveData：通关几次 / 开了几局、最远到第几回合，没打过不写）。
+## 每回合重打几次（不限的写"重打不限次数"）、对手的信息（看法的图标和名字）、对手强不强，最下面是这一档的战绩（SaveData：通关几次 / 开了几局、最远到第几回合，没打过不写）。
 ## 点一块就是选它（不再确认），这一层关掉、发 chosen。锁着的（unlocked 为假）暗着，最下面换成锁和"通关上一档后解锁"，点了抖一下。
 
 signal chosen(difficulty: String)
@@ -62,7 +62,7 @@ func _tile(id: String) -> TilePanel:
 	column.add_theme_constant_override("separation", 16)
 	column.add_child(UiLabel.make(RecordList.difficulty_name(id), UiStyle.SERIF_HEAVY, 40, UiStyle.GOLD))
 	column.add_child(_hearts(int(rules.life)))
-	var retries := _text(tr("ui.difficulty.retries") % int(rules.retries))
+	var retries := _text(tr("ui.difficulty.retries_any") if rules.retries == null else tr("ui.difficulty.retries") % int(rules.retries))
 	retries.name = "Retries"
 	column.add_child(retries)
 	column.add_child(_views(rules.mask))

@@ -5,9 +5,10 @@ extends Control
 ## 上面一块概况：打到第几回合、胜场、回合进度（RoundTrack）、"分享"（PC 打开文件夹并选中这个文件，Android 调系统的分享）；
 ## 下面拿到的天赋（徽章和说明）；有不能重看的战斗时一句：战斗规则变了是"来自旧版本，不能重看战斗"，
 ## 有的回合里有现在没有的卡是"来自旧版本，灰着的战斗不能重看"。
-## 下面每个回合一行：回合数；选的对手（强弱的牌子、当时看不全的下面是看法的图标，阵容的头像是全部）和赢了给的卡包（没赢的淡）；我方开战时的阵容；结果；
+## 下面每个回合一行：回合数；选的对手（强弱的牌子、当时看不全的下面是看法的图标，阵容的头像是全部）和它的奖励
+## （卡包、强的另给的金币，精英是精英的图标，首领是王冠；结算时没拿到的淡，按 AdventureRun.payout_of）；我方开战时的阵容；结果；
 ## （头像点一下是这张牌带着装备、带着当时的加成的细看）
-## 调整阵容、重来这回合各几次（有才画）；这一回合拿到的天赋（有才画）；这一回合选的事件（图标，放弃了的淡；有才画）；
+## 调整阵容、重来这回合、再战各几次（RunRecord.redos，有才画）；这一回合拿到的天赋（有才画）；这一回合选的事件（图标，放弃了的淡；有才画）；
 ## （天赋、事件：PC 悬停、手机点一下弹出天赋的小牌子（同左下角牌子上悬停的）、事件卡（这个回合的数，不标当时选的选项），
 ## 移开、点别处、滚动时关掉）
 ## 开战时的金币、等级、生命；"看战斗"。精英的回合：牌子写"精英"，卡包的位置是精英的图标。
@@ -42,6 +43,7 @@ const BACK_ICON := preload("res://assets/ui/icons/back.png")
 const SHARE := preload("res://assets/ui/icons/share.png")
 const REWIND := preload("res://assets/ui/icons/back.png")
 const RETRY := preload("res://assets/ui/icons/refresh.png")
+const REMATCH := preload("res://assets/ui/icons/tier_elite.png")
 const PLAY := preload("res://assets/ui/icons/play.png")
 const DEBUG := preload("res://assets/ui/icons/debug.png")
 ## 调试的标记的颜色
@@ -301,7 +303,7 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 		foe_box.add_child(tier)
 		foe_box.add_child(_units(enemy))
 	line.add_child(foe_box)
-	# 赢了给的卡包和另给的金币（金币那一格的宽每行都留着，各列对齐）
+	# 对手的奖励和另给的金币（金币那一格的宽每行都留着，各列对齐）；结算时没拿到的淡
 	var reward := HBoxContainer.new()
 	reward.name = "Reward"
 	reward.mouse_filter = MOUSE_FILTER_IGNORE
@@ -309,10 +311,10 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 	reward.custom_minimum_size.x = 56 + 4 + Coin.amount_width(FoeRow.COIN[touch], "00", FoeRow.COIN_FONT[touch]) + 4
 	var pack := _icon(FoeRow.reward_texture(foe) if foe else null, 56)
 	pack.name = "Pack"
-	var won: bool = round.result == "win"
-	pack.modulate = Color.WHITE if won else Color(0.55, 0.55, 0.6, 0.55)
+	var pay := _paid(round, foe)
+	pack.modulate = Color.WHITE if pay.pack != "" or pay.reward or pay.end == "clear" else Color(0.55, 0.55, 0.6, 0.55)
 	reward.add_child(pack)
-	var gold := FoeRow.gold_tag(foe, not won) if foe else null
+	var gold := FoeRow.gold_tag(int(foe.gold), pay.gold == 0) if foe else null
 	if gold:
 		reward.add_child(gold)
 	line.add_child(reward)
@@ -343,13 +345,14 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 		mark.size = mark.custom_minimum_size
 		result.add_child(mark)
 	line.add_child(result)
-	# 调整阵容、重来这回合各几次（有才画）
+	# 调整阵容、重来这回合、再战各几次（有才画）
 	var again := HBoxContainer.new()
 	again.name = "Again"
 	again.mouse_filter = MOUSE_FILTER_IGNORE
 	again.add_theme_constant_override("separation", 6)
 	again.custom_minimum_size.x = 100
-	for kind in [[REWIND, round.rewinds], [RETRY, round.retries]]:
+	var redos := RunRecord.redos(round)
+	for kind in [[REWIND, redos.rewind], [RETRY, redos.retry], [REMATCH, redos.rematch]]:
 		if kind[1] > 0:
 			var icon := _icon(kind[0], 26)
 			icon.modulate = Color(1, 1, 1, 0.75)
@@ -573,13 +576,23 @@ func _stats(stats: Dictionary) -> Control:
 	return box
 
 
+## 这个回合结算时给了什么（AdventureRun.payout_of：这一档的规则、开战时的生命；精英的奖励只看给不给）；
+## 没选对手、还没结算的是什么都没给
+func _paid(round: Dictionary, foe: Dictionary) -> Dictionary:
+	var difficulty: String = record.header.difficulty
+	if foe.is_empty() or round.result == "" or not RunConfig.has_difficulty(difficulty):
+		return {"pack": "", "gold": 0, "reward": [], "end": ""}
+	var life := int(round.at_battle.get("life", round.at_start.life))
+	return AdventureRun.payout_of(RunConfig.load_adventure(difficulty), foe, round.result, life, [foe.get("elite", "")])
+
+
 ## 强弱的牌子；当时看不全的对手，下面是那时的看法的图标（PC 悬停写是哪一种）
 func _tier(foe: Dictionary) -> VBoxContainer:
 	var tier := VBoxContainer.new()
 	tier.mouse_filter = MOUSE_FILTER_IGNORE
 	tier.alignment = BoxContainer.ALIGNMENT_CENTER
 	tier.add_theme_constant_override("separation", 4)
-	tier.add_child(TierBadge.make(foe.strong, 18, true, TierBadge.special_of(foe)))
+	tier.add_child(TierBadge.make(AdventureRun.foe_kind(foe), 18, true))
 	if foe.view != "all":
 		var view := _icon(FoeRow.VIEW_ICONS[foe.view], 26)
 		view.name = "View"

@@ -308,7 +308,7 @@ func _test_elite() -> void:
 	var expect := func(r: AdventureRun) -> float:
 		return float(r.round_info().strong) + 0.3
 	var elite: Dictionary = run.foes[0]
-	_same([run.foes.size(), elite.elite, elite.strong, elite.pack, elite.gold, elite.kind], [1, "elite", true, "", 0, "meta"],
+	_same([run.foes.size(), elite.elite, AdventureRun.foe_kind(elite), elite.pack, elite.gold, elite.kind], [1, "elite", "elite", "", 0, "meta"],
 		"下一回合只有一个精英，从均衡的里抽")
 	_check(absf(elite.rating - expect.call(run)) <= 0.3, "精英是这一回合的强对手加 0.3 分：%s" % [elite])
 	_check(not elite.code in run.used.slice(0, -1), "精英是没出现过的阵容")
@@ -324,7 +324,7 @@ func _test_elite() -> void:
 	copy.fight.result = "loss"
 	var life := copy.player.life
 	var lost := copy.settle()
-	_same([copy.player.life, _values(lost.events, "gold", "gold")], [life - 1, []], "精英输了：扣生命，没有奖励")
+	_same([copy.player.life, _values(lost.events, "gold", "gold"), _gained(lost.events)], [life - 1, [7], []], "精英没赢：扣生命、给 7 金币，没有奖励")
 	run.battle()
 	run.fight.result = "win"
 	var won := run.settle()
@@ -335,13 +335,13 @@ func _test_elite() -> void:
 	run.player.turn = 16
 	run.player.event_log.append({"event": "elite", "turn": 15, "steps": 0, "end": "done"})
 	_check(absf(run._draw_elite()[0].rating - expect.call(run)) <= 0.3, "第 15 回合选的第 16 回合打")
-	# 奖励跟着打精英的那个回合：这一回合强对手那一档的卡包（最低 3★）两个，强对手的金币加 6；事件卡上（办精英的回合）写的是下一回合的
+	# 奖励跟着打精英的那个回合：这一回合的卡包那一档（最低 3★，纯的星级包）两个，强对手的金币加 6；事件卡上（办精英的回合）写的是下一回合的
 	var at := func(turn: int) -> Array:
 		run.player.turn = turn
 		run.player.event_log.append({"event": "elite", "turn": turn - 1, "steps": 0, "end": "done"})
 		var reward := run.elite_reward()
 		return [reward[0].packs, reward[1].amount]
-	var expected := [[["star_3"], 10], [["star_4"], 14], [["star_4"], 16], [["star_5"], 22]]
+	var expected := [[["star_3"], 10], [["star_3"], 14], [["star_4"], 14], [["star_5"], 16]]
 	_same([6, 10, 14, 16].map(at), expected, "精英的奖励：第 6、10、14、16 回合")
 	var card := func(turn: int) -> Array:
 		run.player.turn = turn

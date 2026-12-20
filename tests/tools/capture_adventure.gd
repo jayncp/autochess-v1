@@ -3,14 +3,14 @@ extends "res://tests/page_harness.gd"
 ## 战斗之后、加成的标签、对着目标用的效果牌、结算页；单人模式的选择框（solo_*）。手机另有安全区（adv_safe_*）。
 ## mockup_run 摆成样稿的那一局，特殊事件、调试工具的截图也用它。
 
-## 样稿的两个对手（第 6 回合）：普通的赢了给动物包，强敌赢了给 3★ 包
+## 样稿的两个对手（第 6 回合）：这一回合的卡包是 2★ 包，强敌赢了另给 4 金币
 const FOES := [
-	{"code": "tiger+wooden_sword / soldier+lionheart / pixie / sludge+halo / butterfly", "rating": -5.5, "kind": "built", "pack": "beast_low", "gold": 0, "strong": false, "view": "all"},
-	{"code": "minotaur+iron_sword / shield_guard+holy_shield / half_elf / fairy+halo / dryad / tiger_man", "rating": -3.7, "kind": "meta", "pack": "star_3", "gold": 4, "strong": true, "view": "all"},
+	{"code": "tiger+wooden_sword / soldier+lionheart / pixie / sludge+halo / butterfly", "rating": -5.5, "kind": "built", "tier": "weak", "pack": "star_2", "gold": 0, "view": "all"},
+	{"code": "minotaur+iron_sword / shield_guard+holy_shield / half_elf / fairy+halo / dryad / tiger_man", "rating": -3.7, "kind": "meta", "tier": "strong", "pack": "star_2", "gold": 4, "view": "all"},
 ]
 ## 最后一个回合的首领（样稿的强敌的阵容，没有卡包和金币）
 const BOSS := {"code": "minotaur+iron_sword / shield_guard+holy_shield / half_elf / fairy+halo / dryad / tiger_man", "rating": 5.9, "kind": "meta",
-	"pack": "", "gold": 0, "strong": true, "boss": true, "view": "all"}
+	"tier": "boss", "pack": "", "gold": 0, "view": "all"}
 
 
 ## 冒险模式的一局：备战页面（没选对手、选了强敌、手牌里的卡包、点一下、拖到场上、概况、收起、菜单），选对手（两个、7 个都带装备、查看），
@@ -252,6 +252,7 @@ func run(manager: Node) -> void:
 	await _adventure_battle(manager, "fight", [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]], 1)
 	await _adventure_battle(manager, "win", [["erlang", ""], ["erlang", ""]], 1)
 	await _adventure_battle(manager, "loss", [["soldier", ""], ["pixie", ""]], 1)
+	await _adventure_battle(manager, "loss_weak", [["soldier", ""], ["pixie", ""]], 0)
 	await _adventure_battle(manager, "spent", [["soldier", ""], ["pixie", ""]], 1)
 	await _adventure_battle(manager, "last", [["soldier", ""]], 1)
 	await _adventure_battle(manager, "draw", [["soldier", ""]], 1, "soldier")
@@ -445,8 +446,8 @@ func _talent_sheet() -> Control:
 	return sheet
 
 
-## 战斗之后的一张：kind 是 fight（战斗中）、win、loss、spent（这一回合重来的次数用完了）、last（只剩 1 点生命）、draw、
-## final（最后一个回合的首领：两种重来、再战、结束这一局）；
+## 战斗之后的一张：kind 是 fight（战斗中）、win、loss（强敌：卡包划掉）、loss_weak（弱的：卡包照给，旁边 +7）、
+## spent（有次数的难度，这一回合重来的次数用完了）、last（只剩 1 点生命）、draw、final（最后一个回合的首领：两种重来、再战、结束这一局）；
 ## last、final 另截点了"结束这一局"的确认。我方是 lineup，对手是样稿的第 foe 个（draw 换成 foe_code）
 func _adventure_battle(manager: Node, kind: String, lineup: Array, foe: int, foe_code := "") -> void:
 	var run := await mockup_run(manager, [], lineup)
@@ -454,7 +455,8 @@ func _adventure_battle(manager: Node, kind: String, lineup: Array, foe: int, foe
 	if kind == "last":
 		run.player.life = 1
 	if kind == "spent":
-		run.retries_used = run.retry_limit()
+		run.config.adventure.retries = 3
+		run.retries_used = 3
 	if kind == "final":
 		run.player.turn = run.rounds()
 		run.results = range(19).map(func(i): return "win")

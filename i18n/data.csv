@@ -346,7 +346,7 @@ event_desc.change,选一张牌，从 3 张同星级的随机牌里选一张换�
 event.smelt,熔炼
 event_desc.smelt,选两张同星级的牌，换成高 1 星的三选一；最多两次
 event.elite,精英
-event_desc.elite,比这个阶段的对手都强；输了照样扣生命
+event_desc.elite,比这个阶段的对手都强；没赢照样扣生命
 event.devil,魔鬼交易
 event_desc.devil,用生命换一份奖励，奖励随回合变好
 talent_category.resource,直接给资源

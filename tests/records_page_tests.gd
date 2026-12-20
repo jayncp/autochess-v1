@@ -219,7 +219,7 @@ func _check_record_page() -> void:
 	# 简单难度的对手全部看得到：强弱的牌子下面没有看法的图标
 	if round_rows.any(func(r): return r.find_child("View", true, false) != null):
 		_fail("全部看得到的对手不画看法的图标")
-	var tier: VBoxContainer = page._tier({"strong": true, "view": "order"})
+	var tier: VBoxContainer = page._tier({"tier": "strong", "view": "order"})
 	var view: TextureRect = tier.find_child("View", false, false)
 	if view == null or view.texture != FoeRow.VIEW_ICONS.order or view.tooltip_text != tr("ui.difficulty.view_order"):
 		_fail("当时看不全的对手：牌子下面是那时的看法的图标，悬停写是哪一种")

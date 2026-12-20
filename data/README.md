@@ -101,7 +101,7 @@
 
 ## adventure.json
 
-冒险模式的回合表（规则见 `docs/design/adventure.md` 第 3 节，难度见第 8 节，数都是初值），`RunConfig.load_adventure` 读。
+冒险模式的回合表（规则见 `docs/design/adventure.md` 第 1、3 节，难度见第 8 节，数都是初值），`RunConfig.load_adventure` 读。
 
 ```json
 {
@@ -109,7 +109,7 @@
     "mix_2": ["star_2", "star_2", "star_2", "star_2", "race_low", "equip_low"], "mix_4": [...]},
   "talent_orders": [[3, 3, 1], [3, 1, 3], [1, 3, 3], [3, 2, 2], [2, 3, 2], [2, 2, 3]],
   "difficulties": {
-    "easy": {"life": 5, "retries": 4, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0, "talent_comp": 0, "mask": ["all"]},
+    "easy": {"life": 5, "retries": null, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0, "talent_comp": 0, "mask": ["all"]},
     "medium": {"life": 4, "retries": 3, ..., "harder": 0.25, "mask": ["half"]},
     "hard": {"life": 3, "retries": 2, ..., "harder": 0.35, "mask": ["equip", "order", "half"]}
   },
@@ -119,10 +119,12 @@
     "elite": 2,
     "clear": {"easy": 3, "medium": 6, "hard": 9}
   },
+  "loss_gold": 7,
   "rounds": [
-    {"weak": -28.0, "strong": -23.0, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
-    {"weak": -7.876, "strong": -5.527, "gold": 4, "talent": false, "event": {"count": 2, "elite_plus": 0.3}, "packs": {...}},
+    {"weak": -31.0, "strong": -23.0, "gold": 2, "pack": "star_1", "talent": false, "event": {}},
+    {"weak": -7.876, "strong": -5.527, "gold": 4, "pack": "mix_2", "talent": false, "event": {"count": 2, "elite_plus": 0.3}},
     ...
+    {"weak": 4.828, "strong": 6.2, "gold": 0, "pack": "", "talent": false, "event": {}}
   ]
 }
 ```
@@ -131,15 +133,16 @@
 |---|---|
 | `pack_groups` | 卡包的分组：回合表里写组名，抽到它时再在组里随机抽一种（种族包是哪个种族随机）；组里还可以写组，同一个写几遍就多几成的机会（`mix_2`、`mix_4`：2★、4★ 的位置三分之一换成种族包、装备包） |
 | `talent_orders` | 一局三次天赋的品质（1 银、2 金、3 彩）有哪几种顺序：开局时随机一种，玩家看不到；平均每次的星数（7/3）是补偿的基准 |
-| `difficulties` | 按难度各一份，从易到难（`easy`、`medium`、`hard`；这个先后就是选难度时的先后和解锁的顺序，`RunConfig.difficulties`）；`RunConfig.load_adventure` 把三档共用的 `rounds`、`pack_groups`、`talent_orders`、`diamonds` 并进去 |
+| `difficulties` | 按难度各一份，从易到难（`easy`、`medium`、`hard`；这个先后就是选难度时的先后和解锁的顺序，`RunConfig.difficulties`）；`RunConfig.load_adventure` 把三档共用的 `rounds`、`pack_groups`、`talent_orders`、`diamonds`、`loss_gold` 并进去 |
 | `life` | 生命（也是上限） |
-| `retries` | 每个回合能重来几次：平了、输了之后"调整阵容""重来这回合"共用，各算一次，进入新的回合回满（`AdventureRun.retry_limit`） |
+| `retries` | 每个回合能重来几次：没赢（输了、平了）之后"调整阵容""重来这回合"共用，各算一次，进入新的回合回满（`AdventureRun.retry_limit`）；写 `null` 是不限（简单） |
 | `share` | 弱、强对手里凑出来的阵容占多少（其余是均衡的） |
 | `harder` | 第 4 回合起，对手的目标强度分整体加多少 |
 | `talent_comp` | 天赋的补偿：拿到的天赋星数比平均多一星，对手的目标分加多少（这个回合选的天赋从下一个回合起算）；现在是 0（关掉） |
 | `mask` | 对手的信息：每个对手从这几种看法里随机一种（只有一种时都是它）：`all` 全部、`half` 前一半、`equip` 装备未知、`order` 顺序未知（`AdventureRun.VIEWS`） |
 | `diamonds` | 钻石（`docs/design/adventure.md` 第 11 节），三档共用：`progress` 活着过了第几回合（结算之后进到下一回合，输了没出局也算；键是回合，写成字符串）给几个、`strong` 打赢一个强对手给几个、`elite` 打赢一个精英给几个（不另算强对手）、`clear` 各难度通关给几个；`RunConfig.load_adventure` 把 `clear` 换成这一档的数 |
-| `rounds` | 20 项，三档共用，第几回合：`weak`、`strong` 弱、强对手的目标强度分；`gold` 赢了强对手另给的金币（弱的不给）；`talent` 有没有天赋；`event` 特殊事件（`docs/design/adventure.md` 第 7 节）：没有是 `{}`，有是 `{count: 摆出几个事件, elite_plus: 在这一回合办了精英，下一回合的精英比那一回合的强对手高几分}`，现在是第 5、9、13、15 回合各两个、高 0.3 分；`packs` 弱的、强的对手赢了给的卡包，各写几种（效果牌的 id 或分组），进入回合时各抽一种（强的尽量和弱的不一样）。最后一个回合只有首领（照 `strong` 抽），这一项的 `weak`、`gold`、`packs` 不用。`weak`、`strong`、`gold` 由 `just balance trial export --rounds` 从定下来的曲线写进来，试玩后可以直接改（改了重跑 `just balance trial export` 更新对手库） |
+| `loss_gold` | 战斗没赢（输了、平了）扣 1 点生命时给的金币（结算时继续、首领的再战；`AdventureRun.payout_of`），三档共用 |
+| `rounds` | 20 项，三档共用，第几回合：`weak`、`strong` 弱、强对手的目标强度分；`gold` 赢了强对手另给的金币；`pack` 这一回合的卡包（效果牌的 id 或分组），进入回合时抽一个，两个对手是同一个（弱对手输赢都给，强对手赢了才给，`docs/design/adventure.md` 第 1 节）；`talent` 有没有天赋；`event` 特殊事件（`docs/design/adventure.md` 第 7 节）：没有是 `{}`，有是 `{count: 摆出几个事件, elite_plus: 在这一回合办了精英，下一回合的精英比那一回合的强对手高几分}`，现在是第 5、9、13、15 回合各两个、高 0.3 分。最后一个回合只有首领（照 `strong` 抽），`gold` 是 0、`pack` 是 `""`，`weak` 不用。`weak`、`strong` 由 `just balance trial export --rounds` 从定下来的曲线写进来，试玩后可以直接改（改了重跑 `just balance trial export` 更新对手库）；`gold`、`pack` 直接改这里 |
 
 ## items.json
 
@@ -183,7 +186,7 @@
 | `target`、`act` | 对着牌做的：`target` 能对哪些牌做（`type` 一种或几种、`star` 星级或 `[最低, 最高]`、`awakened: false` 觉醒的不行；手牌和场上的都行，装备也可以是角色身上的），`act` 做什么（`RunEffects` 里"对着一张牌做"的一种，同效果牌的 `do`）。只有一种做法的写在事件上，几样的写在每个选项上 |
 | `pair` | 为 `true` 时一步要选两张同类型、同星级的（熔炼） |
 | `price` | 办一步花多少金币：一个数，或 1★–5★ 各一个（按目标的星级） |
-| `elite`、`reward` | 精英：`elite: true`，`reward` 是赢了给的（几条一次性的效果，随回合变的数按打精英的那个回合取：`AdventureRun.elite_reward`；事件卡上写的是下一回合的，`EventDB.on_turn`）；下一回合只有一个对手（`AdventureRun`） |
+| `elite`、`reward` | 精英：`elite: true`，`reward` 是赢了给的（几条一次性的效果，随回合变的数按打精英的那个回合取：`AdventureRun.elite_reward`；事件卡上写的是下一回合的，`EventDB.on_turn`）；下一回合只有一个对手（`AdventureRun`）。现在的精英给两个那一回合的卡包那一档的星级包（至少 3★）和那一回合强对手的金币加 6：回合表（`adventure.json`）的 `pack`、`gold` 改了要跟着改 |
 
 **随回合变的数**：任何一个值都可以写成 `{"by_turn": [[从第几回合起, 值], ...]}`（第一项从第 1 回合起、往后递增），用的时候取起始回合不超过这一回合的最后一项（`EventDB.at_turn`）。补给的牌包和装备的星级、魔鬼交易的奖励、精英的奖励（两个那一回合强对手那一档的卡包，至少 3★；强对手的金币加 6）按它写，初值照 3.6（牌包按附近回合的卡包：第 5 回合低级种族包或装备包，第 9 回合 3★ 包，第 13 回合起高级种族包或 4★ 包，各两个）。
 

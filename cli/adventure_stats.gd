@@ -42,7 +42,7 @@ func _play(plan: Array, games: int, rounds: int) -> Dictionary:
 		var bot := RunBot.new(run.player)
 		bot.pick_mode = plan[1]
 		bot.reserve = plan[2]
-		bot.on_fight = func(r: AdventureRun) -> void: s.strong[r.player.turn - 1] += 1 if r.foes[r.picked].strong else 0
+		bot.on_fight = func(r: AdventureRun) -> void: s.strong[r.player.turn - 1] += 0 if AdventureRun.foe_kind(r.foes[r.picked]) == "weak" else 1
 		run.begin()
 		while run.end == "":
 			var r := run.player.turn - 1

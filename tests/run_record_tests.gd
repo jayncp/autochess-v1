@@ -129,16 +129,14 @@ func _test_whole_run() -> void:
 			"第 %d 回合：阵容的每个单位是一项 {card, equip, tags, equip_tags}" % r.turn)
 		_check(battles == r.battles.size() and r.lineup == r.battles[-1].mine and r.battles[-1].result == r.result
 			and r.at_battle.has_all(["gold", "level", "xp", "life"]), "第 %d 回合：每次开战一项，最后一次的阵容和结果" % r.turn)
-		_same([r.rewinds, r.retries], [ops.filter(func(e): return e.op == "rewind").size(), ops.filter(func(e): return e.op == "retry").size()],
-			"第 %d 回合：两种重来的次数" % r.turn)
 		_check(ops.all(func(e): return e.op in RunState.PLAYER_OPS + AdventureRun.FLOW_OPS + ["resume"]), "第 %d 回合：操作都认得" % r.turn)
 		_check(ops.filter(func(e): return e.op in ["buy", "sell", "use", "choose_card", "choose_talent"]).all(func(e): return e.has("card") or e.has("talent")),
 			"第 %d 回合：买卖、用的、选的牌和天赋记 id" % r.turn)
 		for pack in r.packs:
 			_check(ItemDB.has(pack.item) and CardDB.has(pack.card), "第 %d 回合：开的卡包和选的牌" % r.turn)
 		talents.append_array(r.talents)
-		rewinds += r.rewinds
-		retries += r.retries
+		rewinds += RunRecord.redos(r).rewind
+		retries += RunRecord.redos(r).retry
 	_same(talents, run.player.talents.map(func(entry): return entry.id), "每回合拿到的天赋合起来就是这一局的")
 	_check(rewinds > 0 and retries > 0, "这一局两种重来都有（调整阵容 %d 次、重来这回合 %d 次）" % [rewinds, retries])
 	var resumed: Array = rounds[5].ops.filter(func(e): return e.op == "resume")
@@ -147,6 +145,14 @@ func _test_whole_run() -> void:
 	var replayed := RunRecord.replay(record)
 	_check(replayed.ok and replayed.rounds == rounds.size()
 		and replayed.battles == rounds.reduce(func(n, r): return n + r.battles.size(), 0), "重演都对上：%s" % replayed)
+	# 打完的一局：最后一个回合记下结算之后的状态，重演核对它（改了生命或金币就对不上）
+	_same(rounds[-1].at_end, {"gold": run.player.gold, "level": run.player.level, "xp": run.player.xp, "life": run.player.life}, "最后一个回合结算之后的状态")
+	_check(rounds.slice(0, -1).all(func(r): return r.at_end.is_empty()), "别的回合没有 at_end（下一回合开始时的状态就是）")
+	for key in ["life", "gold"]:
+		var changed := record.duplicate(true)
+		changed.rounds[-1].at_end[key] += 1
+		var off := RunRecord.replay(changed)
+		_check(not off.ok and off.turn == rounds[-1].turn and off.reason.begins_with("结算之后的状态不一样"), "结算之后的%s不一样：%s" % [key, off])
 	# 开的卡包按最后算数的操作：重来退回去的不算
 	var ops := [{"op": "use"}, {"op": "choose_card", "item": "a"}, {"op": "pick_opponent"}, {"op": "choose_card", "item": "b"},
 		{"op": "battle"}, {"op": "choose_card", "item": "c"}, {"op": "rewind"}, {"op": "battle"}, {"op": "retry"}, {"op": "choose_card", "item": "d"}]
@@ -229,11 +235,11 @@ func _test_retry_saves() -> void:
 	_check(run.fight.get("result", "win") != "win", "要有一场没赢（换个种子）")
 	run.rewind()
 	var saved: Dictionary = RunRecord.read(RunRecord.current_path()).rounds[-1]
-	_same([saved.rewinds, saved.ops[-1].op], [1, "rewind"], "调整阵容写 current.json")
+	_same([RunRecord.redos(saved).rewind, saved.ops[-1].op], [1, "rewind"], "调整阵容写 current.json")
 	run.battle()
 	run.retry()
 	saved = RunRecord.read(RunRecord.current_path()).rounds[-1]
-	_same([saved.retries, saved.ops[-1].op], [1, "retry"], "重来这回合写 current.json")
+	_same([RunRecord.redos(saved), saved.ops[-1].op], [{"rewind": 1, "retry": 1, "rematch": 0}, "retry"], "重来这回合写 current.json")
 	run = AdventureRun.resume()
 	_same(run.retries_used, 2, "退出再进来：次数不回满")
 	_play(run)
@@ -243,8 +249,9 @@ func _test_retry_saves() -> void:
 	_clean()
 
 
-## 再战记进对局记录（流程的操作，写 current.json），重演对得上；"接着打"把再战扣掉的生命、之后用掉的重来次数照记上，
-## 接出来的一局打完，它的记录也能重演
+## 再战记进对局记录（流程的操作，写 current.json），重演对得上；重打了几次从操作里数（redos：读档退不回去，每一笔都算）；
+## "接着打"把这一回合的操作照原样重做（再战扣的生命、给的金币、之后用掉的重来次数都是重做出来的），一步一步记进新的记录；
+## 接出来的一局打完，它的记录也能重演（核对结算之后的生命和金币）
 func _test_rematch() -> void:
 	_groups += 1
 	_clean()
@@ -257,12 +264,15 @@ func _test_rematch() -> void:
 	run.battle()
 	_check(run.fight.result != "win", "机器人打不过首领（换个种子）")
 	var life := run.player.life
+	var gold := run.player.gold
 	_check(life > 1, "最后一个回合生命大于 1")
 	run.rematch()
 	var saved: Dictionary = RunRecord.read(RunRecord.current_path()).rounds[-1]
-	_same([run.player.life, saved.ops[-1].op], [life - 1, "rematch"], "再战扣 1 点生命，写 current.json")
+	_same([run.player.life, run.player.gold, saved.ops[-1].op], [life - 1, gold + 7, "rematch"], "再战扣 1 点生命、给 7 金币，写 current.json")
 	run.battle()
 	run.retry()
+	run = AdventureRun.resume()
+	run.battle()
 	RunRecord.abandon()
 	AdventureRun.current = null
 	var path: String = records_dir.path_join(_finished()[0])
@@ -270,11 +280,16 @@ func _test_rematch() -> void:
 	var replayed := RunRecord.replay(record)
 	_check(replayed.ok, "带再战的记录能重演：%s" % replayed)
 	var last: Dictionary = record.rounds[-1]
-	_same([RunRecord.rematches_in(last), RunRecord.retries_in(last)], [1, 1], "这一回合再战 1 次，之后重来 1 次")
+	_same(RunRecord.redos(last), {"rewind": 0, "retry": 1, "rematch": 1}, "这一回合再战 1 次，之后重来 1 次（读档之后照算）")
+	_same(RunRecord.redos({"ops": [{"op": "retry"}, {"op": "resume"}, {"op": "rewind"}, {"op": "rematch"}, {"op": "retry"}, {"op": "buy"}]}),
+		{"rewind": 1, "retry": 2, "rematch": 1}, "redos 数每一笔")
 	run = AdventureRun.start_from(record, last, path.get_file(), true)
-	_same([run.player.life, run.retries_used, run.picked, run.snapshot.player.life, run.snapshot.retries_used], [life - 1, 1, 0, life - 1, 1],
-		"接着打：再战扣掉的生命、之后用掉的次数照记上（存档点也是）")
+	_same([run.player.life, run.player.gold, run.retries_used, run.picked, int(run.snapshot.player.life), int(run.snapshot.retries_used)],
+		[life - 1, gold + 7, 1, 0, life - 1, 1], "接着打：再战扣掉的生命、给的金币、之后用掉的次数都重做出来（存档点也是）")
 	run.battle()
+	var carried: Array = RunRecord.read(RunRecord.current_path()).rounds[-1].ops.map(func(e): return e.op)
+	_same([carried.filter(func(op): return op in ["rematch", "retry", "resume"]), RunRecord.redos({"ops": carried.map(func(op): return {"op": op})})],
+		[["rematch", "retry", "resume"], RunRecord.redos(last)], "这些都一步一步记进新的记录（读档也是）")
 	run.settle()
 	_same(run.end, "stop", "止步")
 	var finished := RunRecord.read(RunRecord.last_path)

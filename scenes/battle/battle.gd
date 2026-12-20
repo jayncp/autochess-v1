@@ -34,10 +34,12 @@ const BUTTON_H := {false: 86.0, true: HitButton.PHONE_PRIMARY}
 ## - lineups：双方的阵容 {1: 对手, 2: 我方}（BattleSim 的格式，可以带加成的标签），一定要给；
 ## - sim：算好的结算（BattleSim.simulate 的结果，对手是第 1 方），不给就按 lineups 现算；
 ## - ending：Callable(winner) -> 结束时放什么 {mark: 结果上面的图标（assets/ui/adventure/ 的名字）, reward: 原因后面的卡包,
-##   reward_art: 卡包以外的奖励的图（精英的奖励：事件的图标；有它时不用卡包的卡图）, reward_gold: 卡包后面另给的金币（0 是没有）,
-##   reward_lost: 卡包和金币灰掉、卡包划掉（平局）, hint: 标了 hinted 的那几个按钮上面的一句（冒险模式还能重来几次）,
+##   reward_art: 卡包以外的奖励的图（精英的奖励：事件的图标；有它时不用卡包的卡图）, reward_gold: 卡包后面的金币（0 是没有）,
+##   reward_plus: 金币写成"+N"（没赢的补偿）, reward_lost: 卡包和金币灰掉、卡包划掉（没赢拿不到）,
+##   hint: 标了 hinted 的那几个按钮上面的一句（冒险模式还能重来几次）,
 ##   buttons: [{text, icon, style（primary 金色、plain、danger 红色）, note: 按钮里的一句说明,
-##   life: 按钮上的生命变化（−1 画"♥ −1"）, confirm: {title, ok, emblem}（点了先确认一次）, disabled: 灰着、点不动,
+##   life: 按钮上的生命变化（−1 画"♥ −1"）, gold: 按钮上给的金币（7 画金币和"+7"）, confirm: {title, ok, emblem}（点了先确认一次）,
+##   disabled: 灰着、点不动,
 ##   hinted: 归在 hint 下面（这几个排在最前面）, on_press}],
 ##   diamonds: 原因后面"钻石 +N"（闯关第一次通关；0 是没有）, skins: 新拿到的皮肤（弹获得皮肤的提示，"去图鉴看看"发 to_book）}。
 ##   点了按钮先执行 on_press，再回到开战前的页面。不给按钮就是"返回"；
@@ -199,7 +201,7 @@ func show_result(winner: int, sub: String) -> void:
 		child.queue_free()
 	_gold.visible = _reward.visible and ending.get("reward_gold", 0) > 0
 	if _gold.visible:
-		_gold.add_child(Coin.tag(ending.reward_gold, 14, 30, ending.get("reward_lost", false)))
+		_gold.add_child(Coin.tag(ending.reward_gold, 14, 30, ending.get("reward_lost", false), ending.get("reward_plus", false)))
 	_diamonds.visible = ending.get("diamonds", 0) > 0
 	if _diamonds.visible:
 		_diamonds.get_node("Amount").text = "+%d" % ending.diamonds
@@ -391,6 +393,8 @@ func _fill_buttons(specs: Array, hint := "") -> void:
 			change.add_theme_color_override("font_color", Color("ff6a6a"))
 			change.mouse_filter = MOUSE_FILTER_IGNORE
 			line.add_child(change)
+		if spec.get("gold", 0) > 0:
+			line.add_child(Coin.tag(spec.gold, 13, 30, false, true))
 		content.add_child(line)
 		if spec.get("note", ""):
 			var note := Label.new()

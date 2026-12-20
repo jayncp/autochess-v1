@@ -1,10 +1,13 @@
 extends SceneTree
 ## 冒险模式的对局记录（just run-record <文件>，文件见 docs/design/save-data.md 第 5 节）：打印这一局的概要（文件头、每回合一段），
-## 版本和数据指纹都和现在的游戏一样时重演一遍（RunRecord.replay）：每回合核对开始时的状态、每次开战的结果，对不上就停下来报是第几回合。
+## 版本和数据指纹都和现在的游戏一样时重演一遍（RunRecord.replay）：每回合核对开始时的状态、每次开战的结果，打完的一局再核对
+## 结算之后的状态，对不上就停下来报是第几回合。
 ## 文件是 .json.gz（打完的）或 .json（正在打的 current.json）。重演对不上时退出码是 1。
 ## 用法：just run-record <文件>（相对路径从运行命令的目录算）
 
 const Common := preload("res://cli/common.gd")
+## 重打的三种（RunRecord.redos）
+const REDOS := {"rewind": "调整阵容", "retry": "重来这回合", "rematch": "再战"}
 const WHY := {"battle": "战斗规则的版本不一样", "state": "对局状态的版本不一样",
 	"content": "有现在没有的内容来源", "empty": "一个回合都没有", "mixed": "中途换过数据", "data": "数据和现在的不一样"}
 
@@ -37,7 +40,7 @@ func _initialize() -> void:
 	var replayed := RunRecord.replay(record)
 	if replayed.ok:
 		print("重演：%d 个回合开始时的状态、%d 次开战的结果都对上了%s" % [replayed.rounds, replayed.battles,
-			"，结束的方式一样" if record.header.end in ["out", "clear", "stop"] else ""])
+			"，结束的方式和结算之后的状态一样" if record.header.end in ["out", "clear", "stop"] else ""])
 		quit(0)
 	else:
 		print("重演：第 %d 回合对不上：%s" % [replayed.turn, replayed.reason])
@@ -73,18 +76,15 @@ func _print_round(round: Dictionary) -> void:
 	var foe := ""
 	if picked >= 0:
 		var f: Dictionary = round.foes[picked]
-		foe = "选了%s的（%.2f 分 · %s%s · 赢了给 %s）" % [Common.foe_kind(f), f.rating, Common.KINDS[f.kind], Common.view_note(f),
-			Common.foe_reward(f)]
+		foe = "选了%s的（%.2f 分 · %s%s · %s）" % [Common.foe_kind(f), f.rating, Common.KINDS[f.kind], Common.view_note(f),
+			Common.foe_offer(f)]
 	else:
 		foe = "还没选对手"
 	var again := []
-	if round.rewinds:
-		again.append("调整阵容 %d 次" % round.rewinds)
-	if round.retries:
-		again.append("重来这回合 %d 次" % round.retries)
-	var rematches := RunRecord.rematches_in(round)
-	if rematches:
-		again.append("再战 %d 次" % rematches)
+	var redos := RunRecord.redos(round)
+	for key in ["rewind", "retry", "rematch"]:
+		if redos[key]:
+			again.append("%s %d 次" % [REDOS[key], redos[key]])
 	var result: String = Common.RESULTS[round.result] + ("（调试的结果，没开战）" if round.debug else "")
 	print("\n第 %d 回合：%s→ %s%s" % [round.turn, foe, result, "；" + "、".join(again) if again else ""])
 	var a: Dictionary = round.at_start

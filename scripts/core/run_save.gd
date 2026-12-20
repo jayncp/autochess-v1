@@ -6,8 +6,9 @@ class_name RunSave
 ## 或者战斗规则的版本（BattleSim.VERSION）不一样，这一局不能继续，由界面提示后 clear()。
 ## 数据用宽松的规则：这一局里的卡、天赋、效果牌有认不得的（AdventureRun.unknown）才作废，按来自旧版本（old）提示；只是数值变了的接着打。
 
-## 文件的格式（2：去掉"第几次打这个对手"；3：对手带看法 view；4：这一局挣到的钻石 diamonds）
-const VERSION := 4
+## 文件的格式（2：去掉"第几次打这个对手"；3：对手带看法 view；4：这一局挣到的钻石 diamonds；
+## 5：对手是哪一种合成一项 tier、两个对手同一个卡包，用掉的重来次数 retries_used 一定有）
+const VERSION := 5
 
 ## 文件路径；测试和截图改成各自的文件
 static var path := "user://run.json"

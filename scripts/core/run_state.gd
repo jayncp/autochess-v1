@@ -109,7 +109,8 @@ extends RefCounted
 ## - discard {index, talent, next}：删掉第 index 个位置最上面的天赋（这一局移除），next 是露出来的那张（没有是 ""）
 ## - talent {talent, source}：拿到一条天赋（source 是来源 {kind, id}，见 talents；自己选的是 {}）
 ## - trigger {talent, effect}：一条天赋的第 effect 条效果触发了（拿到时立刻做的不记），之后是它做的事
-## - gold {gold}：天赋、事件给的（或拿走的）金币；强对手、精英赢了另给的金币；调试控制台加的金币（debug_gold）
+## - gold {gold}：天赋、事件给的（或拿走的）金币；强对手、精英赢了另给的金币；战斗没赢扣生命时给的金币（setback）；
+##   调试控制台加的金币（debug_gold）
 ## - take {slot, card}：天赋从商店拿走第 slot 格（不花钱），之后是 gain
 ## - talent_quality {stage, quality}：第 stage 次天赋的品质改了
 ## - result {result}：打完一场，win、draw、loss
@@ -1383,17 +1384,28 @@ func talent_picks() -> int:
 	return talents.filter(picked_talent).size()
 
 
-## 打完一场之后玩家身上发生的事（3.7）：result 是 win、draw、loss；财富的金币入账，扣 life_loss 点生命（不低于 0）。
-## 给多少、扣多少由流程定（冒险模式输了扣 1，以后多人按公式）；战斗结束时的天赋（battle_end）听这里的 result
-func after_battle(result: String, fortune: int, life_loss: int) -> Outcome:
+## 打完一场之后玩家身上发生的事（3.7）：result 是 win、draw、loss。先后是：财富的金币入账 → 战斗结束时的天赋（battle_end 听这里的 result）
+## → 扣 life_loss 点生命、给 comp 金币（setback）。扣多少、给多少由流程定（冒险模式见 AdventureRun.payout，以后多人按公式）
+func after_battle(result: String, fortune: int, life_loss := 0, comp := 0) -> Outcome:
 	var events: Array = [{"type": "result", "result": result}]
 	if fortune > 0:
 		gold += fortune
 		events.append({"type": "fortune", "gold": fortune})
+	var out := _finish(events)
+	out.events.append_array(setback(life_loss, comp))
+	return out
+
+
+## 战斗没赢扣的生命（不低于 0）和给的金币（冒险模式：结算时继续、首领的再战，数由 AdventureRun.payout 定）。返回发生了什么
+func setback(life_loss: int, comp: int) -> Array:
+	var events := []
 	if life_loss > 0:
 		life = maxi(life - life_loss, 0)
 		events.append({"type": "life", "change": -life_loss, "life": life})
-	return _finish(events)
+	if comp > 0:
+		gold += comp
+		events.append({"type": "gold", "gold": comp})
+	return events
 
 
 # ---- 内部 ----

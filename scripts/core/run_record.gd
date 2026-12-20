@@ -9,16 +9,18 @@ extends RefCounted
 ## 每个回合记下开始时的数据指纹（GameVersion.fingerprint），读档接着记时 resume 也记一个：读档只挡认不得的卡、天赋、效果牌，
 ## 中途换过数据的一局（mixed）不能重演。
 ##
-## 重演（replay）：按记录从第一个回合打一遍，每一步照原样调同一个操作，每回合核对开始时的状态、每次开战的结果，对不上就停下来报是第几回合。
+## 重演（replay）：按记录从第一个回合打一遍，每一步照原样调同一个操作，每回合核对开始时的状态、每次开战的结果，
+## 打完的一局再核对最后一个回合结算之后的状态（at_end），对不上就停下来报是第几回合。
 ## 能不能重演（replayable）：战斗规则、对局状态的版本和每个回合的数据指纹都要和现在的游戏一样。
 ##
 ## 从记录接着打：每个回合"从这里开始"读的是那个回合的 start（can_continue 查能不能接，
-## 同读档的规则）；没打完的记录最后一个回合另有"接着打"，从 start 把这一回合算数的操作（redo_ops）重做一遍（redoable 先试一遍）。
+## 同读档的规则）；没打完的记录最后一个回合另有"接着打"，从 start 把这一回合的操作（redo_ops）照原样重做一遍（redoable 先试一遍）。
+## 重打了几次（调整阵容、重来这回合、再战）都从操作里现数（redos），不另存。
 ## 接出来的是独立的一份新记录，文件头的 from 记原记录的文件名和第几回合，debug 一律是真；一步都没做就放弃的不写文件（untouched）。
 ## 构造出来的（RunBuild）文件头的 built 是脚本的名字。
 ##
 ## 正在打的一局在 <dir>/current.json，和 run.json 同一个时机写（进入回合、选定天赋、选定事件、事件办完或放弃、选定对手、开战、
-## 两种重来（用掉的次数）、再战）。
+## 两种重来、再战）。
 ## 存档点的那一笔带 save（AdventureRun.is_save_point）。退出再进来接着记，先记一笔 resume（读回最近的存档点：回合开始、
 ## 带 save 的那一笔或选定对手那一刻）。一局结束（out、clear、stop）或放弃（abandon：开了新的一局）时写成
 ## <dir>/<结束的时间>-<结果>.json.gz，留最近 LIMIT 局，更早的删掉。标记了"留着"的文件名结尾加 -keep（set_kept 改名；
@@ -27,8 +29,9 @@ extends RefCounted
 ## 记录格式的版本：文件的结构变了加一（2：阵容的单位是一项 {card, equip}；3：单位带标签，对局状态里的牌是 {card, tags, equip}；
 ## 4：特殊事件：回合的 event，存档点的那一笔带 save；5：调试工具：回合的 debug（调试的赢、输，没有战斗），文件头的 from、built；
 ## 6：对手按强度分：对手的字段 {code, rating, kind, pack, gold, strong}；7：对手的看法 view，顺序未知的另有 order；
-## 8：回合开始时的状态带这一局挣到的钻石 diamonds）
-const FORMAT := 8
+## 8：回合开始时的状态带这一局挣到的钻石 diamonds；9：对手是哪一种合成一项 tier、两个对手同一个卡包，回合不再存重来的次数（redos 现数），
+## 打完的一局最后一个回合带结算之后的状态 at_end）
+const FORMAT := 9
 ## 留最近几局（标记了"留着"的不算）
 const LIMIT := 100
 const CURRENT := "current.json"
@@ -202,7 +205,7 @@ static func replay(record: Dictionary) -> Dictionary:
 		for entry in round.ops:
 			var op: String = entry.op
 			if op == "resume":
-				run = AdventureRun.from_dict(JSON.parse_string(JSON.stringify(run.snapshot)), config)
+				run = _reload(run)
 				continue
 			var out := apply_op(run, op, entry.args)
 			if out.reason == "unknown_op":
@@ -219,9 +222,13 @@ static func replay(record: Dictionary) -> Dictionary:
 					result.reason = "第 %d 次开战不一样" % fights
 					return result
 		result.rounds += 1
-	if header.end in ["out", "clear", "stop"] and run.end != header.end:
-		result.reason = "结束的方式不一样（记录是 %s，重演是 %s）" % [header.end, run.end if run.end else "没结束"]
-		return result
+	if header.end in ["out", "clear", "stop"]:
+		if run.end != header.end:
+			result.reason = "结束的方式不一样（记录是 %s，重演是 %s）" % [header.end, run.end if run.end else "没结束"]
+			return result
+		if _norm(_stats(run.player)) != _norm(record.rounds[-1].at_end):
+			result.reason = "结算之后的状态不一样（记录是 %s，重演是 %s）" % [record.rounds[-1].at_end, _stats(run.player)]
+			return result
 	result.ok = true
 	result.turn = 0
 	return result
@@ -253,35 +260,39 @@ static func can_continue(record: Dictionary, round: Dictionary) -> String:
 	return "old" if AdventureRun.unknown(round.start) else ""
 
 
-## "接着打"要重做的操作：这个回合最后算数的（effective），去掉最后那一笔开战（开战不存档：战斗中途退出等于回到开战之前）
+## "接着打"要重做的操作：这个回合的全部操作照原样（开战、两种重来、再战、读档都在里面，用掉的次数、再战扣的生命和给的金币都重做出来），
+## 只去掉最后那一笔开战（开战不存档：战斗中途退出等于回到开战之前）
 static func redo_ops(round: Dictionary) -> Array:
-	var ops := effective(round.ops)
+	var ops: Array = round.ops.duplicate()
 	if ops and ops[-1].op == "battle":
 		ops.pop_back()
 	return ops
 
 
-## 一个回合最后一次再战之后重来（调整阵容、重来这回合）了几次（再战让次数回满）："接着打"把用掉的次数照记上
-## （重做的 redo_ops 里没有被退回去的那几场）
-static func retries_in(round: Dictionary) -> int:
-	var count := 0
+## 一个回合重打了几次：{rewind: 调整阵容, retry: 重来这回合, rematch: 再战}，从操作里数（读档退不回这几样，每一笔都算）
+static func redos(round: Dictionary) -> Dictionary:
+	var counts := {"rewind": 0, "retry": 0, "rematch": 0}
 	for entry in round.ops:
-		if entry.op == "rematch":
-			count = 0
-		elif entry.op in ["retry", "rewind"]:
-			count += 1
-	return count
+		if counts.has(entry.op):
+			counts[entry.op] += 1
+	return counts
 
 
-## 一个回合再战了几次（每次扣 1 点生命）："接着打"把扣掉的生命照记上
-static func rematches_in(round: Dictionary) -> int:
-	return round.ops.filter(func(entry): return entry.op == "rematch").size()
-
-
-## "接着打"重做得下去：在一个不存档、不记录的局里从这个回合的 start 把 redo_ops 试一遍，每一步都做成（数据变了做不下去时是 false）
+## "接着打"重做得下去：在一个不存档、不记录的局里从这个回合的 start 把 redo_ops 试一遍（读档同重演），每一步都做成
+## （数据变了做不下去时是 false）
 static func redoable(record: Dictionary, round: Dictionary) -> bool:
 	var run := AdventureRun.from_dict(round.start.duplicate(true), RunConfig.for_saved(record.header))
-	return redo_ops(round).all(func(entry): return apply_op(run, entry.op, entry.args).ok())
+	for entry in redo_ops(round):
+		if entry.op == "resume":
+			run = _reload(run)
+		elif not apply_op(run, entry.op, entry.args).ok():
+			return false
+	return true
+
+
+## 不写文件的局里的读档（重演、试着重做）：最近的存档点经过一次 JSON 读回来
+static func _reload(run: AdventureRun) -> AdventureRun:
+	return AdventureRun.from_dict(JSON.parse_string(JSON.stringify(run.snapshot)), run.config)
 
 
 ## BattleSim 的阵容（[[角色, 装备, 角色的标签, 装备的标签], ...]，标签可以不给）写成记录里的单位：每个一项 {card, equip, tags, equip_tags}
@@ -403,10 +414,13 @@ static func set_kept(path: String, on: bool) -> String:
 	return target
 
 
-## 这一局结束（out、clear、stop）：写成正式文件，删掉 current.json。返回文件路径（不写文件、没有回合时是 ""）
+## 这一局结束（out、clear、stop；构造对局没打完的是 abandon）：打完的一局最后一个回合记下结算之后的状态（at_end），
+## 写成正式文件，删掉 current.json。返回文件路径（不写文件、没有回合时是 ""）
 func finish(end: String) -> String:
 	if data.rounds:
 		_summarize(data.rounds[-1])
+		if _adventure().end:
+			data.rounds[-1].at_end = _stats(_adventure().player)
 	data.header.end = end
 	data.header.ended = _now()
 	return _store(data) if persist else ""
@@ -436,13 +450,7 @@ func _on_op(op: String, args: Array, events: Array) -> void:
 			round.at_battle = _stats(run.player)
 			round.lineup = units(run.player.lineup())
 			_save()
-		"retry":
-			round.retries += 1
-			_save()
-		"rewind":
-			round.rewinds += 1
-			_save()
-		"rematch":
+		"retry", "rewind", "rematch":
 			_save()
 		"settle":
 			round.result = run.results[-1]
@@ -493,10 +501,9 @@ func _open_round() -> void:
 		"picked": run.picked,
 		"result": "",
 		"debug": false,
-		"rewinds": 0,
-		"retries": 0,
 		"at_start": _stats(run.player),
 		"at_battle": {},
+		"at_end": {},
 		"lineup": [],
 		"talents": [],
 		"packs": [],

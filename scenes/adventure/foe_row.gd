@@ -1,9 +1,10 @@
 class_name FoeRow
 extends HBoxContainer
 ## 备战页面战斗区上面一行：这一回合的对手（docs/design/ui.md 6.8，样稿 mockups/adventure/build_states_*.png）。
-## - 还没选：两个对手各自赢了给的卡包，"赢了给 A 或 B"，强的卡包旁边是另给的金币（金币加数字）；精英、首领的回合（只有一个）是
-##   "精英""首领"的小标签、"赢了给"和精英的图标、通关的王冠；
-## - 选了：一块圆角的牌子（强弱的小标签、阵容的头像叠着排，按对手的看法画：seen）→ 赢了给的卡包和金币（精英是精英的图标，首领是王冠）。
+## 奖励按 offer 画（问 AdventureRun.payout）：弱的只有卡包（输赢都给）；强的卡包左上角盖一个"胜"的小印章、后面另给的金币；
+## 精英是盖着"胜"的精英的图标，首领是盖着"胜"的通关的王冠。
+## - 还没选：两个对手的奖励，"A 或 B"；精英、首领的回合（只有一个）是"精英""首领"的小标签和它的奖励；
+## - 选了：一块圆角的牌子（强弱的小标签、阵容的头像叠着排，按对手的看法画：seen）→ 它的奖励。
 ##   普通是钢蓝，强敌、精英、首领是暗红。
 ## 整行能点（pressed）：选了之后是查看对手，没选时打开选对手的那一层（有东西没选完时那一层只能看）；这一局结束了（disabled）没有反应。
 ## 点击范围是内容的范围，手机上扩到 110 高（往上、往下各伸多少由页面按旁边的按钮定：hit_up、hit_down）、至少 110 宽。
@@ -103,22 +104,19 @@ func show_run(run: AdventureRun) -> void:
 	var touch: bool = global_var.touch
 	custom_minimum_size.y = PACK[touch]
 	if run.picked < 0 and run.foes.size() == 1:
-		add_child(TierBadge.make(true, 18, false, TierBadge.special_of(run.foes[0])))
-		add_child(_text("ui.adventure.win_gives"))
-		add_child(reward_image(run.foes[0], PACK[touch]))
+		add_child(TierBadge.make(AdventureRun.foe_kind(run.foes[0]), 18, false))
+		_add_all(offer(run, run.foes[0], PACK[touch]))
 		return
 	if run.picked < 0:
-		add_child(_text("ui.adventure.win_gives"))
-		add_child(pack_image(run.foes[0].pack, PACK[touch]))
-		_add_gold(run.foes[0])
+		_add_all(offer(run, run.foes[0], PACK[touch]))
 		add_child(_text("ui.adventure.or"))
-		add_child(pack_image(run.foes[1].pack, PACK[touch]))
-		_add_gold(run.foes[1])
+		_add_all(offer(run, run.foes[1], PACK[touch]))
 		return
 	var foe: Dictionary = run.foes[run.picked]
+	var kind := AdventureRun.foe_kind(foe)
 	var pill := PanelContainer.new()
 	pill.mouse_filter = MOUSE_FILTER_IGNORE
-	var style: Dictionary = TierBadge.STYLES[bool(foe.strong)]
+	var style := TierBadge.style_of(kind)
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.016, 0.024, 0.063, 0.78)
 	box.set_corner_radius_all(30)
@@ -128,21 +126,24 @@ func show_run(run: AdventureRun) -> void:
 	box.content_margin_right = 12
 	box.content_margin_top = 4
 	box.content_margin_bottom = 4
-	if foe.strong:
+	if kind != "weak":
 		box.shadow_color = style.glow
 		box.shadow_size = 10
 	pill.add_theme_stylebox_override("panel", box)
 	var inside := HBoxContainer.new()
 	inside.mouse_filter = MOUSE_FILTER_IGNORE
 	inside.add_theme_constant_override("separation", 6)
-	inside.add_child(TierBadge.make(bool(foe.strong), 18, false, TierBadge.special_of(foe)))
+	inside.add_child(TierBadge.make(kind, 18, false))
 	var units := HBoxContainer.new()
 	units.mouse_filter = MOUSE_FILTER_IGNORE
 	var lineup := seen(foe)
 	var size_: float = PORTRAIT[touch]
-	# 头像叠着排：放不下时叠得紧一点（另给金币时让出金币的宽）
-	var gold := gold_tag(foe)
-	var free_w: float = room - PACK[touch] - 40 - 80 - (gold.custom_minimum_size.x if gold else 0.0)
+	# 头像叠着排：放不下时叠得紧一点（让出后面奖励的宽）
+	var reward := offer(run, foe, PACK[touch])
+	var reward_w := 0.0
+	for item in reward:
+		reward_w += item.custom_minimum_size.x
+	var free_w: float = room - reward_w - 40 - 80
 	var step := clampf((free_w - size_) / maxf(1, lineup.size() - 1), size_ * 0.45, size_ - 7)
 	units.add_theme_constant_override("separation", int(step - size_))
 	for unit in lineup:
@@ -156,9 +157,7 @@ func show_run(run: AdventureRun) -> void:
 	arrow.size_flags_vertical = SIZE_SHRINK_CENTER
 	arrow.draw.connect(func(): arrow.draw_colored_polygon(PackedVector2Array([Vector2(1, 1), Vector2(13, 10), Vector2(1, 19)]), UiStyle.GOLD))
 	add_child(arrow)
-	add_child(reward_image(foe, PACK[touch]))
-	if gold:
-		add_child(gold)
+	_add_all(reward)
 
 
 ## 玩家看得到的阵容（按对手的看法 view，docs/design/adventure.md 第 8 节），同 AdventureRun.lineup_of 的格式，看不到的 id 写
@@ -180,19 +179,47 @@ static func seen(foe: Dictionary) -> Array:
 	return lineup
 
 
-## 赢了另给的金币（金币加数字），没有（弱的、精英）是 null
-static func gold_tag(foe: Dictionary, dim := false) -> Control:
-	var touch: bool = global_var.touch
-	return Coin.tag(int(foe.gold), COIN[touch], COIN_FONT[touch], dim) if int(foe.get("gold", 0)) > 0 else null
-
-
-func _add_gold(foe: Dictionary) -> void:
-	var gold := gold_tag(foe)
+## 一个对手预告的奖励（选对手那一层、对手那一行）：赢了给的（AdventureRun.payout）的图（reward_image）和另给的金币；
+## 没赢就拿不到的（强的、精英、首领；只剩 1 点生命时弱的也是，没赢就出局）图的左上角盖一个"胜"的小印章（win_mark，不占宽）。
+## size 是图的边长。按先后返回几个控件：图，有金币时再加金币
+static func offer(run: AdventureRun, foe: Dictionary, size: float) -> Array:
+	var image := reward_image(foe, size)
+	if run.payout(foe, "loss").pack == "":
+		var mark := win_mark(size * 0.4)
+		mark.position = Vector2(-size * 0.12, -size * 0.08)
+		mark.size = mark.custom_minimum_size
+		image.add_child(mark)
+	var items := [image]
+	var gold := gold_tag(int(run.payout(foe, "win").gold))
 	if gold:
-		add_child(gold)
+		items.append(gold)
+	return items
 
 
-## 一个对手赢了给的：卡包的图，精英是事件的图标，首领是通关的王冠
+## "胜"的小标记：后面的奖励没赢就拿不到（暗红的圆、金边、金字）；d 是直径
+static func win_mark(d: float) -> Control:
+	var mark := Control.new()
+	mark.name = "WinMark"
+	mark.mouse_filter = MOUSE_FILTER_IGNORE
+	mark.custom_minimum_size = Vector2(d, d)
+	mark.size_flags_vertical = SIZE_SHRINK_CENTER
+	var text := TranslationServer.translate("ui.adventure.win_mark")
+	mark.draw.connect(func():
+		var c := mark.size / 2
+		var r := minf(mark.size.x, mark.size.y) / 2
+		mark.draw_circle(c, r, Color("8c1c2e"))
+		mark.draw_arc(c, r - 1, 0, TAU, 40, UiStyle.GOLD, maxf(1.5, r * 0.1), true)
+		UiDraw.centered(mark, UiStyle.SERIF_HEAVY, text, c, roundi(r * 1.15), UiStyle.GOLD))
+	return mark
+
+
+## 另给的金币（金币加数字），amount 不大于 0 是 null；dim 是灰掉的（没拿到）
+static func gold_tag(amount: int, dim := false) -> Control:
+	var touch: bool = global_var.touch
+	return Coin.tag(amount, COIN[touch], COIN_FONT[touch], dim) if amount > 0 else null
+
+
+## 一个对手带着的奖励的图：卡包，精英是事件的图标，首领是通关的王冠；size 见方
 static func reward_image(foe: Dictionary, size: float) -> TextureRect:
 	var image := pack_image(foe.pack, size)
 	image.texture = reward_texture(foe)
@@ -201,9 +228,12 @@ static func reward_image(foe: Dictionary, size: float) -> TextureRect:
 
 ## 同上，只要贴图（对局记录的页面用）
 static func reward_texture(foe: Dictionary) -> Texture2D:
-	if foe.get("boss", false):
-		return RunLook.icon_of("round_final")
-	return EventCard.icon(foe.elite) if foe.get("elite", "") != "" else CardArt.item_art(foe.get("pack", ""))
+	match AdventureRun.foe_kind(foe):
+		"boss":
+			return RunLook.icon_of("round_final")
+		"elite":
+			return EventCard.icon(foe.elite)
+	return CardArt.item_art(foe.pack)
 
 
 ## 卡包的图（效果牌的卡图），size 见方
@@ -216,6 +246,11 @@ static func pack_image(id: String, size: float) -> TextureRect:
 	image.custom_minimum_size = Vector2.ONE * size
 	image.size_flags_vertical = SIZE_SHRINK_CENTER
 	return image
+
+
+func _add_all(items: Array) -> void:
+	for item in items:
+		add_child(item)
 
 
 func _text(key: String) -> Label:

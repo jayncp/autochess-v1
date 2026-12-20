@@ -2,7 +2,7 @@ extends SceneTree
 ## 冒险模式一局的演示（just run-demo）：固定的种子、正式的数据，机器人（RunBot）从第 1 回合打到通关或出局。
 ## 每一步打印操作、发生了什么和之后的金币、等级、生命：进入回合（发钱、利息、商店、两个对手和卡包、天赋的回合摆出的 6 张、
 ## 事件的回合摆出的两个事件）、选天赋、天赋触发了什么、选事件和办了什么、开卡包和选哪张、买卖摆阵、选哪个对手、战斗结果、
-## 结算（财富、生命、卡包进手牌）；
+## 结算（财富、生命和没赢的补偿、卡包进手牌）；
 ## 回合开始和开战前打印商店、手牌、队列。
 ## 规则见 docs/design/adventure.md。
 ## 中途（第 rounds/2 回合开始时）存一次档（经过 JSON）读回来，接着用同样的打法打，最后核对和不存读的那一局逐项相同。
@@ -179,9 +179,9 @@ func _event(e: Dictionary) -> String:
 		"tag":
 			return "%s的 %s：%s" % [_place(e.at), Common.name_of(e.card), CardTags.text(e.tag)]
 		"foes":
-			return "抽了两个对手和各自的卡包"
+			return "抽了这一回合的对手和卡包"
 		"pick":
-			return "选定%s的对手" % ("强" if run.foes[e.foe].strong else "弱")
+			return "选定%s的对手" % Common.foe_kind(run.foes[e.foe])
 		"battle":
 			var text: String = {"win": "赢了", "draw": "平局", "loss": "输了"}[e.result]
 			return text + ("，财富 %d 金币（结算时给）" % e.fortune if e.fortune else "")
@@ -206,8 +206,8 @@ func _print_foes() -> void:
 		run.talent_shift()])
 	for i in run.foes.size():
 		var foe: Dictionary = run.foes[i]
-		print("    %s · %.2f 分 · %s%s · 赢了给 %s：%s" % [Common.foe_kind(foe), foe.rating, Common.KINDS[foe.kind], Common.view_note(foe),
-			Common.foe_reward(foe), LineupCode.write(AdventureRun.lineup_of(foe.code))])
+		print("    %s · %.2f 分 · %s%s · %s：%s" % [Common.foe_kind(foe), foe.rating, Common.KINDS[foe.kind], Common.view_note(foe),
+			Common.foe_reward(run, foe), LineupCode.write(AdventureRun.lineup_of(foe.code))])
 
 
 func _print_board() -> void:

@@ -1,9 +1,9 @@
 class_name TierBadge
 extends PanelContainer
-## 对手强弱的牌子（docs/design/ui.md 6.8、6.9）：普通是钢蓝（交叉的剑），强敌是暗红（角盔），精英、首领
-## 是强敌的颜色、王冠、写"精英""首领"；圆角的底加字，可以带图标；
+## 对手强弱的牌子（docs/design/ui.md 6.8、6.9）：按对手是哪一种（AdventureRun.foe_kind）画：弱的是钢蓝（交叉的剑），强的是暗红（角盔），
+## 精英、首领是强的颜色、王冠、写"精英""首领"；圆角的底加字，可以带图标；
 ## 大小按字号（选对手那一层的大牌子 26 带图标，备战页面对手那一行的小牌子 18 不带）。
-## STYLES 是这两种的颜色表，带着这个牌子的整块（选对手的一排、对手那一行的圆角牌子）的边框和底色也用它。
+## STYLES 是两种颜色（弱的、别的），带着这个牌子的整块（选对手的一排、对手那一行的圆角牌子）的边框和底色也用它（style_of）。
 
 ## 每种：整块的底（bg）、边（line）、发光（glow，普通没有）；牌子的底（tag）、边（tag_line）、字和图标（text）
 const STYLES := {
@@ -16,16 +16,16 @@ const ICONS := {false: preload("res://assets/ui/icons/tier_normal.png"), true: p
 const ELITE_ICON := preload("res://assets/ui/icons/tier_elite.png")
 
 
-## 一个对手是不是精英、首领（make 的 special）：boss、elite，都不是是 ""
-static func special_of(foe: Dictionary) -> String:
-	if foe.get("boss", false):
-		return "boss"
-	return "elite" if foe.get("elite", "") != "" else ""
+## 这一种对手（AdventureRun.foe_kind）的颜色：弱的一种，强的、精英、首领一种
+static func style_of(kind: String) -> Dictionary:
+	return STYLES[kind != "weak"]
 
 
-## special 是 elite、boss 时换成王冠和"精英""首领"（special_of）
-static func make(strong: bool, font_size: int, with_icon: bool, special := "") -> TierBadge:
-	var style: Dictionary = STYLES[strong]
+## kind 是 AdventureRun.foe_kind：精英、首领是王冠和"精英""首领"
+static func make(kind: String, font_size: int, with_icon: bool) -> TierBadge:
+	var strong := kind != "weak"
+	var special := kind in ["elite", "boss"]
+	var style := style_of(kind)
 	var badge := TierBadge.new()
 	badge.mouse_filter = MOUSE_FILTER_IGNORE
 	badge.size_flags_horizontal = SIZE_SHRINK_BEGIN
@@ -55,7 +55,7 @@ static func make(strong: bool, font_size: int, with_icon: bool, special := "") -
 		icon.size_flags_vertical = SIZE_SHRINK_CENTER
 		icon.mouse_filter = MOUSE_FILTER_IGNORE
 		row.add_child(icon)
-	var key := "ui.adventure.tier_" + special if special else "ui.adventure.tier_strong" if strong else "ui.adventure.tier_normal"
+	var key := "ui.adventure.tier_" + kind if special else "ui.adventure.tier_strong" if strong else "ui.adventure.tier_normal"
 	row.add_child(UiLabel.make(key, UiStyle.SERIF_HEAVY, font_size, style.text))
 	badge.add_child(row)
 	return badge

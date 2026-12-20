@@ -123,7 +123,7 @@
 | `trial pool [对局.jsonl …]` | 做对手池：各档的均衡阵容，加上机器人打出来的阵容，每套量一个强度分 |
 | `trial fit [对局.jsonl …] --curve 旧 --out 新` | 定曲线：按机器人第一次打的胜率和目标的差，挪每回合弱、强对手的强度分 |
 | `trial run --runs N [--set 名=值 …]` | 按曲线打：三种打法的机器人从第 1 回合打到通关或出局，每回合一条记录。`--harder`、`--elite`、`--prize`、`--bonus`、`--share`、`--choose`、`--mix`、`--gear` 见 `--help`；`--set` 里的 `life`、`mask`、`income` 是难度和经济 |
-| `trial export [--rounds]` | 导出游戏的对手库 `data/opponents.json`：回合表（`data/adventure.json`）里各难度、各回合弱强对手和精英的目标分，每个目标分、每一类取附近的（上下 0.15，不到 6 套就翻倍，同游戏里的抽法）随机留 40 套，去掉重复；对手池和现在的卡牌对不上时报错。`--rounds` 先把曲线的强度分和强对手的金币（`STRONG_GOLD` 的 2 倍）写进回合表。之后用 `just opponents [段 …]` 按强度分的段和类别看中文的阵容，`just adventure-stats` 看游戏里的机器人打出来的胜率曲线（都是 Godot 的命令） |
+| `trial export [--rounds]` | 导出游戏的对手库 `data/opponents.json`：回合表（`data/adventure.json`）里各难度、各回合弱强对手和精英的目标分，每个目标分、每一类取附近的（上下 0.15，不到 6 套就翻倍，同游戏里的抽法）随机留 40 套，去掉重复；对手池和现在的卡牌对不上时报错。`--rounds` 先把曲线的强度分写进回合表（强对手的金币、卡包以回合表为准，不写）。之后用 `just opponents [段 …]` 按强度分的段和类别看中文的阵容，`just adventure-stats` 看游戏里的机器人打出来的胜率曲线（都是 Godot 的命令） |
 | `pacing` | 一局里钱怎么花的动态规划。它高估玩家，只用来比较经济参数，不用来定曲线 |
 
 - 定下来的对手池和曲线在 `balance/adventure/`（`pool.json`、`curve.json`），`trial` 默认读它们；`run` 只要这两个文件。
