@@ -36,8 +36,9 @@ SKILLS = {
 }
 COUNTED = ("extra_resolve", "extra_round", "copy_skills")
 """按次数算的效果：觉醒后是两次，数据里写 times（原版不写是 1）；卡面上的 {times} 是翻译表的 times.<效果>.<次数>"""
-OVERRIDES = {("clockwork_witch", "equipment_times"): 4}
-"""不按倍数算的数值：(角色 id, 效果) -> 觉醒后的 amount（千机魔女 3 倍 → 4 倍，记作特殊技能 ×1.5）"""
+OVERRIDES = {("clockwork_witch", "equipment_times"): 4, ("vajra_arhat", "sturdy"): 30}
+"""不按倍数算的数值：(角色 id, 效果) -> 觉醒后的数（千机魔女 3 倍 → 4 倍，记作特殊技能 ×1.5；
+金刚罗汉的坚固 20 → 30，庇护照方案 ×2）"""
 WIDER = {"next_two": "next_three", "enemy_first_two": "enemy_first_three"}
 DIMENSIONS = ("战力", "基础技能", "特殊技能")
 TEMPLATES = data.REPO / "data" / "awaken-templates.json"
@@ -71,7 +72,7 @@ def awakened(card: data.Card, strength: float = 2, skills: float = 2, special: f
     if special != 1 and isinstance(special_skills, dict):
         for effect, value in special_skills.items():
             if isinstance(value, int):
-                special_skills[effect] = scaled(value, special)
+                special_skills[effect] = OVERRIDES.get((card["id"], effect), scaled(value, special))
             elif effect in COUNTED:
                 special_skills[effect] = {**(value or {}), "times": 2}
             elif isinstance(value, dict):
