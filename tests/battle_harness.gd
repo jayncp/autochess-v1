@@ -60,7 +60,8 @@ static func outcome(result: Dictionary) -> Dictionary:
 
 
 ## 事件自洽：从 start 的初始战力出发，按每个效果的增减推演，
-## 中途记录的战力、判死和最终结果都要对得上；致命没被庇护挡下（lethal）的单位判死时一定阵亡。
+## 中途记录的战力、判死和最终结果都要对得上；被击杀（killed）的单位判死时一定阵亡；
+## 拍里每个效果的发动者（被动的 trigger，别的是 by / source）都在这一拍的 actors 里。
 ## 返回第一处不一致，没有则返回空字符串
 static func check_events(result: Dictionary) -> String:
 	var events: Array = result.events
@@ -77,12 +78,16 @@ static func check_events(result: Dictionary) -> String:
 				var by_error := _check_by(f)
 				if by_error:
 					return by_error
+			if e.type == "beat":
+				var actor_error := _check_actor(e, f)
+				if actor_error:
+					return actor_error
 			if f.kind not in ["buff", "damage"]:
 				continue  # 唤醒、财富不改战力
 			strength[f.unit] += f.amount if f.kind == "buff" else -f.dealt
 			if strength[f.unit] != f.strength:
 				return "%s 的战力推演为 %d，事件记录为 %d" % [f.unit, strength[f.unit], f.strength]
-			if f.get("lethal", false) and not f.shelter:
+			if f.get("killed", false):
 				killed[f.unit] = true
 		if e.type == "death":
 			for side in [1, 2]:
@@ -100,12 +105,33 @@ static func check_events(result: Dictionary) -> String:
 	return ""
 
 
-## 伤害的 by（回放据此找发动者）：反噬是自己，交战、腐蚀、湮灭是对方的单位
+## 伤害的 by（回放据此找发动者）：反噬是自己，交战、腐蚀、湮灭是对方的单位；
+## 击杀（killed）只在没被庇护挡下的致命上，免疫致命（immune）只在不是致命的一下上
 static func _check_by(f: Dictionary) -> String:
 	var own: bool = f.by == f.unit
 	var opposite: bool = f.by.get_slice("-", 0) != f.unit.get_slice("-", 0)
 	if (f.source == "backlash" and not own) or (f.source != "backlash" and not opposite):
 		return "%s 的伤害（%s）记录的来源 %s 不对" % [f.unit, f.source, f.by]
+	if f.get("killed", false) != (f.get("lethal", false) and not f.shelter):
+		return "%s 的伤害（%s）的 killed 应该正好是没被庇护挡下的致命：%s" % [f.unit, f.source, f]
+	if f.get("immune", false) and f.get("lethal", false):
+		return "%s 的伤害（%s）不能既是致命又是免疫致命：%s" % [f.unit, f.source, f]
+	return ""
+
+
+## 拍里的一个效果：发动者（被动的 trigger，伤害的 by，别的 source）在这一拍的 actors 里；
+## 被动的 holder 就是记下的持有者（增益、改数值的 source，伤害的 by），只有被动带 holder、trigger
+static func _check_actor(e: Dictionary, f: Dictionary) -> String:
+	var by_holder: String = f.by if f.kind == "damage" else f.source
+	if f.has("trigger") != f.has("holder"):
+		return "%s 拍里的效果 holder、trigger 要一起有：%s" % [e.skill, f]
+	if f.has("holder") and f.holder != by_holder:
+		return "%s 拍里被动的 holder 是 %s，效果记的是 %s" % [e.skill, f.holder, by_holder]
+	if f.kind == "raise" and not f.has("trigger"):
+		return "%s 拍里的改数值应是被动（触发后）：%s" % [e.skill, f]
+	var actor: String = f.trigger if f.has("trigger") else by_holder
+	if actor not in e.actors:
+		return "%s 拍里 %s 的发动者 %s 不在 actors %s 里" % [e.skill, f.unit, actor, e.actors]
 	return ""
 
 

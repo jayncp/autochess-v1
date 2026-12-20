@@ -11,7 +11,7 @@ use crate::cards::{BaseSkills, CardIdx, Deck, Params, Pick, SpecialValue, Specia
 use crate::ids::{BaseSkill, Scope, SkillRef, Special, SpecialSet, Target, Timing, Timings};
 
 /// 和 `BattleSim.VERSION` 相同（测试会检查），规则变化时 GDScript 版先加一
-pub const VERSION: i32 = 14;
+pub const VERSION: i32 = 15;
 /// 平局：连续多少次交战无人阵亡
 pub const NO_DEATH_ENGAGES: u32 = 20;
 /// 一方最多几个单位
@@ -221,6 +221,11 @@ impl Unit {
     /// 之后加的战斗力照常记在 strength 上，但改变不了这一点（`Unit.rule_strength`）
     fn rule_strength(&self) -> Option<i32> {
         (!self.killed).then_some(self.strength)
+    }
+
+    /// 规则读到的战斗力，负的（含被击杀的负无穷）按 0：协战的伤害、沼泽之王读的对方战斗力（`Unit.rule_strength_nonneg`）
+    fn rule_strength_nonneg(&self) -> i32 {
+        self.rule_strength().unwrap_or(0).max(0)
     }
 
     /// 庇护消耗一层，用完就移除（`BattleSim._consume_shelter`）
@@ -517,7 +522,7 @@ impl Battle {
                 if let Some(holder) = self.fields[side].get(k)
                     && self.unit(holder).special_skills.has(Special::Assist)
                 {
-                    self.damage(fronts[1 - side], self.unit(holder).rule_strength().unwrap_or(0).max(0), false);
+                    self.damage(fronts[1 - side], self.unit(holder).rule_strength_nonneg(), false);
                 }
             }
         }
@@ -672,8 +677,7 @@ impl Battle {
             }
             Special::DamageHalfStrength => {
                 // 沼泽之王：对方交战位此刻战斗力的一半，四舍五入（被击杀的是负无穷，按 0 算）
-                records.half_strength =
-                    enemies.first().map(|e| (e, round_half(self.unit(e).rule_strength().unwrap_or(0).max(0))));
+                records.half_strength = enemies.first().map(|e| (e, round_half(self.unit(e).rule_strength_nonneg())));
             }
             Special::Execute => {
                 // 被击杀的按负无穷比

@@ -51,14 +51,10 @@ const OFF := {"step": 0.06, "act": 0.15, "clash": 0.3, "wind": 0.03}
 const ACT_SCALE := 1.04
 ## 特殊技能栏亮起多久
 const SPECIAL_LIT_TIME := 0.6
-## 连续多少次完全相同的交战算僵持，之后直接跳到结束
+## 连续多少次完全相同的交战算僵持，之后直接跳到结束（只在无人阵亡的平局里、最后一次阵亡之后，见 _calm_from）
 const STALEMATE_REPEATS := 3
 const BEAM_CYAN := Color("29c4d6")
 const RALLY_SPARK := Color("ffb66e")
-## 挂在基础技能结算上、给角色加战斗力的被动（回放时跟在那一下后面）
-const PASSIVE_GAINS := ["on_trigger_gain", "on_trigger_boost", "on_resolve_gain", "on_enemy_resolve_gain_all"]
-## 挂在基础技能结算上、打对方的被动（二郎真君；回放时跟在那一下后面）
-const PASSIVE_DAMAGES := ["on_trigger_damage"]
 const ANNIHILATE_ORB := Color("b48cff")
 const BLESS_BEAM := Color("f2c94c")
 ## 八咫镜这类给己方全体加战斗力的被动：每个人身上爆开的光
@@ -210,11 +206,13 @@ func play_events() -> void:
 	var pre_battle_steps := 0
 	var last_engage := ""
 	var repeats := 0
+	var calm_from := _calm_from(events)
 	var i := 1  # 第 0 个是 start
 	_segment = "start"
 	await wait(PACE.start)
 	while i < events.size() and not have_been_skipped:
 		var e: Dictionary = events[i]
+		var at := i
 		_segment = e.type
 		var step := []
 		i += 1
@@ -238,7 +236,7 @@ func play_events() -> void:
 				var signature := JSON.stringify([e, step])
 				repeats = repeats + 1 if signature == last_engage else 1
 				last_engage = signature
-				if repeats >= STALEMATE_REPEATS:
+				if repeats >= STALEMATE_REPEATS and at >= calm_from:
 					_ui.show_note(tr("ui.battle.stalemate"))
 					await wait(PACE.stalemate)
 					done = true
@@ -258,6 +256,17 @@ func play_events() -> void:
 			measured_steps.append([e.type, _clock - started, step.map(func(x): return x.type)])
 		if done:
 			break
+
+
+## 从第几个事件起可以显示僵持：只有无人阵亡的平局，而且在最后一次阵亡之后（之后的交战局面不变、也没人阵亡，
+## 跳到结束不漏掉什么）；别的结果不显示僵持。日志相同时局面也可能在变：庇护一层层被打掉，几次之后才分胜负
+func _calm_from(events: Array) -> int:
+	if events[-1].reason != "no_death":
+		return events.size()
+	for k in range(events.size() - 1, -1, -1):
+		if events[k].type == "death":
+			return k + 1
+	return 0
 
 
 ## 一步：轮到（向中间靠一点；战前的还亮青色光圈）→ 发动（再往前、放大、金光、时机图标亮）
@@ -480,10 +489,11 @@ func _retract(cards: Array) -> void:
 	await wait(PACE.woken_out)
 
 
-## 一拍：发动者的方块亮起 → 飞向作用对象（或在自己身上爆开）→ 生效（飘字、战斗力）→ 留时间看。双方同时
+## 一拍：发动者（拍上记的 actors）的方块亮起 → 飞向作用对象（或在自己身上爆开）→ 生效（飘字、战斗力）→ 留时间看。双方同时。
+## 带 trigger 的是被动的效果（holder 是持有者），跟在触发它的那一下后面；拍结束时受影响的卡的战斗力按日志对一次
 func play_beat(e: Dictionary) -> void:
 	var skill: String = e.skill
-	var casters := _casters(e)
+	var casters := _cards_of(e.actors)
 	var fly := _fly_time(skill, casters)
 	light_skill(casters, skill)
 	await wait(PACE.cast * (0.6 if _quick else 1.0))
@@ -510,13 +520,13 @@ func play_beat(e: Dictionary) -> void:
 		var start: float = f.get("again", 0) * PACE.again
 		var delay := fly + start
 		if start > 0 and f == e.effects.filter(func(g): return g.get("again") == f.again and g.get("again_by") == f.again_by)[0]:
-			_character_effect_later(start, "extra_resolve", f.again_by, f.by if f.kind == "damage" else f.source)
-		# 萨满这类：触发后改数值，来源弹一次卡名；同一个角色同时被几个来源改（两个萨满），白字合成一条
+			_character_effect_later(start, "extra_resolve", f.again_by, _actor(f))
+		# 萨满这类：触发后改数值，持有者弹一次卡名；同一个角色同时被几个来源改（两个萨满），白字合成一条
 		if f.kind == "raise":
-			var key := "%s/%d" % [f.source, f.get("again", 0)]
+			var key := "%s/%d" % [f.holder, f.get("again", 0)]
 			if not raised.has(key):
 				raised[key] = true
-				_character_effect_later(delay + PACE.extra, "on_trigger_raise", f.source, f.unit)
+				_character_effect_later(delay + PACE.extra, "on_trigger_raise", f.holder, f.unit)
 			var group := "%s/%s/%d" % [f.unit, f.skill, f.get("again", 0)]
 			if not raises.has(group):
 				raises[group] = [[], 0.0]
@@ -524,51 +534,35 @@ func play_beat(e: Dictionary) -> void:
 			raises[group][1] = maxf(raises[group][1], delay + PACE.extra)
 			last = maxf(last, delay + PACE.extra)
 			continue
-		# 八咫镜：等对方这一拍全部结算完，合起来显示一次
-		if f.kind == "buff" and f.skill == "on_enemy_resolve_gain_all":
-			if not mirrors.has(f.source):
-				mirrors[f.source] = []
-			mirrors[f.source].append(f)
+		# 八咫镜这类听对方的被动（触发的是对方的角色）：等对方这一拍全部结算完，合起来显示一次
+		if f.kind == "buff" and f.has("trigger") and _uid_side(f.trigger) != _uid_side(f.holder):
+			if not mirrors.has(f.holder):
+				mirrors[f.holder] = []
+			mirrors[f.holder].append(f)
 			continue
-		# 二郎真君这类：触发时打对方交战位，和队长一样跟在那一下后面
-		if f.kind == "damage" and f.source in PASSIVE_DAMAGES:
+		if f.has("trigger"):
+			# 队长、星辰法师、二郎真君这类：跟在触发它的那一下后面（_land 里弹卡名、连线）
 			delay += PACE.extra
-			last = maxf(last, delay)
-			var holder = _cards[f.by]
-			var trigger = casters.filter(func(c): return _side(c) == _side(holder) and c != holder)
-			_passive_damage_later(f, delay, trigger[0] if not trigger.is_empty() else null)
-			defended = maxf(defended, PACE.defend * (1 if f.shelter else int(f.sturdy > 0) + int(f.has("halved"))))
-			continue
-		if skill in ["inspire", "annihilate"] and _detail() == 2:
-			var side_cards: Array = player_battle_fields[_side(target)]
-			# 振奋从发动者向两边扩，湮灭从对方交战位往后
-			var origin: int = side_cards.find(_cards[f.source]) if skill == "inspire" else 0
-			delay += PACE.spread * absi(side_cards.find(target) - origin)
-		if f.kind == "buff" and f.skill in PASSIVE_GAINS:
-			delay += PACE.extra
-			last = maxf(last, delay)
-			# 队长这类：触发技能的是别的卡时，从那张卡连一道白线过来
-			var holder = _cards[f.source]
-			var trigger = casters.filter(func(c): return _side(c) == _side(holder) and c != holder)
-			_land(f, delay, trigger[0] if not trigger.is_empty() else null)
-			continue
-		if _detail() == 2:
-			var caster = _cards[f.by] if f.kind == "damage" else _cards[f.source]
-			match skill:
-				"support", "inspire":
-					if target != caster:
-						_spawn_later(start, FxEffect.Kind.ORB, delay - start, {from = caster, to = target, color = color})
-				"corrode":
-					_spawn_later(start, FxEffect.Kind.VENOM, delay - start, {from = caster, to = target})
-				"annihilate":
-					_spawn_later(start, FxEffect.Kind.ORB, delay - start, {from = caster, to = target, color = ANNIHILATE_ORB, big = true})
-		# 蟾蜍这类：出手时特殊技能栏亮起、弹卡名，白线连到被加成的那一下
-		for uid in f.get("boosts", []):
-			_character_effect("on_resolve_bonus", uid, f.unit, 0, "", delay + 0.45)
-		if f.kind == "damage":
-			# 庇护、坚固、减半先弹名字，过一会儿才弹扣的数值（坚固和减半都有时等两次）
-			var steps := 1 if f.shelter else int(f.sturdy > 0) + int(f.has("halved"))
-			defended = maxf(defended, PACE.defend * steps)
+		else:
+			if skill in ["inspire", "annihilate"] and _detail() == 2:
+				var side_cards: Array = player_battle_fields[_side(target)]
+				# 振奋从发动者向两边扩，湮灭从对方交战位往后
+				var origin: int = side_cards.find(_cards[f.source]) if skill == "inspire" else 0
+				delay += PACE.spread * absi(side_cards.find(target) - origin)
+			if _detail() == 2:
+				var caster = _cards[_actor(f)]
+				match skill:
+					"support", "inspire":
+						if target != caster:
+							_spawn_later(start, FxEffect.Kind.ORB, delay - start, {from = caster, to = target, color = color})
+					"corrode":
+						_spawn_later(start, FxEffect.Kind.VENOM, delay - start, {from = caster, to = target})
+					"annihilate":
+						_spawn_later(start, FxEffect.Kind.ORB, delay - start, {from = caster, to = target, color = ANNIHILATE_ORB, big = true})
+			# 蟾蜍这类：出手时特殊技能栏亮起、弹卡名，白线连到被加成的那一下
+			for uid in f.get("boosts", []):
+				_character_effect("on_resolve_bonus", uid, f.unit, 0, "", delay + 0.45)
+		defended = maxf(defended, _defend_time(f))
 		_land(f, delay)
 		last = maxf(last, delay)
 	for group in raises.values():
@@ -579,6 +573,20 @@ func play_beat(e: Dictionary) -> void:
 			_mirror_later(holder, mirrors[holder], last)
 	await wait(last + _read() + defended)
 	light_skill(casters, "")
+	_settle_strengths(e)
+
+
+## 一拍结束时，受影响的卡的战斗力按日志对一次（这一拍里每张卡最后记的数）：
+## 动画按先后落下，和日志的先后不一定相同（先受伤再加战斗力时，加的那一下先落下），写到最后可能停在前面的数上
+func _settle_strengths(e: Dictionary) -> void:
+	if have_been_skipped:
+		return
+	var latest := {}
+	for f in e.effects:
+		if f.has("strength"):
+			latest[f.unit] = f.strength
+	for uid in latest:
+		_show_strength(uid, latest[uid])
 
 
 ## 对撞：后撤蓄力 → 冲向中间（发动致命的一方弹"致命"）→ 撞上：冲击光、画面震动、伤害 → 停顿 → 弹回
@@ -589,15 +597,16 @@ func play_clash(e: Dictionary, unit_cards: Array) -> void:
 		return
 	var lethal := false
 	for k in 2:
-		# 第 k 方的这一下打在对方身上，是 effects[1 - k]；致命被庇护挡下也弹"致命"
-		if e.effects[1 - k].get("lethal", false):
-			_badge(unit_cards[k], FloatBadge.keyword("lethal"))
-			_light_special(unit_cards[k])
-			lethal = true
-		elif _specials[_uid(unit_cards[k])].has("lethal") and _specials[_uid(unit_cards[1 - k])].has("immune_lethal"):
-			# 对方免疫致命：致命无效，对方弹"免疫致命"
-			_badge(unit_cards[1 - k], FloatBadge.keyword("immune_lethal"))
+		# 打在第 k 方身上的一下是 effects[k]：带 lethal 是对方发动了致命（被庇护挡下也弹"致命"）；
+		# 带 immune 是对方的致命被免疫致命挡掉、按普通对撞算，这一方弹"免疫致命"
+		var hit: Dictionary = e.effects[k]
+		if hit.get("lethal", false):
+			_badge(unit_cards[1 - k], FloatBadge.keyword("lethal"))
 			_light_special(unit_cards[1 - k])
+			lethal = true
+		elif hit.get("immune", false):
+			_badge(unit_cards[k], FloatBadge.keyword("immune_lethal"))
+			_light_special(unit_cards[k])
 	_pose(unit_cards, OFF.clash, 1.0, PACE.clash_lunge, Tween.TRANS_QUAD, Tween.EASE_IN)
 	await wait(PACE.clash_lunge)
 	if have_been_skipped:
@@ -605,13 +614,13 @@ func play_clash(e: Dictionary, unit_cards: Array) -> void:
 	if _detail() > 0:
 		_spawn(FxEffect.Kind.IMPACT, 0.45, {from = unit_cards[0], to = unit_cards[1]})
 		_fx.shake((14.0 if lethal else 8.0) * _ui.card_scale, 0.22)
-	var defended := false
+	var defended := 0.0
 	for f in e.effects:
-		defended = defended or f.shelter or f.sturdy > 0
+		defended = maxf(defended, _defend_time(f))
 		_damage(f)
 	await wait(PACE.hit_stop)
 	_pose(unit_cards, OFF.step, 1.0, PACE.clash_back)
-	await wait(PACE.clash_back + PACE.clash_read + (PACE.lethal if lethal else 0.0) + (PACE.defend if defended else 0.0))
+	await wait(PACE.clash_back + PACE.clash_read + (PACE.lethal if lethal else 0.0) + defended)
 
 
 ## 协战（规格见 docs/design/ui.md 6.5）：持有者特殊技能栏亮起、向前一顿，身前现出一把光剑，
@@ -695,8 +704,8 @@ func _dissolve(card) -> void:
 #==============================================
 
 ## 一个效果在 delay 之后生效：增益、财富、伤害（规格见 docs/design/ui.md 6.5）。
-## trigger 是触发队长这类效果的卡（从它连白线过来）
-func _land(f: Dictionary, delay: float, trigger = null) -> void:
+## 被动的效果（带 trigger）先在持有者身上弹卡名，由别的卡触发时从那张卡连一道白线过来
+func _land(f: Dictionary, delay: float) -> void:
 	if delay > 0:
 		await _after(delay)
 	if have_been_skipped:
@@ -705,7 +714,7 @@ func _land(f: Dictionary, delay: float, trigger = null) -> void:
 	match f.kind:
 		"buff":
 			if f.skill in CardDB.DESCRIPTIVE_SPECIALS:
-				_character_effect(f.skill, f.source, f.unit, f.amount, trigger.get_meta("uid") if trigger else "", 0.5)
+				_character_effect(f.skill, f.source, f.unit, f.amount, f.get("trigger", ""), 0.5)
 				apply_effect(f)
 				return
 			if f.skill != "rally":  # 集结的光在 play_beat 里已经在发动者身上爆开
@@ -715,6 +724,9 @@ func _land(f: Dictionary, delay: float, trigger = null) -> void:
 		"wealth":
 			_badge(card, FloatBadge.skill("wealth", f.amount))
 		"damage":
+			if f.has("trigger"):
+				# 二郎真君这类触发时造成的伤害：飘字是卡名和扣的数值（_damage_badge），白线连到对方交战位
+				_character_effect(f.source, f.holder, f.unit, 0, f.trigger)
 			match f.source:
 				"corrode":
 					_spawn(FxEffect.Kind.SPLASH, 0.6, {to = card})
@@ -723,12 +735,13 @@ func _land(f: Dictionary, delay: float, trigger = null) -> void:
 			_damage(f)
 
 
-## 受到伤害：庇护挡下 → 保护罩亮一圈（还有层数）或碎开（用完），只弹庇护（致命也一样）；致命命中 → 弹 −∞，记下击杀；
-## 坚固 → 金属光、弹坚固，减完还有伤害再弹实际扣的数值；战前减半同样先弹卡名再弹数值；否则直接弹数值，卡泛红抖动
+## 受到伤害：庇护挡下 → 保护罩亮一圈（还有层数）或碎开（用完），只弹庇护（致命也一样）；击杀（killed）→ 弹 −∞；
+## 坚固 → 金属光、弹坚固，减完还有伤害再弹实际扣的数值；战前减半同样先弹卡名再弹数值；否则直接弹数值，卡泛红抖动。
+## 先弹词条再弹数值的等待是 _defend_time
 func _damage(f: Dictionary) -> void:
 	var card = _cards[f.unit]
-	if f.has("immune"):
-		# 致命伤害打在免疫致命的单位上：只弹"免疫致命"
+	if f.get("immune", false) and f.source != "clash":
+		# 致命伤害打在免疫致命的单位上：0 点，只弹"免疫致命"（对撞的免疫致命在 play_clash 里弹，伤害照常）
 		_badge(card, FloatBadge.keyword("immune_lethal"))
 		_light_special(card)
 		apply_effect(f)
@@ -740,7 +753,7 @@ func _damage(f: Dictionary) -> void:
 		_light_special(card)
 		apply_effect(f)
 		return
-	if f.get("lethal", false):
+	if f.get("killed", false):
 		# 致命命中（对撞的致命、致命伤害）：击杀，弹 −∞，卡面的战斗力从这里起写 −∞（红光跳一下）；致命伤害和致命对撞一样重震一下
 		_badge(card, FloatBadge.clash(-INF))
 		card.face.set_killed()
@@ -849,34 +862,29 @@ func _mirror_later(holder: String, fs: Array, delay: float) -> void:
 		apply_effect(latest[uid])
 
 
-## 二郎真君这类触发时造成的伤害：持有者的特殊技能栏亮起、弹卡名，白线连到对方交战位（由别的卡触发时从那张卡连过来）；
-## 对方交战位照常受击，飘字是卡名和扣的数值（_damage_badge）。trigger 是触发的卡
-func _passive_damage_later(f: Dictionary, delay: float, trigger) -> void:
-	await _after(delay)
-	if have_been_skipped:
-		return
-	_character_effect(f.source, f.by, f.unit, 0, trigger.get_meta("uid") if trigger else "")
-	_damage(f)
-
-
 func _character_effect_later(delay: float, effect_id: String, holder: String, target: String) -> void:
 	await _after(delay)
 	if not have_been_skipped:
 		_character_effect(effect_id, holder, target, 0)
 
 
-## 把一个效果写到卡面上：战力（变化时跳动；被击杀的照常记数，卡面一直写 −∞、不跳）；庇护被消耗时更新特殊技能栏，用完就移除（保护罩跟着消失）
+## 把一个效果写到卡面上：战力（_show_strength）；庇护被消耗时更新特殊技能栏，用完就移除（保护罩跟着消失）
 func apply_effect(f: Dictionary) -> void:
 	if have_been_skipped:
 		return  # 跳过后最终局面已经摆好
-	var card = _cards[f.unit]
-	var before: int = card.face.live.strength
-	card.face.set_strength(f.strength)
-	if card.face.live.strength != before and _detail() > 0 and not card.face.live.get("killed", false):
-		card.face.pulse_strength(card.face.live.strength > before, 0.45 / battle_speed)
+	_show_strength(f.unit, f.strength)
 	if f.kind == "damage" and f.shelter:
 		_consume_shelter(f.unit)
-		card.face.set_specials(_specials[f.unit])
+		_cards[f.unit].face.set_specials(_specials[f.unit])
+
+
+## 卡面的战斗力写成 value，变化时跳动（被击杀的照常记数，卡面一直写 −∞、不跳）
+func _show_strength(uid: String, value: int) -> void:
+	var card = _cards[uid]
+	var before: int = card.face.live.strength
+	card.face.set_strength(value)
+	if value != before and _detail() > 0 and not card.face.live.get("killed", false):
+		card.face.pulse_strength(value > before, 0.45 / battle_speed)
 
 
 ## 庇护消耗一层，用完就去掉（和 BattleSim.damage 一致）
@@ -906,15 +914,18 @@ func _light_special(card) -> void:
 		card.face.firing_special = false
 
 
-## 一拍里发动技能的卡：增益、财富的 source，伤害的 by（队长、二郎真君这类描述型效果不算，它们亮特殊技能栏）
-func _casters(e: Dictionary) -> Array:
-	var cards := []
-	for f in e.effects:
-		var uid: String = f.by if f.kind == "damage" else f.source
-		var id: String = f.source if f.kind == "damage" else f.get("skill", "")
-		if f.kind != "raise" and id not in CardDB.DESCRIPTIVE_SPECIALS and _cards[uid] not in cards:
-			cards.append(_cards[uid])
-	return cards
+## 拍里的效果属于哪个发动者的那一下：被动的是触发它的 trigger，伤害是 by，增益是 source
+func _actor(f: Dictionary) -> String:
+	if f.has("trigger"):
+		return f.trigger
+	return f.by if f.kind == "damage" else f.source
+
+
+## 伤害先弹词条、过一会儿再弹扣的数值，要等多久：被庇护挡下等一次；坚固、减半各一次（两个都有等两次）；不是伤害的不等
+func _defend_time(f: Dictionary) -> float:
+	if f.kind != "damage":
+		return 0.0
+	return PACE.defend * (1 if f.shelter else int(f.sturdy > 0) + int(f.has("halved")))
 
 
 ## 集结：己方带集结值的其他角色（含没有时机的），光点从它们飞来
@@ -1058,6 +1069,11 @@ func _mark_turn(cards: Array, value: float) -> void:
 		tween.tween_property(card.face, "turn", value, 0.15 / battle_speed)
 
 
+## 单位属于哪一方（按 uid，"1-0" 是 1）
+func _uid_side(uid: String) -> int:
+	return int(uid.get_slice("-", 0))
+
+
 ## 卡牌属于哪一方（已经阵亡移出队列的返回 0）
 func _side(card) -> int:
 	if card in player_battle_fields[1]:
@@ -1079,7 +1095,3 @@ func _spawn_later(delay: float, kind: FxEffect.Kind, duration: float, props: Dic
 	if delay > 0:
 		await _after(delay)
 	_spawn(kind, duration, props)
-
-
-func _uid(card) -> String:
-	return card.get_meta("uid")
