@@ -4,6 +4,7 @@ extends "res://tests/page_harness.gd"
 ## 右列不压住齿轮和选卡区（安全区上下多留一些也是）；冒险模式的备战页面和新加的各层、调试工具同样查。
 ## 松手的范围铺到屏幕边：冒险的备战页面松在安全区外面的右下角是卖出、松在手牌下面的边上是放回手牌；闯关布阵的手牌那一排同样到下边。
 ## 设置页面（开发版多一组）放不下时那一列上下滚动，在安全区里面，滚到底看得到版本号。
+## 主菜单右上角更新公告的按钮、更新公告的面板（叉、目录里的每一项、右边的内容）。
 ## 由 smoke_tests.gd 的冒烟流程最后调用。
 
 
@@ -206,6 +207,7 @@ func run_all() -> void:
 	build.set_collapsed(false)
 	await _check_adventure_safe(build, view, safe)
 	await _check_debug_safe(build, safe)
+	await _check_notes_safe(view, safe)
 	GameSettings.dev_mode = dev_mode
 	AdventureRun.current = null
 	view.free()
@@ -347,6 +349,27 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2) -> vo
 		_inside("一局的页面的 " + control.name, _hit(control), safe)
 	record_page.free()
 	RunRecord.dir = records
+
+
+## 更新公告（手机）：主菜单右上角的按钮，面板的叉和目录里的每一项点击范围不小于 110、不重叠，都在安全区里面；右边的内容和正文的字号
+func _check_notes_safe(view: SubViewport, safe: Rect2) -> void:
+	var menu: Control = load("res://scenes/menu/menu.tscn").instantiate()
+	view.add_child(menu)
+	await _frames(2)
+	var button: Button = menu.get_node("UpdateNotes")
+	_check_hits("主菜单的更新公告", [button])
+	_inside("主菜单的更新公告", _hit(button), safe)
+	var panel: UpdateNotesPanel = menu.open_notes()
+	await _frames(2)
+	var buttons: Array = [panel.find_child("Close", true, false)] + panel.find_child("List", true, false).get_children()
+	_check_hits("更新公告", buttons)
+	for control in buttons:
+		_inside("更新公告的 " + control.name, _hit(control), safe)
+	_inside("更新公告的内容", panel.find_child("Scroll", true, false).get_global_rect(), safe)
+	var text: RichTextLabel = panel.find_child("Content", true, false).find_children("Text", "RichTextLabel", true, false)[0]
+	if text.get_theme_font_size("normal_font_size") < 29:
+		_fail("更新公告的正文在手机上应不小于 29 号（说明面板的正文），实际 %d" % text.get_theme_font_size("normal_font_size"))
+	menu.free()
 
 
 ## 松手的范围和画出来的一样铺到屏幕边：拖手牌，指针在安全区外面的右下角是卖出（松手就卖掉）、在手牌下面的边上和两边的空带下面是放回手牌

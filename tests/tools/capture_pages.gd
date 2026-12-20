@@ -1,5 +1,6 @@
 extends "res://tests/page_harness.gd"
-## 截图（capture.gd 调用）：主菜单（menu、退出游戏的确认 menu_quit）和首次打开的对话框（welcome、welcome_long）、主题控件和对话框（ui_kit、dialog）；
+## 截图（capture.gd 调用）：主菜单（menu，右上角更新公告的按钮带红点；退出游戏的确认 menu_quit）和首次打开的对话框（welcome、welcome_long）、
+## 更新公告（update_notes 最新的一版带提醒，update_notes_old 选了上一版）、主题控件和对话框（ui_kit、dialog）；
 ## 图鉴（book*、detail_*，皮肤分区和细看里的皮肤 book_skins*、detail_skin_*）、关卡选择（levels*）、
 ## 闯关布阵（level*，齿轮菜单 level_menu 和阵容码 level_lineup_code）、科研模式（sandbox*）、
 ## 战斗（battle_*：完整卡、紧凑卡的开战前、战斗中、结束时，齿轮菜单 battle_menu；settings_overlay）；设置（settings、从设置里再看的
@@ -7,7 +8,8 @@ extends "res://tests/page_harness.gd"
 ## 教学关（tut_*：开场的框、布阵页、输了的按钮 tut_loss、通关的"+1"和按钮、有锁的和都通关的关卡选择、第十关的获得皮肤）。
 
 
-## 主菜单；首次打开的对话框（启动时弹的那个；截图时启动不弹，这里打开），文字长到放不下、要滚动时（welcome_long）
+## 主菜单（设置文件是新的：更新公告的按钮带红点）；首次打开的对话框（启动时弹的那个；截图时启动不弹，这里打开），
+## 文字长到放不下、要滚动时（welcome_long）；更新公告（打开就算看过，红点没了）
 func menu(manager: Node) -> void:
 	await runner.shot("menu")
 	var quit: Dialog = manager.get_node("MenuScene").ask_quit()
@@ -23,6 +25,13 @@ func menu(manager: Node) -> void:
 	await _frames(5)
 	await runner.shot("welcome_long")
 	welcome.free()
+	var notes: UpdateNotesPanel = manager.get_node("MenuScene").open_notes()
+	await _frames(5)
+	await runner.shot("update_notes")
+	notes.select(1)
+	await _frames(5)
+	await runner.shot("update_notes_old")
+	notes.free()
 
 
 ## 图鉴的皮肤：皮肤分区（没有的压暗、有锁），筛选；细看里的四种按钮（使用、使用中、要买、要条件）和买的确认

@@ -9,6 +9,7 @@ class_name GameSettings
 ## 导出的包分两种（just export，见 AGENTS.md 的命令）：玩家版没有开发者选项（dev_available 是 false：设置页面不放开关，
 ## 设置文件里写着开着也当作关）；开发版（导出预设带特性标签 dev）和在编辑器里运行、测试、截图时有。
 ## hide_welcome：首次打开的对话框（WelcomeDialog）里选了"不再弹出"；旧的设置文件没有这一项，当作没选过。
+## notes_seen：看过的更新公告里最新的一版（UpdateNotes，打开面板就记下）；旧的设置文件没有这一项，当作没看过。
 
 ## 战斗速度：战斗中的速度按钮按这个顺序循环，设置里的默认速度也从这里选
 const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 5.0, 20.0]
@@ -20,6 +21,7 @@ static var compact := false
 static var split_equip := true
 static var dev_mode := false
 static var hide_welcome := false
+static var notes_seen := ""
 
 
 ## 这个包有没有开发者选项：编辑器里运行（含测试、截图），或者导出的开发版（特性标签 dev）
@@ -33,6 +35,7 @@ static func load() -> void:
 	split_equip = true
 	dev_mode = false
 	hide_welcome = false
+	notes_seen = ""
 	var file := ConfigFile.new()
 	if file.load(path) != OK:
 		return
@@ -51,6 +54,9 @@ static func load() -> void:
 	var saved_welcome = file.get_value("welcome", "hide", hide_welcome)
 	if saved_welcome is bool:
 		hide_welcome = saved_welcome
+	var saved_notes = file.get_value("update_notes", "seen", notes_seen)
+	if saved_notes is String:
+		notes_seen = saved_notes
 
 
 static func save() -> void:
@@ -60,5 +66,6 @@ static func save() -> void:
 	file.set_value("board", "split_equip", split_equip)
 	file.set_value("dev", "dev_mode", dev_mode)
 	file.set_value("welcome", "hide", hide_welcome)
+	file.set_value("update_notes", "seen", notes_seen)
 	if file.save(path) != OK:
 		push_warning("设置保存失败：%s" % path)

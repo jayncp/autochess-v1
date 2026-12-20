@@ -27,6 +27,12 @@ ui.welcome.title,欢迎来到魔法队列
 ui.welcome.close,关闭
 ui.welcome.never,不再弹出
 ui.welcome.text,第一次玩，先去[b]单人模式 → 闯关[/b]，把十关[b]教学关[/b]从头打一遍：每一关讲一点规则，打完就会了。\n然后去[b]单人模式 → 冒险[/b]：从第 1 回合打起，买牌、摆阵、选天赋，一直打到通关。\n冒险打到一定进度、教学关第一次通关都给[b]钻石[/b]。在[b]图鉴[/b]里用钻石换卡牌的皮肤，通关也会送皮肤。\n这段话以后可以在[b]设置[/b]里再看。\n水友群号：[b]1013044587[/b]，验证问题：魔法队列
+ui.update_notes.title,更新公告
+ui.update_notes.kind_adventure,冒险
+ui.update_notes.kind_cards,卡牌
+ui.update_notes.kind_ui,界面
+ui.update_notes.kind_fixes,修复
+ui.update_notes.kind_other,其他
 ui.game_menu.title,菜单
 ui.game_menu.continue,继续
 ui.game_menu.lineup_code,阵容码

@@ -3,7 +3,8 @@ extends RefCounted
 ## 皮肤（data/skins.json）：每张都没问题（SkinDB.problems：卡、id、品质、解锁、图），系列、品质、解锁的条件有中文。
 ## 字段和 id 的合法性由 CardDB、LevelDB 加载时校验，出错会被入口（run_tests.gd）的 ErrorCatcher 捕获。
 ## 临时切到英文环境，确认系统语言不是中文时也能回退到中文。
-## 还有卡名（阵容码按卡名认卡）、觉醒牌（data/awakened.json）、字体覆盖。由 run_tests.gd 调用。
+## 更新公告（data/update_notes.json，UpdateNotes.problems：字段、版本号不重复、新到旧、分组的类型在翻译表里、现在的版本有一项）。
+## 还有卡名（阵容码按卡名认卡）、觉醒牌（data/awakened.json）、字体覆盖（翻译表和更新公告的正文）。由 run_tests.gd 调用。
 
 var failures: Array[String] = []
 
@@ -88,11 +89,14 @@ func run() -> Array[String]:
 		if tr(key) == key:
 			failures.append("[data] 缺少中文名：%s" % key)
 	TranslationServer.set_locale(locale)
+	for bad in UpdateNotes.problems():
+		failures.append("[data] 更新公告：%s" % bad)
 	_check_card_names()
 	_check_awakened()
 	_check_font_coverage()
-	print("数据检查：%d 张卡（另有 %d 张觉醒牌），%d 种效果牌，%d 条天赋，%d 个关卡，%d 张皮肤" % [CardDB.all().size(), CardDB.all_awakened().size(),
-		ItemDB.all().size(), TalentDB.all().size(), LevelDB.all().size(), SkinDB.all().size()])
+	print("数据检查：%d 张卡（另有 %d 张觉醒牌），%d 种效果牌，%d 条天赋，%d 个关卡，%d 张皮肤，%d 版更新公告" % [CardDB.all().size(),
+		CardDB.all_awakened().size(), ItemDB.all().size(), TalentDB.all().size(), LevelDB.all().size(), SkinDB.all().size(),
+		UpdateNotes.entries().size()])
 	if not no_art.is_empty():
 		print("  还没有卡图的卡：%s" % ", ".join(no_art))
 	return failures
@@ -135,17 +139,17 @@ func _check_awakened() -> void:
 		failures.append("[data] CardDB.all() 不应含觉醒牌")
 
 
-## 字体是子集化的（just fonts）：翻译表里的每个字都要在两种字体里，缺了就重新子集化
+## 字体是子集化的（just fonts）：翻译表和更新公告里的每个字都要在两种字体里，缺了就重新子集化
 func _check_font_coverage() -> void:
 	var fonts := ["res://assets/fonts/NotoSansSC.ttf", "res://assets/fonts/NotoSerifSC-Bold.ttf"].map(func(path): return load(path))
 	var missing := {}
 	# 觉醒牌的卡名是代码拼的，加的记号不在翻译表里
 	if fonts.any(func(font): return not font.has_char(CardDB.AWAKENED_MARK.unicode_at(0))):
 		missing[CardDB.AWAKENED_MARK] = true
-	for table in DirAccess.get_files_at("res://i18n"):
-		if not table.ends_with(".csv"):
-			continue
-		for line in FileAccess.get_file_as_string("res://i18n/" + table).split("\n"):
+	# 翻译表，和直接写在数据文件里的更新公告的正文（just fonts 也把它算进字符集）
+	var files := Array(DirAccess.get_files_at("res://i18n")).filter(func(f): return f.ends_with(".csv")).map(func(f): return "res://i18n/" + f)
+	for path in files + [UpdateNotes.PATH]:
+		for line in FileAccess.get_file_as_string(path).split("\n"):
 			for i in line.length():
 				var code := line.unicode_at(i)
 				if code >= 0x20 and fonts.any(func(font): return not font.has_char(code)):
