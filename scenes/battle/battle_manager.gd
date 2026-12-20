@@ -57,6 +57,8 @@ const BEAM_CYAN := Color("29c4d6")
 const RALLY_SPARK := Color("ffb66e")
 ## 挂在基础技能结算上、给角色加战斗力的被动（回放时跟在那一下后面）
 const PASSIVE_GAINS := ["on_trigger_gain", "on_trigger_boost", "on_resolve_gain", "on_enemy_resolve_gain_all"]
+## 挂在基础技能结算上、打对方的被动（二郎真君；回放时跟在那一下后面）
+const PASSIVE_DAMAGES := ["on_trigger_damage"]
 const ANNIHILATE_ORB := Color("b48cff")
 const BLESS_BEAM := Color("f2c94c")
 ## 八咫镜这类给己方全体加战斗力的被动：每个人身上爆开的光
@@ -528,6 +530,15 @@ func play_beat(e: Dictionary) -> void:
 				mirrors[f.source] = []
 			mirrors[f.source].append(f)
 			continue
+		# 二郎真君这类：触发时打对方交战位，和队长一样跟在那一下后面
+		if f.kind == "damage" and f.source in PASSIVE_DAMAGES:
+			delay += PACE.extra
+			last = maxf(last, delay)
+			var holder = _cards[f.by]
+			var trigger = casters.filter(func(c): return _side(c) == _side(holder) and c != holder)
+			_passive_damage_later(f, delay, trigger[0] if not trigger.is_empty() else null)
+			defended = maxf(defended, PACE.defend * (1 if f.shelter else int(f.sturdy > 0) + int(f.has("halved"))))
+			continue
 		if skill in ["inspire", "annihilate"] and _detail() == 2:
 			var side_cards: Array = player_battle_fields[_side(target)]
 			# 振奋从发动者向两边扩，湮灭从对方交战位往后
@@ -831,6 +842,16 @@ func _mirror_later(holder: String, fs: Array, delay: float) -> void:
 		apply_effect(latest[uid])
 
 
+## 二郎真君这类触发时造成的伤害：持有者的特殊技能栏亮起、弹卡名，白线连到对方交战位（由别的卡触发时从那张卡连过来）；
+## 对方交战位照常受击，飘字是卡名和扣的数值（_damage_badge）。trigger 是触发的卡
+func _passive_damage_later(f: Dictionary, delay: float, trigger) -> void:
+	await _after(delay)
+	if have_been_skipped:
+		return
+	_character_effect(f.source, f.by, f.unit, 0, trigger.get_meta("uid") if trigger else "")
+	_damage(f)
+
+
 func _character_effect_later(delay: float, effect_id: String, holder: String, target: String) -> void:
 	await _after(delay)
 	if not have_been_skipped:
@@ -883,12 +904,13 @@ func _light_special(card) -> void:
 		card.face.firing_special = false
 
 
-## 一拍里发动技能的卡：增益、财富的 source，伤害的 by（队长这类描述型效果不算，它们亮特殊技能栏）
+## 一拍里发动技能的卡：增益、财富的 source，伤害的 by（队长、二郎真君这类描述型效果不算，它们亮特殊技能栏）
 func _casters(e: Dictionary) -> Array:
 	var cards := []
 	for f in e.effects:
 		var uid: String = f.by if f.kind == "damage" else f.source
-		if f.kind != "raise" and f.get("skill", "") not in CardDB.DESCRIPTIVE_SPECIALS and _cards[uid] not in cards:
+		var id: String = f.source if f.kind == "damage" else f.get("skill", "")
+		if f.kind != "raise" and id not in CardDB.DESCRIPTIVE_SPECIALS and _cards[uid] not in cards:
 			cards.append(_cards[uid])
 	return cards
 

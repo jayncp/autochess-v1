@@ -189,6 +189,7 @@ keyword_desc.immune_lethal,对方的致命无效，按普通对撞算
 keyword_desc.bless,下一位角色获得 N 层庇护
 effect.on_trigger_gain,己方角色触发{skill}时，自身战斗力 +{amount}
 effect.on_trigger_boost,己方角色触发{skill}时，该角色战斗力 +{amount}
+effect.on_trigger_damage,己方角色触发{skill}时，对方交战位受到 {amount} 点伤害
 effect.on_resolve_bonus,己方角色结算{skill}时，伤害 +{amount}
 effect.on_resolve_gain,己方角色结算{skill}时，自身战斗力 +{amount}
 effect.on_enemy_resolve_gain_all,对方角色结算{skill}时，己方全体战斗力 +{amount}
@@ -219,8 +220,8 @@ target.next_two,下两位
 target.allies,己方全体
 target.enemies,对方全体
 target.enemy_first_two,对方前两位
-target.next_four,下四位
-target.enemy_first_four,对方前四位
+target.next_three,下三位
+target.enemy_first_three,对方前三位
 keyword.any,基础技能
 keyword.any_value,基础技能数值
 keyword.attach,附加

@@ -107,6 +107,8 @@ pub enum Special {
     HalvePreBattleDamage,
     /// 受到的非战斗伤害（对撞以外的全部伤害）减半，位置同上
     HalveNoncombatDamage,
+    /// 己方角色触发〈技能〉时，对方交战位受到 N 点伤害
+    OnTriggerDamage,
     /// 己方角色触发〈技能〉后，己方全体的〈技能〉值 +N
     OnTriggerRaise,
     /// 己方角色结算〈技能〉时，自身战斗力 +N
@@ -134,7 +136,7 @@ pub enum Special {
 }
 
 impl Special {
-    pub const COUNT: usize = 30;
+    pub const COUNT: usize = 31;
     pub const ALL: [Special; Special::COUNT] = [
         Special::Backlash,
         Special::Sturdy,
@@ -149,6 +151,7 @@ impl Special {
         Special::OnResolveBonus,
         Special::HalvePreBattleDamage,
         Special::HalveNoncombatDamage,
+        Special::OnTriggerDamage,
         Special::OnTriggerRaise,
         Special::OnResolveGain,
         Special::OnEnemyResolveGainAll,
@@ -183,6 +186,7 @@ impl Special {
             Special::OnResolveBonus => "on_resolve_bonus",
             Special::HalvePreBattleDamage => "halve_pre_battle_damage",
             Special::HalveNoncombatDamage => "halve_noncombat_damage",
+            Special::OnTriggerDamage => "on_trigger_damage",
             Special::OnTriggerRaise => "on_trigger_raise",
             Special::OnResolveGain => "on_resolve_gain",
             Special::OnEnemyResolveGainAll => "on_enemy_resolve_gain_all",
@@ -220,6 +224,7 @@ impl Special {
             Special::Bless | Special::Wealth => &[Timings, Amount],
             Special::OnTriggerGain
             | Special::OnTriggerBoost
+            | Special::OnTriggerDamage
             | Special::OnTriggerRaise
             | Special::OnResolveGain
             | Special::OnResolveBonus
@@ -321,7 +326,7 @@ impl Scope {
     }
 }
 
-/// 对象（`CardDB.TARGETS`）：自身、下一位、下两位、己方全体、对方全体、对方前两位、下四位、对方前四位
+/// 对象（`CardDB.TARGETS`）：自身、下一位、下两位、己方全体、对方全体、对方前两位、下三位、对方前三位
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Target {
     Own,
@@ -330,8 +335,8 @@ pub enum Target {
     Allies,
     Enemies,
     EnemyFirstTwo,
-    NextFour,
-    EnemyFirstFour,
+    NextThree,
+    EnemyFirstThree,
 }
 
 impl Target {
@@ -342,8 +347,8 @@ impl Target {
         Target::Allies,
         Target::Enemies,
         Target::EnemyFirstTwo,
-        Target::NextFour,
-        Target::EnemyFirstFour,
+        Target::NextThree,
+        Target::EnemyFirstThree,
     ];
 
     pub fn id(self) -> &'static str {
@@ -354,8 +359,8 @@ impl Target {
             Target::Allies => "allies",
             Target::Enemies => "enemies",
             Target::EnemyFirstTwo => "enemy_first_two",
-            Target::NextFour => "next_four",
-            Target::EnemyFirstFour => "enemy_first_four",
+            Target::NextThree => "next_three",
+            Target::EnemyFirstThree => "enemy_first_three",
         }
     }
 

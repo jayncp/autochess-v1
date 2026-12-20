@@ -159,9 +159,15 @@ func _test_event_details() -> void:
 	var cleared: Array = events.call("rule-clear").filter(func(e): return e.type == "special" and e.skill == "clear_skills")[0].effects
 	if cleared.map(func(f): return [f.unit, f.skills]) != [["2-0", ["rally"]], ["2-1", ["rage"]]]:
 		failures.append("[unit-events] 美杜莎入场应清除 2-0 的集结、2-1 的狂暴，实际 %s" % [cleared])
-	cleared = events.call("rule-clear-first-four").filter(func(e): return e.type == "special" and e.skill == "clear_skills")[0].effects
-	if cleared.map(func(f): return f.unit) != ["2-0", "2-1", "2-2", "2-3"]:
-		failures.append("[unit-events] 前四位的美杜莎入场应清除 2-0 到 2-3，实际 %s" % [cleared])
+	cleared = events.call("rule-clear-first-three").filter(func(e): return e.type == "special" and e.skill == "clear_skills")[0].effects
+	if cleared.map(func(f): return f.unit) != ["2-0", "2-1", "2-2"]:
+		failures.append("[unit-events] 前三位的美杜莎入场应清除 2-0 到 2-2，实际 %s" % [cleared])
+	# 二郎真君：触发时的伤害记在振奋那一拍、跟在那一下振奋后面，by 是持有者，被庇护挡下；腐蚀那一拍在后面
+	var beats: Array = events.call("rule-trigger-damage-order").filter(func(e): return e.type == "beat").map(
+		func(e): return [e.skill, e.effects.map(func(f): return [f.kind, f.get("skill", f.get("source")), f.unit, f.get("by", ""), f.get("shelter", false)])])
+	if beats != [["inspire", [["buff", "inspire", "1-0", "", false], ["damage", "on_trigger_damage", "2-0", "1-0", true]]],
+			["corrode", [["damage", "corrode", "2-0", "1-0", false]]]]:
+		failures.append("[unit-events] 二郎真君的伤害应跟在振奋后面、被庇护挡下，腐蚀在后，实际 %s" % [beats])
 	# 尤姆卡克斯：没有基础技能的不加，财富是特殊技能也不加
 	var raised: Array = events.call("rule-raise-all").filter(func(e): return e.type == "special").map(
 		func(e): return e.effects.map(func(f): return [f.unit, f.skill, f.value]))

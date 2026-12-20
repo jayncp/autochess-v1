@@ -23,8 +23,8 @@ extends RefCounted
 ## - death：units 为阵亡单位
 ## - end：winner（1/2 = 该方胜，3 = 平局），reason（wipe = 全灭，no_death = 连续无人阵亡）
 ## 效果：buff {source, unit, skill（基础技能，或描述型特殊技能的 id，如 on_trigger_gain）, amount, strength}；
-##       damage {unit, by（造成伤害的单位：腐蚀、湮灭是发动者，交战是对方交战位，反噬是自己）,
-##              source（clash/corrode/annihilate/assist/backlash，或造成伤害的特殊技能的 id）, amount, sturdy,
+##       damage {unit, by（造成伤害的单位：腐蚀、湮灭是发动者，交战是对方交战位，反噬是自己，被动造成的是持有者）,
+##              source（clash/corrode/annihilate/assist/backlash，或造成伤害的特殊技能的 id，如 on_trigger_damage）, amount, sturdy,
 ##              shelter（是否被庇护挡下）, dealt, strength,
 ##              有结算加成（on_resolve_bonus）时还有 boosts（加成来自哪些单位）；减半生效时有 halved；
 ##              致命伤害（execute）打在免疫致命的单位上时 amount 是 0，带 immune}；
@@ -37,14 +37,15 @@ extends RefCounted
 ##       带来两次的持有者，两次的 again_by 都是它）
 
 ## 事件日志的版本，规则或事件格式变化时加一，供以后的重播判断版本是否一致
-const VERSION := 12
+const VERSION := 13
 ## 致命的攻击值
 const LETHAL_ATTACK := 10000
 ## 平局：连续多少次交战无人阵亡
 const NO_DEATH_ENGAGES := 20
 ## 一个时点里特殊技能的步骤（battle-rules.md 4.1）：记 → 增 → 删 → 改 → 加 → 减 → 醒 → 财，之后才是基础技能。
 ## 每一步列出属于它的带时机的特殊技能，双方同时结算；被动不占步骤，挂在事件上
-## （_on_resolve、_on_trigger、_after_trigger、_hit、resolve_beats 里的多一次、resolve_timing 里的多一轮、damage 里的减半）
+## （_on_resolve、_on_trigger（含触发时造成的伤害）、_after_trigger、_hit、resolve_beats 里的多一次、resolve_timing 里的多一轮、
+## damage 里的减半）
 ## "记"这一步只读取场面（record_special），后面的步骤按记录结算，所以记下的效果也列在它生效的那一步里
 const STEPS := {
 	"record": ["copy_skills", "gain_skill_sum", "gain_all_if_outnumbered", "damage_half_strength", "execute"],
@@ -57,8 +58,8 @@ const STEPS := {
 	"wealth": ["wealth"],
 }
 ## 按方记下持有者的特殊技能：被动（不带时机的描述型特殊技能，挂在事件上）和协战
-const INDEXED := ["on_trigger_gain", "on_trigger_boost", "on_trigger_raise", "on_resolve_gain", "on_resolve_bonus",
-	"on_enemy_resolve_gain_all", "extra_resolve", "extra_round", "assist"]
+const INDEXED := ["on_trigger_gain", "on_trigger_boost", "on_trigger_damage", "on_trigger_raise", "on_resolve_gain",
+	"on_resolve_bonus", "on_enemy_resolve_gain_all", "extra_resolve", "extra_round", "assist"]
 
 
 class Unit:
@@ -396,7 +397,7 @@ func _record(u: Unit, skill: String) -> Variant:
 	return _records["%s/%s" % [u.uid, skill]]
 
 
-## 对象：自身、下一位、下两位 / 下四位（队列里排在自己后面的两位 / 四位）、己方全体、对方全体、对方前两位 / 前四位
+## 对象：自身、下一位、下两位 / 下三位（队列里排在自己后面的两位 / 三位）、己方全体、对方全体、对方前两位 / 前三位
 func targets(u: Unit, target: String) -> Array:
 	match target:
 		"self":
@@ -404,14 +405,14 @@ func targets(u: Unit, target: String) -> Array:
 		"next":
 			var next := next_unit(u)
 			return [next] if next else []
-		"next_two", "next_four":
-			return fields[u.side].slice(fields[u.side].find(u) + 1).slice(0, 2 if target == "next_two" else 4)
+		"next_two", "next_three":
+			return fields[u.side].slice(fields[u.side].find(u) + 1).slice(0, 2 if target == "next_two" else 3)
 		"allies":
 			return fields[u.side].duplicate()
 		"enemies":
 			return fields[3 - u.side].duplicate()
-		"enemy_first_two", "enemy_first_four":
-			return fields[3 - u.side].slice(0, 2 if target == "enemy_first_two" else 4)
+		"enemy_first_two", "enemy_first_three":
+			return fields[3 - u.side].slice(0, 2 if target == "enemy_first_two" else 3)
 	push_error("BattleSim：未知的对象 %s" % target)
 	return []
 
@@ -519,13 +520,18 @@ func _on_resolve(u: Unit, skill: String) -> Array:
 
 
 ## "触发时"的被动，一个角色的一个技能一轮算一次（多一次不算新的触发）：
-## 己方角色触发〈技能〉时，自身战斗力 +N（on_trigger_gain，沼泽触手）；该角色战斗力 +N（on_trigger_boost，队长）
+## 己方角色触发〈技能〉时，自身战斗力 +N（on_trigger_gain，沼泽触手）；该角色战斗力 +N（on_trigger_boost，队长）；
+## 对方交战位受到 N 点伤害（on_trigger_damage，二郎真君：走伤害流程，by 是持有者，对方没有交战位时不打）
 func _on_trigger(u: Unit, skill: String) -> Array:
 	var effects := []
 	for holder in _passive_holders(u.side, "on_trigger_gain", skill):
 		effects.append(buff(holder, holder, holder.special_skills.on_trigger_gain.amount, "on_trigger_gain"))
 	for holder in _passive_holders(u.side, "on_trigger_boost", skill):
 		effects.append(buff(holder, u, holder.special_skills.on_trigger_boost.amount, "on_trigger_boost"))
+	var enemies: Array = fields[3 - u.side]
+	if not enemies.is_empty():
+		for holder in _passive_holders(u.side, "on_trigger_damage", skill):
+			effects.append(damage(enemies[0], holder.special_skills.on_trigger_damage.amount, "on_trigger_damage", holder))
 	return effects
 
 

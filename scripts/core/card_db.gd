@@ -20,15 +20,15 @@ const TIMINGS := ["pre_battle", "on_enter", "on_engage"]
 const BASE_SKILLS := ["rage", "rally", "support", "inspire", "corrode", "annihilate"]
 ## 特殊技能按所属种族排，同族里词条在前；不属于某个种族的描述型效果在后面，按时点里的步骤排（被动在前），战斗外的（成长）排最后
 const SPECIAL_SKILLS := ["backlash", "sturdy", "assist", "immune_lethal", "on_trigger_boost", "awaken", "shelter", "bless",
-	"lethal", "on_trigger_gain", "on_resolve_bonus", "halve_pre_battle_damage", "halve_noncombat_damage", "on_trigger_raise",
-	"on_resolve_gain",
+	"lethal", "on_trigger_gain", "on_resolve_bonus", "halve_pre_battle_damage", "halve_noncombat_damage", "on_trigger_damage",
+	"on_trigger_raise", "on_resolve_gain",
 	"on_enemy_resolve_gain_all", "extra_resolve", "extra_round", "double_skills", "equipment_times", "copy_skills", "grant",
 	"clear_skills", "raise_skills", "gain_skill_sum", "gain_all_if_outnumbered", "damage_half_strength", "execute", "wealth",
 	"grow_each_round"]
 ## 描述型特殊技能：一种效果一个 id 加参数，不起词条名，卡面写整句（翻译 key 是 effect.<id>，{参数名} 换成参数）。
 ## grow_each_round（成长装备）是战斗外的效果：每回合开始时 RunState 给场上带着它的角色加战斗力（GROW），BattleSim 认得、不做事
 const DESCRIPTIVE_SPECIALS := ["on_trigger_boost", "on_trigger_gain", "on_resolve_bonus", "halve_pre_battle_damage",
-	"halve_noncombat_damage",
+	"halve_noncombat_damage", "on_trigger_damage",
 	"on_trigger_raise", "on_resolve_gain", "on_enemy_resolve_gain_all", "extra_resolve", "extra_round", "double_skills",
 	"equipment_times", "copy_skills", "grant", "clear_skills", "raise_skills", "gain_skill_sum", "gain_all_if_outnumbered",
 	"damage_half_strength", "execute", "grow_each_round"]
@@ -41,6 +41,7 @@ const SPECIAL_PARAMS := {
 	"bless": ["timings", "amount"],
 	"on_trigger_gain": ["skill", "amount"],
 	"on_trigger_boost": ["skill", "amount"],
+	"on_trigger_damage": ["skill", "amount"],
 	"on_trigger_raise": ["skill", "amount"],
 	"on_resolve_gain": ["skill", "amount"],
 	"on_resolve_bonus": ["skill", "amount"],
@@ -66,8 +67,8 @@ const COUNTED_SPECIALS := ["extra_resolve", "extra_round", "copy_skills"]
 ## 被动的范围：自身、己方全体、开战时位于己方第 1 位的角色、自身和开战时位于己方第 2 位的角色、
 ## 自身和队列里的前一位（翻译 key 是 scope.<id>）
 const SCOPES := ["self", "allies", "first", "self_and_second", "self_and_front"]
-## 对象：自身、下一位、下两位、己方全体、对方全体、对方前两位、下四位、对方前四位（翻译 key 是 target.<id>）
-const TARGETS := ["self", "next", "next_two", "allies", "enemies", "enemy_first_two", "next_four", "enemy_first_four"]
+## 对象：自身、下一位、下两位、己方全体、对方全体、对方前两位、下三位、对方前三位（翻译 key 是 target.<id>）
+const TARGETS := ["self", "next", "next_two", "allies", "enemies", "enemy_first_two", "next_three", "enemy_first_three"]
 ## "任意 / 所有基础技能"（翻译 key 是 keyword.any）
 const ANY := "any"
 ## 带数值的词条（庇护的层数等），数值是正整数；其余词条（如致命）不带数值，写 null

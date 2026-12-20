@@ -11,7 +11,7 @@ use crate::cards::{BaseSkills, CardIdx, Deck, Params, Pick, SpecialValue, Specia
 use crate::ids::{BaseSkill, Scope, SkillRef, Special, SpecialSet, Target, Timing, Timings};
 
 /// 和 `BattleSim.VERSION` 相同（测试会检查），规则变化时 GDScript 版先加一
-pub const VERSION: i32 = 12;
+pub const VERSION: i32 = 13;
 /// 致命的攻击值
 pub const LETHAL_ATTACK: i32 = 10000;
 /// 平局：连续多少次交战无人阵亡
@@ -56,9 +56,10 @@ enum Step {
 }
 
 /// 按方记下持有者的特殊技能：被动（不带时机的描述型特殊技能，挂在事件上）和协战
-const INDEXED: [Special; 9] = [
+const INDEXED: [Special; 10] = [
     Special::OnTriggerGain,
     Special::OnTriggerBoost,
+    Special::OnTriggerDamage,
     Special::OnTriggerRaise,
     Special::OnResolveGain,
     Special::OnResolveBonus,
@@ -656,7 +657,7 @@ impl Battle {
         }
     }
 
-    /// 对象：自身、下一位、下两位 / 下四位（队列里排在自己后面的两位 / 四位）、己方全体、对方全体、对方前两位 / 前四位
+    /// 对象：自身、下一位、下两位 / 下三位（队列里排在自己后面的两位 / 三位）、己方全体、对方全体、对方前两位 / 前三位
     /// （`BattleSim.targets`）
     fn targets(&self, u: UnitId, target: Target) -> Line {
         let side = self.unit(u).side;
@@ -673,10 +674,10 @@ impl Battle {
                 }
                 line
             }
-            Target::NextTwo | Target::NextFour => {
+            Target::NextTwo | Target::NextThree => {
                 let mut line = Line::default();
                 let own = self.fields[side];
-                let count = if target == Target::NextTwo { 2 } else { 4 };
+                let count = if target == Target::NextTwo { 2 } else { 3 };
                 if let Some(position) = own.position(u) {
                     for k in 1..=count {
                         if let Some(next) = own.get(position + k) {
@@ -689,7 +690,7 @@ impl Battle {
             Target::Allies => self.fields[side],
             Target::Enemies => self.fields[1 - side],
             Target::EnemyFirstTwo => self.fields[1 - side].take(2),
-            Target::EnemyFirstFour => self.fields[1 - side].take(4),
+            Target::EnemyFirstThree => self.fields[1 - side].take(3),
         }
     }
 
@@ -818,7 +819,8 @@ impl Battle {
     }
 
     /// "触发时"的被动，一个角色的一个技能一轮算一次（多一次不算新的触发）（`BattleSim._on_trigger`）：
-    /// 己方角色触发〈技能〉时，自身战斗力 +N（on_trigger_gain，沼泽触手）；该角色战斗力 +N（on_trigger_boost，队长）
+    /// 己方角色触发〈技能〉时，自身战斗力 +N（on_trigger_gain，沼泽触手）；该角色战斗力 +N（on_trigger_boost，队长）；
+    /// 对方交战位受到 N 点伤害（on_trigger_damage，二郎真君：走伤害流程，对方没有交战位时不打）
     fn on_trigger(&mut self, u: UnitId, skill: BaseSkill) {
         let side = self.unit(u).side;
         let mut gains = [0; 2 * MAX_UNITS];
@@ -829,6 +831,18 @@ impl Battle {
             gains[u as usize] += amount;
         }
         self.buff_all(gains);
+        if let Some(front) = self.fields[1 - side].first() {
+            // 按持有者的顺序一下一下打（庇护挡哪一下和 GDScript 版一致）
+            let mut hits = [0; MAX_UNITS];
+            let mut count = 0;
+            for (_, amount) in self.passive_holders(side, Special::OnTriggerDamage, skill) {
+                hits[count] = amount;
+                count += 1;
+            }
+            for &amount in &hits[..count] {
+                self.damage(front, amount, false);
+            }
+        }
     }
 
     /// "触发后"的被动：己方角色触发〈技能〉后，己方全体的〈技能〉值 +N（on_trigger_raise，萨满）。
