@@ -37,7 +37,7 @@
 |---|---|
 | `price [阵容目录]` | 给阵容搜索存下的均衡阵容（默认 `balance/pools`）算期望花费、花费的分布、第几回合凑齐，写到 `balance/runs/economy.json`。`--shops 5/1,4/2`、`--round-xp 2,3` 可以一次比较几种商店格子数、每回合经验（其他的数改表格）；`--runs` 每套阵容每种打法模拟几次（默认 500）；`--workers` 进程数（默认一半核心） |
 | `report <输出.html> [结果.json]` | 把结果做成一页图表 |
-| `export` | 把游戏要用的数（各等级的概率、上阵人数、升级经验，牌库的张数，商店的格子，金币、经验、刷新、卖出、利息）写成 `data/economy.json`。改了表格之后重跑，`just tools-check` 的一致性测试会核对 |
+| `export` | 把游戏要用的数（各等级的概率、上阵人数、升级经验，牌库的张数，商店的格子，金币、经验、刷新、利息）写成 `data/economy.json`。改了表格之后重跑，`just tools-check` 的一致性测试会核对 |
 | `budget` | 标定各回合的累计预算（期望花费多少的阵容平均在这个回合凑齐），写到 `balance/budgets.json`，按金币约束的搜索从它读。改了经济表里的收入、天赋、概率之后重跑，笔记本上一分多钟 |
 
 `model.py` 是算法：`load()` 读表格，`Plan(经济, target(阵容))` 是动态规划（`.cost` 期望花费），`simulate(plan, rng, timed, reserve)` 照规则抽卡。
@@ -123,7 +123,7 @@
 | `trial pool [对局.jsonl …]` | 做对手池：各档的均衡阵容，加上机器人打出来的阵容，每套量一个强度分 |
 | `trial fit [对局.jsonl …] --curve 旧 --out 新` | 定曲线：按机器人第一次打的胜率和目标的差，挪每回合弱、强对手的强度分 |
 | `trial run --runs N [--set 名=值 …]` | 按曲线打：三种打法的机器人从第 1 回合打到通关或出局，每回合一条记录。`--harder`、`--elite`、`--prize`、`--bonus`、`--share`、`--choose`、`--mix`、`--gear` 见 `--help`；`--set` 里的 `life`、`mask`、`income` 是难度和经济 |
-| `trial export [--rounds]` | 导出游戏的对手库 `data/opponents.json`：回合表（`data/adventure.json`）里各难度、各回合弱强对手和精英的目标分，每个目标分、每一类取附近的（上下 0.15，不到 6 套就翻倍，同游戏里的抽法）随机留 40 套，去掉重复；对手池和现在的卡牌对不上时报错。`--rounds` 先把曲线的强度分写进回合表（强对手的金币、卡包以回合表为准，不写）。之后用 `just opponents [段 …]` 按强度分的段和类别看中文的阵容，`just adventure-stats` 看游戏里的机器人打出来的胜率曲线（都是 Godot 的命令） |
+| `trial export [--rounds]` | 导出游戏的对手库 `data/opponents.json`：回合表（`data/adventure.json`）里各难度、各回合弱强对手和精英的目标分，每个目标分、每一类取附近的（上下 0.15，不到 6 套就翻倍，同游戏里的抽法）留最多 150 套（各个来源轮着取，角色完全一样的最多 2 套），去掉重复；对手池和现在的卡牌对不上时报错。`--rounds` 先把曲线的强度分写进回合表（强对手的金币、卡包以回合表为准，不写）。之后用 `just opponents [段 …]` 按强度分的段和类别看中文的阵容，`just adventure-stats` 看游戏里的机器人打出来的胜率曲线（都是 Godot 的命令） |
 | `pacing` | 一局里钱怎么花的动态规划。它高估玩家，只用来比较经济参数，不用来定曲线 |
 
 - 定下来的对手池和曲线在 `balance/adventure/`（`pool.json`、`curve.json`），`trial` 默认读它们；`run` 只要这两个文件。
@@ -132,7 +132,7 @@
 - 卡牌数值改了强度分就不准了：重新量强度分（`trial pool`）、重新导出游戏的对手库（`trial export`）。小改动不用重定曲线。
 - 试玩之后调回合表的目标分：直接改 `data/adventure.json`，再跑 `trial export` 更新对手库（测试核对每个目标分附近两类都够）。
 - 一次 `run` 几百局在笔记本上几分钟（`--workers` 给一半核心，线程数的环境变量设成 1）；定曲线一轮要几千局，放集群。
-- 用到定下来的规则时的参数：`--bonus 2 --choose 3 --gear --mix 0.33 --set income=10 life=5`（中等 `life=4 mask=0.5 --harder 0.25`，困难 `life=3 mask=0.5 --harder 0.35`）。
+- `trial run` 的规则停在 0.3.0：卡包分强弱、赢了才给，平了不扣生命，强对手的金币按 `--bonus`，不限重打；0.3.1 的奖励和结算（每回合一个卡包、没赢给 7 金币、重打的次数）还没同步，要再模拟曲线时先改。0.3.0 定曲线时的参数：`--bonus 2 --choose 3 --gear --mix 0.33 --set income=10 life=5`（中等 `life=4 mask=0.5 --harder 0.25`，困难 `life=3 mask=0.5 --harder 0.35`）。
 
 ## 数值试验
 

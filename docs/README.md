@@ -23,7 +23,7 @@
 |---|---|
 | [design/card-design.md](design/card-design.md) | 卡牌数值：平衡的验收标准、建模方法、装备衍生 |
 | [design/balance-notes.md](design/balance-notes.md) | 调数值的经验：怎么读数据、时机、体系和辅助卡、强卡和克制、调整的方法 |
-| [design/levels.md](design/levels.md) | 现有关卡的数据与解（两关都待重做） |
+| [design/levels.md](design/levels.md) | 闯关的规则：教学关十关的牌和解，解谜关的做法（还没有关卡） |
 | [design/card-workbook.xlsx](design/card-workbook.xlsx) | 卡牌设计表：角色、装备（`just workbook` 从正式数据生成，备注和新设计手写）、觉醒（`just awaken` 生成）、出场率、词条；正式数据以 `data/cards.json` 为准 |
 | [design/talent-workbook.xlsx](design/talent-workbook.xlsx) | 天赋的实装表，`just talents` 从 `data/talents.json` 生成 |
 

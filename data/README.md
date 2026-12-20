@@ -9,7 +9,7 @@
 |---|---|
 | 基础技能（狂暴、集结……） | 正整数 |
 | 带数值的词条：庇护（层数）、坚固、反噬 | 正整数 |
-| 不带数值的词条：致命、协战、免疫致命，以及千机之匣、千机魔女这类没有参数的效果 | `null`（写了数值不报错，只看有没有） |
+| 不带数值的词条：致命、协战、免疫致命，以及千机之匣这类没有参数的效果 | `null`（写了数值不报错，只看有没有） |
 | 参数 `amount` | 正整数；获得不带数值的词条时必须写 `null` |
 
 战斗力、序号、星级是整数。
@@ -172,7 +172,7 @@
 特殊事件（`EventDB`，规则见 `docs/design/adventure.md` 第 7 节）：一个事件一项，现在七个：补给 `supply`、复制 `copy`、特训 `training`、变化 `change`、熔炼 `smelt`、精英 `elite`、魔鬼交易 `devil`。名字和说明在翻译表 `event.<id>`、`event_desc.<id>`，选项的名字 `event_option.<事件>.<选项>`；图标 `assets/ui/events/<id>.png`（`just art` 画的，`tools/autochess_tools/art/adventure.py`）。事件回合进商店时从这里抽两个（办过的不出，`min_life` 不够的不出）；怎么走在 `RunState`（`offer_events`、`choose_event`、`event_step`、`skip_event`）。
 
 ```json
-{"id": "copy", "steps": 1, "skip": true, "target": {"type": ["character", "equipment"]}, "price": [2, 3, 5, 6, 8], "act": {"do": "copy"}}
+{"id": "copy", "steps": 1, "skip": true, "target": {"type": ["character", "equipment"]}, "price": [1, 3, 6, 10, 15], "act": {"do": "copy"}}
 ```
 
 | 字段 | 含义 |
@@ -188,7 +188,7 @@
 | `price` | 办一步花多少金币：一个数，或 1★–5★ 各一个（按目标的星级） |
 | `elite`、`reward` | 精英：`elite: true`，`reward` 是赢了给的（几条一次性的效果，随回合变的数按打精英的那个回合取：`AdventureRun.elite_reward`；事件卡上写的是下一回合的，`EventDB.on_turn`）；下一回合只有一个对手（`AdventureRun`）。现在的精英给两个那一回合的卡包那一档的星级包（至少 3★）和那一回合强对手的金币加 6：回合表（`adventure.json`）的 `pack`、`gold` 改了要跟着改 |
 
-**随回合变的数**：任何一个值都可以写成 `{"by_turn": [[从第几回合起, 值], ...]}`（第一项从第 1 回合起、往后递增），用的时候取起始回合不超过这一回合的最后一项（`EventDB.at_turn`）。补给的牌包和装备的星级、魔鬼交易的奖励、精英的奖励（两个那一回合强对手那一档的卡包，至少 3★；强对手的金币加 6）按它写，初值照 3.6（牌包按附近回合的卡包：第 5 回合低级种族包或装备包，第 9 回合 3★ 包，第 13 回合起高级种族包或 4★ 包，各两个）。
+**随回合变的数**：任何一个值都可以写成 `{"by_turn": [[从第几回合起, 值], ...]}`（第一项从第 1 回合起、往后递增），用的时候取起始回合不超过这一回合的最后一项（`EventDB.at_turn`）。魔鬼交易的奖励、精英的奖励（两个那一回合的卡包那一档的星级包，至少 3★；强对手的金币加 6）按它写。
 
 **事件用的效果**（也登记在 `RunEffects` 里，天赋也能用）：`life`（`amount` 恢复或扣掉几点生命，`cap` 上限加减几点；只恢复时生命满了不能选）、`pack`（`packs` 几个卡包或分组里随机拿 `count` 个）；对着牌做的 `smelt`（熔炼：两张回牌库，摆出 `count` 张高 1 星、同类型的选一张）。别的用天赋已有的 `gold`、`xp`、`free_refreshes`、`card`，和效果牌的 `copy`、`tags`、`random_timing`、`swap`（变化：角色、装备都行）。
 
@@ -237,7 +237,7 @@
 
 ## talents.json
 
-天赋（`TalentDB`，规则见 `docs/design/adventure.md` 第 5 节）：一条一行，现在是天赋表 v3 里"第一批"的 138 条（`t001`–`t138`）、"第二批"里战斗力加成、种族和阵容条件的 16 条（`t139`–`t154`）、给效果牌、成长装备、全场进化、手里的牌每回合变的 24 条（`t155`–`t178`）和战斗结束时的 1 条（`t179`，草稿 201）。说明在翻译表 `talent_desc.<id>`（里面的数写成占位符，见下面），名字 `talent.<id>`（还没起），类别的名字 `talent_category.<类别>`。改了要跑 `just talents` 重写实装表 `docs/design/talent-workbook.xlsx`（测试会核对）。
+天赋（`TalentDB`，规则见 `docs/design/adventure.md` 第 5 节）：一条一行，现在是天赋表 v3 里"第一批"的 135 条（`t001`–`t138`，其中 `t065`–`t067` 删掉了）、"第二批"里战斗力加成、种族和阵容条件的 16 条（`t139`–`t154`）、给效果牌、成长装备、全场进化、手里的牌每回合变的 24 条（`t155`–`t178`）和战斗结束时的 1 条（`t179`，草稿 201）。说明在翻译表 `talent_desc.<id>`（里面的数写成占位符，见下面），名字 `talent.<id>`（还没起），类别的名字 `talent_category.<类别>`。改了要跑 `just talents` 重写实装表 `docs/design/talent-workbook.xlsx`（测试会核对）。
 
 ```json
 {"id": "t011", "draft": 11, "category": "resource", "quality": 1, "stages": [1, 2], "solo": true, "multi": true, "effects": [{"when": "now", "do": "gold", "amount": 3}, {"when": "round_start", "do": "gold", "amount": 2, "limit": 5}]}
