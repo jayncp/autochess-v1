@@ -28,8 +28,8 @@ extends RefCounted
 ##              shelter（是否被庇护挡下）, dealt, strength,
 ##              有结算加成（on_resolve_bonus）时还有 boosts（加成来自哪些单位）；减半生效时有 halved；
 ##              致命伤害（execute）打在免疫致命的单位上时 amount 是 0，带 immune；
-##              致命的一下（对撞的致命、致命伤害，kill）带 lethal，amount、sturdy、dealt 都是 0、战斗力不变，
-##              shelter 为假就是击杀：这个单位判死时一定阵亡}；
+##              致命的一下（对撞的致命、致命伤害，kill）带 lethal，amount、sturdy、dealt 都是 0、strength 不变，
+##              shelter 为假就是击杀：之后 strength 照常记加减，规则按负无穷算，判死时一定阵亡}；
 ##       wealth {source, unit, amount}（财富：带时机的特殊技能，不改战力，数值记进结果的 wealth）；awaken {source, unit}（unit 是被唤醒的单位）；
 ##       grant {source, unit, skill, amount, value}（获得技能或词条，value 是获得后的数值，如神佑给的庇护层数；致命这类没有数值的是 null）；
 ##       copy {source, unit, from, skills}（unit 额外获得一份 from 的基础技能，skills 是获得之后 unit 的基础技能；获得两份时也只有一个效果）；
@@ -81,7 +81,7 @@ class Unit:
 	var doubled := false
 	var done_pre_battle := false
 	var done_entering := false
-	## 被致命击杀（kill）：战斗力不变，这个时点剩下的步骤里照常行动，判死时一定阵亡
+	## 被致命击杀（kill）：这个时点剩下的步骤里照常行动，规则读到的战斗力是负无穷（rule_strength），判死时一定阵亡
 	var killed := false
 
 	func _init(side_: int, index_: int, card_id_: String, equip_id_: String, tags: Array, equip_tags: Array) -> void:
@@ -111,6 +111,11 @@ class Unit:
 	## 判死时会不会阵亡：战斗力 ≤0，或者被击杀了
 	func dying() -> bool:
 		return killed or strength <= 0
+
+	## 规则里读到的战斗力（致命伤害比较双方、沼泽之王读对方、协战的伤害，以后新加的也用它）：
+	## 被击杀的是负无穷，之后加的战斗力照常记在 strength 上，但改变不了这一点（battle-rules.md 第 5 节）
+	func rule_strength() -> float:
+		return -INF if killed else float(strength)
 
 	func describe() -> Dictionary:
 		return {"uid": uid, "card_id": card_id, "equip_id": equip_id, "strength": strength, "timings": timings,
@@ -249,7 +254,7 @@ func assist(fronts: Array) -> void:
 		for side in [1, 2]:
 			var line: Array = fields[side]
 			if k < line.size() and line[k].special_skills.has("assist"):
-				effects.append(damage(fronts[2 - side], maxi(0, line[k].strength), "assist", line[k]))
+				effects.append(damage(fronts[2 - side], int(maxf(0, line[k].rule_strength())), "assist", line[k]))
 		if not effects.is_empty():
 			events.append({"type": "assist", "effects": effects})
 
@@ -392,11 +397,11 @@ func record_special(u: Unit, skill: String) -> Variant:
 		"gain_all_if_outnumbered":
 			return enemies.size() > fields[u.side].size()
 		"execute":
-			# 眼镜王蛇：对方交战位此刻的战斗力高于自身时才有
-			return enemies[0] if not enemies.is_empty() and enemies[0].strength > u.strength else null
+			# 眼镜王蛇：对方交战位此刻的战斗力高于自身时才有（被击杀的按负无穷比）
+			return enemies[0] if not enemies.is_empty() and enemies[0].rule_strength() > u.rule_strength() else null
 		"damage_half_strength":
-			# 沼泽之王：对方交战位此刻战斗力的一半，四舍五入
-			return [enemies[0], roundi(maxi(0, enemies[0].strength) / 2.0)] if not enemies.is_empty() else [null, 0]
+			# 沼泽之王：对方交战位此刻战斗力的一半，四舍五入（被击杀的是负无穷，按 0 算）
+			return [enemies[0], roundi(maxf(0, enemies[0].rule_strength()) / 2.0)] if not enemies.is_empty() else [null, 0]
 	push_error("BattleSim：%s 没有记录" % skill)
 	return null
 
@@ -656,7 +661,8 @@ func damage(target: Unit, amount: int, source: String, by: Unit) -> Dictionary:
 
 
 ## 致命（对撞的致命、致命伤害）：有庇护就挡下、消耗一层，别的什么都不发生；没挡下就击杀（killed），
-## 不吃坚固和减半、不改战斗力，这个时点剩下的步骤里照常行动，判死时一定阵亡（battle-rules.md 第 5 节）
+## 不吃坚固和减半、不改记下的战斗力，规则读到的战斗力从此是负无穷，这个时点剩下的步骤里照常行动，判死时一定阵亡
+## （battle-rules.md 第 5 节）
 func kill(target: Unit, source: String, by: Unit) -> Dictionary:
 	var sheltered: bool = target.special_skills.has("shelter")
 	if sheltered:

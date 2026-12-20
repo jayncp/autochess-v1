@@ -173,7 +173,7 @@ struct Unit {
     doubled: bool,
     done_pre_battle: bool,
     done_entering: bool,
-    /// 被致命击杀（`kill`）：战斗力不变，这个时点剩下的步骤里照常行动，判死时一定阵亡
+    /// 被致命击杀（`kill`）：这个时点剩下的步骤里照常行动，规则读到的战斗力是负无穷（`rule_strength`），判死时一定阵亡
     killed: bool,
 }
 
@@ -215,6 +215,12 @@ impl Unit {
     /// 判死时会不会阵亡：战斗力 ≤0，或者被击杀了（`Unit.dying`）
     fn dying(&self) -> bool {
         self.killed || self.strength <= 0
+    }
+
+    /// 规则里读到的战斗力，`None` 是负无穷（比任何数都小，两个 `None` 一样大）：被击杀的是负无穷，
+    /// 之后加的战斗力照常记在 strength 上，但改变不了这一点（`Unit.rule_strength`）
+    fn rule_strength(&self) -> Option<i32> {
+        (!self.killed).then_some(self.strength)
     }
 
     /// 庇护消耗一层，用完就移除（`BattleSim._consume_shelter`）
@@ -511,7 +517,7 @@ impl Battle {
                 if let Some(holder) = self.fields[side].get(k)
                     && self.unit(holder).special_skills.has(Special::Assist)
                 {
-                    self.damage(fronts[1 - side], self.unit(holder).strength.max(0), false);
+                    self.damage(fronts[1 - side], self.unit(holder).rule_strength().unwrap_or(0).max(0), false);
                 }
             }
         }
@@ -665,12 +671,14 @@ impl Battle {
                 records.outnumbered = enemies.len() > self.fields[side].len();
             }
             Special::DamageHalfStrength => {
-                // 沼泽之王：对方交战位此刻战斗力的一半，四舍五入
-                records.half_strength = enemies.first().map(|e| (e, round_half(self.unit(e).strength.max(0))));
+                // 沼泽之王：对方交战位此刻战斗力的一半，四舍五入（被击杀的是负无穷，按 0 算）
+                records.half_strength =
+                    enemies.first().map(|e| (e, round_half(self.unit(e).rule_strength().unwrap_or(0).max(0))));
             }
             Special::Execute => {
-                let own = self.unit(u).strength;
-                records.execute = enemies.first().filter(|&e| self.unit(e).strength > own);
+                // 被击杀的按负无穷比
+                let own = self.unit(u).rule_strength();
+                records.execute = enemies.first().filter(|&e| self.unit(e).rule_strength() > own);
             }
             _ => unreachable!("{} 没有记录", skill.id()),
         }
@@ -1000,7 +1008,7 @@ impl Battle {
     }
 
     /// 致命（对撞的致命、致命伤害）：有庇护就挡下、消耗一层，别的什么都不发生；没挡下就击杀，
-    /// 不吃坚固和减半、不改战斗力，判死时一定阵亡（`BattleSim.kill`）
+    /// 不吃坚固和减半、不改记下的战斗力，规则读到的战斗力从此是负无穷，判死时一定阵亡（`BattleSim.kill`）
     fn kill(&mut self, target: UnitId) {
         let t = self.unit_mut(target);
         if t.special_skills.has(Special::Shelter) {

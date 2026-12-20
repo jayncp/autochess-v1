@@ -93,7 +93,6 @@ var _cards := {}  # uid -> 卡牌节点
 var _base := {}  # uid -> 当前基础技能（集结的光点从带集结值的队友飞来；战斗中会获得、清除、改数值）
 var _specials := {}  # uid -> 当前特殊技能（庇护会被消耗，也会获得）
 var _special_sources := {}  # uid -> 特殊技能来自哪张卡（描述型效果的飘字用它的名字）
-var _killed := {}  # 被致命击杀的 uid（判死时一定阵亡）：卡面的战斗力从那一下起显示 0
 var _tweens: Array[Tween] = []
 
 
@@ -742,10 +741,12 @@ func _damage(f: Dictionary) -> void:
 		apply_effect(f)
 		return
 	if f.get("lethal", false):
-		# 致命命中（对撞的致命、致命伤害）：击杀，弹 −∞，卡面的战斗力从这里起显示 0；致命伤害和致命对撞一样重震一下
-		_killed[f.unit] = true
+		# 致命命中（对撞的致命、致命伤害）：击杀，弹 −∞，卡面的战斗力从这里起写 −∞（红光跳一下）；致命伤害和致命对撞一样重震一下
 		_badge(card, FloatBadge.clash(-INF))
+		card.face.set_killed()
 		apply_effect(f)
+		if _detail() > 0:
+			card.face.pulse_strength(false, 0.45 / battle_speed)
 		_hurt(card)
 		if f.source != "clash" and _detail() > 0:
 			_fx.shake(14.0 * _ui.card_scale, 0.22)
@@ -864,14 +865,14 @@ func _character_effect_later(delay: float, effect_id: String, holder: String, ta
 		_character_effect(effect_id, holder, target, 0)
 
 
-## 把一个效果写到卡面上：战力（变化时跳动）；庇护被消耗时更新特殊技能栏，用完就移除（保护罩跟着消失）
+## 把一个效果写到卡面上：战力（变化时跳动；被击杀的照常记数，卡面一直写 −∞、不跳）；庇护被消耗时更新特殊技能栏，用完就移除（保护罩跟着消失）
 func apply_effect(f: Dictionary) -> void:
 	if have_been_skipped:
 		return  # 跳过后最终局面已经摆好
 	var card = _cards[f.unit]
 	var before: int = card.face.live.strength
-	card.face.set_strength(0 if _killed.has(f.unit) else f.strength)
-	if card.face.live.strength != before and _detail() > 0:
+	card.face.set_strength(f.strength)
+	if card.face.live.strength != before and _detail() > 0 and not card.face.live.get("killed", false):
 		card.face.pulse_strength(card.face.live.strength > before, 0.45 / battle_speed)
 	if f.kind == "damage" and f.shelter:
 		_consume_shelter(f.unit)

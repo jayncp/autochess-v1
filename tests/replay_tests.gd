@@ -35,7 +35,7 @@ func run_all() -> void:
 		# 触发时造成伤害：二郎真君自己交战时振奋，别人入场振奋也打；被庇护挡下的一下
 		["trigger-damage", [["angel", ""], ["erlang", ""]], [["paladin", ""], ["tiger", ""], ["soldier", ""]], -1,
 			["on_trigger_damage", "on_trigger_damage@shelter"]],
-		# 致命：眼镜王蛇入场击杀将军，将军同一个时点里集结加了战斗力也不复活（卡面显示 0）；之后对撞击杀士兵
+		# 致命：眼镜王蛇入场击杀将军，将军同一个时点里集结加了战斗力也不复活（卡面一直写 −∞）；之后对撞击杀士兵
 		["lethal", [["king_cobra", ""]], [["general", ""], ["soldier", ""]], -1, ["execute", "killed-buff", "lethal"]],
 		# 财富：战前、入场、交战三种时机，角色和装备都有
 		["wealth", [["mimic", ""], ["golden_elf", "clover"], ["leopard", "necklace"]], [["soldier", "ring"], ["tiger", ""], ["fortune_god", ""]], -1,

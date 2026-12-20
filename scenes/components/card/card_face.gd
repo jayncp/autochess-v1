@@ -103,7 +103,8 @@ var display_scale := 0.6:
 	set(value):
 		display_scale = value
 		_refresh()
-## 战斗实时状态：strength、timings、base_skills、special_skills、firing（正在发动的时机）；空表示构筑阶段
+## 战斗实时状态：strength、timings、base_skills、special_skills、firing（正在发动的时机）、killed（被致命击杀，见 set_killed）；
+## 空表示构筑阶段
 var live := {}
 ## 拖动中：金色外框加光晕、投影
 var glow := false:
@@ -283,6 +284,12 @@ func start_live(unit: Dictionary) -> void:
 
 func set_strength(value: int) -> void:
 	live.strength = value
+	queue_redraw()
+
+
+## 被致命击杀：战斗力那一格从此写 −∞，之后 set_strength 照常记数，但显示不变（battle-rules.md 第 5 节）
+func set_killed() -> void:
+	live.killed = true
 	queue_redraw()
 
 
@@ -619,10 +626,10 @@ func _draw_panels(layout: Dictionary, tier: int) -> void:
 
 
 ## 战斗力那一格写的字和颜色：[文字, 颜色]。构筑阶段是合并后的战斗力，和卡面印的（角色、装备各自印的相加）不同时标紫
-## （标签加的、千机魔女带剑）；单独的装备写"+N"；战斗中一直在变，不标
+## （标签加的、千机魔女带剑）；单独的装备写"+N"；战斗中一直在变，不标，被击杀的写 −∞
 func strength_label() -> Array:
 	if live:
-		return [str(live.strength), Color.WHITE]
+		return ["−∞" if live.get("killed", false) else str(live.strength), Color.WHITE]
 	if _character:
 		var value: int = _combined().strength
 		return [str(value), CHANGED_SPECIAL if value != _character.strength + _equipment.get("strength", 0) else Color.WHITE]
