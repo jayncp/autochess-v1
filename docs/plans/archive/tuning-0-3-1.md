@@ -1,7 +1,7 @@
 # 0.3.0 对局记录之后的调整（0.3.1）
 
 > 状态：用户已确认（2026-12-20）。在分支 `tuning-0.3.1` 上做，一项一个提交，用户测试或导出小范围试玩，之后发 0.3.1。
-> 规则见 [../design/adventure.md](../design/adventure.md)、[../design/economy.md](../design/economy.md)、[../design/battle-rules.md](../design/battle-rules.md)，存档见 [../design/save-data.md](../design/save-data.md)。
+> 规则见 [../design/adventure.md](../../design/adventure.md)、[../design/economy.md](../../design/economy.md)、[../design/battle-rules.md](../../design/battle-rules.md)，存档见 [../design/save-data.md](../../design/save-data.md)。
 
 ## 1 起因
 

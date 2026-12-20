@@ -1,7 +1,7 @@
 # 对手和奖励的模型（进游戏）
 
 > 状态：用户已确认（2026-12-13），分两个 PR 开发（第 8 节）；界面照现有的样子做，PR 里附截图。模拟的方法和结论见 [opponent-model.md](opponent-model.md)；这一份是把结论做进游戏的开发计划。
-> 规则见 [../design/adventure.md](../design/adventure.md)，存档见 [../design/save-data.md](../design/save-data.md)，界面见 [../design/ui.md](../design/ui.md)。
+> 规则见 [../design/adventure.md](../../design/adventure.md)，存档见 [../design/save-data.md](../../design/save-data.md)，界面见 [../design/ui.md](../../design/ui.md)。
 
 ## 1 要做的
 
@@ -142,7 +142,7 @@
 
 ### 5.2 对手的信息
 
-设计在 [../design/adventure.md](../design/adventure.md) 第 11 节：全部、前一半、装备未知、顺序未知；中等是前一半，困难每个对手随机一种（照设计做；模拟是按"遮一半"粗略算的，试玩时再看）。现在只有卡面的"未知牌"样式（`CardFace` 等），抽对手和显示对手的逻辑里都没有。
+设计在 [../design/adventure.md](../../design/adventure.md) 第 11 节：全部、前一半、装备未知、顺序未知；中等是前一半，困难每个对手随机一种（照设计做；模拟是按"遮一半"粗略算的，试玩时再看）。现在只有卡面的"未知牌"样式（`CardFace` 等），抽对手和显示对手的逻辑里都没有。
 
 - 逻辑：抽对手时定下这个对手的看法，写进对手的字典（`view`），进存档和对局记录；重来不变。
 - 界面：`FoeRow`、`PickLayer` 按看法画（美术规格在 `art-direction.md` 3.6）；战斗里和战斗后看得到全部；对局记录里看得到全部，另标这一回合当时的看法。

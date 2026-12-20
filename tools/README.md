@@ -115,7 +115,7 @@
 
 ## 冒险的对手曲线
 
-冒险模式每回合的对手要多强、给什么奖励、三档难度差在哪，是按真实规则打的模拟定的。方法、结论、踩过的坑见 [`docs/plans/opponent-model.md`](../docs/plans/opponent-model.md)。三个模块（`just balance <模块>`）：
+冒险模式每回合的对手要多强、给什么奖励、三档难度差在哪，是按真实规则打的模拟定的。方法、结论、踩过的坑见 [`docs/plans/archive/opponent-model.md`](../docs/plans/archive/opponent-model.md)。三个模块（`just balance <模块>`）：
 
 | 模块 | 内容 |
 |---|---|

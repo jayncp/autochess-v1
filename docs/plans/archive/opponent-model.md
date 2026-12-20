@@ -1,7 +1,7 @@
 # 对手和奖励的模型（模拟阶段）
 
 > 状态：模拟做完，结论用户已确认（2026-12-13）。这一份只写模拟的方法、结论和局限；进游戏的开发见 [opponent-model-dev.md](opponent-model-dev.md)。
-> 规则见 [../design/adventure.md](../design/adventure.md)，经济见 [../design/economy.md](../design/economy.md)。
+> 规则见 [../design/adventure.md](../../design/adventure.md)，经济见 [../design/economy.md](../../design/economy.md)。
 
 ## 1 为什么做
 

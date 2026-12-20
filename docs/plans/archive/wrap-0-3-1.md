@@ -1,7 +1,8 @@
 # 0.3.1 的收尾：冒险的奖励和结算、战斗事件的整理
 
-> 状态：用户已确认各项的取舍（2026-12-20 的讨论），计划待用户看过。接着 [tuning-0-3-1.md](tuning-0-3-1.md) 在分支 `tuning-0.3.1` 上做，一项一个提交。
-> 规则见 [../design/adventure.md](../design/adventure.md)、[../design/battle-rules.md](../design/battle-rules.md)，存档见 [../design/save-data.md](../design/save-data.md)。
+> 状态：已完成（2026-12-21）。接着 [tuning-0-3-1.md](tuning-0-3-1.md) 在分支 `tuning-0.3.1` 上做，一项一个提交。
+> 和计划不一样的地方：第 1 回合的弱对手不是补一批更低分的阵容（−28 上下是强度分的下限），而是一批开局专用的单张阵容统一标成 −31；用户试玩两局困难之后，重打的次数改成中等 4、困难 3，第 13–19 回合的弱对手再降 0.25–0.5 分；普通对手不盖“胜”，没赢时卡包旁边不写 +7。现行的规则以设计文档为准。
+> 规则见 [../design/adventure.md](../../design/adventure.md)、[../design/battle-rules.md](../../design/battle-rules.md)，存档见 [../design/save-data.md](../../design/save-data.md)。
 
 ## 1 起因
 
