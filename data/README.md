@@ -110,8 +110,8 @@
   "talent_orders": [[3, 3, 1], [3, 1, 3], [1, 3, 3], [3, 2, 2], [2, 3, 2], [2, 2, 3]],
   "difficulties": {
     "easy": {"life": 5, "retries": null, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0, "talent_comp": 0, "mask": ["all"]},
-    "medium": {"life": 4, "retries": 3, ..., "harder": 0.25, "mask": ["half"]},
-    "hard": {"life": 3, "retries": 2, ..., "harder": 0.35, "mask": ["equip", "order", "half"]}
+    "medium": {"life": 4, "retries": 4, ..., "harder": 0.25, "mask": ["half"]},
+    "hard": {"life": 3, "retries": 3, ..., "harder": 0.35, "mask": ["equip", "order", "half"]}
   },
   "diamonds": {
     "progress": {"5": 2, "10": 2, "15": 2},

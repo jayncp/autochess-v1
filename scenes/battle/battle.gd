@@ -35,7 +35,7 @@ const BUTTON_H := {false: 86.0, true: HitButton.PHONE_PRIMARY}
 ## - sim：算好的结算（BattleSim.simulate 的结果，对手是第 1 方），不给就按 lineups 现算；
 ## - ending：Callable(winner) -> 结束时放什么 {mark: 结果上面的图标（assets/ui/adventure/ 的名字）, reward: 原因后面的卡包,
 ##   reward_art: 卡包以外的奖励的图（精英的奖励：事件的图标；有它时不用卡包的卡图）, reward_gold: 卡包后面的金币（0 是没有）,
-##   reward_plus: 金币写成"+N"（没赢的补偿）, reward_lost: 卡包和金币灰掉、卡包划掉（没赢拿不到）,
+##   reward_lost: 卡包和金币灰掉、卡包划掉（没赢拿不到）,
 ##   hint: 标了 hinted 的那几个按钮上面的一句（冒险模式还能重来几次）,
 ##   buttons: [{text, icon, style（primary 金色、plain、danger 红色）, note: 按钮里的一句说明,
 ##   life: 按钮上的生命变化（−1 画"♥ −1"）, gold: 按钮上给的金币（7 画金币和"+7"）, confirm: {title, ok, emblem}（点了先确认一次）,
@@ -201,7 +201,7 @@ func show_result(winner: int, sub: String) -> void:
 		child.queue_free()
 	_gold.visible = _reward.visible and ending.get("reward_gold", 0) > 0
 	if _gold.visible:
-		_gold.add_child(Coin.tag(ending.reward_gold, 14, 30, ending.get("reward_lost", false), ending.get("reward_plus", false)))
+		_gold.add_child(Coin.tag(ending.reward_gold, 14, 30, ending.get("reward_lost", false)))
 	_diamonds.visible = ending.get("diamonds", 0) > 0
 	if _diamonds.visible:
 		_diamonds.get_node("Amount").text = "+%d" % ending.diamonds

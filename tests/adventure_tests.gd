@@ -86,7 +86,7 @@ func _test_formal_data() -> void:
 	var library := RunConfig.load_opponents()
 	# 三档难度：生命、第 4 回合起对手的上调、对手的信息、通关给的钻石、每回合重来几次（简单不限）；
 	# 三档共用的钻石：通过第 5、10、15 回合各 2 个，强对手 1 个、精英 2 个；没赢扣生命时给 7 金币
-	var levels := {"easy": [5, 0.0, ["all"], 3, null], "medium": [4, 0.25, ["half"], 6, 3], "hard": [3, 0.35, ["equip", "order", "half"], 9, 2]}
+	var levels := {"easy": [5, 0.0, ["all"], 3, null], "medium": [4, 0.25, ["half"], 6, 4], "hard": [3, 0.35, ["equip", "order", "half"], 9, 3]}
 	_same(RunConfig.difficulties(), levels.keys(), "难度和先后")
 	for level in levels:
 		var rules := RunConfig.load_adventure(level)

@@ -484,10 +484,7 @@ func battle_ending(_winner: int) -> Dictionary:
 	if reward != "":
 		ending.reward = reward
 		ending.reward_art = art
-		if pay.pack != "":
-			ending.reward_gold = pay.comp
-			ending.reward_plus = true
-		else:
+		if pay.pack == "":
 			ending.reward_gold = won.gold
 			ending.reward_lost = true
 	if kind == "boss":

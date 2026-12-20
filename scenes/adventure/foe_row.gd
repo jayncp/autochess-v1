@@ -180,11 +180,11 @@ static func seen(foe: Dictionary) -> Array:
 
 
 ## 一个对手预告的奖励（选对手那一层、对手那一行）：赢了给的（AdventureRun.payout）的图（reward_image）和另给的金币；
-## 没赢就拿不到的（强的、精英、首领；只剩 1 点生命时弱的也是，没赢就出局）图的左上角盖一个"胜"的小印章（win_mark，不占宽）。
+## 赢了才给的（强的、精英、首领；弱的输赢都给，不盖）图的左上角盖一个"胜"的小印章（win_mark，不占宽）。
 ## size 是图的边长。按先后返回几个控件：图，有金币时再加金币
 static func offer(run: AdventureRun, foe: Dictionary, size: float) -> Array:
 	var image := reward_image(foe, size)
-	if run.payout(foe, "loss").pack == "":
+	if AdventureRun.foe_kind(foe) != "weak":
 		var mark := win_mark(size * 0.4)
 		mark.position = Vector2(-size * 0.12, -size * 0.08)
 		mark.size = mark.custom_minimum_size

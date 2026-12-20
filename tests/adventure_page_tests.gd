@@ -113,8 +113,8 @@ func _check_difficulty_select() -> void:
 	if found[2] and found[2].find_child("Views", true, false).get_child_count() != 4:
 		_fail("困难的对手信息：“每个对手随机一种”和三种看法各一行")
 	var retries := found.map(func(t): return t.find_child("Retries", true, false).text if t else "")
-	if retries != [tr("ui.difficulty.retries_any")] + [3, 2].map(func(n): return tr("ui.difficulty.retries") % n):
-		_fail("每档写“每回合重打 N 次”（简单不限、3、2）：%s" % [retries])
+	if retries != [tr("ui.difficulty.retries_any")] + [4, 3].map(func(n): return tr("ui.difficulty.retries") % n):
+		_fail("每档写“每回合重打 N 次”（简单不限、4、3）：%s" % [retries])
 	box.free()
 	SaveData.note_clear("easy")
 	box = DifficultySelect.open(manager)
