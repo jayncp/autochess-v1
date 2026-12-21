@@ -14,8 +14,9 @@ extends BoardDrag
 ## - 待选的牌（打开的卡包、天赋给的几张里选 1 张、事件给的、置换）：占着商店的位置（中心由页面给），下面写"已有 N"；点一下就是选它
 ##   （进手牌末尾），长按、PC 右键细看（同商店的牌）；拖到卡位、手牌区就是选它、放到那里（同从商店拖：上场、替换、装备，排进手牌，
 ##   没有卖出；问 RunState.can_choose_card）。置换的拿不起来，只能点。
-## - 对着目标用的效果牌（docs/design/ui.md 6.9）：拖起来场上和手牌里能用的目标都亮。场上的（卡位写动作名）松手就用；手牌里的（不写字）
-##   先照常是手牌那一排（挪位置），停够 BoardDrag.INSERT_DELAY 才发光、屏幕上方写"对 X 使用 Y"，这时松手才是用（dwell）。
+## - 对着目标用的效果牌（docs/design/ui.md 6.9）：拖起来场上和手牌里能用的目标都亮。场上的（卡位写动作名）指上去屏幕上方就写
+##   "对 X 使用 Y"，松手就用；手牌里的（不写字）先照常是手牌那一排（挪位置），停够 BoardDrag.INSERT_DELAY 才发光、写那一句，
+##   这时松手才是用（dwell）。
 ##   拖到右下角的卖出是丢掉，拖到别处是放回手牌；没有整屏的"用"。点"使用"、双击是点选目标（aim_item）：压暗、场上和手牌里能用的
 ##   目标亮，点一个就用；点空白处、右键、Esc 取消，这时别的操作都不响应。用了之后：变掉的牌原地翻一下，打上标签的飘一个加成的数。
 ##   装备的效果牌对角色身上的装备用：框和动作名画在卡上装备那一小块（box），判定还是整格、整张（拖、点选都是）。
@@ -620,17 +621,35 @@ func drop_card(target) -> void:
 
 # ---------- 对着目标用的效果牌 ----------
 
-## 手牌第 i 张效果牌能用的目标的区域（zones_for，动作名按效果）。drag 为真时是拖着它：手牌里的目标不写字、要停够才算（dwell），
-## 停够了屏幕上方写 caption"对 <目标> 使用 <这张效果牌>"（目标是角色身上的装备时写装备的名字）
+## 手牌第 i 张效果牌能用的目标的区域（zones_for，动作名按效果）。drag 为真时是拖着它：每个目标带 caption"对 <目标> 使用 <这张效果牌>"
+## （use_on；目标是角色身上的装备时写装备的名字），亮着时屏幕上方写出来；手牌里的目标不写字、要停够才算（dwell）
 func target_zones(i: int, drag := false) -> Array:
 	var id: String = state.hand[i].card
 	var zones := zones_for(state.targets(i), AIM_LABELS.get(ItemDB.item(id).do, "ui.drop.apply"))
 	if drag:
 		for zone in zones:
+			zone["caption"] = use_on(CardDB.card_name(state.item_at(zone.target).card), ItemDB.item_name(id))
 			if zone.target[0] == RunState.HAND:
-				var name := CardDB.card_name(state.item_at(zone.target).card)
-				zone.merge({"label": "", "dwell": true, "caption": tr("ui.drop.use_on") % [name, ItemDB.item_name(id)]}, true)
+				zone.merge({"label": "", "dwell": true}, true)
 	return zones
+
+
+## "对 <目标> 使用 <效果牌>"拆成几段 [字, 哪一种]（DragLayer 按种画）：plain 是"对""使用"，target 是目标的名字，item 是效果牌的名字；
+## 两个名字的先后按翻译（ui.drop.use_on 里的 {target}、{item}）
+static func use_on(target: String, item: String) -> Array:
+	var text := TranslationServer.translate("ui.drop.use_on")
+	var parts := []
+	var at := 0
+	for found in RegEx.create_from_string("\\{(target|item)\\}").search_all(text):
+		var plain := text.substr(at, found.get_start() - at).strip_edges()
+		if plain:
+			parts.append([plain, "plain"])
+		var role := found.get_string(1)
+		parts.append([target if role == "target" else item, role])
+		at = found.get_end()
+	if text.substr(at).strip_edges():
+		parts.append([text.substr(at).strip_edges(), "plain"])
+	return parts
 
 
 ## 这些目标的区域（label 是动作名）：场上的是卡位，手牌里的是卡牌露出来的那一部分（叠压时右边被下一张压住的裁掉，

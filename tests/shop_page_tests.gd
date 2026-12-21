@@ -419,8 +419,9 @@ func _check_stacked_targets() -> void:
 	await _frames(1)
 
 
-## 拖对着目标用的效果牌到手牌里的目标上（docs/design/ui.md 6.9）：手牌里能用的目标也亮（不写字、要停够），没停够松手是挪位置；
-## 停够了它发光、上方写"对 X 使用 Y"，松手才是用；换一个目标重新计，移开复位；手牌不抬起、不改层级、不滑开。
+## 拖对着目标用的效果牌（docs/design/ui.md 6.9）：场上的目标指上去上方就写"对 X 使用 Y"（"对""使用"、目标、效果牌分开画）；
+## 手牌里能用的目标也亮（不写字、要停够），没停够松手是挪位置、上方不写；停够了它发光、上方写那一句，松手才是用；
+## 换一个目标重新计，移开复位；手牌不抬起、不改层级、不滑开。
 ## 装备的效果牌：目标是角色身上的装备时框和动作名在卡上装备那一小块（box），判定是整格、整张（拖、点选都是）；单独的装备照旧整张
 func _check_target_drag() -> void:
 	var L := RunState.LINEUP
@@ -433,9 +434,14 @@ func _check_target_drag() -> void:
 	var zone_of := func(at: Array) -> Dictionary:
 		var found: Array = board.layer.zones.filter(func(z): return z.target is Array and z.target == at) if board.layer else []
 		return found[0] if found else {}
+	var use_on := func(target: String, item: String) -> Array: return [["对", "plain"], [target, "target"], ["使用", "plain"], [item, "item"]]
 	var copier = board.card_at([H, 2])
 	board.start_drag(copier)
 	board.drag_to(copier.position + Vector2(0, -200))
+	# 场上的老虎：指上去就写（不用停）
+	board.drag_to(board.slots[0].position)
+	if board.layer.caption() != use_on.call("老虎", "高级复制器"):
+		_fail("指着场上的老虎：上方马上写“对 老虎 使用 高级复制器”，实际 %s" % [board.layer.caption()])
 	var hand_zones: Array = [zone_of.call([H, 0]), zone_of.call([H, 1])]
 	if hand_zones.any(func(z): return z.is_empty() or not z.get("dwell", false) or z.label != "" or z.style != "slot"):
 		_fail("拖复制器：手牌里的士兵、仙女*也亮（金色虚线、不写字、要停够），实际 %s" % [hand_zones])
@@ -443,8 +449,8 @@ func _check_target_drag() -> void:
 		return
 	# 没停够：照常是手牌那一排，松手是挪位置（指针在士兵的中线左边：排到它前面）
 	board.drag_to(hand_zones[0].rect.get_center() - Vector2(hand_zones[0].rect.size.x / 4, 0))
-	if board.layer.hot.get("target") != "hand" or not board.layer.opened.is_empty():
-		_fail("刚到手牌里的目标上，亮的应是手牌那一排，实际 %s" % [board.layer.hot.get("target")])
+	if board.layer.hot.get("target") != "hand" or not board.layer.opened.is_empty() or board.layer.caption():
+		_fail("刚到手牌里的目标上，亮的应是手牌那一排、上方不写，实际 %s" % [board.layer.hot.get("target")])
 	board.finish_drag()
 	await _frames(1)
 	if _hand_ids() != ["copier_high", "soldier", CardDB.awakened_id("fairy")]:
@@ -457,8 +463,8 @@ func _check_target_drag() -> void:
 	board.drag_to(copier.position + Vector2(0, -200))
 	var fairy: Dictionary = zone_of.call([H, 2])
 	await _dwell(board, fairy.rect.get_center())
-	if not is_same(board.layer.opened, fairy) or not is_same(board.layer.hot, fairy) or fairy.get("caption") != "对 仙女* 使用 高级复制器":
-		_fail("在仙女*上停够了：它发光，上方写“对 仙女* 使用 高级复制器”，实际 %s" % [board.layer.opened.get("caption")])
+	if not is_same(board.layer.opened, fairy) or not is_same(board.layer.hot, fairy) or board.layer.caption() != use_on.call("仙女*", "高级复制器"):
+		_fail("在仙女*上停够了：它发光，上方写“对 仙女* 使用 高级复制器”，实际 %s" % [board.layer.caption()])
 	if cards.map(func(c): return [c.position, c.z_index]) != before:
 		_fail("拖动时手牌不抬起、不改层级、不滑开")
 	# 换一个目标：重新计（在士兵上没停够，回到仙女上也要从头停够）
@@ -476,7 +482,7 @@ func _check_target_drag() -> void:
 		_fail("在仙女上重新停够了应发光")
 	# 移开（手牌那一排里没有目标的地方）：复位
 	board.drag_to(Vector2(board.hand_zone.end.x - 10, board.hand_zone.get_center().y))
-	if not board.layer.opened.is_empty() or board.layer.hot.get("target") != "hand":
+	if not board.layer.opened.is_empty() or board.layer.hot.get("target") != "hand" or board.layer.caption():
 		_fail("移开后发光和字条应消失")
 	await _dwell(board, fairy.rect.get_center())
 	board.finish_drag()
@@ -516,12 +522,12 @@ func _check_target_drag() -> void:
 	if banner and (banner.box.has_point(corner) or not is_same(board.layer.zone_at(corner), banner)):
 		_fail("指着老虎那一格装备以外的地方，也算对军旗用")
 	board.drag_to(corner)
-	if not is_same(board.layer.hot, banner):
-		_fail("场上的目标不用停，指上去就亮")
+	if not is_same(board.layer.hot, banner) or board.layer.caption() != use_on.call("战旗", "装备复制器"):
+		_fail("场上的目标不用停，指上去就亮、上方写“对 战旗 使用 装备复制器”，实际 %s" % [board.layer.caption()])
 	corner = head.rect.end - Vector2(8, 8)
 	await _dwell(board, corner)
-	if head and (head.box.has_point(corner) or not is_same(board.layer.opened, head) or head.caption != "对 金色蛇首 使用 装备复制器"):
-		_fail("在士兵身上停够了（装备以外的地方）：写“对 金色蛇首 使用 装备复制器”，实际 %s" % [board.layer.opened.get("caption")])
+	if head and (head.box.has_point(corner) or not is_same(board.layer.opened, head) or board.layer.caption() != use_on.call("金色蛇首", "装备复制器")):
+		_fail("在士兵身上停够了（装备以外的地方）：写“对 金色蛇首 使用 装备复制器”，实际 %s" % [board.layer.caption()])
 	board.finish_drag()
 	await _frames(1)
 	if _hand_ids() != ["soldier", "golden_bell", "golden_serpent_head"]:
