@@ -13,6 +13,8 @@ extends Node2D
 ##   （排在别的区域前面）。指针进了缝隙区亮线变亮；停够 INSERT_DELAY 秒，旁边的牌滑开、让出一格（谁挪到哪是 RunState.insert_plan），
 ##   这时缝隙区加上让出来的那一格都算插入，松手交给子类的是 {insert: 第几个卡位前面, row: 那一排}；移出这两块牌滑回去。
 ##   没停够就松手：在缝上（亮线那一条）弹回原处，在卡牌的边缘那一小条上按那张牌算（drop_zones 里那个卡位）。
+## - 别的要停够才算的区域（drop_zones 里 dwell 的，冒险模式拖效果牌到手牌里的目标上）用同一套停顿：指针在它上面停够 INSERT_DELAY 秒
+##   （中途离开、换了一块就重新计）它才算、发光；没停够时、移开以后按它下面的区域算（手牌那一排）。
 ## - 悬停（PC）：一律是指针下最上面那张（raycast_check_for_card），叠压的牌下面那张露出来的边不算；进出哪张牌的范围都重新找一次，
 ##   换了才调 on_hovered_off_card（旧的）、on_hovered_over_card（新的）；指针没动、牌换了位置时，子类摆好之后调 recheck_hover 再找一次。
 ##   快看按牌的落点放（牌正滑过来时也不偏）。
@@ -50,7 +52,7 @@ var _ghost := true
 var _held = null
 ## 悬停着的牌：指针下最上面那张；没有为 null
 var hovered = null
-## 插入：在等停够时间的那条缝（拖动层的区域）、换一条缝或离开时加一（停够时对一下还是不是同一次）
+## 在等停够时间的那块区域（能插入的缝、dwell 的；拖动层的区域）、换一块或离开时加一（停够时对一下还是不是同一次）
 var _waiting := {}
 var _wait_count := 0
 ## 松手是插入：让开的牌留在滑开的位置，由子类按新的阵容摆
@@ -229,15 +231,15 @@ func drag_to(p: Vector2) -> void:
 			return
 		begin_drag()
 	layer.point(p)
-	var hot := layer.hot
-	if is_same(hot, layer.opened) or is_same(hot, _waiting):
+	var under := layer.under
+	if is_same(under, layer.opened) or is_same(under, _waiting):
 		return
-	# 换了区域：滑开的滑回去，在等的作废；进了一条缝就从头等
-	_close_gap()
-	_waiting = hot if hot.get("style", "") == "gap" else {}
+	# 换了区域：滑开的滑回去（停够了的不再算），在等的作废；进了要停够的一块就从头等
+	_close_zone()
+	_waiting = under if ZoneLayer.delayed(under) else {}
 	_wait_count += 1
 	if _waiting:
-		_wait_for(hot)
+		_wait_for(under)
 
 
 ## 开始拖动：原卡变成影子，打开拖动层（从选卡区拖出的卡一按下就开始）
@@ -303,7 +305,7 @@ func end_drag() -> void:
 	_wait_count += 1
 	if layer:
 		if not _inserting:
-			_close_gap()
+			_close_zone()
 		layer.queue_free()
 		layer = null
 	_inserting = false
@@ -341,45 +343,50 @@ func _gap_zones(card) -> Array:
 	return zones
 
 
-## 指针进了一条缝：停够 INSERT_DELAY 秒（中途没有离开、没换别的缝：_wait_count 没变）就滑开
+## 指针进了要停够的一块（缝、dwell 的）：停够 INSERT_DELAY 秒（中途没有离开、没换别的：_wait_count 没变）就算它
 func _wait_for(zone: Dictionary) -> void:
 	var count := _wait_count
 	get_tree().create_timer(INSERT_DELAY).timeout.connect(func() -> void:
-		if count == _wait_count and layer and is_same(layer.hot, zone):
-			_open_gap(zone))
+		if count == _wait_count and layer and is_same(layer.under, zone):
+			_open_zone(zone))
 
 
-## 停够了：旁边的牌滑开、让出一格（按 insert_plan），拖动层把这一条记成滑开的
-func _open_gap(zone: Dictionary) -> void:
+## 停够了：拖动层把这一块记成停够的（opened）；缝是旁边的牌滑开、让出一格（按 insert_plan）
+func _open_zone(zone: Dictionary) -> void:
 	_waiting = {}
-	layer.open_gap(zone)
-	for i in zone.plan.moves:
-		var card = zone.slots[i].card_in_slot
-		if card:
-			card.move_to(zone.slots[zone.plan.moves[i]].position, MOVE_TIME)
+	layer.open_zone(zone)
+	if zone.has("plan"):
+		for i in zone.plan.moves:
+			var card = zone.slots[i].card_in_slot
+			if card:
+				card.move_to(zone.slots[zone.plan.moves[i]].position, MOVE_TIME)
 
 
-## 滑开的牌滑回去（指针移出、取消拖动）；没有滑开的什么都不做
-func _close_gap() -> void:
+## 离开停够的那一块（指针移出、取消拖动）：滑开的牌滑回去；没有停够的什么都不做
+func _close_zone() -> void:
 	if layer == null or layer.opened.is_empty():
 		return
 	var zone: Dictionary = layer.opened
-	layer.close_gap()
-	for i in zone.plan.moves:
-		var card = zone.slots[i].card_in_slot
-		if is_instance_valid(card):
-			card.move_to(zone.slots[i].position, MOVE_TIME)
+	layer.close_zone()
+	if zone.has("plan"):
+		for i in zone.plan.moves:
+			var card = zone.slots[i].card_in_slot
+			if is_instance_valid(card):
+				card.move_to(zone.slots[i].position, MOVE_TIME)
 
 
-## 松手处的区域：滑开的那条缝是插入（让开的牌留着）；没停够时在缝本身上是 {}（弹回原处），在卡牌的边缘那一小条上按那张牌算
+## 松手处的区域：停够了的那一块就是它（滑开的缝是插入，让开的牌留着）；没停够时：在缝本身上是 {}（弹回原处），
+## 在卡牌的边缘那一小条上按那张牌算；dwell 的按它下面的区域算
 func _release_zone(p: Vector2) -> Dictionary:
 	var zone := layer.zone_at(p)
-	if zone.get("style", "") != "gap":
+	if not ZoneLayer.delayed(zone):
 		return zone
 	if is_same(zone, layer.opened):
-		_inserting = true
+		_inserting = zone.style == "gap"
 		return zone
-	return {} if zone.line.has_point(p) else layer.zone_at(p, true)
+	if zone.style == "gap" and zone.line.has_point(p):
+		return {}
+	return layer.zone_at(p, true)
 
 
 # ---------- 快看 ----------

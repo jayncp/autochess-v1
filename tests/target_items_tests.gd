@@ -54,6 +54,7 @@ func _test_target_data() -> void:
 		"force_field": ["character", "tags"], "seize_chance": ["character", "random_timing"], "all_seeing_eye": ["character", "tags"],
 		"call_friends": ["character", "kin"]}, "13 种：能对谁用、做什么")
 	var bad := [{"id": "x", "kind": "target", "target": {"type": "card"}, "do": "copy"}, {"id": "x", "kind": "target", "target": {"type": "character", "star": [3, 1]}, "do": "copy"},
+		{"id": "x", "kind": "target", "target": {"type": ["character", "equipment"]}, "do": "copy"},
 		{"id": "x", "kind": "target", "target": {"type": "character"}, "do": "gold"}, {"id": "x", "kind": "target", "target": {"type": "character"}, "do": "swap"},
 		{"id": "x", "kind": "target", "target": {"type": "character"}, "do": "tags", "tags": [{"kind": "strength"}]}]
 	_same(bad.filter(func(item): return ItemDB.problems(item).is_empty()), [], "写错的认得出来")

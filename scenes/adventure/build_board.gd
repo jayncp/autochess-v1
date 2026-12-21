@@ -14,12 +14,14 @@ extends BoardDrag
 ## - 待选的牌（打开的卡包、天赋给的几张里选 1 张、事件给的、置换）：占着商店的位置（中心由页面给），下面写"已有 N"；点一下就是选它
 ##   （进手牌末尾），长按、PC 右键细看（同商店的牌）；拖到卡位、手牌区就是选它、放到那里（同从商店拖：上场、替换、装备，排进手牌，
 ##   没有卖出；问 RunState.can_choose_card）。置换的拿不起来，只能点。
-## - 对着目标用的效果牌（docs/design/ui.md 6.9）：拖到场上能用的目标上（卡位亮、写动作名，装备的效果牌拖到带装备的角色上
-##   是对它身上那件用），拖到右下角的卖出是丢掉，拖到别处是放回手牌；没有整屏的"用"。点"使用"、双击是点选目标（aim_item）：压暗、场上和手牌里能用的
+## - 对着目标用的效果牌（docs/design/ui.md 6.9）：拖起来场上和手牌里能用的目标都亮。场上的（卡位写动作名）松手就用；手牌里的（不写字）
+##   先照常是手牌那一排（挪位置），停够 BoardDrag.INSERT_DELAY 才发光、屏幕上方写"对 X 使用 Y"，这时松手才是用（dwell）。
+##   拖到右下角的卖出是丢掉，拖到别处是放回手牌；没有整屏的"用"。点"使用"、双击是点选目标（aim_item）：压暗、场上和手牌里能用的
 ##   目标亮，点一个就用；点空白处、右键、Esc 取消，这时别的操作都不响应。用了之后：变掉的牌原地翻一下，打上标签的飘一个加成的数。
+##   装备的效果牌对角色身上的装备用：框和动作名画在卡上装备那一小块（box），判定还是整格、整张（拖、点选都是）。
 ## - 点选目标只有一个入口 start_pick（点选的那一层是 TargetLayer）：能选的目标的区域、提示里的小图由调用的地方给，点一个交给回调。
 ##   事件的点选目标也走它，能选的目标由页面给（RunState.event_targets）。
-##   角色和它身上的装备都能选时（复制、变化、熔炼），装备是卡上装备的那一小块（先找它），角色是整张卡。
+##   角色和它身上的装备都能选时（事件的复制、变化、熔炼），装备是卡上装备的那一小块（先找它），角色是整张卡。
 ## 拖动时能放的区域和动作名都问 RunState.can_drop（待选的牌问 can_choose_card）。
 ## 插入（docs/design/ui.md 5.1，停顿和滑开在 BoardDrag）：手牌、商店、待选的角色和场上的牌能插到两张牌中间（RunState.can_insert、insert）。
 ## 场上的牌回手牌（拖到手牌区、细看的"回手牌"）拆不拆装备按设置（GameSettings.split_equip），传给 RunState.drop。
@@ -504,12 +506,12 @@ func preview_band() -> Rect2:
 ## 这次能放的区域：解锁了的卡位（问 can_drop，待选的牌问 can_choose_card；动作名按那一格有没有人）、手牌区和两边的空带、
 ## 右下角卖出（从商店拖的、待选的牌没有）；
 ## 效果牌是卖出（+0）、手牌区、空带和整屏的"用"（排在最后，手牌那一排以外都是它；不能用时松手弹回）；
-## 对着目标用的是场上能用的目标、卖出、手牌区和空带
+## 对着目标用的是能用的目标（手牌里的要停够）、卖出、手牌区和空带
 func drop_zones(card) -> Array:
 	var from := _from(card)
 	var zones := []
 	if ItemDB.has(card.card_id) and ItemDB.item(card.card_id).kind == "target":
-		zones = target_zones(from[1], false)
+		zones = target_zones(from[1], true)
 		zones.append_array(_sell_zone(from))
 		zones.append({"rect": hand_zone, "label": "ui.drop.hand", "target": "hand", "style": "hand"})
 		for band in band_zones:
@@ -618,16 +620,22 @@ func drop_card(target) -> void:
 
 # ---------- 对着目标用的效果牌 ----------
 
-## 手牌第 i 张效果牌能用的目标的区域（zones_for），with_hand 为假时只要场上的
-func target_zones(i: int, with_hand: bool) -> Array:
-	var def := ItemDB.item(state.hand[i].card)
-	var targets := state.targets(i).filter(func(at): return with_hand or at[0] == RunState.LINEUP)
-	return zones_for(targets, AIM_LABELS.get(def.do, "ui.drop.apply"))
+## 手牌第 i 张效果牌能用的目标的区域（zones_for，动作名按效果）。drag 为真时是拖着它：手牌里的目标不写字、要停够才算（dwell），
+## 停够了屏幕上方写 caption"对 <目标> 使用 <这张效果牌>"（目标是角色身上的装备时写装备的名字）
+func target_zones(i: int, drag := false) -> Array:
+	var id: String = state.hand[i].card
+	var zones := zones_for(state.targets(i), AIM_LABELS.get(ItemDB.item(id).do, "ui.drop.apply"))
+	if drag:
+		for zone in zones:
+			if zone.target[0] == RunState.HAND:
+				var name := CardDB.card_name(state.item_at(zone.target).card)
+				zone.merge({"label": "", "dwell": true, "caption": tr("ui.drop.use_on") % [name, ItemDB.item_name(id)]}, true)
+	return zones
 
 
 ## 这些目标的区域（label 是动作名）：场上的是卡位，手牌里的是卡牌露出来的那一部分（叠压时右边被下一张压住的裁掉，
-## 框和点的判定都按它；叠压着的后面那张在上面，先找它）；角色身上的装备也是那张，
-## 只有角色和它身上的装备都在里面时，装备是卡上装备的那一小块（排在最前面，先找它）。区域的 target 是目标的位置
+## 框和点的判定都按它；叠压着的后面那张在上面，先找它）。角色身上的装备：判定也是那一格、那张，框和动作名画在卡上装备的那一小块（box）；
+## 只有角色和它身上的装备都在里面时（事件），装备的判定也是那一小块、不写字（排在最前面，先找它）。区域的 target 是目标的位置
 func zones_for(targets: Array, label: String) -> Array:
 	var insets := []
 	var zones := []
@@ -638,6 +646,8 @@ func zones_for(targets: Array, label: String) -> Array:
 		if not rect.has_area():
 			continue
 		var zone := {"rect": rect, "label": "" if inset else label, "target": at, "style": "slot"}
+		if at.size() > 2 and not inset:
+			zone["box"] = _target_rect(at, true)
 		if inset:
 			insets.append(zone)
 		elif at[0] == RunState.LINEUP:
@@ -683,7 +693,7 @@ func aim_item(card) -> void:
 	var at := place_of(card)
 	if at.is_empty() or at[0] != RunState.HAND or card_being_dragged:
 		return
-	var zones := target_zones(at[1], true)
+	var zones := target_zones(at[1])
 	if zones.is_empty():
 		UiDraw.shake(card)
 		return

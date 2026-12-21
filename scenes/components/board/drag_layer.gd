@@ -7,8 +7,12 @@ extends ZoneLayer
 ##   指针总在另一半边，大图不挡指针所在的区域；一排的区域（手牌、选卡区）和大图重叠时让开大图。
 ## - 跟手的小卡：手机在手指上方 FINGER_GAP（手指从下面伸过来，挡不住上面），PC 在光标处；不出安全区。
 ## 从商店拖的牌：follow_price 不为 0 时跟手的小卡左上角带着价格金币（压住星级）。
-## 插入（BoardDrag 管停顿、谁挪到哪）：能插入的缝画一条亮线（style gap）；滑开的那一条（opened）最亮，判定的范围换成 open
-##（缝隙区加上让出来的那一格，先找它），那一排卡位上的动作名不写。
+## 要停够才算的区域（ZoneLayer.delayed；BoardDrag 管停顿）：
+## - 插入：能插入的缝画一条亮线（style gap）；滑开的那一条（opened）最亮，判定的范围换成 open
+##  （缝隙区加上让出来的那一格，先找它），那一排卡位上的动作名不写。
+## - 手牌里的目标（dwell，拖效果牌时）：停够之前发光的是它下面的区域（手牌那一排）；停够了（opened）它发光，
+##   屏幕上方居中一行写它的 caption（"对 X 使用 Y"，位置同点选目标时的提示：TargetLayer.hint_center_y）。
+## under 是指针下的区域（BoardDrag 按它等停够），hot 是现在亮着的、松手算的那一个。
 ## 盖住整个界面、接收点击（拖动时页面上的按钮不响应）。
 
 ## 跟手的小卡：缩放（PC、手机）、手机上离手指的距离、倾斜
@@ -26,6 +30,8 @@ var follow_price := 0
 ## 大图在左边
 var big_left := true
 var pointer := Vector2.ZERO
+## 指针下的区域（dwell 的没停够时也是它；hot 是它下面那个）
+var under := {}
 ## 各区域原来的范围（一排的区域让开大图之前）
 var _rects: Array[Rect2] = []
 var _band: Rect2
@@ -86,34 +92,46 @@ func point(p: Vector2) -> void:
 	var half := _follow.get_size() / 2 + Vector2.ONE * MARGIN
 	var center := p - Vector2(0, FINGER_GAP + half.y) if global_var.touch else p
 	_follow.position = center.clamp(_bounds.position + half, _bounds.end - half)
-	var zone := zone_at(p)
-	if zone != hot:
-		hot = zone
+	under = zone_at(p)
+	_relight()
+
+
+## 亮着的区域：指针下的；dwell 的没停够时是它下面那个（手牌那一排）
+func _relight() -> void:
+	var lit := under
+	if under.get("dwell", false) and not is_same(under, opened):
+		lit = zone_at(pointer, true)
+	if lit != hot:
+		hot = lit
 		_marks.queue_redraw()
 
 
-## p 所在的区域：滑开的那条缝按它插入的范围（缝隙区加上让出来的那一格）先找，别的同 ZoneLayer
-func zone_at(p: Vector2, skip_gaps := false) -> Dictionary:
-	if not skip_gaps and opened and opened.open.has_point(p):
+## p 所在的区域：停够了的那一块先找（滑开的缝按它插入的范围：缝隙区加上让出来的那一格），别的同 ZoneLayer
+func zone_at(p: Vector2, skip_delayed := false) -> Dictionary:
+	if not skip_delayed and opened and opened.get("open", opened.rect).has_point(p):
 		return opened
-	return super.zone_at(p, skip_gaps)
+	return super.zone_at(p, skip_delayed)
 
 
-## 牌滑开了：这条缝最亮，那一排卡位上的动作名不写
-func open_gap(zone: Dictionary) -> void:
+## 停够了：滑开的缝最亮，那一排卡位上的动作名不写；手牌里的目标发光，上方写它的 caption
+func open_zone(zone: Dictionary) -> void:
 	opened = zone
 	for z in zones:
-		if z["style"] == "slot" and z.target in zone.slots:
+		if z["style"] == "slot" and z.target in zone.get("slots", []):
 			z["quiet"] = true
+	_relight()
 	_marks.queue_redraw()
+	_caption.queue_redraw()
 
 
-## 牌滑回去了
-func close_gap() -> void:
+## 离开了（牌滑回去了、手牌里的目标不亮了）
+func close_zone() -> void:
 	opened = {}
 	for z in zones:
 		z.erase("quiet")
+	_relight()
 	_marks.queue_redraw()
+	_caption.queue_redraw()
 
 
 ## 跟手的小卡的中心（松手时卡牌从这里飞到落点）
@@ -145,8 +163,14 @@ func _place_big(left: bool) -> void:
 	_caption.queue_redraw()
 
 
-## 大图下沿的"当前卡牌"
+## 大图下沿的"当前卡牌"；停够了的手牌里的目标的 caption（屏幕上方居中，金色发光的字条，同指针下的卡位上的动作名）
 func _draw_caption() -> void:
+	if opened.has("caption"):
+		var look: Dictionary = STYLES.slot
+		var width := UiStyle.SERIF_TITLE.get_string_size(opened.caption, HORIZONTAL_ALIGNMENT_LEFT, -1, HOT_LABEL_SIZE).x
+		var size_ := Vector2(width + 60, HOT_LABEL_SIZE * 1.25 + 20)
+		var at := Vector2(_bounds.get_center().x, TargetLayer.hint_center_y(_bounds))
+		_pill(_caption, Rect2(at - size_ / 2, size_), opened.caption, HOT_LABEL_SIZE, look.hot, look.hot_text, Color.BLACK, true)
 	var text := tr("ui.drop.current")
 	var font_size := 20
 	var width := UiStyle.SERIF_TITLE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x

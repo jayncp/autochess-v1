@@ -36,6 +36,11 @@ static func open(parent: Node, zones_: Array, bounds: Rect2, icon: Control, hint
 	return layer
 
 
+## 效果牌的提示那一行在安全区上沿往下 EDGE 时的中线（小卡面最高）：拖效果牌到手牌里的目标上停够之后的那一句也放在这里（DragLayer）
+static func hint_center_y(bounds: Rect2) -> float:
+	return bounds.position.y + EDGE + maxf(BoardLayout.card_height(HINT_SCALE, false), Dialog.CLOSE_SIZE) / 2
+
+
 ## 提示里的小图：一张卡的小卡面（效果牌）
 static func card_icon(id: String) -> Control:
 	var card := CardFace.new()

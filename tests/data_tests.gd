@@ -58,6 +58,10 @@ func run() -> Array[String]:
 		# 效果牌的卡图：卡包在 assets/items/（仓库外画的），别的在 assets/ui/items/（just art 生成）
 		if CardArt.item_art(item_id) == null:
 			failures.append("[data] 效果牌 %s 没有卡图" % item_id)
+		# 对着一张牌用的只认一种类型（拖的时候框画在哪、对谁用才不会两可）；两种都认的只给事件（只能点选）
+		var def := ItemDB.item(item_id)
+		if def.kind == "target" and not (def.target.get("type") is String and def.target.type in CardDB.TYPES):
+			failures.append("[data] 效果牌 %s 的 target.type 只能是一种（%s），实际 %s" % [item_id, " / ".join(CardDB.TYPES), def.target.get("type")])
 	# 特殊事件：名字、说明，每个选项的名字
 	for event_id in EventDB.all():
 		keys.append_array(["event." + event_id, "event_desc." + event_id])
