@@ -60,5 +60,10 @@
 {"note":"触发时造成伤害的数值要是正整数","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"special_skills":{"on_trigger_damage":{"skill":"inspire","amount":null}}}},
 {"note":"times 要是正整数","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"extra_round":{"scope":"self","timing":"on_enter","times":0}}}},
 {"note":"times 不能写成 null","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"copy_skills":{"timings":["pre_battle"],"times":null}}}},
-{"note":"不按次数算的效果不能写 times","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"grant":{"timings":["on_enter"],"target":"next","skill":"rally","amount":1,"times":2}}}}
+{"note":"不按次数算的效果不能写 times","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"timing_1":["on_enter"],"special_skills":{"grant":{"timings":["on_enter"],"target":"next","skill":"rally","amount":1,"times":2}}}},
+{"note":"对对象造成伤害","ok":true,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"special_skills":{"damage_targets":{"timings":["on_enter"],"target":"enemy_first_two","amount":10}}}},
+{"note":"造成伤害要写对象","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"special_skills":{"damage_targets":{"timings":["on_enter"],"amount":10}}}},
+{"note":"造成伤害的数值要是正整数","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"special_skills":{"damage_targets":{"timings":["on_enter"],"target":"enemy_first_two","amount":0}}}},
+{"note":"触发时机时己方全体加战斗力","ok":true,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"special_skills":{"on_timing_gain_all":{"timing":"on_enter","amount":5}}}},
+{"note":"触发时机时的被动写 timing（一个时机），不写 timings","ok":false,"card":{"id":"t_check","no":0,"type":"character","star":1,"strength":3,"special_skills":{"on_timing_gain_all":{"timings":["on_enter"],"amount":5}}}}
 ]

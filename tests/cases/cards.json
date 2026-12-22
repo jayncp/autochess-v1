@@ -81,7 +81,6 @@
 {"id": "t_executioner", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 5, "timing_1": ["on_enter"], "special_skills": {"execute": {"timings": ["on_enter"]}}},
 {"id": "t_yak", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 20, "timing_1": ["on_engage"], "special_skills": {"sturdy": 3, "halve_pre_battle_damage": null}},
 {"id": "t_yak_shelter", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 20, "timing_1": ["on_engage"], "special_skills": {"shelter": 1, "halve_pre_battle_damage": null}},
-{"id": "t_judge", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 10, "timing_1": ["on_enter"], "special_skills": {"gain_all_if_outnumbered": {"timings": ["on_enter"], "amount": 5}}},
 {"id": "t_empress_second", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 12, "timing_1": ["pre_battle"], "skills_1": {"rage": 2}, "special_skills": {"extra_round": {"scope": "self_and_second", "timing": "pre_battle"}}},
 {"id": "t_whip", "no": 0, "type": "equipment", "star": 3, "special_skills": {"extra_round": {"scope": "self_and_front", "timing": "on_engage"}}},
 {"id": "t_grail", "no": 0, "type": "equipment", "star": 3, "special_skills": {"extra_round": {"scope": "self_and_front", "timing": "on_enter"}}},
@@ -99,5 +98,11 @@
 {"id": "t_inspire_fan", "no": 0, "type": "character", "star": 3, "races": ["divine"], "strength": 6, "special_skills": {"on_trigger_damage": {"skill": "inspire", "amount": 5}}},
 {"id": "t_titan", "no": 0, "type": "character", "star": 5, "races": ["beast"], "strength": 20000},
 {"id": "t_bulwark", "no": 0, "type": "character", "star": 5, "races": ["human"], "strength": 9999, "special_skills": {"sturdy": 4, "halve_pre_battle_damage": null}},
-{"id": "t_pre_executioner", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 3, "timing_1": ["pre_battle"], "special_skills": {"execute": {"timings": ["pre_battle"]}}}
+{"id": "t_pre_executioner", "no": 0, "type": "character", "star": 3, "races": ["human"], "strength": 3, "timing_1": ["pre_battle"], "special_skills": {"execute": {"timings": ["pre_battle"]}}},
+{"id": "t_splash", "no": 0, "type": "character", "star": 4, "races": ["nature"], "strength": 12, "timing_1": ["on_enter"], "special_skills": {"damage_targets": {"timings": ["on_enter"], "target": "enemy_first_two", "amount": 10}}},
+{"id": "t_splash_corrode", "no": 0, "type": "character", "star": 4, "races": ["nature"], "strength": 12, "timing_1": ["on_enter"], "skills_1": {"corrode": 6}, "special_skills": {"damage_targets": {"timings": ["on_enter"], "target": "enemy_first_two", "amount": 10}}},
+{"id": "t_arbiter", "no": 0, "type": "character", "star": 4, "races": ["divine"], "strength": 10, "special_skills": {"on_timing_gain_all": {"timing": "on_enter", "amount": 5}}},
+{"id": "t_arbiter_enter", "no": 0, "type": "character", "star": 4, "races": ["divine"], "strength": 15, "timing_1": ["on_enter"], "skills_1": {"inspire": 2}, "special_skills": {"on_timing_gain_all": {"timing": "on_enter", "amount": 5}}},
+{"id": "t_idle_enter", "no": 0, "type": "character", "star": 2, "races": ["human"], "strength": 5, "timing_1": ["on_enter"]},
+{"id": "t_enter_charm", "no": 0, "type": "equipment", "star": 2, "timing_2": ["on_enter"]}
 ]

@@ -15,7 +15,7 @@ docs/design/card-workbook.xlsx 和 data/awaken-templates.json。
   "多结算一次""多触发一轮""额外获得一份"变成两次、两轮、两份（数据里写 times 2）；
   范围"下两位""对方前两位"变成"下三位""对方前三位"。后两种没有 1.5 倍，只要不是 1 就加强。
 - 不带数值的词条（致命、协战、免疫致命）和没有数值的效果（唤醒、清除、一半、减半、之和）不变。
-- 个别数值不按倍数算，写在 OVERRIDES 里。
+- 个别数值不按倍数算，写在 OVERRIDES 里；个别范围不加宽，写在 KEEP_RANGE 里。
 """
 
 import copy
@@ -40,6 +40,9 @@ OVERRIDES = {("clockwork_witch", "equipment_times"): 4, ("vajra_arhat", "sturdy"
 """不按倍数算的数值：(角色 id, 效果) -> 觉醒后的数（千机魔女 3 倍 → 4 倍，记作特殊技能 ×1.5；
 金刚罗汉的坚固 20 → 30，庇护照方案 ×2）"""
 WIDER = {"next_two": "next_three", "enemy_first_two": "enemy_first_three"}
+KEEP_RANGE = {("rafflesia", "damage_targets")}
+"""范围不加宽的：(角色 id, 效果)。大王花入场打对方前两位，觉醒只加伤害（10 → 15，特殊技能 ×1.5），还是前两位；
+美杜莎女王、石化之眼的清除照常加宽"""
 DIMENSIONS = ("战力", "基础技能", "特殊技能")
 TEMPLATES = data.REPO / "data" / "awaken-templates.json"
 AWAKENED = data.REPO / "data" / "awakened.json"
@@ -80,7 +83,7 @@ def awakened(card: data.Card, strength: float = 2, skills: float = 2, special: f
                 if isinstance(amount, int):
                     value["amount"] = OVERRIDES.get((card["id"], effect), scaled(amount, special))
                 wider = WIDER.get(str(value.get("target")))
-                if wider:
+                if wider and (card["id"], effect) not in KEEP_RANGE:
                     value["target"] = wider
     return new
 

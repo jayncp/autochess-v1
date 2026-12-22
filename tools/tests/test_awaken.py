@@ -12,3 +12,22 @@ def test_every_character_has_a_template() -> None:
     assert [card["id"] for card in awaken.awakened_cards()] == [
         card_id + awaken.SUFFIX for card_id in data.ids("character")
     ]
+
+
+def test_keep_range() -> None:
+    """大王花觉醒只加伤害（10 → 15）、范围还是对方前两位（KEEP_RANGE）；美杜莎女王的清除照常加宽到前三位。"""
+    cards = {card["id"]: card for card in awaken.awakened_cards()}
+
+    def special(card_id: str, effect: str) -> dict:
+        skills = cards[card_id].get("special_skills")
+        assert isinstance(skills, dict)
+        value = skills[effect]
+        assert isinstance(value, dict)
+        return value
+
+    assert special("rafflesia_awakened", "damage_targets") == {
+        "timings": ["on_enter"],
+        "target": "enemy_first_two",
+        "amount": 15,
+    }
+    assert special("medusa_awakened", "clear_skills")["target"] == "enemy_first_three"

@@ -53,13 +53,17 @@ func run_all() -> void:
 			["round", "assist", "grant", "again", "immune"]],
 		["mechanics-3", [["shaman", ""], ["chanter", ""], ["alchemist", ""], ["arbiter", ""]],
 			[["vulture", ""], ["parrot", ""], ["tumbleweed", ""], ["medusa", ""], ["swamp_king", ""], ["soldier", ""]], -1,
-			["copy", "clear", "raise", "raise@beat", "grant", "damage_half_strength", "gain_skill_sum", "gain_all_if_outnumbered"]],
+			["copy", "clear", "raise", "raise@beat", "grant", "damage_half_strength", "gain_skill_sum", "on_timing_gain_all"]],
 		# 数值校正加的新机制
 		["mechanics-4", [["forest_archer", ""], ["soldier", "yata_mirror"], ["captain", ""], ["star_mage", ""], ["pure_sage", ""],
 				["tiger", "tiger_tail_whip"], ["arbiter", ""]],
 			[["snow_yak", ""], ["king_cobra", ""], ["forest_archer", ""], ["king_cobra", "iron_sword"], ["king_cobra", ""],
 				["white_wolf_king", "iron_sword"], ["tiger", "legion_shield"]], -1,
-			["on_trigger_boost", "on_resolve_gain", "on_enemy_resolve_gain_all", "gain_all_if_outnumbered", "execute", "execute@immune", "halved", "round"]],
+			["on_trigger_boost", "on_resolve_gain", "on_enemy_resolve_gain_all", "execute", "execute@immune", "halved", "round"]],
+		# 入场的两个效果：大王花入场打对方前两位（第一轮被圣骑士的庇护挡下，骑士王多一轮再打一次）；
+		# 对方的神裁者：己方士兵入场时全体 +5
+		["enter-effects", [["rafflesia", ""], ["knight_king", ""]], [["paladin", ""], ["soldier", ""], ["arbiter", ""]], -1,
+			["damage_targets", "damage_targets@shelter", "on_timing_gain_all", "round"]],
 		# 觉醒牌：多结算两次、多触发两轮、下三位获得、清除对方前三位
 		["awakened", [["forest_archer_awakened", ""], ["spider_lily_awakened", ""], ["tiger", ""], ["tiger", ""], ["soldier", ""], ["pixie", ""]],
 			[["medusa_awakened", ""], ["panda_hero_awakened", ""], ["tiger", ""], ["soldier", ""]], -1,

@@ -115,6 +115,8 @@ pub enum Special {
     OnResolveGain,
     /// 对方角色结算〈技能〉时，己方全体战斗力 +N
     OnEnemyResolveGainAll,
+    /// 己方角色触发〈时机〉时，己方全体战斗力 +N（一个角色一轮只算一次，battle-rules.md 4.4）
+    OnTimingGainAll,
     ExtraResolve,
     ExtraRound,
     DoubleSkills,
@@ -125,8 +127,9 @@ pub enum Special {
     ClearSkills,
     RaiseSkills,
     GainSkillSum,
-    GainAllIfOutnumbered,
     DamageHalfStrength,
+    /// 〈时机〉〈对象〉各受到 N 点伤害（N 是参数，不是基础技能）
+    DamageTargets,
     /// 〈时机〉对方交战位的战斗力高于自身时，对它造成一次致命伤害（庇护能挡，对免疫致命的是 0 点）
     Execute,
     /// 〈时机〉财富 N：获得 N 金币，不改战斗力
@@ -136,7 +139,7 @@ pub enum Special {
 }
 
 impl Special {
-    pub const COUNT: usize = 31;
+    pub const COUNT: usize = 32;
     pub const ALL: [Special; Special::COUNT] = [
         Special::Backlash,
         Special::Sturdy,
@@ -155,6 +158,7 @@ impl Special {
         Special::OnTriggerRaise,
         Special::OnResolveGain,
         Special::OnEnemyResolveGainAll,
+        Special::OnTimingGainAll,
         Special::ExtraResolve,
         Special::ExtraRound,
         Special::DoubleSkills,
@@ -164,8 +168,8 @@ impl Special {
         Special::ClearSkills,
         Special::RaiseSkills,
         Special::GainSkillSum,
-        Special::GainAllIfOutnumbered,
         Special::DamageHalfStrength,
+        Special::DamageTargets,
         Special::Execute,
         Special::Wealth,
         Special::GrowEachRound,
@@ -190,6 +194,7 @@ impl Special {
             Special::OnTriggerRaise => "on_trigger_raise",
             Special::OnResolveGain => "on_resolve_gain",
             Special::OnEnemyResolveGainAll => "on_enemy_resolve_gain_all",
+            Special::OnTimingGainAll => "on_timing_gain_all",
             Special::ExtraResolve => "extra_resolve",
             Special::ExtraRound => "extra_round",
             Special::DoubleSkills => "double_skills",
@@ -199,8 +204,8 @@ impl Special {
             Special::ClearSkills => "clear_skills",
             Special::RaiseSkills => "raise_skills",
             Special::GainSkillSum => "gain_skill_sum",
-            Special::GainAllIfOutnumbered => "gain_all_if_outnumbered",
             Special::DamageHalfStrength => "damage_half_strength",
+            Special::DamageTargets => "damage_targets",
             Special::Execute => "execute",
             Special::Wealth => "wealth",
             Special::GrowEachRound => "grow_each_round",
@@ -231,12 +236,13 @@ impl Special {
             | Special::OnEnemyResolveGainAll => &[Skill, Amount],
             Special::ExtraResolve => &[Scope, Skill],
             Special::ExtraRound => &[Scope, Timing],
+            Special::OnTimingGainAll => &[Timing, Amount],
             Special::EquipmentTimes | Special::GrowEachRound => &[Amount],
             Special::CopySkills | Special::GainSkillSum | Special::DamageHalfStrength | Special::Execute => &[Timings],
             Special::Grant => &[Timings, Target, Skill, Amount],
             Special::ClearSkills => &[Timings, Target],
             Special::RaiseSkills => &[Timings, Skill, Amount],
-            Special::GainAllIfOutnumbered => &[Timings, Amount],
+            Special::DamageTargets => &[Timings, Target, Amount],
             _ => &[],
         }
     }

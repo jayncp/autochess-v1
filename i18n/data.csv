@@ -193,6 +193,7 @@ effect.on_trigger_damage,己方角色触发{skill}时，对方交战位受到 {a
 effect.on_resolve_bonus,己方角色结算{skill}时，伤害 +{amount}
 effect.on_resolve_gain,己方角色结算{skill}时，自身战斗力 +{amount}
 effect.on_enemy_resolve_gain_all,对方角色结算{skill}时，己方全体战斗力 +{amount}
+effect.on_timing_gain_all,己方角色触发{timing}时，己方全体战斗力 +{amount}
 effect.halve_pre_battle_damage,战前时点受到的伤害减半
 effect.halve_noncombat_damage,受到的非战斗伤害减半
 effect.extra_resolve,{scope}{skill}多结算{times}
@@ -210,8 +211,8 @@ effect.grant,{target}获得{skill}{amount}
 effect.clear_skills,清除{target}的基础技能
 effect.raise_skills,己方全体的{skill_value} +{amount}
 effect.gain_skill_sum,自身战斗力 + 己方全体基础技能数值之和
-effect.gain_all_if_outnumbered,对方角色多于己方时，己方全体战斗力 +{amount}
 effect.damage_half_strength,对方交战位受到其战斗力一半的伤害
+effect.damage_targets,{target}各受到 {amount} 点伤害
 effect.execute,对方交战位战斗力高于自身时，对其造成致命伤害
 effect.grow_each_round,每回合开始时，携带的角色战斗力永久 +{amount}
 target.self,自身
