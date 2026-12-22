@@ -83,9 +83,17 @@ func run_all() -> void:
 		GameSettings.load()
 		if is_instance_valid(again[0]) or not GameSettings.hide_welcome:
 			failures.append("[smoke-welcome] “不再弹出”应关掉对话框、记进设置")
-	var version: Label = settings.find_child("Version", true, false)
+	var version: Button = settings.find_child("Version", true, false)
 	if GameVersion.number() == "" or version == null or not version.text.ends_with(" " + GameVersion.number()):
 		failures.append("[smoke-settings] 最下面应有一行版本号（项目设置里是 %s）" % GameVersion.number())
+	else:
+		# 版本号那一行点了打开更新公告
+		version.pressed.emit()
+		var notes: Array = settings.find_children("*", "UpdateNotesPanel", true, false)
+		if notes.size() != 1:
+			failures.append("[smoke-settings] 点版本号那一行应打开更新公告")
+		for panel in notes:
+			panel.free()
 	settings._on_back_button_pressed()
 	await _frames(2)
 	# 从别的页面回主菜单不弹；选过"不再弹出"的，下次启动（主菜单的 greet）也不弹

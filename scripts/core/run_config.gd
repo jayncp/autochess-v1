@@ -24,7 +24,8 @@ var cards: Array
 var rng_seed: int
 ## 冒险模式的难度（data/adventure.json 的 difficulties 里的键）；不是冒险模式时为空
 var difficulty := ""
-## 这个难度的规则：{life, share, harder, talent_comp, mask, rounds, pack_groups, talent_orders, diamonds}（字段见 data/README.md）；测试可以换成小的
+## 这个难度的规则：{life, retries, share, harder, talent_comp, mask, rounds, pack_groups, talent_orders, diamonds, loss_gold}
+## （字段见 data/README.md）；测试可以换成小的
 var adventure := {}
 ## 对手库（data/opponents.json）：{meta: [...], built: [...]}，两类各自按强度分从低到高排好，每项 {code, rating, kind}；
 ## 只读（几局共用一份）。测试可以换成小的（by_kind）
@@ -74,12 +75,13 @@ static func difficulties() -> Array:
 
 
 ## 一个难度的规则（一份新的，可以改）：三档共用的回合表（rounds）、卡包的分组（pack_groups）、天赋品质的几种顺序（talent_orders）、
-## 钻石（diamonds，通关给的换成这一档的数）并进来
+## 钻石（diamonds，通关给的换成这一档的数）、战斗没赢扣生命时给的金币（loss_gold）并进来
 static func load_adventure(difficulty_name: String) -> Dictionary:
 	var data := _adventure_data()
 	var rules: Dictionary = data.difficulties[difficulty_name].duplicate(true)
 	for key in ["rounds", "pack_groups", "talent_orders", "diamonds"]:
 		rules[key] = data[key].duplicate(true)
+	rules.loss_gold = data.loss_gold
 	rules.diamonds.clear = data.diamonds.clear[difficulty_name]
 	return rules
 
@@ -89,19 +91,10 @@ static func load_pack_groups() -> Dictionary:
 	return _adventure_data().pack_groups
 
 
-## 从几种卡包里抽一个：写的是分组（groups 里的）时在组里再抽，组里还可以是组（同一个写几遍就是多几成的机会）；
-## 会抽到 avoid 这个卡包的那几项（它本身、含它的分组）有别的可抽时不抽（同一回合两个对手的卡包尽量不一样）
-static func draw_pack(options: Array, groups: Dictionary, rng: RandomNumberGenerator, avoid := "") -> String:
-	var left := options.filter(func(o): return not pack_in(o, avoid, groups))
-	if left.is_empty():
-		left = options
-	var pick: String = left[rng.randi_range(0, left.size() - 1)]
-	return draw_pack(groups[pick], groups, rng, avoid) if groups.has(pick) else pick
-
-
-## 一项（卡包或分组）抽得到 pack 吗
-static func pack_in(option: String, pack: String, groups: Dictionary) -> bool:
-	return option == pack or groups.has(option) and groups[option].any(func(o): return pack_in(o, pack, groups))
+## 从几种卡包里抽一个：写的是分组（groups 里的）时在组里再抽，组里还可以是组（同一个写几遍就是多几成的机会）
+static func draw_pack(options: Array, groups: Dictionary, rng: RandomNumberGenerator) -> String:
+	var pick: String = options[rng.randi_range(0, options.size() - 1)]
+	return draw_pack(groups[pick], groups, rng) if groups.has(pick) else pick
 
 
 ## 回合表文件（data/adventure.json）：第一次用时读，之后都用这一份

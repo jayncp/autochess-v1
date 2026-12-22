@@ -23,6 +23,7 @@ func run() -> Array[String]:
 	_test_bot()
 	_test_continue()
 	_test_continue_rewards()
+	_test_continue_retries()
 	_test_continue_rules()
 	_test_builds()
 	_test_build_errors()
@@ -132,6 +133,7 @@ func _test_win_lose_rules() -> void:
 	if run.player.talent_offer():
 		run.player.choose_talent(0)
 	run.player.turn = run.rounds()
+	run.foes = run._draw_boss()
 	var life := run.player.life
 	run.debug_lose()
 	_same([run.end, run.player.life], ["stop", life], "最后一个回合输了是止步，不扣生命")
@@ -299,6 +301,36 @@ func _test_continue() -> void:
 	clean.header.debug = false
 	AdventureRun.start_from(clean, clean.rounds[3], path.get_file())
 	_same(RunRecord.read(RunRecord.current_path()).header.debug, true, "原记录没用过调试：接出来的记录 debug 也是真")
+	AdventureRun.current = null
+	_clean()
+
+
+## "接着打"：这一回合的两种重来照原样重做（记录里重打了几次从操作里数），用掉的次数照算、写进存档；"从这里开始"是回合开始，次数是满的
+func _test_continue_retries() -> void:
+	_groups += 1
+	_clean()
+	var run := AdventureRun.start(70)
+	var bot := RunBot.new(run.player)
+	while run.end == "":
+		bot.play(run)
+		run.battle()
+		if run.fight.result != "win":
+			break
+		run.settle()
+	_check(run.fight.get("result", "win") != "win", "要有一场没赢（换个种子）")
+	run.rewind()
+	run.battle()
+	run.retry()
+	RunRecord.abandon()
+	AdventureRun.current = null
+	var path: String = RunRecord.dir.path_join(RunRecord.files()[0])
+	var record := RunRecord.read(path)
+	var last: Dictionary = record.rounds[-1]
+	_same(RunRecord.redos(last), {"rewind": 1, "retry": 1, "rematch": 0}, "这一回合调整阵容、重来这回合各一次")
+	run = AdventureRun.start_from(record, last, path.get_file(), true)
+	_same([run.retries_used, run.retries_left(), run.snapshot.retries_used, RunSave.load_run().retries_used], [2, -1, 2, 2],
+		"接着打：用掉的照算（简单不限），写进存档")
+	_same(AdventureRun.start_from(record, last, path.get_file()).retries_used, 0, "从这里开始：回合开始，次数是满的")
 	AdventureRun.current = null
 	_clean()
 

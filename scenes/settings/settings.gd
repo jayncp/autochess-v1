@@ -1,7 +1,7 @@
 class_name SettingsScene
 extends Control
 ## 设置：默认速度、紧凑模式、下场时拆开装备、再看首次打开的对话框、存档位置、清除闯关记录、开发模式（docs/design/ui.md 6.7），
-## 最下面一行是游戏的版本号。
+## 最下面一行是游戏的版本号，点了打开更新公告（UpdateNotesPanel）。
 ## 改了立刻生效、立刻保存，没有"保存"按钮。
 ## 默认速度在开战时读（见 GameSettings）；紧凑模式在页面布局时读，从齿轮菜单打开的设置关掉时页面按新的值重新布局（GameMenu.settings_closed）。
 ## 两种打开方式，内容相同：从主菜单进是一个页面（背景用主菜单的，压暗）；从齿轮菜单进是盖在当前页面上面的一层（open_overlay，
@@ -110,6 +110,11 @@ func open_welcome() -> WelcomeDialog:
 	return WelcomeDialog.open(self)
 
 
+## 版本号那一行：打开更新公告（和主菜单右上角的一样，打开就算看过）
+func open_notes() -> UpdateNotesPanel:
+	return UpdateNotesPanel.open(self)
+
+
 ## "清除闯关记录"：确认后清除
 func clear_records() -> void:
 	var dialog := Dialog.confirm(self, tr("ui.settings.clear"), tr("ui.settings.clear_text"))
@@ -195,12 +200,25 @@ func _build() -> void:
 	if GameSettings.dev_available():
 		_group("ui.settings.dev", [_row("ui.settings.dev_mode", _hint("ui.settings.dev_mode_hint"), _dev)])
 
-	# 最下面一行：游戏的版本号
-	_content.add_child(_gap(28))
-	var version := _hint("")
+	# 最下面一行：游戏的版本号，前面一个卷轴，点了打开更新公告；没有底板，颜色同说明文字，悬停亮一点
+	_content.add_child(_gap(16))
+	var version := UiButton.make("", &"PlainButton", Vector2(0, 58), 22)
 	version.name = "Version"
+	version.diamonds = false
+	version.focus_mode = FOCUS_NONE
 	version.text = tr("ui.settings.version") % GameVersion.number()
-	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	version.icon = UpdateNotesPanel.ICON
+	version.add_theme_font_override("font", UiStyle.SANS)
+	version.add_theme_constant_override("icon_max_width", 26)
+	version.add_theme_constant_override("h_separation", 10)
+	var hint := Color(1, 0.94, 0.84, 0.7)
+	for state in ["font_color", "font_pressed_color", "icon_normal_color", "icon_pressed_color"]:
+		version.add_theme_color_override(state, hint)
+	for state in ["font_hover_color", "font_hover_pressed_color", "icon_hover_color", "icon_hover_pressed_color"]:
+		version.add_theme_color_override(state, Color("ffe7a8"))
+	version.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	version.size_flags_horizontal = SIZE_SHRINK_CENTER
+	version.pressed.connect(open_notes)
 	_content.add_child(version)
 
 

@@ -119,7 +119,7 @@ func run(manager: Node) -> void:
 	await runner.shot("adv_elite_next")
 	state.turn = 6
 	run.foes = [CaptureAdventure.FOES[1].duplicate()]
-	run.foes[0].merge({"pack": "", "gold": 0, "elite": "elite", "rating": -3.4}, true)
+	run.foes[0].merge({"tier": "elite", "pack": "", "gold": 0, "elite": "elite", "rating": -3.4}, true)
 	page.refresh()
 	await _frames(4)
 	await runner.shot("adv_elite_build")

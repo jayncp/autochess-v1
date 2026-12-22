@@ -9,7 +9,7 @@
 |---|---|
 | 基础技能（狂暴、集结……） | 正整数 |
 | 带数值的词条：庇护（层数）、坚固、反噬 | 正整数 |
-| 不带数值的词条：致命、协战、免疫致命，以及千机之匣、千机魔女这类没有参数的效果 | `null`（写了数值不报错，只看有没有） |
+| 不带数值的词条：致命、协战、免疫致命，以及千机之匣这类没有参数的效果 | `null`（写了数值不报错，只看有没有） |
 | 参数 `amount` | 正整数；获得不带数值的词条时必须写 `null` |
 
 战斗力、序号、星级是整数。
@@ -35,10 +35,10 @@
 - 词条：带数值的写正整数（如庇护的层数 `{"shelter": 2}`），不带数值的（如致命）写 `null`。
 - 带参数的写成字典，参数见 `CardDB.SPECIAL_PARAMS`：
   - `timings`：带时机的特殊技能在哪些时机生效，如 `{"awaken": {"timings": ["pre_battle"]}}`；
-  - `skill`、`amount`：作用于哪个基础技能、数值，如队长 `{"on_trigger_boost": {"skill": "rally", "amount": 2}}`；神佑的层数、财富的金币数也是 `amount`：`{"bless": {"timings": ["on_enter"], "amount": 2}}`、`{"wealth": {"timings": ["on_enter"], "amount": 2}}`；
+  - `skill`、`amount`：作用于哪个基础技能、数值，如队长 `{"on_trigger_boost": {"skill": "rally", "amount": 2}}`，二郎真君 `{"on_trigger_damage": {"skill": "inspire", "amount": 5}}`（伤害的点数）；神佑的层数、财富的金币数也是 `amount`：`{"bless": {"timings": ["on_enter"], "amount": 2}}`、`{"wealth": {"timings": ["on_enter"], "amount": 2}}`；
   - `scope`：范围，`self`（自身）、`allies`（己方全体）、`first`（开战时位于己方第 1 位的角色）、`self_and_second`（自身和开战时位于己方第 2 位的角色）、`self_and_front`（自身和前一位）；`timing`：作用于哪个时机。如精灵公主 `{"extra_round": {"scope": "first", "timing": "pre_battle"}}`；
   - `times`：按次数算的效果（多结算一次 `extra_resolve`、多触发一轮 `extra_round`、额外获得一份 `copy_skills`）可以多写一个次数，正整数，不写等于 1。觉醒牌写 2，如觉醒的密林射手 `{"extra_resolve": {"scope": "self", "skill": "corrode", "times": 2}}`；别的效果不能写；
-  - `target`：对象，`self`（自身）、`next`（下一位）、`next_two`（下两位）、`next_four`（下四位）、`allies`（己方全体）、`enemies`（对方全体）、`enemy_first_two`（对方前两位）、`enemy_first_four`（对方前四位）。获得的 `skill` 可以是基础技能或词条，没有数值的词条 `amount` 写 `null`，如彼岸花妖 `{"grant": {"timings": ["pre_battle"], "target": "next_two", "skill": "lethal", "amount": null}}`；
+  - `target`：对象，`self`（自身）、`next`（下一位）、`next_two`（下两位）、`next_three`（下三位）、`allies`（己方全体）、`enemies`（对方全体）、`enemy_first_two`（对方前两位）、`enemy_first_three`（对方前三位）。获得的 `skill` 可以是基础技能或词条，没有数值的词条 `amount` 写 `null`，如彼岸花妖 `{"grant": {"timings": ["pre_battle"], "target": "next_two", "skill": "lethal", "amount": null}}`；
   - `skill` 写 `"any"` 表示任意 / 所有基础技能（星辰法师、尤姆卡克斯）；
   - 只有一个数值的效果也写成字典，如千机魔女的倍数 `{"equipment_times": {"amount": 3}}`。
 - 没有参数的描述型效果写 `null`，如千机之匣 `{"double_skills": null}`。
@@ -101,7 +101,7 @@
 
 ## adventure.json
 
-冒险模式的回合表（规则见 `docs/design/adventure.md` 第 3 节，难度见第 8 节，数都是初值），`RunConfig.load_adventure` 读。
+冒险模式的回合表（规则见 `docs/design/adventure.md` 第 1、3 节，难度见第 8 节，数都是初值），`RunConfig.load_adventure` 读。
 
 ```json
 {
@@ -109,9 +109,9 @@
     "mix_2": ["star_2", "star_2", "star_2", "star_2", "race_low", "equip_low"], "mix_4": [...]},
   "talent_orders": [[3, 3, 1], [3, 1, 3], [1, 3, 3], [3, 2, 2], [2, 3, 2], [2, 2, 3]],
   "difficulties": {
-    "easy": {"life": 5, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0, "talent_comp": 0, "mask": ["all"]},
-    "medium": {"life": 4, ..., "harder": 0.25, "mask": ["half"]},
-    "hard": {"life": 3, ..., "harder": 0.35, "mask": ["equip", "order", "half"]}
+    "easy": {"life": 5, "retries": null, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0, "talent_comp": 0, "mask": ["all"]},
+    "medium": {"life": 4, "retries": 4, ..., "harder": 0.25, "mask": ["half"]},
+    "hard": {"life": 3, "retries": 3, ..., "harder": 0.35, "mask": ["equip", "order", "half"]}
   },
   "diamonds": {
     "progress": {"5": 2, "10": 2, "15": 2},
@@ -119,10 +119,12 @@
     "elite": 2,
     "clear": {"easy": 3, "medium": 6, "hard": 9}
   },
+  "loss_gold": 7,
   "rounds": [
-    {"weak": -28.0, "strong": -20.052, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
-    {"weak": -7.876, "strong": -5.527, "gold": 4, "talent": false, "event": {"count": 2, "elite_plus": 0.3}, "packs": {...}},
+    {"weak": -31.0, "strong": -23.0, "gold": 2, "pack": "star_1", "talent": false, "event": {}},
+    {"weak": -7.876, "strong": -5.527, "gold": 4, "pack": "mix_2", "talent": false, "event": {"count": 2, "elite_plus": 0.3}},
     ...
+    {"weak": 4.828, "strong": 6.2, "gold": 0, "pack": "", "talent": false, "event": {}}
   ]
 }
 ```
@@ -131,14 +133,16 @@
 |---|---|
 | `pack_groups` | 卡包的分组：回合表里写组名，抽到它时再在组里随机抽一种（种族包是哪个种族随机）；组里还可以写组，同一个写几遍就多几成的机会（`mix_2`、`mix_4`：2★、4★ 的位置三分之一换成种族包、装备包） |
 | `talent_orders` | 一局三次天赋的品质（1 银、2 金、3 彩）有哪几种顺序：开局时随机一种，玩家看不到；平均每次的星数（7/3）是补偿的基准 |
-| `difficulties` | 按难度各一份，从易到难（`easy`、`medium`、`hard`；这个先后就是选难度时的先后和解锁的顺序，`RunConfig.difficulties`）；`RunConfig.load_adventure` 把三档共用的 `rounds`、`pack_groups`、`talent_orders`、`diamonds` 并进去 |
+| `difficulties` | 按难度各一份，从易到难（`easy`、`medium`、`hard`；这个先后就是选难度时的先后和解锁的顺序，`RunConfig.difficulties`）；`RunConfig.load_adventure` 把三档共用的 `rounds`、`pack_groups`、`talent_orders`、`diamonds`、`loss_gold` 并进去 |
 | `life` | 生命（也是上限） |
+| `retries` | 每个回合能重来几次：没赢（输了、平了）之后"调整阵容""重来这回合"共用，各算一次，进入新的回合回满（`AdventureRun.retry_limit`）；写 `null` 是不限（简单） |
 | `share` | 弱、强对手里凑出来的阵容占多少（其余是均衡的） |
 | `harder` | 第 4 回合起，对手的目标强度分整体加多少 |
 | `talent_comp` | 天赋的补偿：拿到的天赋星数比平均多一星，对手的目标分加多少（这个回合选的天赋从下一个回合起算）；现在是 0（关掉） |
 | `mask` | 对手的信息：每个对手从这几种看法里随机一种（只有一种时都是它）：`all` 全部、`half` 前一半、`equip` 装备未知、`order` 顺序未知（`AdventureRun.VIEWS`） |
 | `diamonds` | 钻石（`docs/design/adventure.md` 第 11 节），三档共用：`progress` 活着过了第几回合（结算之后进到下一回合，输了没出局也算；键是回合，写成字符串）给几个、`strong` 打赢一个强对手给几个、`elite` 打赢一个精英给几个（不另算强对手）、`clear` 各难度通关给几个；`RunConfig.load_adventure` 把 `clear` 换成这一档的数 |
-| `rounds` | 20 项，三档共用，第几回合：`weak`、`strong` 弱、强对手的目标强度分；`gold` 赢了强对手另给的金币（弱的不给）；`talent` 有没有天赋；`event` 特殊事件（`docs/design/adventure.md` 第 7 节）：没有是 `{}`，有是 `{count: 摆出几个事件, elite_plus: 在这一回合办了精英，下一回合的精英比那一回合的强对手高几分}`，现在是第 5、9、13、15 回合各两个、高 0.3 分；`packs` 弱的、强的对手赢了给的卡包，各写几种（效果牌的 id 或分组），进入回合时各抽一种（强的尽量和弱的不一样）。`weak`、`strong`、`gold` 由 `just balance trial export --rounds` 从定下来的曲线写进来，试玩后可以直接改（改了重跑 `just balance trial export` 更新对手库） |
+| `loss_gold` | 战斗没赢（输了、平了）扣 1 点生命时给的金币（结算时继续、首领的再战；`AdventureRun.payout_of`），三档共用 |
+| `rounds` | 20 项，三档共用，第几回合：`weak`、`strong` 弱、强对手的目标强度分；`gold` 赢了强对手另给的金币；`pack` 这一回合的卡包（效果牌的 id 或分组），进入回合时抽一个，两个对手是同一个（弱对手输赢都给，强对手赢了才给，`docs/design/adventure.md` 第 1 节）；`talent` 有没有天赋；`event` 特殊事件（`docs/design/adventure.md` 第 7 节）：没有是 `{}`，有是 `{count: 摆出几个事件, elite_plus: 在这一回合办了精英，下一回合的精英比那一回合的强对手高几分}`，现在是第 5、9、13、15 回合各两个、高 0.3 分。最后一个回合只有首领（照 `strong` 抽），`gold` 是 0、`pack` 是 `""`，`weak` 不用。`weak`、`strong` 由 `just balance trial export --rounds` 从定下来的曲线写进来，试玩后可以直接改（改了重跑 `just balance trial export` 更新对手库）；`gold`、`pack` 直接改这里 |
 
 ## items.json
 
@@ -156,7 +160,7 @@
 | `filter` | 卡包抽哪些牌：`type` 类型、`star` 星级（一个数或 `[最低, 最高]`）、`races` 种族（有一个就算），写法同 `CardPool.card_filter` |
 | `count` | 摆出几种（不够有几种出几种） |
 | `star_weights` | 各星级（1★–5★）的倍数，乘在剩余张数上；现在都是 1 |
-| `target` | 对着一张牌用的：能对谁用，`type`（`character` 角色、`equipment` 装备）、`star`（一个数或 `[最低, 最高]`，不写是都行）。角色可以在场上或手牌里；装备可以单独在手牌里，也可以装在角色身上 |
+| `target` | 对着一张牌用的：能对谁用，`type`（`character` 角色、`equipment` 装备，只能写一种：拖的时候框画在哪、对谁用才不会两可；两种都认的只给特殊事件，只能点选；测试的数据检查核对）、`star`（一个数或 `[最低, 最高]`，不写是都行）。角色可以在场上或手牌里；装备可以单独在手牌里，也可以装在角色身上 |
 | `do` 和参数 | 对着一张牌用的：做什么，是 `RunEffects` 里"对着一张牌做"的一种（天赋不能直接用，特殊事件也用这几种）：`copy` 获得一张它的普通版（不带标签）；`evolve` 变成高 1 星的随机一张（同类型）；`reroll` 变成同星级的另一张随机的（同类型，这一局的卡池里没有别的时不能用）；`swap` 从牌库抽 `count` 张同星级的别的角色摆出来（占商店的位置），选一张原地换掉它；`tags` 给它打上 `tags` 这几条标签（`CardTags` 的写法，不写 `source`：来源是这张效果牌；每一条都要加得上这张卡自己，不看装备：基础技能的加成要卡上有基础技能，写了 `skill` 的要有那一种，`CardTags.fits`）；`random_timing` 附加一个随机的、自己没有的时机（按角色自己的卡和身上的标签算，不看装备；三个都有的不能用）；`kin` 获得 `count` 张和它有共同种族的随机角色（星级按现在等级的商店概率）。变掉的牌标签、觉醒、身上的装备都留着 |
 
 ```json
@@ -168,7 +172,7 @@
 特殊事件（`EventDB`，规则见 `docs/design/adventure.md` 第 7 节）：一个事件一项，现在七个：补给 `supply`、复制 `copy`、特训 `training`、变化 `change`、熔炼 `smelt`、精英 `elite`、魔鬼交易 `devil`。名字和说明在翻译表 `event.<id>`、`event_desc.<id>`，选项的名字 `event_option.<事件>.<选项>`；图标 `assets/ui/events/<id>.png`（`just art` 画的，`tools/autochess_tools/art/adventure.py`）。事件回合进商店时从这里抽两个（办过的不出，`min_life` 不够的不出）；怎么走在 `RunState`（`offer_events`、`choose_event`、`event_step`、`skip_event`）。
 
 ```json
-{"id": "copy", "steps": 1, "skip": true, "target": {"type": ["character", "equipment"]}, "price": [2, 3, 5, 6, 8], "act": {"do": "copy"}}
+{"id": "copy", "steps": 1, "skip": true, "target": {"type": ["character", "equipment"]}, "price": [1, 3, 6, 10, 15], "act": {"do": "copy"}}
 ```
 
 | 字段 | 含义 |
@@ -179,12 +183,12 @@
 | `min_life` | 生命至少几点才出（魔鬼交易是 2：只剩 1 点时不出） |
 | `effects` | 选定时马上做的（魔鬼交易的代价和奖励）：几条一次性的效果，写法同天赋的"做什么"（不写 `when`），见下 |
 | `options` | 几个选项（补给的五样、特训的三样），每项 `{id, effects}`（选了就给）或 `{id, act}`（还要选目标）；办一步就是选一个 |
-| `target`、`act` | 对着牌做的：`target` 能对哪些牌做（`type` 一种或几种、`star` 星级或 `[最低, 最高]`、`awakened: false` 觉醒的不行；手牌和场上的都行，装备也可以是角色身上的），`act` 做什么（`RunEffects` 里"对着一张牌做"的一种，同效果牌的 `do`）。只有一种做法的写在事件上，几样的写在每个选项上 |
+| `target`、`act` | 对着牌做的：`target` 能对哪些牌做（`type` 一种或几种（几种的只能点选，效果牌只能写一种）、`star` 星级或 `[最低, 最高]`、`awakened: false` 觉醒的不行；手牌和场上的都行，装备也可以是角色身上的），`act` 做什么（`RunEffects` 里"对着一张牌做"的一种，同效果牌的 `do`）。只有一种做法的写在事件上，几样的写在每个选项上 |
 | `pair` | 为 `true` 时一步要选两张同类型、同星级的（熔炼） |
 | `price` | 办一步花多少金币：一个数，或 1★–5★ 各一个（按目标的星级） |
-| `elite`、`reward` | 精英：`elite: true`，`reward` 是赢了给的（几条一次性的效果，随回合变的数按打精英的那个回合取：`AdventureRun.elite_reward`；事件卡上写的是下一回合的，`EventDB.on_turn`）；下一回合只有一个对手（`AdventureRun`） |
+| `elite`、`reward` | 精英：`elite: true`，`reward` 是赢了给的（几条一次性的效果，随回合变的数按打精英的那个回合取：`AdventureRun.elite_reward`；事件卡上写的是下一回合的，`EventDB.on_turn`）；下一回合只有一个对手（`AdventureRun`）。现在的精英给两个那一回合的卡包那一档的星级包（至少 3★）和那一回合强对手的金币加 6：回合表（`adventure.json`）的 `pack`、`gold` 改了要跟着改 |
 
-**随回合变的数**：任何一个值都可以写成 `{"by_turn": [[从第几回合起, 值], ...]}`（第一项从第 1 回合起、往后递增），用的时候取起始回合不超过这一回合的最后一项（`EventDB.at_turn`）。补给的牌包和装备的星级、魔鬼交易的奖励、精英的奖励（两个那一回合强对手那一档的卡包，至少 3★；强对手的金币加 6）按它写，初值照 3.6（牌包按附近回合的卡包：第 5 回合低级种族包或装备包，第 9 回合 3★ 包，第 13 回合起高级种族包或 4★ 包，各两个）。
+**随回合变的数**：任何一个值都可以写成 `{"by_turn": [[从第几回合起, 值], ...]}`（第一项从第 1 回合起、往后递增），用的时候取起始回合不超过这一回合的最后一项（`EventDB.at_turn`）。魔鬼交易的奖励、精英的奖励（两个那一回合的卡包那一档的星级包，至少 3★；强对手的金币加 6）按它写。
 
 **事件用的效果**（也登记在 `RunEffects` 里，天赋也能用）：`life`（`amount` 恢复或扣掉几点生命，`cap` 上限加减几点；只恢复时生命满了不能选）、`pack`（`packs` 几个卡包或分组里随机拿 `count` 个）；对着牌做的 `smelt`（熔炼：两张回牌库，摆出 `count` 张高 1 星、同类型的选一张）。别的用天赋已有的 `gold`、`xp`、`free_refreshes`、`card`，和效果牌的 `copy`、`tags`、`random_timing`、`swap`（变化：角色、装备都行）。
 
@@ -210,9 +214,30 @@
 
 图在 `assets/skins/<卡>/<系列>.png`（透明底 512，仓库外的 `../design-workspace/skins/` 生成，不要手改）；没有图时加载报错。
 
+## update_notes.json
+
+更新公告（`UpdateNotes`，面板见 `docs/design/ui.md` 6.11）：一版一项，新的在前；改游戏的版本号时在这里加一项。不是一局用到的数据，不算进数据的指纹。
+
+```json
+{"version": "0.3.1", "date": "2026-12-20", "notice": "旧存档不能继续。",
+ "groups": [{"type": "adventure", "items": ["最后一个回合只有一个[b]首领[/b]。", "……"]}]}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `version` | 版本号 `x.y.z`，不带 `-alpha`：游戏的版本去掉 `-alpha` 再比，0.3.1-alpha 和正式的 0.3.1 用同一项；不能重复，按新到旧排 |
+| `date` | 日期 `YYYY-MM-DD` |
+| `notice` | 可以没有：一行提醒（"旧存档不能继续"），显示在这一版的最上面 |
+| `groups` | 几个分组，按写的先后显示；每组正好两个字段：`type` 类型，`items` 几条文字 |
+
+- 分组的类型是固定的几种：`adventure` 冒险、`cards` 卡牌、`ui` 界面、`fixes` 修复、`other` 其他。名字在翻译表 `i18n/ui.csv` 的 `ui.update_notes.kind_<类型>`，加一种就加一个 key。
+- 每一条和提醒的正文是中文，直接写在这里，不走翻译表（以后要多语言再按语言分文件）。条目里 `[b]……[/b]` 是强调（粗体淡金，同首次打开的对话框）；提醒不用 `[b]`。
+- 正文用到的字也算进字体的子集（`just fonts`），测试的字体检查一起核对。
+- 测试的数据检查（`UpdateNotes.problems`）：字段齐全、没有多的字段，版本号不重复、按新到旧排，日期的写法，分组的类型都在翻译表里，游戏现在的版本（去掉 `-alpha`）有一项。
+
 ## talents.json
 
-天赋（`TalentDB`，规则见 `docs/design/adventure.md` 第 5 节）：一条一行，现在是天赋表 v3 里"第一批"的 138 条（`t001`–`t138`）、"第二批"里战斗力加成、种族和阵容条件的 16 条（`t139`–`t154`）、给效果牌、成长装备、全场进化、手里的牌每回合变的 24 条（`t155`–`t178`）和战斗结束时的 1 条（`t179`，草稿 201）。说明在翻译表 `talent_desc.<id>`（里面的数写成占位符，见下面），名字 `talent.<id>`（还没起），类别的名字 `talent_category.<类别>`。改了要跑 `just talents` 重写实装表 `docs/design/talent-workbook.xlsx`（测试会核对）。
+天赋（`TalentDB`，规则见 `docs/design/adventure.md` 第 5 节）：一条一行，现在是天赋表 v3 里"第一批"的 135 条（`t001`–`t138`，其中 `t065`–`t067` 删掉了）、"第二批"里战斗力加成、种族和阵容条件的 16 条（`t139`–`t154`）、给效果牌、成长装备、全场进化、手里的牌每回合变的 24 条（`t155`–`t178`）和战斗结束时的 1 条（`t179`，草稿 201）。说明在翻译表 `talent_desc.<id>`（里面的数写成占位符，见下面），名字 `talent.<id>`（还没起），类别的名字 `talent_category.<类别>`。改了要跑 `just talents` 重写实装表 `docs/design/talent-workbook.xlsx`（测试会核对）。
 
 ```json
 {"id": "t011", "draft": 11, "category": "resource", "quality": 1, "stages": [1, 2], "solo": true, "multi": true, "effects": [{"when": "now", "do": "gold", "amount": 3}, {"when": "round_start", "do": "gold", "amount": 2, "limit": 5}]}

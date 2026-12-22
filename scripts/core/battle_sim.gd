@@ -16,35 +16,41 @@ extends RefCounted
 ## - round：多一轮，这个时点的第 round 轮（从 2 起）开始。units 为这一轮重走的单位，sources 为各自这一轮来自哪个单位的特殊技能
 ##   （带来两轮的持有者在第 2、3 轮都是来源）
 ## - special：特殊技能的一步里的一个技能（如神佑、唤醒）。skill 为技能，effects 为效果
-## - beat：一拍。skill 为技能，effects 为这一拍的全部效果（含被动的效果）；woken 为真表示是被唤醒那一组的拍
-## - clash：attacks 为双方攻击值（致命为 LETHAL_ATTACK），effects 为双方受到的伤害
+## - beat：一拍。skill 为技能，actors 为这一拍实际结算这个技能的单位（按结算的先后，双方都在里面；没有对象的支援也算），
+##   effects 为这一拍的全部效果（含被动的效果）；woken 为真表示是被唤醒那一组的拍。这一组都没有效果的拍不记
+## - clash：attacks 为双方攻击值（各自的战斗力），effects 为双方受到的伤害（第 k 个打在第 k+1 方的交战位上；
+##   致命的一下见下面的 lethal，对方的致命被免疫致命挡掉、按普通对撞算的一下带 immune）
 ## - assist：协战，同一位置的双方持有者一个事件，从第 2 位往后。effects 为伤害
 ## - backlash：effects 为反噬伤害
 ## - death：units 为阵亡单位
 ## - end：winner（1/2 = 该方胜，3 = 平局），reason（wipe = 全灭，no_death = 连续无人阵亡）
 ## 效果：buff {source, unit, skill（基础技能，或描述型特殊技能的 id，如 on_trigger_gain）, amount, strength}；
-##       damage {unit, by（造成伤害的单位：腐蚀、湮灭是发动者，交战是对方交战位，反噬是自己）,
-##              source（clash/corrode/annihilate/assist/backlash，或造成伤害的特殊技能的 id）, amount, sturdy,
+##       damage {unit, by（造成伤害的单位：腐蚀、湮灭是发动者，交战是对方交战位，反噬是自己，被动造成的是持有者）,
+##              source（clash/corrode/annihilate/assist/backlash，或造成伤害的特殊技能的 id，如 on_trigger_damage）, amount, sturdy,
 ##              shelter（是否被庇护挡下）, dealt, strength,
 ##              有结算加成（on_resolve_bonus）时还有 boosts（加成来自哪些单位）；减半生效时有 halved；
-##              致命伤害（execute）打在免疫致命的单位上时 amount 是 0，带 immune}；
+##              免疫致命挡掉了致命时带 immune：致命伤害（execute）是 0 点，对撞是按普通对撞算的伤害；
+##              致命的一下（对撞的致命、致命伤害，kill）带 lethal，amount、sturdy、dealt 都是 0、strength 不变，
+##              没被庇护挡下就是击杀，带 killed：之后 strength 照常记加减，规则按负无穷算，判死时一定阵亡}；
 ##       wealth {source, unit, amount}（财富：带时机的特殊技能，不改战力，数值记进结果的 wealth）；awaken {source, unit}（unit 是被唤醒的单位）；
 ##       grant {source, unit, skill, amount, value}（获得技能或词条，value 是获得后的数值，如神佑给的庇护层数；致命这类没有数值的是 null）；
 ##       copy {source, unit, from, skills}（unit 额外获得一份 from 的基础技能，skills 是获得之后 unit 的基础技能；获得两份时也只有一个效果）；
 ##       clear {source, unit, skills}（清除了哪些基础技能）；
 ##       raise {source, unit, skill, amount, value}（基础技能的数值 +amount，value 是之后的数值）。
 ##       strength 是结算后的战力。多一次多出来的结算，效果上带 again（第几次多结算，从 1 起）和 again_by（来自哪个单位；
-##       带来两次的持有者，两次的 again_by 都是它）
+##       带来两次的持有者，两次的 again_by 都是它）。
+##       拍里被动的效果（结算时、触发时、触发后，含听对方的八咫镜）带 holder（谁的被动）和 trigger（跟着哪个单位的结算或触发，
+##       在这一拍的 actors 里）；没有这两个字段的是 actors 自己的技能。被动的 id 在 buff 的 skill、damage 的 source 上，
+##       拍里的 raise 都是触发后改数值（on_trigger_raise）
 
 ## 事件日志的版本，规则或事件格式变化时加一，供以后的重播判断版本是否一致
-const VERSION := 12
-## 致命的攻击值
-const LETHAL_ATTACK := 10000
+const VERSION := 15
 ## 平局：连续多少次交战无人阵亡
 const NO_DEATH_ENGAGES := 20
 ## 一个时点里特殊技能的步骤（battle-rules.md 4.1）：记 → 增 → 删 → 改 → 加 → 减 → 醒 → 财，之后才是基础技能。
 ## 每一步列出属于它的带时机的特殊技能，双方同时结算；被动不占步骤，挂在事件上
-## （_on_resolve、_on_trigger、_after_trigger、_hit、resolve_beats 里的多一次、resolve_timing 里的多一轮、damage 里的减半）
+## （_on_resolve、_on_trigger（含触发时造成的伤害）、_after_trigger、_hit、resolve_beats 里的多一次、resolve_timing 里的多一轮、
+## damage 里的减半）
 ## "记"这一步只读取场面（record_special），后面的步骤按记录结算，所以记下的效果也列在它生效的那一步里
 const STEPS := {
 	"record": ["copy_skills", "gain_skill_sum", "gain_all_if_outnumbered", "damage_half_strength", "execute"],
@@ -57,8 +63,8 @@ const STEPS := {
 	"wealth": ["wealth"],
 }
 ## 按方记下持有者的特殊技能：被动（不带时机的描述型特殊技能，挂在事件上）和协战
-const INDEXED := ["on_trigger_gain", "on_trigger_boost", "on_trigger_raise", "on_resolve_gain", "on_resolve_bonus",
-	"on_enemy_resolve_gain_all", "extra_resolve", "extra_round", "assist"]
+const INDEXED := ["on_trigger_gain", "on_trigger_boost", "on_trigger_damage", "on_trigger_raise", "on_resolve_gain",
+	"on_resolve_bonus", "on_enemy_resolve_gain_all", "extra_resolve", "extra_round", "assist"]
 
 
 class Unit:
@@ -80,6 +86,8 @@ class Unit:
 	var doubled := false
 	var done_pre_battle := false
 	var done_entering := false
+	## 被致命击杀（kill）：这个时点剩下的步骤里照常行动，规则读到的战斗力是负无穷（rule_strength），判死时一定阵亡
+	var killed := false
 
 	func _init(side_: int, index_: int, card_id_: String, equip_id_: String, tags: Array, equip_tags: Array) -> void:
 		uid = "%d-%d" % [side_, index_]
@@ -104,6 +112,19 @@ class Unit:
 
 	func acts_at(timing: String) -> bool:
 		return timing in acting_timings
+
+	## 判死时会不会阵亡：战斗力 ≤0，或者被击杀了
+	func dying() -> bool:
+		return killed or strength <= 0
+
+	## 规则里读到的战斗力（致命伤害比较双方、沼泽之王读对方、协战的伤害，以后新加的也用它）：
+	## 被击杀的是负无穷，之后加的战斗力照常记在 strength 上，但改变不了这一点（battle-rules.md 第 5 节）
+	func rule_strength() -> float:
+		return -INF if killed else float(strength)
+
+	## 规则读到的战斗力，负的（含被击杀的负无穷）按 0：协战的伤害、沼泽之王读的对方战斗力
+	func rule_strength_nonneg() -> int:
+		return 0 if killed else maxi(0, strength)
 
 	func describe() -> Dictionary:
 		return {"uid": uid, "card_id": card_id, "equip_id": equip_id, "strength": strength, "timings": timings,
@@ -212,15 +233,23 @@ func engage_step() -> void:
 	var actors := fronts.filter(func(u): return u.acts_at("on_engage"))
 	events.append({"type": "engage", "units": fronts.map(func(u): return u.uid), "actors": actors.map(func(u): return u.uid)})
 	resolve_timing(actors, "on_engage")
-	if fronts[0].strength <= 0 or fronts[1].strength <= 0:
+	if fronts[0].dying() or fronts[1].dying():
 		return
-	# 致命：攻击视为无穷大；对方免疫致命时按普通对撞算
-	var attacks := []
+	# 致命：没被庇护挡下就击杀对方；对方免疫致命时按普通对撞算。攻击值在双方受到伤害之前取
+	var attacks: Array = fronts.map(func(u): return u.strength)
+	var effects := []
 	for k in 2:
-		var lethal: bool = fronts[k].special_skills.has("lethal") and not fronts[1 - k].special_skills.has("immune_lethal")
-		attacks.append(LETHAL_ATTACK if lethal else fronts[k].strength)
-	events.append({"type": "clash", "attacks": attacks,
-		"effects": [damage(fronts[0], attacks[1], "clash", fronts[1]), damage(fronts[1], attacks[0], "clash", fronts[0])]})
+		var attacker: Unit = fronts[1 - k]
+		var lethal: bool = attacker.special_skills.has("lethal")
+		var immune: bool = fronts[k].special_skills.has("immune_lethal")
+		if lethal and not immune:
+			effects.append(kill(fronts[k], "clash", attacker))
+			continue
+		var hit := damage(fronts[k], attacks[1 - k], "clash", attacker)
+		if lethal:
+			hit.immune = true
+		effects.append(hit)
+	events.append({"type": "clash", "attacks": attacks, "effects": effects})
 	if _holders[1].has("assist") or _holders[2].has("assist"):
 		assist(fronts)
 	var backlash := []
@@ -239,7 +268,7 @@ func assist(fronts: Array) -> void:
 		for side in [1, 2]:
 			var line: Array = fields[side]
 			if k < line.size() and line[k].special_skills.has("assist"):
-				effects.append(damage(fronts[2 - side], maxi(0, line[k].strength), "assist", line[k]))
+				effects.append(damage(fronts[2 - side], line[k].rule_strength_nonneg(), "assist", line[k]))
 		if not effects.is_empty():
 			events.append({"type": "assist", "effects": effects})
 
@@ -299,12 +328,14 @@ func _extra_rounds(u: Unit, timing: String) -> Array:
 ## 一组单位按拍结算基础技能；woken 标记被唤醒的那一组，回放据此让它们出列。
 ## 一个单位的一个技能在一轮里：结算一下（连同"结算时"的被动）→ "触发时"的被动（一轮一次）→
 ## 多一次：同一拍里接着再结算，每一下分开走伤害流程、数值每次重新读、各带"结算时"的被动 →
-## 全部结算完，"触发后"的被动（一轮一次）
+## 全部结算完，"触发后"的被动（一轮一次）。拍记下实际结算的单位（actors），没有对象的支援也在里面
 func resolve_beats(units: Array, woken: bool) -> void:
 	for skill in CardDB.BASE_SKILLS:
 		var effects := []
+		var actors := []
 		for u in units:
 			if u.base_skills.has(skill):
+				actors.append(u.uid)
 				effects.append_array(apply_skill(u, skill, u.base_skills[skill]))
 				effects.append_array(_on_resolve(u, skill))
 				effects.append_array(_on_trigger(u, skill))
@@ -320,7 +351,7 @@ func resolve_beats(units: Array, woken: bool) -> void:
 				effects.append_array(_after_trigger(u, skill))
 		if effects.is_empty():
 			continue
-		var beat := {"type": "beat", "skill": skill, "effects": effects}
+		var beat := {"type": "beat", "skill": skill, "actors": actors, "effects": effects}
 		if woken:
 			beat.woken = true
 		events.append(beat)
@@ -382,11 +413,11 @@ func record_special(u: Unit, skill: String) -> Variant:
 		"gain_all_if_outnumbered":
 			return enemies.size() > fields[u.side].size()
 		"execute":
-			# 眼镜王蛇：对方交战位此刻的战斗力高于自身时才有
-			return enemies[0] if not enemies.is_empty() and enemies[0].strength > u.strength else null
+			# 眼镜王蛇：对方交战位此刻的战斗力高于自身时才有（被击杀的按负无穷比）
+			return enemies[0] if not enemies.is_empty() and enemies[0].rule_strength() > u.rule_strength() else null
 		"damage_half_strength":
-			# 沼泽之王：对方交战位此刻战斗力的一半，四舍五入
-			return [enemies[0], roundi(maxi(0, enemies[0].strength) / 2.0)] if not enemies.is_empty() else [null, 0]
+			# 沼泽之王：对方交战位此刻战斗力的一半，四舍五入（被击杀的是负无穷，按 0 算）
+			return [enemies[0], roundi(enemies[0].rule_strength_nonneg() / 2.0)] if not enemies.is_empty() else [null, 0]
 	push_error("BattleSim：%s 没有记录" % skill)
 	return null
 
@@ -396,7 +427,7 @@ func _record(u: Unit, skill: String) -> Variant:
 	return _records["%s/%s" % [u.uid, skill]]
 
 
-## 对象：自身、下一位、下两位 / 下四位（队列里排在自己后面的两位 / 四位）、己方全体、对方全体、对方前两位 / 前四位
+## 对象：自身、下一位、下两位 / 下三位（队列里排在自己后面的两位 / 三位）、己方全体、对方全体、对方前两位 / 前三位
 func targets(u: Unit, target: String) -> Array:
 	match target:
 		"self":
@@ -404,14 +435,14 @@ func targets(u: Unit, target: String) -> Array:
 		"next":
 			var next := next_unit(u)
 			return [next] if next else []
-		"next_two", "next_four":
-			return fields[u.side].slice(fields[u.side].find(u) + 1).slice(0, 2 if target == "next_two" else 4)
+		"next_two", "next_three":
+			return fields[u.side].slice(fields[u.side].find(u) + 1).slice(0, 2 if target == "next_two" else 3)
 		"allies":
 			return fields[u.side].duplicate()
 		"enemies":
 			return fields[3 - u.side].duplicate()
-		"enemy_first_two", "enemy_first_four":
-			return fields[3 - u.side].slice(0, 2 if target == "enemy_first_two" else 4)
+		"enemy_first_two", "enemy_first_three":
+			return fields[3 - u.side].slice(0, 2 if target == "enemy_first_two" else 3)
 	push_error("BattleSim：未知的对象 %s" % target)
 	return []
 
@@ -463,7 +494,7 @@ func apply_special(u: Unit, skill: String, params: Dictionary, woken: Array) -> 
 			var record: Array = _record(u, skill)
 			return [damage(record[0], record[1], skill, u)] if record[0] else []
 		"execute":
-			# 致命伤害：庇护能挡（消耗一层）；对免疫致命的单位是 0 点，不消耗庇护
+			# 致命伤害：庇护能挡（消耗一层），没挡下就击杀；对免疫致命的单位是 0 点，不消耗庇护
 			var target = _record(u, skill)
 			if target == null:
 				return []
@@ -471,7 +502,7 @@ func apply_special(u: Unit, skill: String, params: Dictionary, woken: Array) -> 
 				var hit := damage(target, 0, skill, u)
 				hit.immune = true
 				return [hit]
-			return [damage(target, LETHAL_ATTACK, skill, u)]
+			return [kill(target, skill, u)]
 		"awaken":
 			var next := next_unit(u)
 			if next == null:
@@ -505,27 +536,39 @@ func _passive_holders(side: int, passive: String, skill: String) -> Array:
 		return wanted == skill or wanted == CardDB.ANY)
 
 
+## 被动的效果记下谁的被动（holder）、跟着哪个单位的结算或触发（trigger）
+static func _passive(f: Dictionary, holder: Unit, trigger: Unit) -> Dictionary:
+	f.holder = holder.uid
+	f.trigger = trigger.uid
+	return f
+
+
 ## "结算时"的被动，每一下都算（含多一次的每一下）：
 ## 己方角色结算〈技能〉时，自身战斗力 +N（on_resolve_gain，星辰法师）；
 ## 对方角色结算〈技能〉时，己方全体战斗力 +N（on_enemy_resolve_gain_all，八咫镜，由对方的持有者结算）
 func _on_resolve(u: Unit, skill: String) -> Array:
 	var effects := []
 	for holder in _passive_holders(u.side, "on_resolve_gain", skill):
-		effects.append(buff(holder, holder, holder.special_skills.on_resolve_gain.amount, "on_resolve_gain"))
+		effects.append(_passive(buff(holder, holder, holder.special_skills.on_resolve_gain.amount, "on_resolve_gain"), holder, u))
 	for holder in _passive_holders(3 - u.side, "on_enemy_resolve_gain_all", skill):
 		for t in fields[holder.side]:
-			effects.append(buff(holder, t, holder.special_skills.on_enemy_resolve_gain_all.amount, "on_enemy_resolve_gain_all"))
+			effects.append(_passive(buff(holder, t, holder.special_skills.on_enemy_resolve_gain_all.amount, "on_enemy_resolve_gain_all"), holder, u))
 	return effects
 
 
 ## "触发时"的被动，一个角色的一个技能一轮算一次（多一次不算新的触发）：
-## 己方角色触发〈技能〉时，自身战斗力 +N（on_trigger_gain，沼泽触手）；该角色战斗力 +N（on_trigger_boost，队长）
+## 己方角色触发〈技能〉时，自身战斗力 +N（on_trigger_gain，沼泽触手）；该角色战斗力 +N（on_trigger_boost，队长）；
+## 对方交战位受到 N 点伤害（on_trigger_damage，二郎真君：走伤害流程，by 是持有者，对方没有交战位时不打）
 func _on_trigger(u: Unit, skill: String) -> Array:
 	var effects := []
 	for holder in _passive_holders(u.side, "on_trigger_gain", skill):
-		effects.append(buff(holder, holder, holder.special_skills.on_trigger_gain.amount, "on_trigger_gain"))
+		effects.append(_passive(buff(holder, holder, holder.special_skills.on_trigger_gain.amount, "on_trigger_gain"), holder, u))
 	for holder in _passive_holders(u.side, "on_trigger_boost", skill):
-		effects.append(buff(holder, u, holder.special_skills.on_trigger_boost.amount, "on_trigger_boost"))
+		effects.append(_passive(buff(holder, u, holder.special_skills.on_trigger_boost.amount, "on_trigger_boost"), holder, u))
+	var enemies: Array = fields[3 - u.side]
+	if not enemies.is_empty():
+		for holder in _passive_holders(u.side, "on_trigger_damage", skill):
+			effects.append(_passive(damage(enemies[0], holder.special_skills.on_trigger_damage.amount, "on_trigger_damage", holder), holder, u))
 	return effects
 
 
@@ -536,7 +579,7 @@ func _after_trigger(u: Unit, skill: String) -> Array:
 	for holder in _passive_holders(u.side, "on_trigger_raise", skill):
 		for t in fields[u.side]:
 			if t.base_skills.has(skill):
-				effects.append(raise(holder, t, skill, holder.special_skills.on_trigger_raise.amount))
+				effects.append(_passive(raise(holder, t, skill, holder.special_skills.on_trigger_raise.amount), holder, u))
 	return effects
 
 
@@ -623,9 +666,7 @@ func damage(target: Unit, amount: int, source: String, by: Unit) -> Dictionary:
 	var dealt := 0
 	var halved := false
 	if sheltered:
-		target.special_skills.shelter -= 1
-		if target.special_skills.shelter <= 0:
-			target.special_skills.erase("shelter")
+		_consume_shelter(target)
 	else:
 		sturdy = target.special_skills.get("sturdy", 0)
 		dealt = maxi(0, amount - sturdy)
@@ -642,16 +683,38 @@ func damage(target: Unit, amount: int, source: String, by: Unit) -> Dictionary:
 	return hit
 
 
-## 判死：一次性移除双方所有战力 ≤0 的单位，返回是否有人阵亡
+## 致命（对撞的致命、致命伤害）：有庇护就挡下、消耗一层，别的什么都不发生；没挡下就击杀（killed，效果上也带 killed），
+## 不吃坚固和减半、不改记下的战斗力，规则读到的战斗力从此是负无穷，这个时点剩下的步骤里照常行动，判死时一定阵亡
+## （battle-rules.md 第 5 节）
+func kill(target: Unit, source: String, by: Unit) -> Dictionary:
+	var sheltered: bool = target.special_skills.has("shelter")
+	var hit := {"kind": "damage", "unit": target.uid, "by": by.uid, "source": source, "amount": 0,
+		"sturdy": 0, "shelter": sheltered, "dealt": 0, "strength": target.strength, "lethal": true}
+	if sheltered:
+		_consume_shelter(target)
+	else:
+		target.killed = true
+		hit.killed = true
+	return hit
+
+
+## 庇护消耗一层，用完就移除
+func _consume_shelter(target: Unit) -> void:
+	target.special_skills.shelter -= 1
+	if target.special_skills.shelter <= 0:
+		target.special_skills.erase("shelter")
+
+
+## 判死：一次性移除双方所有战力 ≤0 和被击杀的单位，返回是否有人阵亡
 func settle_death() -> bool:
 	var dead := []
 	for side in [1, 2]:
 		var count := dead.size()
 		for u in fields[side]:
-			if u.strength <= 0:
+			if u.dying():
 				dead.append(u.uid)
 		if dead.size() > count:
-			fields[side] = fields[side].filter(func(u): return u.strength > 0)
+			fields[side] = fields[side].filter(func(u): return not u.dying())
 			_index_holders(side)
 	if dead.is_empty():
 		return false

@@ -3,17 +3,23 @@ extends "res://tests/page_harness.gd"
 ## 战斗之后、加成的标签、对着目标用的效果牌、结算页；单人模式的选择框（solo_*）。手机另有安全区（adv_safe_*）。
 ## mockup_run 摆成样稿的那一局，特殊事件、调试工具的截图也用它。
 
-## 样稿的两个对手（第 6 回合）：普通的赢了给动物包，强敌赢了给 3★ 包
+## 样稿的两个对手（第 6 回合）：这一回合的卡包是 2★ 包，强敌赢了另给 4 金币
 const FOES := [
-	{"code": "tiger+wooden_sword / soldier+lionheart / pixie / sludge+halo / butterfly", "rating": -5.5, "kind": "built", "pack": "beast_low", "gold": 0, "strong": false, "view": "all"},
-	{"code": "minotaur+iron_sword / shield_guard+holy_shield / half_elf / fairy+halo / dryad / tiger_man", "rating": -3.7, "kind": "meta", "pack": "star_3", "gold": 4, "strong": true, "view": "all"},
+	{"code": "tiger+wooden_sword / soldier+lionheart / pixie / sludge+halo / butterfly", "rating": -5.5, "kind": "built", "tier": "weak", "pack": "star_2", "gold": 0, "view": "all"},
+	{"code": "minotaur+iron_sword / shield_guard+holy_shield / half_elf / fairy+halo / dryad / tiger_man", "rating": -3.7, "kind": "meta", "tier": "strong", "pack": "star_2", "gold": 4, "view": "all"},
 ]
+## 最后一个回合的首领（样稿的强敌的阵容，没有卡包和金币）
+const BOSS := {"code": "minotaur+iron_sword / shield_guard+holy_shield / half_elf / fairy+halo / dryad / tiger_man", "rating": 5.9, "kind": "meta",
+	"tier": "boss", "pack": "", "gold": 0, "view": "all"}
 
 
 ## 冒险模式的一局：备战页面（没选对手、选了强敌、手牌里的卡包、点一下、拖到场上、概况、收起、菜单），选对手（两个、7 个都带装备、查看），
+## 最后一个回合的首领（对手那一行、选对手的一层、选了之后），
 ## 打开卡包（三帧、摆好、只开出两张、细看），选天赋的弹窗（6 张、删了露出、删空、只剩 1 张、收起后的备战页面、选对手只能看、
-## 选中飞到一半、落到牌子上），战斗之后（战斗中、赢、输、只剩 1 点生命、
-## 确认、平、最后一个回合、确认），结算页（出局、止步、通关、从对局记录接出来的 adv_result_from），手牌叠压时点选目标（adv_item_pick_stacked），入口（主菜单、继续还是新的一局、放弃的确认）；手机另有安全区
+## 选中飞到一半、落到牌子上），战斗之后（战斗中、赢、输、重来的次数用完了、只剩 1 点生命、
+## 确认、平、最后一个回合、确认），结算页（出局、止步、通关、从对局记录接出来的 adv_result_from），对着目标用的效果牌（adv_item_*：拖到场上、拖到手牌里的目标上
+## 停够之后 adv_item_drag_hand（手牌叠压时 adv_item_drag_hand_stacked）、装备复制器对角色身上的装备 adv_item_drag_equip、adv_item_pick_equip，
+## 手牌叠压时点选目标 adv_item_pick_stacked），入口（主菜单、继续还是新的一局、放弃的确认）；手机另有安全区
 func run(manager: Node) -> void:
 	var run := await mockup_run(manager)
 	var page: Control = manager.current_scene
@@ -106,6 +112,21 @@ func run(manager: Node) -> void:
 	await _frames(4)
 	await runner.shot("adv_pick_view")
 	layer.free()
+	# 最后一个回合的首领：对手那一行、牌子（还没选）、选对手的一层、选了之后
+	run.player.turn = run.rounds()
+	run.foes = [BOSS.duplicate(true)]
+	run.picked = -1
+	page.refresh()
+	await _frames(4)
+	await runner.shot("adv_build_boss")
+	layer = page.open_pick()
+	await _frames(4)
+	await runner.shot("adv_pick_boss")
+	layer.free()
+	run.pick_opponent(0)
+	page.refresh()
+	await _frames(4)
+	await runner.shot("adv_build_boss_chosen")
 	# 手牌里的卡包：留着、点一下（细看面板里是"打开"）、拖出手牌那一排（整屏的"松开就打开"）
 	run = await mockup_run(manager, ["beast_low"])
 	page = manager.current_scene
@@ -233,9 +254,11 @@ func run(manager: Node) -> void:
 	await _adventure_battle(manager, "fight", [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]], 1)
 	await _adventure_battle(manager, "win", [["erlang", ""], ["erlang", ""]], 1)
 	await _adventure_battle(manager, "loss", [["soldier", ""], ["pixie", ""]], 1)
+	await _adventure_battle(manager, "loss_weak", [["soldier", ""], ["pixie", ""]], 0)
+	await _adventure_battle(manager, "spent", [["soldier", ""], ["pixie", ""]], 1)
 	await _adventure_battle(manager, "last", [["soldier", ""]], 1)
 	await _adventure_battle(manager, "draw", [["soldier", ""]], 1, "soldier")
-	await _adventure_battle(manager, "final", [["soldier", ""]], 1)
+	await _adventure_battle(manager, "final", [["soldier", ""]], 0)
 	await _bonus_shots(manager)
 	await _target_item_shots(manager)
 	await _skin_shots(manager)
@@ -371,6 +394,16 @@ func mockup_run(manager: Node, items: Array = [], lineup: Array = []) -> Adventu
 	return run
 
 
+## 拖手牌第 item 张效果牌到手牌第 k 张上，停够（发光、上方写"对 X 使用 Y"）；指针在露出来的那一部分的右下（PC 上跟手的小卡在指针处，
+## 不挡住左上的装备那一小块）
+func _dwell_on_hand(board: BuildBoard, item: int, k: int) -> void:
+	board.start_drag(board.card_at([RunState.HAND, item]))
+	var rect := board._target_rect([RunState.HAND, k], false)
+	board.drag_to(rect.position + rect.size * Vector2(0.7, 0.75))
+	await runner.create_timer(BoardDrag.INSERT_DELAY + 0.1).timeout
+	await _frames(4)
+
+
 ## 换了皮肤之后（docs/design/ui.md 6.6）：商店、手牌、场上和战斗里的牌，对手的同名卡，都是用着的皮肤（老虎、士兵、小精灵-娘化，
 ## 二郎真君-国风墨韵）；截完换回原版
 func _skin_shots(manager: Node) -> void:
@@ -425,16 +458,21 @@ func _talent_sheet() -> Control:
 	return sheet
 
 
-## 战斗之后的一张：kind 是 fight（战斗中）、win、loss、last（只剩 1 点生命）、draw、final（最后一个回合）；
+## 战斗之后的一张：kind 是 fight（战斗中）、win、loss（强敌：卡包划掉）、loss_weak（弱的：卡包照给）、
+## spent（有次数的难度，这一回合重来的次数用完了）、last（只剩 1 点生命）、draw、final（最后一个回合的首领：两种重来、再战、结束这一局）；
 ## last、final 另截点了"结束这一局"的确认。我方是 lineup，对手是样稿的第 foe 个（draw 换成 foe_code）
 func _adventure_battle(manager: Node, kind: String, lineup: Array, foe: int, foe_code := "") -> void:
 	var run := await mockup_run(manager, [], lineup)
 	var page: Control = manager.current_scene
 	if kind == "last":
 		run.player.life = 1
+	if kind == "spent":
+		run.config.adventure.retries = 3
+		run.retries_used = 3
 	if kind == "final":
 		run.player.turn = run.rounds()
 		run.results = range(19).map(func(i): return "win")
+		run.foes = [BOSS.duplicate(true)]
 	if foe_code:
 		run.foes[foe].code = foe_code
 	run.pick_opponent(foe)
@@ -514,7 +552,10 @@ func _bonus_shots(manager: Node) -> void:
 	await _frames(3)
 
 
-## 对着目标用的效果牌（docs/design/ui.md 6.9）：拖蛋白粉到场上的目标（能用的卡位亮、写"使用"）、点选目标的状态
+## 对着目标用的效果牌（docs/design/ui.md 6.9）：拖蛋白粉到场上的目标（能用的卡位亮、写"使用"，上方"对 士兵 使用 蛋白粉"；
+## 手牌里的目标金色虚线、不写字）、
+## 拖高级复制器到手牌里的豪猪上停够之后（豪猪发光，上方"对 豪猪 使用 高级复制器"；手牌叠压时同样）、
+## 拖装备复制器到手牌里带金色蛇首的小精灵上停够之后（框在装备那一小块；场上虎人的军旗同样，写"复制"）和它的点选、点选目标的状态
 ## （高级复制器：场上和手牌里能用的都亮，上面一行提示）、用了之后（蛋白粉打上的标签飘一个数）、置换摆出来的几张、
 ## 带着成长装备的角色的细看面板、技能书点选目标（没有基础技能的不亮）和它的细看面板（使用、卖出 +0）、效果牌和成长装备的卡面一览
 func _target_item_shots(manager: Node) -> void:
@@ -575,6 +616,32 @@ func _target_item_shots(manager: Node) -> void:
 	page.board.picker.point(page.board.card_at([RunState.HAND, 1]).position)
 	await _frames(4)
 	await runner.shot("adv_item_pick_stacked")
+	page.board.end_pick()
+	# 手牌叠压时拖到手牌里的目标上停够之后（adv_item_drag_hand_stacked）：只画露出来的那一部分，天使发光
+	await _dwell_on_hand(page.board, state.hand.size() - 1, 5)
+	await runner.shot("adv_item_drag_hand_stacked")
+	page.board.cancel_drag()
+	# 拖高级复制器到手牌里的豪猪上停够之后（adv_item_drag_hand）
+	run = await mockup_run(manager, ["copier_high"])
+	page = manager.current_scene
+	state = run.player
+	await _dwell_on_hand(page.board, state.hand.size() - 1, 2)
+	await runner.shot("adv_item_drag_hand")
+	page.board.cancel_drag()
+	# 装备复制器：手牌里带金色蛇首的小精灵（从场上拿下来、不拆开），场上虎人带着军旗；拖到小精灵上停够之后、点选
+	run = await mockup_run(manager, ["equip_copier"], [["tiger_man", "war_banner"], ["soldier", ""], ["pixie", "golden_serpent_head"], ["fairy", ""]])
+	page = manager.current_scene
+	state = run.player
+	state.drop([RunState.LINEUP, 2], [RunState.HAND, 0], false)
+	page.refresh()
+	await _frames(4)
+	await _dwell_on_hand(page.board, state.hand.size() - 1, 0)
+	await runner.shot("adv_item_drag_equip")
+	page.board.cancel_drag()
+	page.use_item(page.board.card_at([RunState.HAND, state.hand.size() - 1]))
+	page.board.picker.point(page.board.slots[0].position)
+	await _frames(4)
+	await runner.shot("adv_item_pick_equip")
 	page.board.end_pick()
 	AdventureRun.current = null
 	manager.load_menu_scene()

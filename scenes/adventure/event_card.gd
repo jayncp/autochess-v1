@@ -102,12 +102,15 @@ static func option_short(event_id: String, option_id: String) -> String:
 	return text if text != short else UiLabel.translate("event_option.%s.%s" % [event_id, option_id])
 
 
-## 一条效果（随回合的数已经换好）的短文字："4★ 角色"、"高级种族包 ×2"、"15 经验"……；做了没有东西的（0 金币）、不认得的是 ""
+## 一条效果（随回合的数已经换好）的短文字："4★ 角色"、"按等级的装备 ×3"（按当前等级的商店概率）、"高级种族包 ×2"、"8 经验"……；做了没有东西的（0 金币）、不认得的是 ""
 static func effect_text(e: Dictionary) -> String:
 	var count: int = e.get("count", 1)
 	var text := ""
 	match e.do:
 		"card":
+			if e.has("odds"):
+				text = UiLabel.translate("ui.event.fx.by_level") % UiLabel.translate("ui.event.fx." + e.filter.get("type", "character"))
+				return UiLabel.translate("ui.event.fx.times") % [text, count] if count > 1 else text
 			var star = e.get("star", e.get("filter", {}).get("star", 0))
 			var stars: String = _range(star[0], star[1]) if star is Array else str(star)
 			text = UiLabel.translate("ui.event.fx.card") % [stars, UiLabel.translate("ui.event.fx." + e.filter.get("type", "character"))]

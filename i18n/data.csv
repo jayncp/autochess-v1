@@ -183,12 +183,13 @@ keyword_desc.backlash,每次交战后，自身受到 N 点伤害
 keyword_desc.sturdy,每次受到的伤害 −N（最低为 0）
 keyword_desc.awaken,触发下一位角色的基础技能
 keyword_desc.shelter,抵挡 N 次伤害，每次消耗一层（先于坚固）
-keyword_desc.lethal,交战时攻击视为无穷大，可被庇护抵挡
+keyword_desc.lethal,对撞时直接击杀对方，不管坚固和减半；可被庇护抵挡
 keyword_desc.assist,己方其他角色交战时，对撞之后，对方交战位受到等于自身战斗力的伤害
 keyword_desc.immune_lethal,对方的致命无效，按普通对撞算
 keyword_desc.bless,下一位角色获得 N 层庇护
 effect.on_trigger_gain,己方角色触发{skill}时，自身战斗力 +{amount}
 effect.on_trigger_boost,己方角色触发{skill}时，该角色战斗力 +{amount}
+effect.on_trigger_damage,己方角色触发{skill}时，对方交战位受到 {amount} 点伤害
 effect.on_resolve_bonus,己方角色结算{skill}时，伤害 +{amount}
 effect.on_resolve_gain,己方角色结算{skill}时，自身战斗力 +{amount}
 effect.on_enemy_resolve_gain_all,对方角色结算{skill}时，己方全体战斗力 +{amount}
@@ -219,8 +220,8 @@ target.next_two,下两位
 target.allies,己方全体
 target.enemies,对方全体
 target.enemy_first_two,对方前两位
-target.next_four,下四位
-target.enemy_first_four,对方前四位
+target.next_three,下三位
+target.enemy_first_three,对方前三位
 keyword.any,基础技能
 keyword.any_value,基础技能数值
 keyword.attach,附加
@@ -325,7 +326,7 @@ item_desc.all_seeing_eye,对角色使用，永久附加全部三个时机
 item_desc.call_friends,对角色使用，获得 4 张和它有共同种族的随机角色
 event.supply,补给
 event_desc.supply,五样里选一样，选了就给
-event_option.supply.packs,卡包
+event_option.supply.character,角色
 event_option.supply.life,生命
 event_option.supply.refresh,刷新
 event_option.supply.xp,经验
@@ -345,7 +346,7 @@ event_desc.change,选一张牌，从 3 张同星级的随机牌里选一张换�
 event.smelt,熔炼
 event_desc.smelt,选两张同星级的牌，换成高 1 星的三选一；最多两次
 event.elite,精英
-event_desc.elite,比这个阶段的对手都强；输了照样扣生命
+event_desc.elite,比这个阶段的对手都强；没赢照样扣生命
 event.devil,魔鬼交易
 event_desc.devil,用生命换一份奖励，奖励随回合变好
 talent_category.resource,直接给资源
@@ -392,7 +393,7 @@ talent_desc.t028,每回合开始时额外获得 {0.value} 经验
 talent_desc.t029,获得 {0.amount} 经验；每回合开始时额外获得 {1.value} 经验
 talent_desc.t030,每回合开始时额外获得 {0.value} 经验
 talent_desc.t031,每回合开始时获得 {0.value} 次免费刷新
-talent_desc.t032,获得 {0.amount} 次免费刷新；每回合开始时再获得 {1.value} 次
+talent_desc.t032,接下来 {0.limit} 个回合，每回合开始时获得 {0.amount} 次免费刷新
 talent_desc.t033,获得 {0.amount} 次免费刷新；每回合开始时再获得 {1.value} 次
 talent_desc.t034,获得 {0.amount} 经验、{1.amount} 次免费刷新；第 {2.turns} 回合开始时各再获得一次
 talent_desc.t035,每回合开始时获得 {0.value} 金币、{1.value} 经验、{2.value} 次免费刷新

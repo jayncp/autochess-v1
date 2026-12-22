@@ -1,6 +1,6 @@
 extends "res://tests/page_harness.gd"
 ## 主菜单和对局记录的页面的冒烟检查，由 smoke_tests.gd 的冒烟流程调用：
-## 主菜单六项（退出游戏先确认）；单人模式的选择框（三种情况：没有、能继续、不能继续；闯关、对局记录的数）；
+## 主菜单六项（退出游戏先确认）、右上角的更新公告（红点、面板、切换版本、看过就记进设置）；单人模式的选择框（三种情况：没有、能继续、不能继续；闯关、对局记录的数）；
 ## 对局记录的列表（新的在上面、几局、点头像是细看而不进这一局、留着是改文件名、删除先确认、点框外不删、删完空着写一句、返回回到选择框）；
 ## 一局的页面（点列表的一行进去：标题是怎么结束的、回合进度、每个回合一行、点头像是细看、点对手的牌子和"我方"复制阵容码、天赋和事件弹出小牌子和事件卡；看战斗：重算的结果和记录的一样、播完只有返回、回到这一页；
 ## 战斗规则变了的写一句不能重看战斗、看战斗都灰着；只是数值变了的照样能看，重算的结果和记录的不一样时提示一句、不播；
@@ -20,6 +20,7 @@ func run_all(manager_: Node) -> void:
 	RunSave.path = TestFiles.path("pages_run.json")
 	RunSave.clear()
 	_check_menu()
+	await _check_update_notes()
 	await _check_solo_states()
 	_make_records()
 	await _check_record_page()
@@ -45,6 +46,58 @@ func _check_menu() -> void:
 		_fail("退出游戏应先弹确认框（取消、确定），实际 %s" % [texts])
 	for dialog in dialogs:
 		dialog._close(false)
+
+
+## 更新公告：设置里没记过（旧的设置文件）时右上角的按钮带红点；点了打开面板（点框外能关），选最新的一版，
+## 右边是它的提醒（有才有）和各组；点目录里的上一版，目录和右边跟着换；Esc 关掉之后红点没了，重新读设置也没有；
+## 只看过上一版时又有红点。版本号比较时去掉 -alpha
+func _check_update_notes() -> void:
+	var menu: Node = manager.get_node("MenuScene")
+	var notes := UpdateNotes.entries()
+	GameSettings.notes_seen = ""
+	GameSettings.save()
+	GameSettings.load()
+	var button: Button = menu.get_node_or_null("UpdateNotes")
+	if button == null or not UpdateNotes.has_unseen():
+		_fail("设置里没记过更新公告时，主菜单右上角应有带红点的按钮")
+		return
+	button.pressed.emit()
+	var panels := menu.find_children("*", "UpdateNotesPanel", true, false)
+	if panels.size() != 1 or not panels[0].close_on_outside:
+		_fail("点右上角的按钮应打开更新公告（点框外能关），实际 %d 个" % panels.size())
+		return
+	var panel: UpdateNotesPanel = panels[0]
+	var shown := func() -> Array:
+		var lines: Array = panel.find_child("Content", true, false).find_children("Text", "RichTextLabel", true, false)
+		return [panel.selected, panel.find_child("Notice", true, false) != null, panel.find_child("Group0", true, false).text, lines.size()]
+	var expected := func(index: int) -> Array:
+		var entry: Dictionary = notes[index]
+		return [index, entry.has("notice"), tr(UpdateNotes.KIND_KEY + entry.groups[0].type),
+			entry.groups.reduce(func(sum, group): return sum + group.items.size(), 0)]
+	if shown.call() != expected.call(0):
+		_fail("打开时应选最新的一版，右边是它的内容：%s，实际 %s" % [expected.call(0), shown.call()])
+	if notes.size() > 1:
+		var items: Array = panel.find_child("List", true, false).get_children()
+		items[1].pressed.emit()
+		if shown.call() != expected.call(1) or not items[1].button_pressed or items[0].button_pressed:
+			_fail("点目录里的上一版，目录和右边应跟着换：%s，实际 %s" % [expected.call(1), shown.call()])
+	manager.back()
+	await _frames(1)
+	if is_instance_valid(panel) and not panel.is_queued_for_deletion():
+		_fail("Esc 应关掉更新公告")
+	if UpdateNotes.has_unseen():
+		_fail("看过更新公告之后红点应没了")
+	GameSettings.load()
+	if UpdateNotes.has_unseen() or GameSettings.notes_seen != notes[0].version:
+		_fail("看过的最新一版应记进设置，重新读设置之后也没有红点，实际记的是 %s" % GameSettings.notes_seen)
+	if notes.size() > 1:
+		GameSettings.notes_seen = notes[1].version
+		if not UpdateNotes.has_unseen():
+			_fail("只看过上一版时应有红点")
+		GameSettings.notes_seen = notes[0].version
+	var compares := [UpdateNotes.compare("0.3.1-alpha", "0.3.1"), UpdateNotes.compare("0.10.0", "0.9.2"), UpdateNotes.compare("0.3.0", "0.3.1")]
+	if compares != [0, 1, -1]:
+		_fail("版本号比较应去掉 -alpha、一段一段比数，实际 %s" % [compares])
 
 
 ## 点对手的强弱的牌子（那一列）、"我方"那块牌子：复制这一方的阵容码（显示的阵容：开战过的按最后一次开战，只有角色和装备），
@@ -166,7 +219,7 @@ func _check_record_page() -> void:
 	# 简单难度的对手全部看得到：强弱的牌子下面没有看法的图标
 	if round_rows.any(func(r): return r.find_child("View", true, false) != null):
 		_fail("全部看得到的对手不画看法的图标")
-	var tier: VBoxContainer = page._tier({"strong": true, "view": "order"})
+	var tier: VBoxContainer = page._tier({"tier": "strong", "view": "order"})
 	var view: TextureRect = tier.find_child("View", false, false)
 	if view == null or view.texture != FoeRow.VIEW_ICONS.order or view.tooltip_text != tr("ui.difficulty.view_order"):
 		_fail("当时看不全的对手：牌子下面是那时的看法的图标，悬停写是哪一种")

@@ -11,9 +11,7 @@ use crate::cards::{BaseSkills, CardIdx, Deck, Params, Pick, SpecialValue, Specia
 use crate::ids::{BaseSkill, Scope, SkillRef, Special, SpecialSet, Target, Timing, Timings};
 
 /// 和 `BattleSim.VERSION` 相同（测试会检查），规则变化时 GDScript 版先加一
-pub const VERSION: i32 = 12;
-/// 致命的攻击值
-pub const LETHAL_ATTACK: i32 = 10000;
+pub const VERSION: i32 = 15;
 /// 平局：连续多少次交战无人阵亡
 pub const NO_DEATH_ENGAGES: u32 = 20;
 /// 一方最多几个单位
@@ -56,9 +54,10 @@ enum Step {
 }
 
 /// 按方记下持有者的特殊技能：被动（不带时机的描述型特殊技能，挂在事件上）和协战
-const INDEXED: [Special; 9] = [
+const INDEXED: [Special; 10] = [
     Special::OnTriggerGain,
     Special::OnTriggerBoost,
+    Special::OnTriggerDamage,
     Special::OnTriggerRaise,
     Special::OnResolveGain,
     Special::OnResolveBonus,
@@ -174,6 +173,8 @@ struct Unit {
     doubled: bool,
     done_pre_battle: bool,
     done_entering: bool,
+    /// 被致命击杀（`kill`）：这个时点剩下的步骤里照常行动，规则读到的战斗力是负无穷（`rule_strength`），判死时一定阵亡
+    killed: bool,
 }
 
 impl Unit {
@@ -203,11 +204,38 @@ impl Unit {
             doubled: stats.special_skills.has(Special::DoubleSkills),
             done_pre_battle: false,
             done_entering: false,
+            killed: false,
         }
     }
 
     fn acts_at(&self, timing: Timing) -> bool {
         self.acting_timings.has(timing)
+    }
+
+    /// 判死时会不会阵亡：战斗力 ≤0，或者被击杀了（`Unit.dying`）
+    fn dying(&self) -> bool {
+        self.killed || self.strength <= 0
+    }
+
+    /// 规则里读到的战斗力，`None` 是负无穷（比任何数都小，两个 `None` 一样大）：被击杀的是负无穷，
+    /// 之后加的战斗力照常记在 strength 上，但改变不了这一点（`Unit.rule_strength`）
+    fn rule_strength(&self) -> Option<i32> {
+        (!self.killed).then_some(self.strength)
+    }
+
+    /// 规则读到的战斗力，负的（含被击杀的负无穷）按 0：协战的伤害、沼泽之王读的对方战斗力（`Unit.rule_strength_nonneg`）
+    fn rule_strength_nonneg(&self) -> i32 {
+        self.rule_strength().unwrap_or(0).max(0)
+    }
+
+    /// 庇护消耗一层，用完就移除（`BattleSim._consume_shelter`）
+    fn consume_shelter(&mut self) {
+        let layers = self.special_skills.value(Special::Shelter).expect("校验过：庇护的层数是正整数") - 1;
+        if layers <= 0 {
+            self.special_skills.remove(Special::Shelter);
+        } else {
+            self.special_skills.set(Special::Shelter, SpecialValue::Value(Some(layers)));
+        }
     }
 }
 
@@ -459,18 +487,21 @@ impl Battle {
             }
         }
         self.resolve_timing(actors, Timing::OnEngage);
-        if fronts.iter().any(|&u| self.unit(u).strength <= 0) {
+        if fronts.iter().any(|&u| self.unit(u).dying()) {
             return;
         }
-        // 致命：攻击视为无穷大；对方免疫致命时按普通对撞算
-        let mut attacks = [0; 2];
-        for (k, attack) in attacks.iter_mut().enumerate() {
-            let (me, other) = (self.unit(fronts[k]), self.unit(fronts[1 - k]));
-            let lethal = me.special_skills.has(Special::Lethal) && !other.special_skills.has(Special::ImmuneLethal);
-            *attack = if lethal { LETHAL_ATTACK } else { me.strength };
+        // 致命：没被庇护挡下就击杀对方；对方免疫致命时按普通对撞算。攻击值在双方受到伤害之前取
+        let attacks = fronts.map(|u| self.unit(u).strength);
+        for k in 0..2 {
+            let (target, attacker) = (fronts[k], fronts[1 - k]);
+            if self.unit(attacker).special_skills.has(Special::Lethal)
+                && !self.unit(target).special_skills.has(Special::ImmuneLethal)
+            {
+                self.kill(target);
+            } else {
+                self.damage(target, attacks[1 - k], true);
+            }
         }
-        self.damage(fronts[0], attacks[1], true);
-        self.damage(fronts[1], attacks[0], true);
         if self.holders[0].has(Special::Assist) || self.holders[1].has(Special::Assist) {
             self.assist(fronts);
         }
@@ -491,7 +522,7 @@ impl Battle {
                 if let Some(holder) = self.fields[side].get(k)
                     && self.unit(holder).special_skills.has(Special::Assist)
                 {
-                    self.damage(fronts[1 - side], self.unit(holder).strength.max(0), false);
+                    self.damage(fronts[1 - side], self.unit(holder).rule_strength_nonneg(), false);
                 }
             }
         }
@@ -645,18 +676,19 @@ impl Battle {
                 records.outnumbered = enemies.len() > self.fields[side].len();
             }
             Special::DamageHalfStrength => {
-                // 沼泽之王：对方交战位此刻战斗力的一半，四舍五入
-                records.half_strength = enemies.first().map(|e| (e, round_half(self.unit(e).strength.max(0))));
+                // 沼泽之王：对方交战位此刻战斗力的一半，四舍五入（被击杀的是负无穷，按 0 算）
+                records.half_strength = enemies.first().map(|e| (e, round_half(self.unit(e).rule_strength_nonneg())));
             }
             Special::Execute => {
-                let own = self.unit(u).strength;
-                records.execute = enemies.first().filter(|&e| self.unit(e).strength > own);
+                // 被击杀的按负无穷比
+                let own = self.unit(u).rule_strength();
+                records.execute = enemies.first().filter(|&e| self.unit(e).rule_strength() > own);
             }
             _ => unreachable!("{} 没有记录", skill.id()),
         }
     }
 
-    /// 对象：自身、下一位、下两位 / 下四位（队列里排在自己后面的两位 / 四位）、己方全体、对方全体、对方前两位 / 前四位
+    /// 对象：自身、下一位、下两位 / 下三位（队列里排在自己后面的两位 / 三位）、己方全体、对方全体、对方前两位 / 前三位
     /// （`BattleSim.targets`）
     fn targets(&self, u: UnitId, target: Target) -> Line {
         let side = self.unit(u).side;
@@ -673,10 +705,10 @@ impl Battle {
                 }
                 line
             }
-            Target::NextTwo | Target::NextFour => {
+            Target::NextTwo | Target::NextThree => {
                 let mut line = Line::default();
                 let own = self.fields[side];
-                let count = if target == Target::NextTwo { 2 } else { 4 };
+                let count = if target == Target::NextTwo { 2 } else { 3 };
                 if let Some(position) = own.position(u) {
                     for k in 1..=count {
                         if let Some(next) = own.get(position + k) {
@@ -689,7 +721,7 @@ impl Battle {
             Target::Allies => self.fields[side],
             Target::Enemies => self.fields[1 - side],
             Target::EnemyFirstTwo => self.fields[1 - side].take(2),
-            Target::EnemyFirstFour => self.fields[1 - side].take(4),
+            Target::EnemyFirstThree => self.fields[1 - side].take(3),
         }
     }
 
@@ -755,11 +787,11 @@ impl Battle {
                 }
             }
             Special::Execute => {
-                // 致命伤害：庇护能挡（消耗一层）；对免疫致命的单位是 0 点，不消耗庇护
+                // 致命伤害：庇护能挡（消耗一层），没挡下就击杀；对免疫致命的单位是 0 点，不消耗庇护
                 if let Some(target) = records.execute
                     && !self.unit(target).special_skills.has(Special::ImmuneLethal)
                 {
-                    self.damage(target, LETHAL_ATTACK, false);
+                    self.kill(target);
                 }
             }
             Special::Awaken => {
@@ -818,7 +850,8 @@ impl Battle {
     }
 
     /// "触发时"的被动，一个角色的一个技能一轮算一次（多一次不算新的触发）（`BattleSim._on_trigger`）：
-    /// 己方角色触发〈技能〉时，自身战斗力 +N（on_trigger_gain，沼泽触手）；该角色战斗力 +N（on_trigger_boost，队长）
+    /// 己方角色触发〈技能〉时，自身战斗力 +N（on_trigger_gain，沼泽触手）；该角色战斗力 +N（on_trigger_boost，队长）；
+    /// 对方交战位受到 N 点伤害（on_trigger_damage，二郎真君：走伤害流程，对方没有交战位时不打）
     fn on_trigger(&mut self, u: UnitId, skill: BaseSkill) {
         let side = self.unit(u).side;
         let mut gains = [0; 2 * MAX_UNITS];
@@ -829,6 +862,18 @@ impl Battle {
             gains[u as usize] += amount;
         }
         self.buff_all(gains);
+        if let Some(front) = self.fields[1 - side].first() {
+            // 按持有者的顺序一下一下打（庇护挡哪一下和 GDScript 版一致）
+            let mut hits = [0; MAX_UNITS];
+            let mut count = 0;
+            for (_, amount) in self.passive_holders(side, Special::OnTriggerDamage, skill) {
+                hits[count] = amount;
+                count += 1;
+            }
+            for &amount in &hits[..count] {
+                self.damage(front, amount, false);
+            }
+        }
     }
 
     /// "触发后"的被动：己方角色触发〈技能〉后，己方全体的〈技能〉值 +N（on_trigger_raise，萨满）。
@@ -953,12 +998,7 @@ impl Battle {
         let sheltered = amount > 0 && t.special_skills.has(Special::Shelter);
         let mut dealt = 0;
         if sheltered {
-            let layers = t.special_skills.value(Special::Shelter).expect("校验过：庇护的层数是正整数") - 1;
-            if layers <= 0 {
-                t.special_skills.remove(Special::Shelter);
-            } else {
-                t.special_skills.set(Special::Shelter, SpecialValue::Value(Some(layers)));
-            }
+            t.consume_shelter();
         } else {
             let sturdy = t.special_skills.value(Special::Sturdy).unwrap_or(0); // 没有坚固是 0
             dealt = (amount - sturdy).max(0);
@@ -971,11 +1011,22 @@ impl Battle {
         t.strength -= dealt;
     }
 
-    /// 判死：一次性移除双方所有战力 ≤0 的单位，返回是否有人阵亡（`BattleSim.settle_death`）
+    /// 致命（对撞的致命、致命伤害）：有庇护就挡下、消耗一层，别的什么都不发生；没挡下就击杀，
+    /// 不吃坚固和减半、不改记下的战斗力，规则读到的战斗力从此是负无穷，判死时一定阵亡（`BattleSim.kill`）
+    fn kill(&mut self, target: UnitId) {
+        let t = self.unit_mut(target);
+        if t.special_skills.has(Special::Shelter) {
+            t.consume_shelter();
+        } else {
+            t.killed = true;
+        }
+    }
+
+    /// 判死：一次性移除双方所有战力 ≤0 和被击杀的单位，返回是否有人阵亡（`BattleSim.settle_death`）
     fn settle_death(&mut self) -> bool {
         let mut any = false;
         for side in 0..2 {
-            let alive = self.fields[side].filter(|u| self.unit(u).strength > 0);
+            let alive = self.fields[side].filter(|u| !self.unit(u).dying());
             if alive.len() < self.fields[side].len() {
                 self.fields[side] = alive;
                 self.index_holders(side);

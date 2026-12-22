@@ -51,7 +51,7 @@ func _gained(events: Array) -> Array:
 	return _values(events, "gain", "card")
 
 
-## 正式数据：每个事件的写法都认得；随回合的梯度（补给的卡包和装备、魔鬼交易的奖励）；事件的回合是第 5、9、13、15 回合；写错的认得出来
+## 正式数据：每个事件的写法都认得；补给给的数；随回合的梯度（魔鬼交易的奖励）；事件的回合是第 5、9、13、15 回合；写错的认得出来
 func _test_event_data() -> void:
 	_groups += 1
 	var bad := []
@@ -62,9 +62,9 @@ func _test_event_data() -> void:
 	_same(bad, [], "事件的写法")
 	var supply := EventDB.event("supply")
 	var at := func(turn: int, option: int) -> Dictionary: return EventDB.at_turn(supply, turn).options[option].effects[0]
-	_same([5, 9, 13, 15].map(func(t): return at.call(t, 0).packs), [["race_low", "equip_low"], ["star_3"], ["race_high", "star_4"], ["race_high", "star_4"]],
-		"补给的卡包随回合")
-	_same([5, 9, 13, 15].map(func(t): return at.call(t, 4).star), [[3, 4], 4, 5, 5], "补给的装备的星级随回合")
+	_same([0, 4].map(func(o): return at.call(5, o)), [{"do": "card", "count": 3, "odds": 0, "filter": {"type": "character"}},
+		{"do": "card", "count": 3, "odds": 0, "filter": {"type": "equipment"}}], "补给的角色、装备：按当前等级的商店概率各 3 张")
+	_same([at.call(5, 2).amount, at.call(5, 3).amount], [5, 8], "补给的免费刷新、经验")
 	var devil := func(turn: int) -> Array:
 		var effects: Array = EventDB.at_turn(EventDB.event("devil"), turn).effects
 		return [effects[1].star, effects[2].star, effects[3].amount]
@@ -120,18 +120,17 @@ func _test_offer_choose() -> void:
 	_conserved(state, "选事件、放弃之后")
 
 
-## 补给（第 5、9、13 回合）：五样各选一次，选了就给、就办完；生命满了时"生命"灰着（full）；不对着牌做的不能给目标；办完不能再办、不能放弃
+## 补给（第 5、9、13 回合，等级 1、3、7）：五样各选一次，选了就给、就办完（角色、装备各 3 张，星级按当前等级的商店概率）；生命满了时"生命"灰着（full）；不对着牌做的不能给目标；办完不能再办、不能放弃
 func _test_supply() -> void:
 	_groups += 1
-	var packs := {
-		5: RunConfig.load_pack_groups().race_low + ["equip_low"],
-		9: ["star_3"],
-		13: RunConfig.load_pack_groups().race_high + ["star_4"],
-	}
-	var equip_stars := {5: [3, 4], 9: [4], 13: [5]}
+	var levels := {5: 1, 9: 3, 13: 7}
 	for turn in [5, 9, 13]:
 		for option in 5:
 			var state := _event_state(turn * 10 + option, turn, 4)
+			state.level = levels[turn]
+			var stars: Array = range(1, 6).filter(func(star): return state.odds_at(state.level)[star - 1] > 0)
+			var cards_ok := func(ids: Array, type: String) -> bool:
+				return ids.size() == 3 and ids.all(func(id): return CardDB.card(id).type == type and CardDB.card(id).star in stars)
 			state.offer_events(["supply", "devil"])
 			state.choose_event(0)
 			var before := [state.life, state.free_refreshes]
@@ -142,16 +141,15 @@ func _test_supply() -> void:
 			var gained := _gained(out.events)
 			match option:
 				0:
-					_check(gained.size() == 2 and gained.all(func(id): return id in packs[turn]), "%s：两个卡包 %s" % [label, gained])
+					_check(cards_ok.call(gained, "character"), "%s：3 张 %s★ 的角色 %s" % [label, stars, gained])
 				1:
 					_same([state.life, _values(out.events, "life", "change")], [5, [1]], label + "：恢复 1 点生命")
 				2:
-					_same(state.free_refreshes - before[1], 15, label + "：免费刷新")
+					_same(state.free_refreshes - before[1], 5, label + "：免费刷新")
 				3:
-					_same(_values(out.events, "xp", "amount"), [15], label + "：经验")
+					_same(_values(out.events, "xp", "amount"), [8], label + "：经验")
 				4:
-					_check(gained.size() == 1 and CardDB.card(gained[0]).type == "equipment" and CardDB.card(gained[0]).star in equip_stars[turn],
-						"%s：一件 %s★ 装备（%s）" % [label, equip_stars[turn], gained])
+					_check(cards_ok.call(gained, "equipment"), "%s：3 件 %s★ 的装备 %s" % [label, stars, gained])
 			_same([state.pending_events, state.event_log], [[], [{"event": "supply", "turn": turn, "steps": 1, "end": "done"}]], label + "：办完")
 			_same([state.can_event_step(0), state.can_skip_event(), state.events_done()], ["empty", "empty", ["supply"]], label + "：办完不能再办")
 			_conserved(state, label)
@@ -188,7 +186,7 @@ func _chosen(id: String, hand: Array, lineup := {}, turn := 5) -> RunState:
 	return state
 
 
-## 复制：角色、装备（单独的、角色身上的）都能选，按星级付钱（2、3、5、6、8），得到一张普通版（觉醒的给原卡，按星级付），选一次就办完；
+## 复制：角色、装备（单独的、角色身上的）都能选，按星级付钱（1、3、6、10、15），得到一张普通版（觉醒的给原卡，按星级付），选一次就办完；
 ## 钱不够灰着（no_gold），没有牌时 no_target；能放弃
 func _test_copy() -> void:
 	_groups += 1
@@ -196,27 +194,27 @@ func _test_copy() -> void:
 	var L := RunState.LINEUP
 	var H := RunState.HAND
 	_same(state.event_targets(0), [[L, 0], [L, 0, RunState.EQUIP], [L, 1], [H, 0], [H, 1]], "复制能选的：场上的角色和身上的装备、手牌的角色和装备")
-	_same([[L, 0], [L, 1], [H, 0], [H, 1], [L, 0, RunState.EQUIP]].map(func(at): return state.event_price(0, [at])), [2, 8, 5, 3, 2], "价格按星级")
+	_same([[L, 0], [L, 1], [H, 0], [H, 1], [L, 0, RunState.EQUIP]].map(func(at): return state.event_price(0, [at])), [1, 15, 6, 3, 1], "价格按星级")
 	var out := state.event_step(0, [[H, 0]])
-	_same([_gained(out.events), state.gold, state.event_log[0].end], [["minotaur"], 45, "done"], "复制觉醒的：给原卡，按星级付")
+	_same([_gained(out.events), state.gold, state.event_log[0].end], [["minotaur"], 44, "done"], "复制觉醒的：给原卡，按星级付")
 	_conserved(state, "复制之后")
 	state = _chosen("copy", [], {0: _item("tiger", "lionheart")})
 	out = state.event_step(0, [[L, 0, RunState.EQUIP]])
 	_same(_gained(out.events), ["lionheart"], "复制角色身上的装备")
 	state = _chosen("copy", [], {0: _item("erlang")})
-	state.gold = 7
+	state.gold = 14
 	_same([state.can_event_option(0), state.event_targets(0), state.event_step(0, [[L, 0]]).reason], ["no_gold", [], "no_gold"], "钱不够灰着")
 	state = _chosen("copy", [])
 	_same(state.can_event_option(0), "no_target", "没有牌时没有目标")
 	_same(_types(state.skip_event().events), ["event_end"], "复制能放弃")
 
 
-## 特训：三样（战斗力 +15、基础技能 +2、附加一个随机的时机）各选一次，付 5 金币；没有基础技能的角色不能选"基础技能"，
+## 特训：三样（战斗力 +15、基础技能 +2、附加一个随机的时机）各选一次，付 7 金币；没有基础技能的角色不能选"基础技能"，
 ## 时机都有的不能选"附加时机"；钱不够灰着；装备、手牌里的角色也能选（手牌的角色是），装备不能
 func _test_training() -> void:
 	_groups += 1
 	_same(EventCard.lines(EventDB.event("training"))[0][0], "战斗力 · 基础技能 · 时机", "特训卡下面只列名字（数在弹窗右边的选项上）")
-	_same(EventCard.lines(EventDB.event("supply"))[0][0], "卡包 · 生命 · 刷新 · 经验 · 装备", "补给卡下面列名字")
+	_same(EventCard.lines(EventDB.event("supply"))[0][0], "角色 · 生命 · 刷新 · 经验 · 装备", "补给卡下面列名字")
 	var L := RunState.LINEUP
 	for option in 3:
 		var state := _chosen("training", [_item("lionheart")], {0: _item("tiger"), 1: _item("pixie")})
@@ -224,12 +222,12 @@ func _test_training() -> void:
 		_same(targets, [[L, 0]] if option == 1 else [[L, 0], [L, 1]], "特训第 %d 样能选的角色" % (option + 1))
 		var out := state.event_step(option, [[L, 0]])
 		var tags: Array = state.lineup_slots[0].tags
-		_same([state.gold, tags.size(), state.event_log[0].end], [45, 1, "done"], "特训第 %d 样：付 5 金币、打上一条标签" % (option + 1))
+		_same([state.gold, tags.size(), state.event_log[0].end], [43, 1, "done"], "特训第 %d 样：付 7 金币、打上一条标签" % (option + 1))
 		_same(tags[0].kind, ["strength", "skills", "timing"][option], "特训第 %d 样的标签" % (option + 1))
 		_same(tags[0].source, "training", "标签的来源是特训")
 		_check(_types(out.events).has("tag"), "特训打标签")
 	var poor := _chosen("training", [], {0: _item("pixie")})
-	poor.gold = 4
+	poor.gold = 6
 	_same(range(3).map(func(o): return poor.can_event_option(o)), ["no_gold", "no_target", "no_gold"], "钱不够、没有基础技能的")
 
 
@@ -310,7 +308,7 @@ func _test_elite() -> void:
 	var expect := func(r: AdventureRun) -> float:
 		return float(r.round_info().strong) + 0.3
 	var elite: Dictionary = run.foes[0]
-	_same([run.foes.size(), elite.elite, elite.strong, elite.pack, elite.gold, elite.kind], [1, "elite", true, "", 0, "meta"],
+	_same([run.foes.size(), elite.elite, AdventureRun.foe_kind(elite), elite.pack, elite.gold, elite.kind], [1, "elite", "elite", "", 0, "meta"],
 		"下一回合只有一个精英，从均衡的里抽")
 	_check(absf(elite.rating - expect.call(run)) <= 0.3, "精英是这一回合的强对手加 0.3 分：%s" % [elite])
 	_check(not elite.code in run.used.slice(0, -1), "精英是没出现过的阵容")
@@ -326,7 +324,7 @@ func _test_elite() -> void:
 	copy.fight.result = "loss"
 	var life := copy.player.life
 	var lost := copy.settle()
-	_same([copy.player.life, _values(lost.events, "gold", "gold")], [life - 1, []], "精英输了：扣生命，没有奖励")
+	_same([copy.player.life, _values(lost.events, "gold", "gold"), _gained(lost.events)], [life - 1, [7], []], "精英没赢：扣生命、给 7 金币，没有奖励")
 	run.battle()
 	run.fight.result = "win"
 	var won := run.settle()
@@ -337,13 +335,13 @@ func _test_elite() -> void:
 	run.player.turn = 16
 	run.player.event_log.append({"event": "elite", "turn": 15, "steps": 0, "end": "done"})
 	_check(absf(run._draw_elite()[0].rating - expect.call(run)) <= 0.3, "第 15 回合选的第 16 回合打")
-	# 奖励跟着打精英的那个回合：这一回合强对手那一档的卡包（最低 3★）两个，强对手的金币加 6；事件卡上（办精英的回合）写的是下一回合的
+	# 奖励跟着打精英的那个回合：这一回合的卡包那一档（最低 3★，纯的星级包）两个，强对手的金币加 6；事件卡上（办精英的回合）写的是下一回合的
 	var at := func(turn: int) -> Array:
 		run.player.turn = turn
 		run.player.event_log.append({"event": "elite", "turn": turn - 1, "steps": 0, "end": "done"})
 		var reward := run.elite_reward()
 		return [reward[0].packs, reward[1].amount]
-	var expected := [[["star_3"], 10], [["star_4"], 14], [["star_4"], 16], [["star_5"], 22]]
+	var expected := [[["star_3"], 10], [["star_3"], 14], [["star_4"], 14], [["star_5"], 16]]
 	_same([6, 10, 14, 16].map(at), expected, "精英的奖励：第 6、10、14、16 回合")
 	var card := func(turn: int) -> Array:
 		run.player.turn = turn

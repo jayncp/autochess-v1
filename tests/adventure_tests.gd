@@ -1,6 +1,6 @@
 extends "res://tests/run_state_tests.gd"
-## 冒险模式的流程的测试：效果牌和待选的牌、对手的抽法、一个回合的结算、钻石、
-## 存档点和重来、存档文件，正式数据对得上，机器人用正式数据打完几局。
+## 冒险模式的流程的测试：效果牌和待选的牌、对手的抽法、结算的规则（payout）和一个回合的结算、钻石、
+## 存档点、两种重来和次数、首领和再战、存档文件，正式数据对得上，机器人用正式数据打完几局。
 ## 由 run_tests.gd 调用。规则的检查用 run_harness.gd 的小经济规则和小卡池，加一张小回合表和小对手库（数得清）；
 ## 正式数据只查"读得进来、互相对得上"。存档文件用测试专用的（这个进程的临时目录里的 run.json）。
 
@@ -40,12 +40,13 @@ func run() -> Array[String]:
 	_test_views()
 	_test_flow_checks()
 	_test_round_marks()
+	_test_payout()
 	_test_settle()
-	_test_retry()
-	_test_rewind()
 	_test_save_points()
 	_test_save_file()
 	_test_diamonds()  # 写进度存档：放在核对这一档战绩的 _test_save_file 后面
+	_test_redos()  # 同上
+	_test_boss()
 	_test_lenient_load()
 	_test_whole_runs()
 	RunSave.clear()
@@ -53,16 +54,15 @@ func run() -> Array[String]:
 	return failures
 
 
-## 小回合表：rounds 个回合，弱、强的目标分 -1、1，-1、1，1、2，2、3……，强的赢了给 3 金币；弱的给 1★ 包、强的给种族包（分组）；
-## 凑出来的占一半，不加难度；钻石：通过第 2 回合 2 个，强对手 1 个、精英 2 个，通关 3 个
+## 小回合表：rounds 个回合，弱、强的目标分 -1、1，-1、1，1、2，2、3……，这一回合的卡包是种族包（分组），强的赢了另给 3 金币；
+## 凑出来的占一半，不加难度，每回合重来 4 次，没赢扣生命时给 7 金币；钻石：通过第 2 回合 2 个，强对手 1 个、精英 2 个，通关 3 个
 func _rules(rounds := 4, life := 2) -> Dictionary:
 	var list := []
 	for i in rounds:
 		var weak: float = [-1.0, -1.0, 1.0, 2.0][mini(i, 3)]
-		list.append({"weak": weak, "strong": maxf(weak + 1, 1.0), "gold": 3, "talent": false, "event": {},
-			"packs": {"weak": ["star_1"], "strong": ["race"]}})
-	return {"life": life, "share": {"weak": 0.5, "strong": 0.5}, "harder": 0, "talent_comp": 0.5, "mask": ["all"],
-		"pack_groups": {"race": ["beast_low", "human_low"]}, "rounds": list,
+		list.append({"weak": weak, "strong": maxf(weak + 1, 1.0), "gold": 3, "pack": "race", "talent": false, "event": {}})
+	return {"life": life, "retries": 4, "share": {"weak": 0.5, "strong": 0.5}, "harder": 0, "talent_comp": 0.5, "mask": ["all"],
+		"pack_groups": {"race": ["beast_low", "human_low"]}, "rounds": list, "loss_gold": 7,
 		"diamonds": {"progress": {"2": 2}, "strong": 1, "elite": 2, "clear": 3}}
 
 
@@ -84,13 +84,16 @@ func _run(seed_value := 1, rules := _rules(), persist := false) -> AdventureRun:
 func _test_formal_data() -> void:
 	_groups += 1
 	var library := RunConfig.load_opponents()
-	# 三档难度：生命、第 4 回合起对手的上调、对手的信息、通关给的钻石；三档共用的钻石：通过第 5、10、15 回合各 2 个，强对手 1 个、精英 2 个
-	var levels := {"easy": [5, 0.0, ["all"], 3], "medium": [4, 0.25, ["half"], 6], "hard": [3, 0.35, ["equip", "order", "half"], 9]}
+	# 三档难度：生命、第 4 回合起对手的上调、对手的信息、通关给的钻石、每回合重来几次（简单不限）；
+	# 三档共用的钻石：通过第 5、10、15 回合各 2 个，强对手 1 个、精英 2 个；没赢扣生命时给 7 金币
+	var levels := {"easy": [5, 0.0, ["all"], 3, null], "medium": [4, 0.25, ["half"], 6, 4], "hard": [3, 0.35, ["equip", "order", "half"], 9, 3]}
 	_same(RunConfig.difficulties(), levels.keys(), "难度和先后")
 	for level in levels:
 		var rules := RunConfig.load_adventure(level)
-		_same([int(rules.life), float(rules.harder), rules.mask, rules.diamonds.clear], levels[level], "难度 %s 的生命、上调、看法、通关的钻石" % level)
-		_same([rules.diamonds.progress, rules.diamonds.strong, rules.diamonds.elite], [{"5": 2, "10": 2, "15": 2}, 1, 2], "难度 %s 的钻石" % level)
+		_same([int(rules.life), float(rules.harder), rules.mask, rules.diamonds.clear, rules.retries], levels[level],
+			"难度 %s 的生命、上调、看法、通关的钻石、重来的次数" % level)
+		_same([rules.diamonds.progress, rules.diamonds.strong, rules.diamonds.elite, rules.loss_gold], [{"5": 2, "10": 2, "15": 2}, 1, 2, 7],
+			"难度 %s 的钻石、没赢的补偿" % level)
 		_check(rules.share.weak >= 0 and rules.share.strong <= 1 and rules.mask.all(func(v): return v in AdventureRun.VIEWS), "难度 %s 的两类的比例、看法" % level)
 	var rules := RunConfig.load_adventure("easy")
 	_same(rules.rounds.size(), 20, "回合表的回合数")
@@ -98,15 +101,19 @@ func _test_formal_data() -> void:
 		var width := 0.6 if r >= AdventureRun.HARDER_FROM else 5.0
 		return library[kind].filter(func(o): return absf(o.rating - target) <= width).size()
 	var talents := []
+	# 每回合一个卡包、强对手的金币（计划 wrap-0-3-1 2.2）：最后一个回合只有首领，没有
+	var packs := []
+	var golds := []
 	for r in rules.rounds.size():
 		var info: Dictionary = rules.rounds[r]
 		if info.talent:
 			talents.append(r + 1)
-		_check(info.weak <= info.strong and info.gold >= 0, "第 %d 回合：弱 %s、强 %s、金币 %s" % [r + 1, info.weak, info.strong, info.gold])
-		for side in ["weak", "strong"]:
-			for pack in info.packs[side]:
-				var members := _pack_leaves(pack, rules.pack_groups)
-				_check(members.all(func(p): return ItemDB.has(p) and ItemDB.item(p).kind == "pack"), "第 %d 回合的卡包 %s 不认得" % [r + 1, pack])
+		packs.append(info.pack)
+		golds.append(int(info.gold))
+		_check(info.weak <= info.strong, "第 %d 回合：弱 %s、强 %s" % [r + 1, info.weak, info.strong])
+		if info.pack != "":
+			var members := _pack_leaves(info.pack, rules.pack_groups)
+			_check(members.all(func(p): return ItemDB.has(p) and ItemDB.item(p).kind == "pack"), "第 %d 回合的卡包 %s 不认得" % [r + 1, info.pack])
 		# 各难度的目标分（第 4 回合起加上 harder）、精英附近两类都够
 		for level in levels:
 			var plus: float = levels[level][1] if r + 1 >= AdventureRun.HARDER_FROM else 0.0
@@ -117,6 +124,12 @@ func _test_formal_data() -> void:
 				var elite: float = float(rules.rounds[r + 1].strong) + float(info.event.elite_plus) + levels[level][1]
 				_check(near.call(elite, "meta", r + 2) >= AdventureRun.FEW_FOES, "%s 第 %d 回合的精英附近的均衡阵容太少" % [level, r + 2])
 	_same(talents, [3, 7, 11], "有天赋的回合")
+	var expect_packs := []
+	for pack in [["star_1", 2], ["mix_2", 4], ["star_3", 4], ["mix_4", 5], ["star_5", 4], ["", 1]]:
+		for k in pack[1]:
+			expect_packs.append(pack[0])
+	_same(packs, expect_packs, "每回合的卡包")
+	_same(golds, [2, 2, 2, 4, 4, 4, 6, 6, 6, 8, 8, 8, 8, 8, 10, 10, 10, 10, 10, 0], "强对手的金币")
 	var bad := []
 	for kind in RunConfig.OPPONENT_KINDS:
 		var ratings: Array = library[kind].map(func(o): return o.rating)
@@ -135,6 +148,13 @@ func _test_formal_data() -> void:
 		if item.kind == "pack":
 			_check(pool.draw_distinct(item.count, CardPool.card_filter(item.filter)).size() == item.count, "卡包 %s 在满牌库里抽不出 %d 种" % [id, item.count])
 	_same(ItemDB.all().values().filter(func(i): return i.kind == "pack").size(), 17, "卡包的种数")
+
+
+## 存档的内容（经过 JSON 的 to_dict）换上用掉的重来次数 n
+func _used(data: Dictionary, n: int) -> Dictionary:
+	var copy := data.duplicate(true)
+	copy.retries_used = float(n)
+	return copy
 
 
 ## 一项（卡包或分组）展开到底的卡包
@@ -344,8 +364,8 @@ func _test_pending_drops() -> void:
 	_conserved(state, "都选完之后")
 
 
-## 对手的抽法：弱的、强的各按这一回合的目标分抽，强的带金币；同一个种子抽到的一样；卡包从回合表给的里抽，分组再抽（可以套几层），
-## 强的卡包尽量和弱的不一样；
+## 对手的抽法：弱的、强的各按这一回合的目标分抽，强的带金币；同一个种子抽到的一样；这一回合的卡包从回合表给的里抽一个，两个对手同一个，
+## 分组再抽（可以套几层）；
 ## 取目标分附近的，不够 FEW_FOES 套就放宽、出现过的不再抽到（都出现过时照样抽得到）、一类空着就用另一类；
 ## 两类按难度的 share 抽；目标分第 HARDER_FROM 回合起加难度的 harder，走改数的条目
 func _test_draw_foes() -> void:
@@ -356,26 +376,23 @@ func _test_draw_foes() -> void:
 		var run := _run(seed_value)
 		var weak: Dictionary = run.foes[0]
 		var strong: Dictionary = run.foes[1]
-		_check(absf(weak.rating + 1) < 0.1 and strong.rating >= 1.0 and strong.strong and not weak.strong, "种子 %d 第 1 回合的对手：%s" % [seed_value, run.foes])
-		_same([weak.keys(), weak.gold, strong.gold, weak.view, strong.view], [["code", "rating", "kind", "pack", "gold", "strong", "view"], 0, 3, "all", "all"],
-			"对手的字段、强的金币、看法")
-		_check(weak.pack == "star_1" and strong.pack in ["beast_low", "human_low"], "卡包：%s、%s" % [weak.pack, strong.pack])
+		_check(absf(weak.rating + 1) < 0.1 and strong.rating >= 1.0, "种子 %d 第 1 回合的对手：%s" % [seed_value, run.foes])
+		_same([weak.keys(), run.foes.map(AdventureRun.foe_kind), weak.gold, strong.gold, weak.view, strong.view],
+			[["code", "rating", "kind", "tier", "pack", "gold", "view"], ["weak", "strong"], 0, 3, "all", "all"], "对手的字段、哪一种、强的金币、看法")
+		_check(weak.pack == strong.pack and strong.pack in ["beast_low", "human_low"], "两个对手同一个卡包：%s、%s" % [weak.pack, strong.pack])
 		packs[strong.pack] = true
 		kinds[weak.kind] = true
 		_same(_run(seed_value).foes, run.foes, "同一个种子抽到的对手")
 	_same([packs.size(), kinds.size()], [2, 2], "种族包的分组两种、对手的两类都抽到过")
-	# 卡包：分组里还可以是组，写几遍多几成；avoid（弱的抽到的）有别的可抽时不抽，含它的分组也不抽
+	# 卡包：分组里还可以是组，写几遍多几成
 	var groups := {"race": ["beast_low", "human_low"], "mix": ["star_2", "star_2", "race", "equip_low"]}
 	var rng := RandomNumberGenerator.new()
 	var drawn := {}
 	for i in 400:
 		var pack := RunConfig.draw_pack(["mix"], groups, rng)
 		drawn[pack] = drawn.get(pack, 0) + 1
-		_check(RunConfig.draw_pack(["mix"], groups, rng, "star_2") != "star_2", "弱的是 2★ 包时强的不是")
-		_check(not RunConfig.draw_pack(["mix"], groups, rng, "human_low") in ["beast_low", "human_low"], "弱的是种族包时强的不是种族包")
 	_same(drawn.keys().size(), 4, "分组展开到底：%s" % [drawn])
 	_check(drawn.star_2 > 150 and drawn.star_2 < 250, "写两遍的占一半上下：%s" % [drawn])
-	_same(RunConfig.draw_pack(["star_1"], groups, rng, "star_1"), "star_1", "没有别的可抽时照样抽")
 	# 一类 100 套，强度分 0.00–0.99
 	var run := _run(3)
 	var list := []
@@ -421,7 +438,7 @@ func _test_draw_foes() -> void:
 		run.pick_opponent(0)
 		run.battle()
 		run.settle()
-	_same(seen.size(), 8, "4 个回合 8 个对手")
+	_same(seen.size(), 7, "4 个回合 7 个对手（最后一个回合只有首领）")
 	_same(run.used, seen, "出现过的都记下")
 
 
@@ -497,83 +514,13 @@ func _test_flow_checks() -> void:
 	_same([run.can_battle(), run.can_retry(), run.can_settle()], ["fought", "", ""], "打完了等结算")
 
 
-## 结算：赢了卡包进手牌（强的另给金币）、不扣生命，进入下一回合；平了什么都没有；输了继续扣 1；生命到 0 出局；
-## 最后一个回合打赢通关，平了、输了是止步、不扣生命；财富的金币只在结算时给一次；每个回合的结果记下来
-func _test_settle() -> void:
-	_groups += 1
-	var draw: int = BattleSim.simulate([["soldier", ""]], [["soldier", ""]]).winner
-	_same(draw, 3, "（前提）士兵打士兵是平局")
-	# 赢：带宝箱怪（财富），重来不给、结算给一次
-	var run := _run(8, _rules(3, 2))
-	var state := run.player
-	_field(state, ["mimic", "erlang"])
-	run.pick_opponent(0)
-	var gold := state.gold
-	var hand := state.hand.size()
-	run.battle()
-	_check(run.fight.result == "win" and run.fight.fortune > 0, "宝箱怪带着二郎神打第 1 档要赢、有财富：%s" % [run.fight])
-	_same([run.retry().reason, run.rewind().reason, state.gold], ["won", "won", gold], "赢了不能重来、调整阵容，开战不给金币")
-	var fortune: int = run.fight.fortune
-	var pack: String = run.foes[0].pack
-	var out := run.settle()
-	_same(_types(out.events).slice(0, 4), ["result", "fortune", "gain", "round"], "赢了：财富、卡包进手牌、进入下一回合")
-	_same(out.events[1].gold, fortune, "财富的金币")
-	state = run.player
-	_same([state.life, state.hand[hand].card, run.results, state.turn], [2, pack, ["win"], 2], "赢了不扣生命，卡包在手牌末尾")
-	_check(state.gold >= gold + fortune, "财富在结算时入账")
-	# 平：什么都没有
-	_field(state, ["soldier"])
-	run.foes[0].code = "soldier"
-	run.pick_opponent(0)
-	run.battle()
-	_same(run.fight.result, "draw", "平局")
-	out = run.settle()
-	_same([_types(out.events)[0], _types(out.events)[1], run.player.life, run.results], ["result", "round", 2, ["win", "draw"]], "平了不扣生命、没有卡包")
-	# 最后一个回合输了：止步，不扣生命
-	state = run.player
-	_field(state, ["tiger"])
-	run.pick_opponent(1)
-	run.battle()
-	_same(run.fight.result, "loss", "最后一个回合输了")
-	out = run.settle()
-	_same([run.end, state.life, _types(out.events)], ["stop", 2, ["result", "end"]], "最后一个回合输了是止步，不扣生命")
-	_same([run.can_pick(0), run.can_battle(), run.summary().end, run.summary().wins, run.summary().results], ["over", "over", "stop", 1, ["win", "draw", "loss"]], "结束之后")
-	# 输了继续扣 1，生命到 0 出局
-	run = _run(9, _rules(4, 2))
-	for i in 2:
-		_field(run.player, ["tiger"])
-		run.pick_opponent(1)
-		run.battle()
-		out = run.settle()
-	_same([run.end, run.player.life, run.player.turn, run.results], ["out", 0, 2, ["loss", "loss"]], "两条命输两次出局")
-	_same(out.events.filter(func(e): return e.type == "life"), [{"type": "life", "change": -1, "life": 0}], "扣 1 点生命")
-	# 打赢最后一个回合：通关
-	run = _run(10, _rules(2, 2))
-	for i in 2:
-		_field(run.player, ["erlang"])
-		run.pick_opponent(0)
-		run.battle()
-		out = run.settle()
-	_same([run.end, run.results, run.summary().lineup, _types(out.events)], ["clear", ["win", "win"], [["erlang", "", [], []]], ["result", "end"]], "打赢最后一个回合通关，不再给卡包")
-	# 强的赢了：卡包之外另给金币（走事件的金币，记 gold）
-	run = _run(12, _rules(3, 2))
-	_field(run.player, ["erlang"])
-	run.foes[1].code = "soldier"
-	run.pick_opponent(1)
-	run.battle()
-	gold = run.player.gold
-	out = run.settle()
-	_same([_types(out.events).slice(0, 4), out.events[2].gold], [["result", "gain", "gold", "round"], 3], "强的赢了：卡包、另给 3 金币，再进入下一回合")
-	_check(run.player.gold >= gold + 3, "金币入账")
-
-
 ## 钻石（docs/design/adventure.md 第 11.1 节）：活着过了给钻石的回合（赢、平、输了没出局都算；在这个回合出局不算）、打赢强对手 1 个、精英 2 个（不另算强对手）、
 ## 弱的不给、通关另给；跟着存档点走：输了重来再赢只给一次，存档文件里带着、读回来接着打不多算；
 ## 写存档的一局结束时（通关、出局）一次加进进度存档，没结束不加（放弃的不给），不写存档的不加，调试的赢输照给
 func _test_diamonds() -> void:
 	_groups += 1
 	var none := {"progress": 0, "strong": 0, "clear": 0}
-	var run := _run(30, _rules(3, 3))
+	var run := _run(30, _rules(4, 3))
 	_field(run.player, ["erlang"])
 	run.foes[0].code = "soldier"
 	run.pick_opponent(0)
@@ -594,14 +541,17 @@ func _test_diamonds() -> void:
 	run.settle()
 	_same(run.diamonds, {"progress": 2, "strong": 1, "clear": 0}, "输了重来再赢：这个回合的 2 个、强对手 1 个")
 	_same(AdventureRun.from_dict(_json(run.snapshot), run.config).diamonds, run.diamonds, "存档点里带着挣到的钻石")
-	# 第 3 回合（最后一个）赢了精英：精英 2 个，不另算强对手；通关 3 个
-	run.foes[0].merge({"code": "soldier", "strong": true, "elite": "elite"}, true)
+	# 第 3 回合赢了精英（这里直接换对手）：精英 2 个，不另算强对手；第 4 回合（最后一个）赢了首领：照强对手 1 个，通关 3 个
+	run.foes = [run.foes[1]]
+	run.foes[0].merge({"code": "soldier", "tier": "elite", "elite": "elite"}, true)
 	_field(run.player, ["erlang"])
 	run.pick_opponent(0)
 	run.battle()
 	run.settle()
-	_same([run.end, run.diamonds, run.diamond_total(), run.summary().diamonds], ["clear", {"progress": 2, "strong": 3, "clear": 3}, 8,
-		{"progress": 2, "strong": 3, "clear": 3}], "精英 2 个、通关 3 个，一共 8 个")
+	_same(run.diamonds, {"progress": 2, "strong": 3, "clear": 0}, "精英 2 个，不另算强对手")
+	run.debug_win()
+	_same([run.end, run.diamonds, run.diamond_total(), run.summary().diamonds], ["clear", {"progress": 2, "strong": 4, "clear": 3}, 9,
+		{"progress": 2, "strong": 4, "clear": 3}], "首领 1 个、通关 3 个，一共 9 个")
 	# 平了、输了没出局都算活着过了这个回合；在这个回合出局不算
 	run = _run(31, _rules(3, 3))
 	run.debug_win()
@@ -627,16 +577,16 @@ func _test_diamonds() -> void:
 	run.debug_win()
 	_same(SaveData.diamonds(), before, "没结束不加")
 	run.debug_win()
-	_same([run.end, SaveData.diamonds()], ["clear", before + 5], "通关时一次加进进度存档：第 2 回合 2 个、通关 3 个")
+	_same([run.end, SaveData.diamonds()], ["clear", before + 6], "通关时一次加进进度存档：第 2 回合 2 个、首领（照强对手）1 个、通关 3 个")
 	run = _run(34, _rules(3, 1))
 	for i in 3:
 		run.debug_win()
-	_same([run.end, SaveData.diamonds()], ["clear", before + 5], "不写存档的一局不加")
+	_same([run.end, SaveData.diamonds()], ["clear", before + 6], "不写存档的一局不加")
 	run = _run(35, _rules(4, 1), true)
 	run.debug_win()
 	run.debug_win()
 	run.debug_lose()
-	_same([run.end, SaveData.diamonds()], ["out", before + 7], "出局也加挣到的")
+	_same([run.end, SaveData.diamonds()], ["out", before + 8], "出局也加挣到的")
 	# 存档文件里带着挣到的钻石：读回来接着打完，只加一次
 	run = _run(36, _rules(3, 1), true)
 	run.debug_win()
@@ -646,88 +596,234 @@ func _test_diamonds() -> void:
 	var loaded := AdventureRun.from_dict(file.run, run.config)
 	loaded.persist = true
 	loaded.debug_win()
-	_same([loaded.end, SaveData.diamonds()], ["clear", before + 12], "读回来接着打完：第 2 回合 2 个、通关 3 个，只加一次")
+	_same([loaded.end, SaveData.diamonds()], ["clear", before + 14], "读回来接着打完：第 2 回合 2 个、首领 1 个、通关 3 个，只加一次")
 
 
-## 重来：回到选定对手那一刻（阵容、金币、商店、随机数、手牌里没开的卡包都是那时的，之后的操作都没了）；
-## 之后按同样的顺序操作，刷出来、开出来的一样
-func _test_retry() -> void:
+## 结算的规则（AdventureRun.payout_of，docs/design/adventure.md 第 1 节）：这个对手、这个结果给什么、扣什么。
+## 赢了：弱的给卡包，强的给卡包和金币，精英给精英的奖励，首领是通关；没赢（输了、平了一样）：扣 1 点生命、给 loss_gold，弱的照给卡包；
+## 只剩 1 点生命时出局（别的不给）；首领没赢是止步（不扣生命），再战扣 1 点、给 loss_gold。实例的 payout 按这一局现在的生命问
+func _test_payout() -> void:
 	_groups += 1
-	var run := _run(11, _rules(4, 3))
+	var rules := {"loss_gold": 7}
+	var foes := {"weak": {"tier": "weak", "pack": "star_2", "gold": 0}, "strong": {"tier": "strong", "pack": "star_2", "gold": 4},
+		"elite": {"tier": "elite", "pack": "", "gold": 0, "elite": "elite"}, "boss": {"tier": "boss", "pack": "", "gold": 0}}
+	var reward := [{"do": "gold", "amount": 10}]
+	var none := {"pack": "", "gold": 0, "reward": [], "life": 0, "comp": 0, "end": ""}
+	var cases := [
+		["weak", "win", 3, false, {"pack": "star_2"}, "弱的赢了：卡包"],
+		["weak", "loss", 3, false, {"pack": "star_2", "life": 1, "comp": 7}, "弱的输了：照给卡包，扣 1 点生命，7 金币"],
+		["weak", "draw", 3, false, {"pack": "star_2", "life": 1, "comp": 7}, "平了同输了"],
+		["weak", "loss", 1, false, {"life": 1, "end": "out"}, "只剩 1 点生命没赢：出局，别的不给"],
+		["strong", "win", 1, false, {"pack": "star_2", "gold": 4}, "强的赢了：卡包和金币"],
+		["strong", "loss", 3, false, {"life": 1, "comp": 7}, "强的输了：没有卡包"],
+		["strong", "draw", 2, false, {"life": 1, "comp": 7}, "强的平了同输了"],
+		["elite", "win", 3, false, {"reward": reward}, "精英赢了：精英的奖励"],
+		["elite", "draw", 3, false, {"life": 1, "comp": 7}, "精英没赢同强的"],
+		["boss", "win", 1, false, {"end": "clear"}, "首领赢了：通关"],
+		["boss", "loss", 3, false, {"end": "stop"}, "首领输了：止步，不扣生命"],
+		["boss", "draw", 1, false, {"end": "stop"}, "首领平了：止步"],
+		["boss", "loss", 3, true, {"life": 1, "comp": 7}, "首领没赢、再战：扣 1 点生命，7 金币"],
+	]
+	for c in cases:
+		_same(AdventureRun.payout_of(rules, foes[c[0]], c[1], c[2], reward, c[3]), none.merged(c[4], true), c[5])
+	var run := _run(3, _rules(4, 1))
+	_same(run.payout(run.foes[0], "loss"), none.merged({"life": 1, "end": "out"}, true), "实例的 payout 按这一局现在的生命问")
+
+
+## 一个回合的结算（settle）：按 payout 给、扣，先后是 财富的金币 → 战斗结束时的天赋 → 扣生命和补偿的金币 → 卡包、强对手的金币
+## → 进入下一回合（利息在这之后算）；每个回合的结果记下来；出局、止步、通关时这一局结束，不再给东西
+func _test_settle() -> void:
+	_groups += 1
+	# 先后：正式数据，t179（每上场 1 名财宝，每场战斗结束后 1 金币）；弱的输了，财富 2
+	var run := AdventureRun.new(RunConfig.for_adventure(41))
+	run.begin()
+	_field(run.player, ["mimic"])
+	TalentEngine.take(run.player, "t179", 1)
+	run.pick_opponent(0)
+	run.battle()
+	run.fight.result = "loss"
+	run.fight.fortune = 2
+	var gold := run.player.gold
+	var pack: String = run.foes[0].pack
+	var out := run.settle()
+	var kinds := _types(out.events)
+	_same(kinds.slice(0, kinds.find("round")), ["result", "fortune", "trigger", "gold", "life", "gold", "gain"],
+		"先后：财富、战斗结束时的天赋、扣生命和补偿、卡包，再进入下一回合（利息在后面）")
+	_check(kinds.find("interest") > kinds.find("round"), "利息按进入下一回合时手里的金币算")
+	_same([run.player.life, run.player.hand[-1].card, run.results], [4, pack, ["loss"]], "弱的输了：扣 1 点生命，卡包照给（手牌末尾）")
+	_check(run.player.gold >= gold + 2 + 1 + 7, "财富、天赋、补偿的金币都入账")
+	# 强的赢了：卡包、另给金币；平了同输了（强的没有卡包）
+	run = _run(8, _rules(3, 3))
+	_field(run.player, ["erlang"])
+	run.foes[1].code = "soldier"
+	run.pick_opponent(1)
+	run.battle()
+	var hand := run.player.hand.size()
+	gold = run.player.gold
+	out = run.settle()
+	_same([_types(out.events).slice(0, 4), out.events[2].gold, run.player.life, run.player.hand.size()], [["result", "gain", "gold", "round"], 3, 3, hand + 1],
+		"强的赢了：卡包、另给 3 金币，不扣生命")
+	_check(run.player.gold >= gold + 3, "金币入账")
+	_field(run.player, ["soldier"])
+	run.foes[1].code = "soldier"
+	run.pick_opponent(1)
+	run.battle()
+	_same(run.fight.result, "draw", "（前提）士兵打士兵是平局")
+	hand = run.player.hand.size()
+	out = run.settle()
+	_same([_types(out.events).slice(0, 4), run.player.life, run.player.hand.size(), run.results], [["result", "life", "gold", "round"], 2, hand, ["win", "draw"]],
+		"平了同输了：扣 1 点生命、给 7 金币，强的没有卡包")
+	# 最后一个回合（首领）没赢：止步，不扣生命
+	_field(run.player, ["tiger"])
+	run.pick_opponent(0)
+	run.battle()
+	out = run.settle()
+	_same([run.end, run.player.life, _types(out.events)], ["stop", 2, ["result", "end"]], "最后一个回合没赢是止步，不扣生命、不给东西")
+	_same([run.can_pick(0), run.can_battle(), run.summary().end, run.summary().wins, run.summary().results], ["over", "over", "stop", 1, ["win", "draw", "loss"]],
+		"结束之后")
+	# 只剩 1 点生命没赢：出局，不给卡包、金币
+	run = _run(9, _rules(4, 1))
+	_field(run.player, ["tiger"])
+	run.pick_opponent(0)
+	run.battle()
+	run.fight.result = "loss"
+	out = run.settle()
+	_same([run.end, run.player.life, _types(out.events)], ["out", 0, ["result", "life", "end"]], "只剩 1 点生命没赢：出局，不给卡包、金币")
+	# 打赢最后一个回合：通关（首领换成打得过的）
+	run = _run(10, _rules(2, 2))
+	for i in 2:
+		_field(run.player, ["erlang"])
+		if run.final_round():
+			run.foes[0].code = "soldier"
+		run.pick_opponent(0)
+		run.battle()
+		out = run.settle()
+	_same([run.end, run.results, run.summary().lineup, _types(out.events)], ["clear", ["win", "win"], [["erlang", "", [], []]], ["result", "end"]],
+		"打赢最后一个回合通关，不再给卡包")
+
+
+## 两种重来（平了、输了）：调整阵容回到开战那一刻（存档点不动），重来这回合回到选定对手那一刻（阵容、金币、商店、随机数、手牌里没开的卡包
+## 都是那时的）；财富的金币不给；之后同样的操作刷出来、开出来的一样，可以交替用。
+## 次数：两种共用这一回合的次数（retry_limit），各算一次；用完了两种都不能用，只能结算；不跟着读回去：记进存档点和存档文件，退出重进不回满；
+## 进入新的回合回满。不限（简单，回合表里写 null）：一直能重来，retries_left 是 -1
+func _test_redos() -> void:
+	_groups += 1
+	RunSave.clear()
+	var rules := _rules(4, 3)
+	rules.retries = 2
+	var run := _run(11, rules, true)
 	var state := run.player
 	state.gold = 30
-	_field(state, ["tiger"])
+	_field(state, ["tiger", "mimic"])
 	state.gain("star_1")
 	run.pick_opponent(1)
 	var picked: Variant = _json(run.to_dict())
+	var saved := func() -> int: return int(JSON.parse_string(FileAccess.get_file_as_string(RunSave.path)).run.retries_used)
 	var steps := func(s: RunState) -> Array:
-		var shops := []
+		var seen := []
 		s.refresh()
-		shops.append(s.shop.duplicate())
+		seen.append(s.shop.duplicate())
 		s.buy(0)
 		s.use(s.hand.map(func(i): return i.card).find("star_1"))
-		shops.append(s.card_offer().cards.duplicate())
+		seen.append(s.card_offer().cards.duplicate())
 		s.choose_card(0)
-		s.refresh()
-		shops.append(s.shop.duplicate())
-		return shops
+		return seen
 	var first: Array = steps.call(state)
+	var at_battle: Variant = _json(run.to_dict())
+	_same([run.rewind().reason, run.retry().reason], ["not_fought", "not_fought"], "没开战不能重来")
 	run.battle()
-	_same(run.fight.result, "loss", "第一次")
-	var out := run.retry()
+	var fight: Dictionary = run.fight.duplicate()
+	_same([fight.result, fight.fortune > 0, run.retry_limit(), run.retries_left(), run.can_retry()], ["loss", true, 2, 2, ""], "输了（带着财富），两次都在")
+	var out := run.rewind()
+	_same(_types(out.events), ["rewind"], "调整阵容记一条")
+	_same([_json(run.to_dict()), _json(run.snapshot), saved.call()], [_used(at_battle, 1), _used(picked, 1), 1],
+		"调整阵容回到开战那一刻（财富不给）；存档点还是选定对手那一刻，只记上用掉的次数（存档文件也是）")
+	_same(AdventureRun.from_dict(_json(run.snapshot), run.config).retries_used, 1, "退出重进（读存档点）不回满")
+	run.battle()
+	_same([run.fight.result, run.fight.fortune], [fight.result, fight.fortune], "同样的阵容再开战结果相同")
+	out = run.retry()
 	_same(_types(out.events), ["retry"], "重来记一条")
-	_same(_json(run.to_dict()), picked, "重来回到选定对手那一刻")
+	_same([_json(run.to_dict()), run.before_fight, saved.call()], [_used(picked, 2), {}, 2], "重来这回合回到选定对手那一刻（两种共用次数）")
 	_check(run.fight.is_empty() and run.player.hand.any(func(i): return i.card == "star_1"), "开了的卡包退回成没开的那张牌")
 	_same(steps.call(run.player), first, "重来之后同样的操作，刷出来、开出来的一样")
 	run.battle()
-	run.retry()
-	_same(run.settle().reason, "not_fought", "重来之后要再打一次才能结算")
-
-
-## 调整阵容：回到开战那一刻（阵容、手牌、金币、商店、随机数都和开战时一样），存档点不动、不写存档文件；再开战结果相同，
-## 之后同样的操作结果一样；和重来这回合可以交替用
-func _test_rewind() -> void:
-	_groups += 1
-	var run := _run(11, _rules(4, 3))
-	var state := run.player
-	state.gold = 30
-	_field(state, ["tiger"])
-	state.gain("star_1")
+	_same([run.retries_left(), run.can_retry(), run.retry().reason, run.rewind().reason, run.can_settle()], [0, "no_retries", "no_retries", "no_retries", ""],
+		"用完了两种都不能用，只能结算")
+	_same(run.settle().reason, "", "结算")
+	_same([run.player.turn, run.retries_used, run.retries_left(), run.snapshot.retries_used, saved.call()], [2, 0, 2, 0, 0], "进入新的回合回满")
+	# 不限（简单）
+	rules = _rules(4, 3)
+	rules.retries = null
+	run = _run(12, rules)
+	_field(run.player, ["tiger"])
 	run.pick_opponent(1)
-	var picked: Variant = _json(run.to_dict())
-	state.refresh()
-	state.buy(0)
-	var at_battle: Variant = _json(run.to_dict())
-	_same(run.rewind().reason, "not_fought", "没开战不能调整阵容")
+	for i in 6:
+		run.battle()
+		_check(run.can_retry() == "" and run.retries_left() == -1, "不限：第 %d 次也能重来" % (i + 1))
+		if i % 2:
+			run.retry()
+		else:
+			run.rewind()
+	_same(run.retries_used, 6, "不限的也记着用了几次")
+	RunSave.clear()
+
+
+## 最后一个回合只有一个首领：照强对手的目标分和抽法，看法同普通的，没有卡包和金币，打赢的钻石照强对手算（加上通关的）。
+## 没赢、生命大于 1 时可以再战（不看重来的次数）：回到选定对手那一刻，扣 1 点生命、给 7 金币、重来的次数回满，存档；
+## 可以一直用到只剩 1 点生命；不是最后一个回合、赢了不能再战；止步（结算）不扣生命
+func _test_boss() -> void:
+	_groups += 1
+	RunSave.clear()
+	var rules := _rules(4, 3)
+	rules.share = {"weak": 1.0, "strong": 0.0}
+	var run := _run(31, rules, true)
+	_field(run.player, ["tiger"])
+	run.pick_opponent(1)
 	run.battle()
-	var first: Dictionary = run.fight.duplicate()
-	var out := run.rewind()
-	_same(_types(out.events), ["rewind"], "调整阵容记一条")
-	_same(_json(run.to_dict()), at_battle, "调整阵容回到开战那一刻")
-	_same(_json(run.snapshot), picked, "调整阵容不动存档点")
-	_same([run.fight, run.settle().reason], [{}, "not_fought"], "调整阵容之后要再打一次才能结算")
+	_same([run.can_rematch(), run.rematch().reason], ["not_final", "not_final"], "不是最后一个回合不能再战")
+	run.retry()
+	for i in 3:
+		run.debug_win()
+	_same([run.player.turn, run.round_mark(4), run.final_round()], [4, "final", true], "第 4 回合是最后一个")
+	var boss: Dictionary = run.foes[0]
+	_same([run.foes.size(), AdventureRun.foe_kind(boss), boss.pack, boss.gold, boss.kind, boss.view], [1, "boss", "", 0, "meta", "all"],
+		"最后一个回合只有一个首领，照强对手的比例抽（这里强的全是均衡的），没有卡包和金币")
+	# 小对手库里 3 分附近的均衡阵容不到 FEW_FOES 套，范围放宽到 2 分那一档
+	_check(absf(boss.rating - 3.0) <= 1.0 and boss.code in run.used, "首领按强对手的目标分抽：%s" % [boss])
+	_same([run.can_pick(1), run.pick_opponent(0).reason], ["invalid", ""], "只能选首领")
+	var life := run.player.life
+	var gold := run.player.gold
+	var at_pick: Dictionary = _json(run.snapshot)
 	run.battle()
-	_same([run.fight.result, run.fight.fortune], [first.result, first.fortune], "同样的阵容再开战结果相同")
 	run.rewind()
-	_same(_json(run.to_dict()), at_battle, "再调整阵容又回到开战那一刻")
-	var after := func(r: AdventureRun) -> Array:
-		var s := r.player
-		s.refresh()
-		var shop := s.shop.duplicate()
-		s.use(s.hand.map(func(i): return i.card).find("star_1"))
-		var cards: Array = s.card_offer().cards.duplicate()
-		s.choose_card(0)
-		return [shop, cards]
-	_same(after.call(run), after.call(AdventureRun.from_dict(at_battle, run.config)), "调整阵容之后同样的操作，刷出来、开出来的一样")
+	run.battle()
+	_same([run.fight.result, run.retries_used, run.can_rematch()], ["loss", 1, ""], "输了，生命大于 1：能再战（不看重来的次数）")
+	var out := run.rematch()
+	at_pick.player.life = float(life - 1)
+	at_pick.player.gold = float(gold + 7)
+	_same(_types(out.events), ["rematch", "life", "gold"], "再战记一条，扣生命、给金币")
+	_same([run.player.life, run.player.gold, run.retries_used, run.retries_left(), run.fight, run.before_fight], [life - 1, gold + 7, 0, 4, {}, {}],
+		"扣 1 点生命、给 7 金币，次数回满")
+	_same([_json(run.to_dict()), _json(run.snapshot), JSON.parse_string(FileAccess.get_file_as_string(RunSave.path)).run],
+		[at_pick, at_pick, at_pick], "回到选定对手那一刻（少 1 点生命、多 7 金币），存档")
 	run.battle()
 	run.retry()
-	_same([_json(run.to_dict()), run.before_fight], [picked, {}], "接着重来这回合回到选定对手那一刻")
+	_same([run.player.life, run.player.gold, run.retries_used], [life - 1, gold + 7, 1], "再战之后重来，扣掉的生命、给的金币退不回去")
 	run.battle()
-	run.rewind()
-	_same(_json(run.to_dict()), picked, "再调整阵容回到这次开战那一刻（选定之后没动过）")
+	run.rematch()
+	_same(run.player.life, 1, "再战到只剩 1 点生命")
 	run.battle()
-	run.settle()
-	_same(run.before_fight, {}, "结算之后没有开战那一刻")
+	_same([run.can_rematch(), run.rematch().reason], ["low_life", "low_life"], "只剩 1 点生命不能再战")
+	var copy := AdventureRun.from_dict(_json(run.snapshot), run.config)
+	copy.battle()
+	copy.fight.result = "win"
+	var gems: Dictionary = copy.diamonds.duplicate()
+	copy.settle()
+	_same([copy.end, copy.diamonds.strong - gems.strong, copy.diamonds.clear], ["clear", 1, 3], "打赢首领：通关，钻石照强对手算")
+	run.persist = false  # 结束时不往进度存档里加钻石
+	var settled := run.settle()
+	_same([run.end, run.player.life, _types(settled.events).has("life")], ["stop", 1, false], "止步：不扣生命，这一局结束")
+	RunSave.clear()
 
 
 ## 存档点：进入回合、选定对手各存一次（snapshot），经过 JSON 读回来接着打，结果逐项相同；开战、开卡包不存
@@ -795,7 +891,7 @@ func _test_save_file() -> void:
 	# 一局结束删掉存档
 	run = _run(14, _rules(1, 1), true)
 	_field(run.player, ["tiger"])
-	run.pick_opponent(1)
+	run.pick_opponent(0)
 	run.battle()
 	_check(RunSave.exists(), "打完还没结算时存档还在")
 	run.settle()

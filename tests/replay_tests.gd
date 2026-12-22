@@ -1,11 +1,43 @@
 extends "res://tests/page_harness.gd"
 ## 回放检查：战斗场景最后显示的局面和 BattleSim 的结果一致。
-## 覆盖动画播完、僵持压缩、动画中途跳过三种情况（高速播放）
+## 覆盖动画播完、僵持压缩、动画中途跳过三种情况（高速播放）；
+## 僵持只在无人阵亡的平局里压缩；每一拍播完时卡面的战斗力和日志一致；被动弹卡名时找得到触发它的卡
 ## 战斗场景最后的局面和 BattleSim 一致的检查（_check_replay）在 page_harness.gd，冒烟流程打完每一场也用它。
 ## 由 run_tests.gd 调用，在测试卡加进来之后。
 
 ## 回放开头的停顿（battle_manager.PACE.start），不属于任何时点
 const PACE_START := 0.4
+## 看每一拍播完时的局面用的速度：只跳过飞行和飘字，时间的先后和平常一样（太快时几个计时器会挤在同一帧里）
+const BEAT_SPEED := 20.0
+
+
+## 回放的探针：每一拍播完时，这一拍里每张卡最后记的战斗力和卡面不一致的记下来；记下亮起的技能方块、被动弹卡名时的触发者
+class BeatProbe extends "res://scenes/battle/battle_manager.gd":
+	var mismatches := []
+	var lit := []  # [uid, 技能]
+	var passives := []  # [效果 id, 持有者, 作用对象, 触发者]
+
+	func play_beat(e: Dictionary) -> void:
+		await super.play_beat(e)
+		if have_been_skipped:
+			return
+		var latest := {}
+		for f in e.effects:
+			if f.has("strength"):
+				latest[f.unit] = f.strength
+		for uid in latest:
+			if _cards[uid].face.live.strength != latest[uid]:
+				mismatches.append("%s 拍后 %s 显示 %d，日志 %d" % [e.skill, uid, _cards[uid].face.live.strength, latest[uid]])
+
+	func light_skill(cards: Array, skill: String) -> void:
+		super.light_skill(cards, skill)
+		if skill != "":
+			for card in cards:
+				lit.append([card.get_meta("uid"), skill])
+
+	func _character_effect(effect_id: String, holder: String, target: String, amount: int, trigger := "", thread_time := 0.5) -> void:
+		super._character_effect(effect_id, holder, target, amount, trigger, thread_time)
+		passives.append([effect_id, holder, target, trigger])
 
 
 func run_all() -> void:
@@ -28,10 +60,21 @@ func run_all() -> void:
 			[["snow_yak", ""], ["king_cobra", ""], ["forest_archer", ""], ["king_cobra", "iron_sword"], ["king_cobra", ""],
 				["white_wolf_king", "iron_sword"], ["tiger", "legion_shield"]], -1,
 			["on_trigger_boost", "on_resolve_gain", "on_enemy_resolve_gain_all", "gain_all_if_outnumbered", "execute", "execute@immune", "halved", "round"]],
-		# 觉醒牌：多结算两次、多触发两轮、下四位获得、清除对方前四位
+		# 觉醒牌：多结算两次、多触发两轮、下三位获得、清除对方前三位
 		["awakened", [["forest_archer_awakened", ""], ["spider_lily_awakened", ""], ["tiger", ""], ["tiger", ""], ["soldier", ""], ["pixie", ""]],
 			[["medusa_awakened", ""], ["panda_hero_awakened", ""], ["tiger", ""], ["soldier", ""]], -1,
-			["again-twice", "round-twice", "grant-four", "clear_skills-four"]],
+			["again-twice", "round-twice", "grant-three", "clear_skills-three"]],
+		# 触发时造成伤害：二郎真君自己交战时振奋，别人入场振奋也打；被庇护挡下的一下
+		["trigger-damage", [["angel", ""], ["erlang", ""]], [["paladin", ""], ["tiger", ""], ["soldier", ""]], -1,
+			["on_trigger_damage", "on_trigger_damage@shelter"]],
+		# 两张二郎真君对打：振奋那一拍里，对方的被动先打了 5，自己的振奋再 +2（日志先减后加，动画先落下加的那一下）
+		["trigger-damage-mirror", [["erlang", ""]], [["erlang", ""]], -1, ["on_trigger_damage"]],
+		# 庇护一层层被打掉：前四次交战的日志完全一样，第五次才分胜负，不能当成僵持
+		["shelter-repeats", [["pixie", "golden_chainmail"]], [["soldier", "golden_chainmail"]], -1],
+		# 最后一位的支援没有对象，照样触发星辰法师的"结算时"（战前第 2 步只有这一下被动）
+		["support-last", [["star_mage", ""], ["butterfly", ""]], [["soldier", ""]], -1, ["on_resolve_gain"]],
+		# 致命：眼镜王蛇入场击杀将军，将军同一个时点里集结加了战斗力也不复活（卡面一直写 −∞）；之后对撞击杀士兵
+		["lethal", [["king_cobra", ""]], [["general", ""], ["soldier", ""]], -1, ["execute", "killed-buff", "lethal"]],
 		# 财富：战前、入场、交战三种时机，角色和装备都有
 		["wealth", [["mimic", ""], ["golden_elf", "clover"], ["leopard", "necklace"]], [["soldier", "ring"], ["tiger", ""], ["fortune_god", ""]], -1,
 			["wealth"]],
@@ -66,12 +109,19 @@ func run_all() -> void:
 		scene.free()
 	await _check_skip_keeps_shelter()
 	_check_measuring(cases[-1])
-	print("回放检查：%d 条" % (cases.size() + 2))
+	_check_stalemate(cases)
+	await _check_beats(_case(cases, "trigger-damage-mirror"))
+	var probe: Dictionary = await _check_beats(_case(cases, "support-last"))
+	# 战前第 2 步：蝴蝶在最后一位，支援没有对象；它的方块亮起，星辰法师弹卡名时白线从它连过来
+	if ["1-1", "support"] not in probe.lit or ["on_resolve_gain", "1-0", "1-0", "1-1"] not in probe.passives:
+		failures.append("[replay-support-last] 最后一位的支援应亮起、星辰法师的被动应由它触发：亮起 %s，被动 %s" % [probe.lit, probe.passives])
+	print("回放检查：%d 条" % (cases.size() + 5))
 
 
 ## 事件日志里出现了哪些新机制（回放检查用来确认阵容覆盖到）
 func _event_marks(events: Array) -> Array:
 	var marks := {}
+	var killed := {}
 	for e in events:
 		marks[e.type] = true
 		for f in e.get("effects", []):
@@ -86,14 +136,21 @@ func _event_marks(events: Array) -> Array:
 				marks[f.skill] = true
 			if f.kind == "damage" and f.source in CardDB.DESCRIPTIVE_SPECIALS:
 				marks[f.source + "@immune" if f.has("immune") else f.source] = true
+				if f.shelter:
+					marks[f.source + "@shelter"] = true
 			if f.has("halved"):
 				marks["halved"] = true
-		if e.type == "clash":
-			for k in 2:
-				var attacker: Dictionary = _unit_info(events, e.effects[1 - k].by)
-				if attacker.special_skills.has("lethal") and e.attacks[k] != BattleSim.LETHAL_ATTACK:
-					marks["immune"] = true
-		# 觉醒牌：一个持有者带来的第二次多结算、第三轮；一下清除、获得了三位以上（前四位、下四位）
+		# 致命：对撞击杀；被击杀之后同一个时点里又加了战斗力；对撞时免疫致命
+		for f in e.get("effects", []):
+			if f.get("killed", false):
+				killed[f.unit] = true
+				if e.type == "clash":
+					marks["lethal"] = true
+			elif f.kind == "buff" and killed.has(f.unit):
+				marks["killed-buff"] = true
+			if e.type == "clash" and f.get("immune", false):
+				marks["immune"] = true
+		# 觉醒牌：一个持有者带来的第二次多结算、第三轮；一下清除、获得了三位（前三位、下三位）
 		for f in e.get("effects", []):
 			if f.get("again") == 2 and e.effects.any(func(g): return g.get("again") == 1 and g.get("again_by") == f.again_by):
 				marks["again-twice"] = true
@@ -106,19 +163,16 @@ func _event_marks(events: Array) -> Array:
 			for f in e.effects:
 				counts[f.source] = counts.get(f.source, 0) + 1
 			if counts.values().any(func(n): return n > 2):
-				marks[e.skill + "-four"] = true
+				marks[e.skill + "-three"] = true
 	return marks.keys()
 
 
-func _unit_info(events: Array, uid: String) -> Dictionary:
-	for u in events[0].p1 + events[0].p2:
-		if u.uid == uid:
-			return u
-	return {}
+func _case(cases: Array, id: String) -> Array:
+	return cases.filter(func(c): return c[0] == id)[0]
 
 
-## 测回放时长（cli/replay_time.gd）：不真的等，一次播完，记下时长和每个时点；最后的局面照样和 BattleSim 一致
-func _check_measuring(c: Array) -> void:
+## 测时长的模式（不真的等）把一场回放一次播完，返回战斗场景（用完由调用的一方 free）
+func _measure(c: Array) -> Node:
 	var scene: Node = load("res://scenes/battle/battle.tscn").instantiate()
 	scene.options = {"lineups": {1: c[1], 2: c[2]}}
 	runner.root.add_child(scene)
@@ -126,6 +180,50 @@ func _check_measuring(c: Array) -> void:
 	battle_manager.battle_speed = 1.0
 	battle_manager.measuring = true
 	battle_manager._on_start_battle_pressed_battle()
+	return scene
+
+
+## 僵持：只有无人阵亡的平局才压缩（播的交战比日志里少），别的结果每一次交战都要播。
+## 庇护一层层被打掉的那一场，日志连着四次一样，第五次才分胜负
+func _check_stalemate(cases: Array) -> void:
+	for c in cases:
+		var scene := _measure(c)
+		var battle_manager: Node = scene.get_node("battle_manager")
+		var events: Array = battle_manager._result.events
+		var logged := events.filter(func(e): return e.type == "engage").size()
+		var played: int = battle_manager.measured_steps.filter(func(step): return step[0] == "engage").size()
+		var draw: bool = events[-1].reason == "no_death"
+		if c[0] == "stalemate" and played >= logged:
+			failures.append("[replay-stalemate] 无人阵亡的平局应压缩：日志 %d 次交战，播了 %d 次" % [logged, played])
+		elif not draw and played != logged:
+			failures.append("[replay-%s] 不是无人阵亡的平局，不该显示僵持：日志 %d 次交战，播了 %d 次" % [c[0], logged, played])
+		scene.free()
+
+
+## 按 BEAT_SPEED 播一场（探针换掉战斗场景的脚本）：每一拍播完时卡面的战斗力和日志一致，最后的局面和 BattleSim 一致。
+## 返回探针记下的亮起的技能方块（lit）和被动弹卡名时的触发者（passives）
+func _check_beats(c: Array) -> Dictionary:
+	var scene: Node = load("res://scenes/battle/battle.tscn").instantiate()
+	scene.options = {"lineups": {1: c[1], 2: c[2]}}
+	scene.get_node("battle_manager").set_script(BeatProbe)
+	runner.root.add_child(scene)
+	var probe: BeatProbe = scene.get_node("battle_manager")
+	probe.battle_speed = BEAT_SPEED
+	probe._on_start_battle_pressed_battle()
+	while probe.winner == 0:
+		await runner.process_frame
+	for mismatch in probe.mismatches:
+		failures.append("[replay-beats-%s] %s" % [c[0], mismatch])
+	_check_replay(probe, "replay-beats-" + c[0])
+	var seen := {"lit": probe.lit, "passives": probe.passives}
+	scene.free()
+	return seen
+
+
+## 测回放时长（cli/replay_time.gd）：不真的等，一次播完，记下时长和每个时点；最后的局面照样和 BattleSim 一致
+func _check_measuring(c: Array) -> void:
+	var scene := _measure(c)
+	var battle_manager: Node = scene.get_node("battle_manager")
 	var total := 0.0
 	for key in battle_manager.measured:
 		total += battle_manager.measured[key]

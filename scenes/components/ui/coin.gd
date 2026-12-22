@@ -80,9 +80,10 @@ static func amount_width(r: float, text: String, font_size: int, font: Font = Ui
 	return 2 * r + r * 0.3 + font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 
 
-## 金币加数字的小控件（强对手赢了另给的金币：对手那一行、选对手、战斗结束、对局记录）：半径 r、字号 font_size，dim 是灰掉的（没拿到）
-static func tag(amount: int, r: float, font_size: int, dim := false) -> Control:
-	var text := str(amount)
+## 金币加数字的小控件（强对手赢了另给的金币：对手那一行、选对手、战斗结束、对局记录）：半径 r、字号 font_size，dim 是灰掉的（没拿到），
+## plus 是写成"+N"（没赢的补偿）
+static func tag(amount: int, r: float, font_size: int, dim := false, plus := false) -> Control:
+	var text := ("+%d" if plus else "%d") % amount
 	var box := Control.new()
 	box.name = "Gold"
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE

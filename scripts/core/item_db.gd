@@ -2,7 +2,7 @@ class_name ItemDB
 ## 效果牌（docs/design/adventure.md 第 4 节）：手牌里角色、装备之外的第三种牌，拿来直接用。种类（kind）：
 ## - pack：卡包，打开时按条件从牌库抽几种摆出来，选一张；
 ## - level：快速升级，立即升 1 级（max_level：这一级及以下才能用）；
-## - target：对着一张牌用：target 是能对谁用 {type: 角色还是装备, star: 星级或 [最低, 最高]}，
+## - target：对着一张牌用：target 是能对谁用 {type: 角色还是装备（只能一种；两种都认的只给事件，只能点选）, star: 星级或 [最低, 最高]}，
 ##   do 和参数是 RunEffects 里"对着一张牌做"的一种（复制、进化、重铸、置换、打标签、随机的时机、给同种族的牌），天赋、事件共用。
 ## 读取 data/items.json（字段见 data/README.md），加载时校验，出错报错。不进牌库、不进阵容码；
 ## 名字和说明在翻译表 item.<id>、item_desc.<id>，图在 assets/items/<id>.png。
@@ -59,7 +59,7 @@ static func problems(item: Dictionary) -> Array:
 	if item.kind == "target":
 		var target = item.get("target")
 		if not target is Dictionary or not target.get("type") in CardDB.TYPES or target.keys().any(func(k): return not k in TARGET_KEYS):
-			bad.append("target 要写 type（%s），可以写 star" % ", ".join(CardDB.TYPES))
+			bad.append("target 要写 type（%s 里的一种，不能写几种），可以写 star" % ", ".join(CardDB.TYPES))
 		elif target.has("star") and not CardPool.star_ok(target.star):
 			bad.append("target 的 star 要是 1–5 或 [最低, 最高]")
 		bad.append_array(RunEffects.act_problems(item))

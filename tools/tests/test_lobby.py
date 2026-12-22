@@ -52,14 +52,14 @@ def test_game_shape(world: World) -> None:
 
 
 def test_cheap_target_gets_built(world: World) -> None:
-    """便宜的目标到第 8 回合都凑齐了，觉醒的那张也合出来了，位置照目标排。"""
+    """便宜的目标到第 8 回合大多凑齐了（刷新 2 金币时约 89%），觉醒的那张也合出来了，位置照目标排。"""
     policy = cheap(world)
     seats, _, _, snaps = matches(world, [policy], 50)
     at = MARKS.index(8)
     target = [k for unit in policy.targets[0] for k in unit]
     alive = snaps[:, :, at, 14] > 0
     assert alive.all()
-    assert (snaps[:, :, at, :6][alive] == target).all(axis=1).mean() > 0.9
+    assert (snaps[:, :, at, :6][alive] == target).all(axis=1).mean() > 0.85
     assert (snaps[:, :, MARKS.index(3), 16] == 0).all()  # 第 3 回合已经转向目标
 
 

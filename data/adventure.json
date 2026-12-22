@@ -7,9 +7,9 @@
   },
   "talent_orders": [[3, 3, 1], [3, 1, 3], [1, 3, 3], [3, 2, 2], [2, 3, 2], [2, 2, 3]],
   "difficulties": {
-    "easy": {"life": 5, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0, "talent_comp": 0, "mask": ["all"]},
-    "medium": {"life": 4, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0.25, "talent_comp": 0, "mask": ["half"]},
-    "hard": {"life": 3, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0.35, "talent_comp": 0, "mask": ["equip", "order", "half"]}
+    "easy": {"life": 5, "retries": null, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0, "talent_comp": 0, "mask": ["all"]},
+    "medium": {"life": 4, "retries": 4, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0.25, "talent_comp": 0, "mask": ["half"]},
+    "hard": {"life": 3, "retries": 3, "share": {"weak": 0.8, "strong": 0.4}, "harder": 0.35, "talent_comp": 0, "mask": ["equip", "order", "half"]}
   },
   "diamonds": {
     "progress": {"5": 2, "10": 2, "15": 2},
@@ -17,26 +17,27 @@
     "elite": 2,
     "clear": {"easy": 3, "medium": 6, "hard": 9}
   },
+  "loss_gold": 7,
   "rounds": [
-    {"weak": -28.0, "strong": -20.052, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
-    {"weak": -20.413, "strong": -16.892, "gold": 2, "talent": false, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
-    {"weak": -16.369, "strong": -12.28, "gold": 2, "talent": true, "event": {}, "packs": {"weak": ["star_1"], "strong": ["mix_2"]}},
-    {"weak": -11.609, "strong": -8.183, "gold": 4, "talent": false, "event": {}, "packs": {"weak": ["mix_2"], "strong": ["mix_2"]}},
-    {"weak": -7.876, "strong": -5.527, "gold": 4, "talent": false, "event": {"count": 2, "elite_plus": 0.3}, "packs": {"weak": ["mix_2"], "strong": ["mix_2"]}},
-    {"weak": -5.49, "strong": -3.678, "gold": 4, "talent": false, "event": {}, "packs": {"weak": ["mix_2"], "strong": ["mix_2"]}},
-    {"weak": -3.887, "strong": -2.369, "gold": 6, "talent": true, "event": {}, "packs": {"weak": ["mix_2"], "strong": ["star_3"]}},
-    {"weak": -2.731, "strong": -1.417, "gold": 6, "talent": false, "event": {}, "packs": {"weak": ["mix_2"], "strong": ["star_3"]}},
-    {"weak": -1.678, "strong": -0.517, "gold": 6, "talent": false, "event": {"count": 2, "elite_plus": 0.3}, "packs": {"weak": ["mix_2"], "strong": ["star_3"]}},
-    {"weak": -0.791, "strong": 0.228, "gold": 8, "talent": false, "event": {}, "packs": {"weak": ["star_3"], "strong": ["mix_4"]}},
-    {"weak": 0.213, "strong": 1.16, "gold": 8, "talent": true, "event": {}, "packs": {"weak": ["star_3"], "strong": ["mix_4"]}},
-    {"weak": 1.386, "strong": 2.438, "gold": 8, "talent": false, "event": {}, "packs": {"weak": ["star_3"], "strong": ["mix_4"]}},
-    {"weak": 2.23, "strong": 3.185, "gold": 10, "talent": false, "event": {"count": 2, "elite_plus": 0.3}, "packs": {"weak": ["star_3"], "strong": ["mix_4"]}},
-    {"weak": 2.801, "strong": 3.773, "gold": 10, "talent": false, "event": {}, "packs": {"weak": ["star_3"], "strong": ["mix_4"]}},
-    {"weak": 3.297, "strong": 4.16, "gold": 16, "talent": false, "event": {"count": 2, "elite_plus": 0.3}, "packs": {"weak": ["mix_4"], "strong": ["star_5"]}},
-    {"weak": 3.611, "strong": 4.544, "gold": 16, "talent": false, "event": {}, "packs": {"weak": ["mix_4"], "strong": ["star_5"]}},
-    {"weak": 3.921, "strong": 4.878, "gold": 16, "talent": false, "event": {}, "packs": {"weak": ["mix_4"], "strong": ["star_5"]}},
-    {"weak": 4.264, "strong": 5.137, "gold": 12, "talent": false, "event": {}, "packs": {"weak": ["mix_4"], "strong": ["star_5"]}},
-    {"weak": 4.523, "strong": 5.542, "gold": 12, "talent": false, "event": {}, "packs": {"weak": ["mix_4"], "strong": ["star_5"]}},
-    {"weak": 4.828, "strong": 5.9, "gold": 12, "talent": false, "event": {}, "packs": {"weak": ["mix_4"], "strong": ["star_5"]}}
+    {"weak": -31.0, "strong": -23.0, "gold": 2, "pack": "star_1", "talent": false, "event": {}},
+    {"weak": -22.0, "strong": -18.5, "gold": 2, "pack": "star_1", "talent": false, "event": {}},
+    {"weak": -16.369, "strong": -12.28, "gold": 2, "pack": "mix_2", "talent": true, "event": {}},
+    {"weak": -11.609, "strong": -8.183, "gold": 4, "pack": "mix_2", "talent": false, "event": {}},
+    {"weak": -7.876, "strong": -5.527, "gold": 4, "pack": "mix_2", "talent": false, "event": {"count": 2, "elite_plus": 0.3}},
+    {"weak": -5.49, "strong": -3.678, "gold": 4, "pack": "mix_2", "talent": false, "event": {}},
+    {"weak": -3.887, "strong": -2.369, "gold": 6, "pack": "star_3", "talent": true, "event": {}},
+    {"weak": -2.731, "strong": -1.417, "gold": 6, "pack": "star_3", "talent": false, "event": {}},
+    {"weak": -1.678, "strong": -0.517, "gold": 6, "pack": "star_3", "talent": false, "event": {"count": 2, "elite_plus": 0.3}},
+    {"weak": -0.791, "strong": 0.428, "gold": 8, "pack": "star_3", "talent": false, "event": {}},
+    {"weak": 0.213, "strong": 1.66, "gold": 8, "pack": "mix_4", "talent": true, "event": {}},
+    {"weak": 1.386, "strong": 2.938, "gold": 8, "pack": "mix_4", "talent": false, "event": {}},
+    {"weak": 1.98, "strong": 3.685, "gold": 8, "pack": "mix_4", "talent": false, "event": {"count": 2, "elite_plus": 0.3}},
+    {"weak": 2.301, "strong": 4.273, "gold": 8, "pack": "mix_4", "talent": false, "event": {}},
+    {"weak": 2.797, "strong": 4.56, "gold": 10, "pack": "mix_4", "talent": false, "event": {"count": 2, "elite_plus": 0.3}},
+    {"weak": 3.111, "strong": 4.844, "gold": 10, "pack": "star_5", "talent": false, "event": {}},
+    {"weak": 3.421, "strong": 5.078, "gold": 10, "pack": "star_5", "talent": false, "event": {}},
+    {"weak": 3.764, "strong": 5.237, "gold": 10, "pack": "star_5", "talent": false, "event": {}},
+    {"weak": 4.023, "strong": 5.542, "gold": 10, "pack": "star_5", "talent": false, "event": {}},
+    {"weak": 4.828, "strong": 6.2, "gold": 0, "pack": "", "talent": false, "event": {}}
   ]
 }

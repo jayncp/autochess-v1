@@ -7,8 +7,14 @@ extends ZoneLayer
 ##   指针总在另一半边，大图不挡指针所在的区域；一排的区域（手牌、选卡区）和大图重叠时让开大图。
 ## - 跟手的小卡：手机在手指上方 FINGER_GAP（手指从下面伸过来，挡不住上面），PC 在光标处；不出安全区。
 ## 从商店拖的牌：follow_price 不为 0 时跟手的小卡左上角带着价格金币（压住星级）。
-## 插入（BoardDrag 管停顿、谁挪到哪）：能插入的缝画一条亮线（style gap）；滑开的那一条（opened）最亮，判定的范围换成 open
-##（缝隙区加上让出来的那一格，先找它），那一排卡位上的动作名不写。
+## 要停够才算的区域（ZoneLayer.delayed；BoardDrag 管停顿）：
+## - 插入：能插入的缝画一条亮线（style gap）；滑开的那一条（opened）最亮，判定的范围换成 open
+##  （缝隙区加上让出来的那一格，先找它），那一排卡位上的动作名不写。
+## - 手牌里的目标（dwell，拖效果牌时）：停够之前发光的是它下面的区域（手牌那一排）；停够了（opened）它才亮。
+## 亮着的区域带 caption 时（拖效果牌：场上的目标指上去就是，手牌里的停够了），屏幕上方居中一行写出来（"对 X 使用 Y"，
+## 位置同点选目标时的提示：TargetLayer.hint_center_y）：几段 [字, 哪一种]，"对""使用"小一号的黑体、淡色，目标的名字金色，
+## 效果牌的名字青色（CAPTION_LOOK），深色的底、金边发光。
+## under 是指针下的区域（BoardDrag 按它等停够），hot 是现在亮着的、松手算的那一个。
 ## 盖住整个界面、接收点击（拖动时页面上的按钮不响应）。
 
 ## 跟手的小卡：缩放（PC、手机）、手机上离手指的距离、倾斜
@@ -19,6 +25,10 @@ const TILT := -5.0
 const BIG_SCALE := {false: 1.25, true: 1.5}
 ## "当前卡牌"压在大图下沿：往下伸出这么多
 const CAPTION_BELOW := 16.0
+## 上方那一句"对 X 使用 Y"每一种字的 [字体, 字号, 颜色]，段和段之间的空
+const CAPTION_LOOK := {"plain": [UiStyle.SANS_MEDIUM, 26, Color(1, 0.94, 0.84, 0.72)], "target": [UiStyle.SERIF_HEAVY, 38, Color("ffd98a")],
+	"item": [UiStyle.SERIF_HEAVY, 38, Color("8ee6ee")]}
+const CAPTION_GAP := 14.0
 const MARGIN := 6.0
 
 ## 从商店拖的牌：价格（0 是不带价格）
@@ -26,6 +36,8 @@ var follow_price := 0
 ## 大图在左边
 var big_left := true
 var pointer := Vector2.ZERO
+## 指针下的区域（dwell 的没停够时也是它；hot 是它下面那个）
+var under := {}
 ## 各区域原来的范围（一排的区域让开大图之前）
 var _rects: Array[Rect2] = []
 var _band: Rect2
@@ -86,34 +98,52 @@ func point(p: Vector2) -> void:
 	var half := _follow.get_size() / 2 + Vector2.ONE * MARGIN
 	var center := p - Vector2(0, FINGER_GAP + half.y) if global_var.touch else p
 	_follow.position = center.clamp(_bounds.position + half, _bounds.end - half)
-	var zone := zone_at(p)
-	if zone != hot:
-		hot = zone
+	under = zone_at(p)
+	_relight()
+
+
+## 亮着的区域：指针下的；dwell 的没停够时是它下面那个（手牌那一排）
+func _relight() -> void:
+	var lit := under
+	if under.get("dwell", false) and not is_same(under, opened):
+		lit = zone_at(pointer, true)
+	if lit != hot:
+		hot = lit
 		_marks.queue_redraw()
+		_caption.queue_redraw()
 
 
-## p 所在的区域：滑开的那条缝按它插入的范围（缝隙区加上让出来的那一格）先找，别的同 ZoneLayer
-func zone_at(p: Vector2, skip_gaps := false) -> Dictionary:
-	if not skip_gaps and opened and opened.open.has_point(p):
+## 现在写在屏幕上方的那一句（亮着的区域的 caption，几段 [字, 哪一种]）；没有是空的
+func caption() -> Array:
+	return hot.get("caption", [])
+
+
+## p 所在的区域：停够了的那一块先找（滑开的缝按它插入的范围：缝隙区加上让出来的那一格），别的同 ZoneLayer
+func zone_at(p: Vector2, skip_delayed := false) -> Dictionary:
+	if not skip_delayed and opened and opened.get("open", opened.rect).has_point(p):
 		return opened
-	return super.zone_at(p, skip_gaps)
+	return super.zone_at(p, skip_delayed)
 
 
-## 牌滑开了：这条缝最亮，那一排卡位上的动作名不写
-func open_gap(zone: Dictionary) -> void:
+## 停够了：滑开的缝最亮，那一排卡位上的动作名不写；手牌里的目标亮
+func open_zone(zone: Dictionary) -> void:
 	opened = zone
 	for z in zones:
-		if z["style"] == "slot" and z.target in zone.slots:
+		if z["style"] == "slot" and z.target in zone.get("slots", []):
 			z["quiet"] = true
+	_relight()
 	_marks.queue_redraw()
+	_caption.queue_redraw()
 
 
-## 牌滑回去了
-func close_gap() -> void:
+## 离开了（牌滑回去了、手牌里的目标不亮了）
+func close_zone() -> void:
 	opened = {}
 	for z in zones:
 		z.erase("quiet")
+	_relight()
 	_marks.queue_redraw()
+	_caption.queue_redraw()
 
 
 ## 跟手的小卡的中心（松手时卡牌从这里飞到落点）
@@ -145,8 +175,10 @@ func _place_big(left: bool) -> void:
 	_caption.queue_redraw()
 
 
-## 大图下沿的"当前卡牌"
+## 大图下沿的"当前卡牌"；亮着的区域的 caption（屏幕上方居中）
 func _draw_caption() -> void:
+	if caption():
+		_draw_use_on(caption())
 	var text := tr("ui.drop.current")
 	var font_size := 20
 	var width := UiStyle.SERIF_TITLE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
@@ -154,3 +186,31 @@ func _draw_caption() -> void:
 	var bottom := _big.position.y + _big.get_size().y / 2
 	_pill(_caption, Rect2(Vector2(_big.position.x - pill.x / 2, bottom + CAPTION_BELOW - pill.y), pill), text, font_size,
 		Color(0.03, 0.04, 0.094, 0.92), Color("ffe7a8"), Color(UiStyle.GOLD, 0.7), false)
+
+
+## 屏幕上方居中的一句（parts 见 caption）：深色圆角的底、金边、金色的外发光，几段按 CAPTION_LOOK 排成一行、底线对齐
+func _draw_use_on(parts: Array) -> void:
+	var widths := []
+	var total := CAPTION_GAP * (parts.size() - 1)
+	for part in parts:
+		var look: Array = CAPTION_LOOK[part[1]]
+		widths.append(look[0].get_string_size(part[0], HORIZONTAL_ALIGNMENT_LEFT, -1, look[1]).x)
+		total += widths[-1]
+	var big: Font = CAPTION_LOOK.target[0]
+	var big_size: int = CAPTION_LOOK.target[1]
+	var pill := Vector2(total + 72, big_size * 1.25 + 24)
+	var center := Vector2(_bounds.get_center().x, TargetLayer.hint_center_y(_bounds))
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.03, 0.04, 0.094, 0.94)
+	box.set_corner_radius_all(roundi(pill.y / 2))
+	box.border_color = UiStyle.GOLD
+	box.set_border_width_all(2)
+	box.shadow_color = Color(1, 0.8, 0.45, 0.45)
+	box.shadow_size = 18
+	_caption.draw_style_box(box, Rect2(center - pill / 2, pill))
+	var baseline := center.y + (big.get_ascent(big_size) - big.get_descent(big_size)) / 2
+	var x := center.x - total / 2
+	for k in parts.size():
+		var look: Array = CAPTION_LOOK[parts[k][1]]
+		_caption.draw_string(look[0], Vector2(x, baseline), parts[k][0], HORIZONTAL_ALIGNMENT_LEFT, -1, look[1], look[2])
+		x += widths[k] + CAPTION_GAP

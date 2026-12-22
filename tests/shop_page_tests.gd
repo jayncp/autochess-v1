@@ -42,6 +42,7 @@ func run_all(manager: Node) -> void:
 	await _check_sell_streak()
 	await _check_target_items()
 	await _check_stacked_targets()
+	await _check_target_drag()
 	await _check_pending_drag()
 	await _check_insert()
 	await _check_menu(manager)
@@ -352,8 +353,8 @@ func _check_buttons() -> void:
 	var gold := state.gold
 	page.econ.refresh_pressed.emit()
 	await _frames(1)
-	if state.gold != gold - 1 or board.shop_cards.filter(func(c): return c != null).size() != state.shop.filter(func(id): return id != "").size():
-		_fail("刷新应花 1 金币、换一批")
+	if state.gold != gold - 2 or board.shop_cards.filter(func(c): return c != null).size() != state.shop.filter(func(id): return id != "").size():
+		_fail("刷新应花 2 金币、换一批")
 	page.econ.lock_pressed.emit()
 	if not state.locked or page.econ.lock_button.style != "lock_on":
 		_fail("锁定后按钮应是蓝的")
@@ -418,7 +419,133 @@ func _check_stacked_targets() -> void:
 	await _frames(1)
 
 
-## 拖到场上的老虎上就用（打上标签、飘一个数）；点"使用"进入点选目标：场上、手牌里能用的都亮，Esc、点空白处取消，点手牌里的目标就用；
+## 拖对着目标用的效果牌（docs/design/ui.md 6.9）：场上的目标指上去上方就写"对 X 使用 Y"（"对""使用"、目标、效果牌分开画）；
+## 手牌里能用的目标也亮（不写字、要停够），没停够松手是挪位置、上方不写；停够了它发光、上方写那一句，松手才是用；
+## 换一个目标重新计，移开复位；手牌不抬起、不改层级、不滑开。
+## 装备的效果牌：目标是角色身上的装备时框和动作名在卡上装备那一小块（box），判定是整格、整张（拖、点选都是）；单独的装备照旧整张
+func _check_target_drag() -> void:
+	var L := RunState.LINEUP
+	var H := RunState.HAND
+	_clear_cards()
+	_give(["tiger", "soldier", CardDB.awakened_id("fairy"), "copier_high"])
+	state.drop([H, 0], [L, 0])
+	page.refresh()
+	await _frames(1)
+	var zone_of := func(at: Array) -> Dictionary:
+		var found: Array = board.layer.zones.filter(func(z): return z.target is Array and z.target == at) if board.layer else []
+		return found[0] if found else {}
+	var use_on := func(target: String, item: String) -> Array: return [["对", "plain"], [target, "target"], ["使用", "plain"], [item, "item"]]
+	var copier = board.card_at([H, 2])
+	board.start_drag(copier)
+	board.drag_to(copier.position + Vector2(0, -200))
+	# 场上的老虎：指上去就写（不用停）
+	board.drag_to(board.slots[0].position)
+	if board.layer.caption() != use_on.call("老虎", "高级复制器"):
+		_fail("指着场上的老虎：上方马上写“对 老虎 使用 高级复制器”，实际 %s" % [board.layer.caption()])
+	var hand_zones: Array = [zone_of.call([H, 0]), zone_of.call([H, 1])]
+	if hand_zones.any(func(z): return z.is_empty() or not z.get("dwell", false) or z.label != "" or z.style != "slot"):
+		_fail("拖复制器：手牌里的士兵、仙女*也亮（金色虚线、不写字、要停够），实际 %s" % [hand_zones])
+		board.cancel_drag()
+		return
+	# 没停够：照常是手牌那一排，松手是挪位置（指针在士兵的中线左边：排到它前面）
+	board.drag_to(hand_zones[0].rect.get_center() - Vector2(hand_zones[0].rect.size.x / 4, 0))
+	if board.layer.hot.get("target") != "hand" or not board.layer.opened.is_empty() or board.layer.caption():
+		_fail("刚到手牌里的目标上，亮的应是手牌那一排、上方不写，实际 %s" % [board.layer.hot.get("target")])
+	board.finish_drag()
+	await _frames(1)
+	if _hand_ids() != ["copier_high", "soldier", CardDB.awakened_id("fairy")]:
+		_fail("没停够就松手应是挪位置（排到士兵前面），实际手牌 %s" % [_hand_ids()])
+	await runner.create_timer(BuildBoard.SETTLE_TIME + 0.05).timeout
+	copier = board.card_at([H, 0])
+	var cards: Array = [board.card_at([H, 1]), board.card_at([H, 2])]
+	var before: Array = cards.map(func(c): return [c.position, c.z_index])
+	board.start_drag(copier)
+	board.drag_to(copier.position + Vector2(0, -200))
+	var fairy: Dictionary = zone_of.call([H, 2])
+	await _dwell(board, fairy.rect.get_center())
+	if not is_same(board.layer.opened, fairy) or not is_same(board.layer.hot, fairy) or board.layer.caption() != use_on.call("仙女*", "高级复制器"):
+		_fail("在仙女*上停够了：它发光，上方写“对 仙女* 使用 高级复制器”，实际 %s" % [board.layer.caption()])
+	if cards.map(func(c): return [c.position, c.z_index]) != before:
+		_fail("拖动时手牌不抬起、不改层级、不滑开")
+	# 换一个目标：重新计（在士兵上没停够，回到仙女上也要从头停够）
+	var soldier: Dictionary = zone_of.call([H, 1])
+	board.drag_to(soldier.rect.get_center())
+	if not board.layer.opened.is_empty() or board.layer.hot.get("target") != "hand":
+		_fail("移到士兵上：仙女不再发光，亮的是手牌那一排")
+	await runner.create_timer(BoardDrag.INSERT_DELAY * 0.7).timeout
+	board.drag_to(fairy.rect.get_center())
+	await runner.create_timer(BoardDrag.INSERT_DELAY * 0.7).timeout
+	if not board.layer.opened.is_empty():
+		_fail("换了目标应重新计时")
+	await runner.create_timer(BoardDrag.INSERT_DELAY * 0.6).timeout
+	if not is_same(board.layer.opened, fairy):
+		_fail("在仙女上重新停够了应发光")
+	# 移开（手牌那一排里没有目标的地方）：复位
+	board.drag_to(Vector2(board.hand_zone.end.x - 10, board.hand_zone.get_center().y))
+	if not board.layer.opened.is_empty() or board.layer.hot.get("target") != "hand" or board.layer.caption():
+		_fail("移开后发光和字条应消失")
+	await _dwell(board, fairy.rect.get_center())
+	board.finish_drag()
+	await _frames(1)
+	if _hand_ids() != ["soldier", CardDB.awakened_id("fairy"), "fairy"]:
+		_fail("停够了松手：对仙女*用复制器（得一张仙女），实际手牌 %s" % [_hand_ids()])
+	# 装备复制器：场上老虎身上的军旗、手牌里士兵身上的金色蛇首（框在装备那一小块，判定是整格、整张），单独的金钟罩整张
+	_clear_cards()
+	state.level = maxi(state.level, 3)
+	_give(["tiger", "war_banner", "soldier", "golden_serpent_head", "equip_copier", "golden_bell"])
+	state.drop([H, 0], [L, 0])
+	state.drop([H, 0], [L, 0])
+	state.drop([H, 0], [L, 1])
+	state.drop([H, 0], [L, 1])
+	state.drop([L, 1], [H, 0], false)
+	page.refresh()
+	await _frames(1)
+	if _hand_ids() != ["soldier", "equip_copier", "golden_bell"] or RunState.equip_id(state.hand[0]) != "golden_serpent_head":
+		_fail("要测装备复制器：手牌应是带金色蛇首的士兵、装备复制器、金钟罩，实际 %s" % [_hand_ids()])
+		return
+	copier = board.card_at([H, 1])
+	board.start_drag(copier)
+	board.drag_to(copier.position + Vector2(0, -200))
+	var banner: Dictionary = zone_of.call([L, 0, RunState.EQUIP])
+	var head: Dictionary = zone_of.call([H, 0, RunState.EQUIP])
+	var bell: Dictionary = zone_of.call([H, 2])
+	var tiger_rect: Rect2 = board.slot_rect(board.slots[0])
+	if banner.is_empty() or banner.rect != tiger_rect or banner.get("box") != board._target_rect([L, 0, RunState.EQUIP], true) \
+			or banner.label != "ui.drop.copy" or banner.box.size.x > tiger_rect.size.x / 2:
+		_fail("老虎身上的军旗：框和“复制”在装备那一小块，判定是整格，实际 %s" % [banner])
+	if head.is_empty() or not head.has("box") or head.rect != board._target_rect([H, 0], false) or not head.get("dwell", false):
+		_fail("士兵身上的金色蛇首：框在装备那一小块，判定是士兵露出来的部分、要停够，实际 %s" % [head])
+	if bell.is_empty() or bell.has("box"):
+		_fail("单独的金钟罩照旧整张亮，实际 %s" % [bell])
+	# 指着整格里装备那一小块以外的地方也算
+	var corner := tiger_rect.end - Vector2(8, 8)
+	if banner and (banner.box.has_point(corner) or not is_same(board.layer.zone_at(corner), banner)):
+		_fail("指着老虎那一格装备以外的地方，也算对军旗用")
+	board.drag_to(corner)
+	if not is_same(board.layer.hot, banner) or board.layer.caption() != use_on.call("战旗", "装备复制器"):
+		_fail("场上的目标不用停，指上去就亮、上方写“对 战旗 使用 装备复制器”，实际 %s" % [board.layer.caption()])
+	corner = head.rect.end - Vector2(8, 8)
+	await _dwell(board, corner)
+	if head and (head.box.has_point(corner) or not is_same(board.layer.opened, head) or board.layer.caption() != use_on.call("金色蛇首", "装备复制器")):
+		_fail("在士兵身上停够了（装备以外的地方）：写“对 金色蛇首 使用 装备复制器”，实际 %s" % [board.layer.caption()])
+	board.finish_drag()
+	await _frames(1)
+	if _hand_ids() != ["soldier", "golden_bell", "golden_serpent_head"]:
+		_fail("对金色蛇首用装备复制器：得一张金色蛇首，实际手牌 %s" % [_hand_ids()])
+	# 点选也是：框在装备那一小块，点整格就算
+	_give(["equip_copier"])
+	await _frames(1)
+	page.use_item(board.card_at([H, state.hand.size() - 1]))
+	var picked: Array = board.picker.zones.filter(func(z): return z.target == [L, 0, RunState.EQUIP]) if board.picker else []
+	if picked.size() != 1 or not picked[0].has("box") or picked[0].label != "ui.drop.copy" or not is_same(board.picker.zone_at(tiger_rect.end - Vector2(8, 8)), picked[0]):
+		_fail("点选装备复制器：老虎那一格的框在装备那一小块、写“复制”，点整格就是对军旗用")
+	board.cancel_drag()
+	_clear_cards()
+	page.refresh()
+	await _frames(1)
+
+
+## 拖到场上的老虎上就用（打上标签、飘一个数；手牌里的目标见 _check_target_drag）；点"使用"进入点选目标：场上、手牌里能用的都亮，Esc、点空白处取消，点手牌里的目标就用；
 ## 置换摆出几张、左边写"换掉 X"，选一张原地换掉
 func _check_target_items() -> void:
 	var L := RunState.LINEUP
@@ -433,8 +560,8 @@ func _check_target_items() -> void:
 	board.drag_to(protein.position + Vector2(0, -200))
 	var got: Array = board.layer.zones.filter(func(z): return z.style != "").map(func(z): return [z.target, z.label])
 	board.cancel_drag()
-	if got != [[[L, 0], "ui.drop.apply"], ["sell", "ui.shop.sell"], ["hand", "ui.drop.hand"]]:
-		_fail("拖蛋白粉应只亮场上的老虎（使用）、卖出和手牌那一排，实际 %s" % [got])
+	if got != [[[L, 0], "ui.drop.apply"], [[H, 0], ""], ["sell", "ui.shop.sell"], ["hand", "ui.drop.hand"]]:
+		_fail("拖蛋白粉应亮场上的老虎（使用）、手牌里的士兵（不写字）、卖出和手牌那一排，实际 %s" % [got])
 	_drag(board, protein, board.slots[0].position)
 	await _frames(1)
 	if state.lineup_slots[0].tags.size() != 1 or state.lineup_slots[0].tags[0].source != "protein" or _hand_ids() != ["soldier"]:

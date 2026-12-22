@@ -39,9 +39,15 @@ static func open(parent: Node, back_key := "ui.game_menu.exit", back_icon: Textu
 
 ## 右上角的齿轮：每个页面位置相同，在安全区里面；手机上点击范围扩到 HitButton.HIT
 static func add_gear(page: Control, on_press: Callable) -> Button:
-	var button := HitButton.make(GEAR, GEAR_SIZE)
-	var safe := SafeArea.margins(page.get_viewport())
+	var button := corner_button(page, GEAR, on_press)
 	button.name = "Gear"
+	return button
+
+
+## 页面右上角一个只有图标的按钮，位置和大小同齿轮（主菜单没有齿轮，这个位置是更新公告的按钮）
+static func corner_button(page: Control, icon: Texture2D, on_press: Callable) -> Button:
+	var button := HitButton.make(icon, GEAR_SIZE)
+	var safe := SafeArea.margins(page.get_viewport())
 	button.set_anchors_preset(PRESET_TOP_RIGHT)
 	button.offset_left = -GEAR_INSET.x - safe.right - GEAR_SIZE
 	button.offset_right = -GEAR_INSET.x - safe.right

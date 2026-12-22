@@ -48,6 +48,8 @@ def charset() -> str:
         with table.open(encoding="utf-8") as f:
             for row in csv.reader(f):
                 chars |= set("".join(row))
+    # 更新公告的正文直接写在数据文件里，不走翻译表
+    chars |= set((REPO / "data" / "update_notes.json").read_text(encoding="utf-8"))
     return "".join(sorted(chars))
 
 

@@ -13,7 +13,7 @@ docs/design/card-workbook.xlsx 和 data/awaken-templates.json。
 - 战力、基础技能的数值乘倍数，四舍五入。
 - 特殊技能：带数值的（词条的数值、参数 amount）乘倍数，四舍五入；
   "多结算一次""多触发一轮""额外获得一份"变成两次、两轮、两份（数据里写 times 2）；
-  范围"下两位""对方前两位"变成"下四位""对方前四位"。后两种没有 1.5 倍，只要不是 1 就加强。
+  范围"下两位""对方前两位"变成"下三位""对方前三位"。后两种没有 1.5 倍，只要不是 1 就加强。
 - 不带数值的词条（致命、协战、免疫致命）和没有数值的效果（唤醒、清除、一半、减半、之和）不变。
 - 个别数值不按倍数算，写在 OVERRIDES 里。
 """
@@ -36,9 +36,10 @@ SKILLS = {
 }
 COUNTED = ("extra_resolve", "extra_round", "copy_skills")
 """按次数算的效果：觉醒后是两次，数据里写 times（原版不写是 1）；卡面上的 {times} 是翻译表的 times.<效果>.<次数>"""
-OVERRIDES = {("clockwork_witch", "equipment_times"): 4}
-"""不按倍数算的数值：(角色 id, 效果) -> 觉醒后的 amount（千机魔女 3 倍 → 4 倍，记作特殊技能 ×1.5）"""
-WIDER = {"next_two": "next_four", "enemy_first_two": "enemy_first_four"}
+OVERRIDES = {("clockwork_witch", "equipment_times"): 4, ("vajra_arhat", "sturdy"): 30}
+"""不按倍数算的数值：(角色 id, 效果) -> 觉醒后的数（千机魔女 3 倍 → 4 倍，记作特殊技能 ×1.5；
+金刚罗汉的坚固 20 → 30，庇护照方案 ×2）"""
+WIDER = {"next_two": "next_three", "enemy_first_two": "enemy_first_three"}
 DIMENSIONS = ("战力", "基础技能", "特殊技能")
 TEMPLATES = data.REPO / "data" / "awaken-templates.json"
 AWAKENED = data.REPO / "data" / "awakened.json"
@@ -71,7 +72,7 @@ def awakened(card: data.Card, strength: float = 2, skills: float = 2, special: f
     if special != 1 and isinstance(special_skills, dict):
         for effect, value in special_skills.items():
             if isinstance(value, int):
-                special_skills[effect] = scaled(value, special)
+                special_skills[effect] = OVERRIDES.get((card["id"], effect), scaled(value, special))
             elif effect in COUNTED:
                 special_skills[effect] = {**(value or {}), "times": 2}
             elif isinstance(value, dict):

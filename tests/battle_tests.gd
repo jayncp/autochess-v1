@@ -123,7 +123,8 @@ func _test_bonus_sources() -> void:
 		failures.append("[unit-bonus] 腐蚀伤害的 by 应是发动者 1-0，实际 %s" % hits[0].effects[0].by)
 
 
-## 回放依赖的事件细节（结果由规则用例检查）：多一次的标记、多一轮的来源、协战按位置分开、神佑给的层数
+## 回放依赖的事件细节（结果由规则用例检查）：多一次的标记、多一轮的来源、协战按位置分开、神佑给的层数、
+## 拍的发动者和被动的持有者、触发者，击杀和对撞的免疫致命
 func _test_event_details() -> void:
 	var cases := Harness.load_cases(Harness.CASES_PATH)
 	var events := func(id: String) -> Array:
@@ -159,9 +160,15 @@ func _test_event_details() -> void:
 	var cleared: Array = events.call("rule-clear").filter(func(e): return e.type == "special" and e.skill == "clear_skills")[0].effects
 	if cleared.map(func(f): return [f.unit, f.skills]) != [["2-0", ["rally"]], ["2-1", ["rage"]]]:
 		failures.append("[unit-events] 美杜莎入场应清除 2-0 的集结、2-1 的狂暴，实际 %s" % [cleared])
-	cleared = events.call("rule-clear-first-four").filter(func(e): return e.type == "special" and e.skill == "clear_skills")[0].effects
-	if cleared.map(func(f): return f.unit) != ["2-0", "2-1", "2-2", "2-3"]:
-		failures.append("[unit-events] 前四位的美杜莎入场应清除 2-0 到 2-3，实际 %s" % [cleared])
+	cleared = events.call("rule-clear-first-three").filter(func(e): return e.type == "special" and e.skill == "clear_skills")[0].effects
+	if cleared.map(func(f): return f.unit) != ["2-0", "2-1", "2-2"]:
+		failures.append("[unit-events] 前三位的美杜莎入场应清除 2-0 到 2-2，实际 %s" % [cleared])
+	# 二郎真君：触发时的伤害记在振奋那一拍、跟在那一下振奋后面，by 是持有者，被庇护挡下；腐蚀那一拍在后面
+	var beats: Array = events.call("rule-trigger-damage-order").filter(func(e): return e.type == "beat").map(
+		func(e): return [e.skill, e.effects.map(func(f): return [f.kind, f.get("skill", f.get("source")), f.unit, f.get("by", ""), f.get("shelter", false)])])
+	if beats != [["inspire", [["buff", "inspire", "1-0", "", false], ["damage", "on_trigger_damage", "2-0", "1-0", true]]],
+			["corrode", [["damage", "corrode", "2-0", "1-0", false]]]]:
+		failures.append("[unit-events] 二郎真君的伤害应跟在振奋后面、被庇护挡下，腐蚀在后，实际 %s" % [beats])
 	# 尤姆卡克斯：没有基础技能的不加，财富是特殊技能也不加
 	var raised: Array = events.call("rule-raise-all").filter(func(e): return e.type == "special").map(
 		func(e): return e.effects.map(func(f): return [f.unit, f.skill, f.value]))
@@ -172,12 +179,36 @@ func _test_event_details() -> void:
 	var order := beat.map(func(f): return [f.kind, f.unit, f.get("value", f.get("amount"))])
 	if order != [["damage", "2-0", 7], ["damage", "2-0", 7], ["raise", "1-0", 8], ["raise", "1-1", 7]]:
 		failures.append("[unit-events] 萨满的腐蚀加成顺序不对：%s" % [order])
-	# 对方结算时己方全体加：多一次的那一下带 again，来源是带镜子的单位
+	# 对方结算时己方全体加：多一次的那一下带 again，来源是带镜子的单位，触发者是对方腐蚀的那一位
 	var mirror: Array = events.call("rule-enemy-resolve").filter(func(e): return e.type == "beat" and e.skill == "corrode")[0].effects
-	var gains := mirror.filter(func(f): return f.kind == "buff").map(func(f): return [f.source, f.unit, f.skill, f.get("again", 0)])
+	var gains := mirror.filter(func(f): return f.kind == "buff").map(func(f): return [f.holder, f.unit, f.skill, f.get("again", 0), f.trigger])
 	var by_mirror := "on_enemy_resolve_gain_all"
-	if gains != [["1-0", "1-0", by_mirror, 0], ["1-0", "1-1", by_mirror, 0], ["1-0", "1-0", by_mirror, 1], ["1-0", "1-1", by_mirror, 1]]:
-		failures.append("[unit-events] 镜子的加成应是每一下己方全体各一条，实际 %s" % [gains])
+	if gains != [["1-0", "1-0", by_mirror, 0, "2-0"], ["1-0", "1-1", by_mirror, 0, "2-0"], ["1-0", "1-0", by_mirror, 1, "2-0"],
+			["1-0", "1-1", by_mirror, 1, "2-0"]]:
+		failures.append("[unit-events] 镜子的加成应是每一下己方全体各一条、由对方的 2-0 触发，实际 %s" % [gains])
+	# 拍的发动者：星辰法师在最后一位，支援没有对象，照样是发动者，被动由它自己触发
+	var support: Dictionary = events.call("rule-resolve-gain-extra").filter(func(e): return e.type == "beat" and e.skill == "support")[0]
+	var passive: Array = support.effects.map(func(f): return [f.kind, f.get("skill"), f.get("holder"), f.get("trigger")])
+	if [support.actors, passive] != [["1-1"], [["buff", "on_resolve_gain", "1-1", "1-1"]]]:
+		failures.append("[unit-events] 最后一位的支援应记发动者 1-1、被动由它触发，实际 %s %s" % [support.actors, passive])
+	# 二郎真君（1-1）的伤害由天使（1-0）的振奋触发：持有者、触发者分开记
+	var inspire: Dictionary = events.call("rule-trigger-damage").filter(func(e): return e.type == "beat" and e.skill == "inspire")[0]
+	var trigger_hits: Array = inspire.effects.filter(func(f): return f.has("trigger")).map(func(f): return [f.source, f.holder, f.by, f.trigger])
+	if [inspire.actors, trigger_hits] != [["1-0"], [["on_trigger_damage", "1-1", "1-1", "1-0"]]]:
+		failures.append("[unit-events] 天使的振奋应记发动者 1-0，二郎真君的伤害持有者 1-1、触发者 1-0，实际 %s %s" % [inspire.actors, trigger_hits])
+	# 致命：带 lethal，amount、sturdy、dealt 都是 0，战斗力不变（坚固、减半不管它）；被庇护挡下时 shelter 为真
+	var clash: Dictionary = events.call("rule-lethal-sturdy").filter(func(e): return e.type == "clash")[0]
+	var hit: Dictionary = clash.effects[1]
+	if [clash.attacks, hit.unit, hit.by, hit.get("lethal"), hit.get("killed"), hit.amount, hit.sturdy, hit.dealt, hit.shelter, hit.strength] != \
+			[[2, 9999], "2-0", "1-0", true, true, 0, 0, 0, false, 9999]:
+		failures.append("[unit-events] 致命对撞应记 lethal、killed、0 点、战斗力不变，实际 %s %s" % [clash.attacks, hit])
+	var blocked: Dictionary = events.call("rule-execute-shelter").filter(func(e): return e.type == "special" and e.skill == "execute")[0].effects[0]
+	if [blocked.get("lethal"), blocked.get("killed"), blocked.shelter, blocked.dealt] != [true, null, true, 0]:
+		failures.append("[unit-events] 被庇护挡下的致命伤害应记 lethal、shelter，没有 killed，实际 %s" % [blocked])
+	# 对撞时免疫致命：食人花的致命按普通对撞算，打在纯净尊者身上的一下带 immune、不带 lethal
+	var immune_clash: Dictionary = events.call("rule-immune-lethal").filter(func(e): return e.type == "clash")[0].effects[1]
+	if [immune_clash.get("immune"), immune_clash.get("lethal"), immune_clash.dealt] != [true, null, 2]:
+		failures.append("[unit-events] 对撞时免疫致命应带 immune、按普通对撞扣 2，实际 %s" % [immune_clash])
 	# 致命伤害打在免疫致命的单位上：0 点，带 immune；战前减半的伤害带 halved
 	var immune: Dictionary = events.call("rule-execute-immune").filter(func(e): return e.type == "special" and e.skill == "execute")[0].effects[0]
 	if [immune.amount, immune.dealt, immune.get("immune")] != [0, 0, true]:

@@ -10,6 +10,10 @@ extends Control
 ## 不写字，和能选的金色虚线分开）；gap 两张牌中间能插入的缝（拖动层：line 那一条画一条竖的亮线，不写字；rect 是缝隙区，
 ## 判定用、不画）；空字符串是不画的区域，比如原来的卡位：松在那里是放回原处）。区域按先后找，整屏的"用"排在最后。
 ## quiet 为真的区域不写动作名（插入时牌滑开了，这一排卡位上的"替换"之类的已经不对了）。
+## box：框和动作名画在这一块（角色身上的装备那一小块；框往外放 BOX_GROW，不和卡上装备框自己的边重在一起），
+## 判定、压暗挖空还是 rect（整格、整张）；动作名写在它的正下方（不挡装备）。
+## dwell 为真的区域要停够才算（拖动层：拖效果牌到手牌里的目标上，同能插入的缝，delayed）：停够之前判定、发光按它下面的区域
+## （手牌那一排），停够了才是它（DragLayer.opened），这时屏幕上方写它的 caption（已经翻译好的一句）。
 ## 卖出（商店页面，样稿 mockups/shop/drag_sell_*.png）是右下角的一条红色窄条：rect 是写字的范围（安全区里面），
 ## paint 是底色和判定的范围（手机上铺到屏幕边：画出来的地方松手都算），price 是卖出得几金币，写在"卖出"下面。
 
@@ -38,6 +42,8 @@ const SELL := {"fill": Color(0.5, 0.1, 0.09, 0.94), "hot": Color(0.78, 0.16, 0.1
 const SELL_RADIUS := 44.0
 const LABEL_SIZE := 26
 const HOT_LABEL_SIZE := 34
+## 画在装备那一小块上的框往外放多少
+const BOX_GROW := 5.0
 ## 整屏的"用"写的字号
 const USE_LABEL_SIZE := 44
 ## 大图、点选目标的提示离安全区的边多远
@@ -78,10 +84,15 @@ func _add_dim_and_marks() -> void:
 	add_child(_marks)
 
 
-## p 所在的区域（按先后找；有底色范围 paint 的按它判定）；skip_gaps 为真时不算能插入的缝。不在任何区域上是空字典
-func zone_at(p: Vector2, skip_gaps := false) -> Dictionary:
+## 要停够才算的区域：能插入的缝、dwell 的（拖效果牌到手牌里的目标上）
+static func delayed(zone: Dictionary) -> bool:
+	return zone.get("style", "") == "gap" or zone.get("dwell", false)
+
+
+## p 所在的区域（按先后找；有底色范围 paint 的按它判定）；skip_delayed 为真时不算要停够才算的区域（delayed）。不在任何区域上是空字典
+func zone_at(p: Vector2, skip_delayed := false) -> Dictionary:
 	for zone in zones:
-		if skip_gaps and zone["style"] == "gap":
+		if skip_delayed and delayed(zone):
 			continue
 		if zone.get("paint", zone.rect).has_point(p):
 			return zone
@@ -91,8 +102,9 @@ func zone_at(p: Vector2, skip_gaps := false) -> Dictionary:
 ## 压暗的一层挖掉画出来的区域
 func _update_dim() -> void:
 	var holes := PackedVector4Array()
+	# dwell 的（手牌里的目标）在手牌那一排里面，那一排已经挖空了，不占个数
 	for zone in zones:
-		if not zone["style"] in ["", "use", "use_off", "gap"] and holes.size() < MAX_HOLES:
+		if not zone["style"] in ["", "use", "use_off", "gap"] and not zone.get("dwell", false) and holes.size() < MAX_HOLES:
 			var rect: Rect2 = zone.get("paint", zone.rect)
 			holes.append(Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
 	_dim.material.set_shader_parameter("size", size)
@@ -119,7 +131,7 @@ func _draw_zones() -> void:
 			continue
 		var style: Dictionary = STYLES[zone["style"]]
 		var on: bool = zone == hot
-		var rect: Rect2 = zone.rect
+		var rect: Rect2 = zone.box.grow(BOX_GROW) if zone.has("box") else zone.rect
 		# 外发光只在框外（draw_center 为假时 StyleBoxFlat 不在框里面画阴影），再画底色
 		var glow := StyleBoxFlat.new()
 		glow.draw_center = false
@@ -149,14 +161,19 @@ func _draw_zones() -> void:
 		var font_size := HOT_LABEL_SIZE if on else LABEL_SIZE
 		var pad := Vector2(26, 8) if on else Vector2(18, 6)
 		var width := UiStyle.SERIF_TITLE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		# 卡位窄时字缩小，动作名不出卡位
-		var room := rect.size.x - 16 - pad.x * 2
+		# 卡位窄时字缩小，动作名不出卡位（画在装备那一小块的，不出整格、整张）
+		var room: float = zone.rect.size.x - 16 - pad.x * 2
 		if width > room:
 			font_size = maxi(14, floori(font_size * room / width))
 			width = UiStyle.SERIF_TITLE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var pill := Vector2(width + pad.x * 2, font_size * 1.25 + pad.y * 2)
 		var center := Vector2(rect.end.x - 26 - pill.x / 2, rect.get_center().y)
-		if zone["style"] == "slot":
+		if zone.has("box"):
+			# 装备那一小块的正下方、对着它的中间，不出整格、整张
+			var half := pill / 2
+			center = Vector2(clampf(rect.get_center().x, zone.rect.position.x + 4 + half.x, zone.rect.end.x - 4 - half.x),
+				minf(rect.end.y + 4 + half.y, zone.rect.end.y - 4 - half.y))
+		elif zone["style"] == "slot":
 			# 卡位中间偏下（盖住技能那几行，不挡卡图和卡名）；空卡位写在位置号下面，不压住数字
 			var y := rect.position.y + rect.size.y * 0.62
 			if zone.get("empty", false):

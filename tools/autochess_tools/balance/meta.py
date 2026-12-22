@@ -204,7 +204,9 @@ class Meta:
         return len(new)
 
     def solve(self) -> None:
-        self.mix = equilibrium(self.payoff)
+        """求均衡分布；库没变（上次求过之后没有加进新阵容）时不重算。"""
+        if len(self.mix) != len(self.pool):
+            self.mix = equilibrium(self.payoff)
 
     def opponents(self, mass: float = 0.995, cap: int = 600) -> tuple[list[Lineup], np.ndarray]:
         """均衡分布里权重最大的那些阵容（占到 mass 为止，最多 cap 套），权重重新归一。
@@ -257,7 +259,10 @@ class Meta:
             found, value = self.climb(starts, [-1] * len(starts), steps, mutations)
             order = np.argsort(-value)
             top = float(value[order[0]])
-            good = [found[i] for i in order if value[i] > 0.5 + 1e-9][:40]
+            # 先去掉重复的和库里已有的，再取前 40 套（几个起点常爬到同一套，不去重时一轮加不满）
+            known = set(self.pool)
+            fresh = dict.fromkeys(found[i] for i in order if value[i] > 0.5 + 1e-9 and found[i] not in known)
+            good = list(fresh)[:40]
             added = self.add(good)
             log(
                 f"  第 {r + 1} 轮：均衡里 {len(opponents)} 套，最强回应 {top:.3f}，加入 {added} 套，库 {len(self.pool)}"

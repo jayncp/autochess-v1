@@ -13,8 +13,8 @@ extends "res://tests/page_harness.gd"
 ## 开局的种子：点"开始"、"再来一局"开的一局由它定（商店、天赋、事件、卡包每次一样，不看运气）
 const SEED := 1
 ## 弱的打得过（士兵），强的打不过（三个二郎神）
-const WEAK := {"code": "soldier", "rating": -1.0, "kind": "built", "pack": "beast_low", "gold": 0, "strong": false, "view": "all"}
-const STRONG := {"code": "erlang / erlang / erlang", "rating": 3.0, "kind": "meta", "pack": "star_3", "gold": 4, "strong": true, "view": "all"}
+const WEAK := {"code": "soldier", "rating": -1.0, "kind": "built", "tier": "weak", "pack": "beast_low", "gold": 0, "view": "all"}
+const STRONG := {"code": "erlang / erlang / erlang", "rating": 3.0, "kind": "meta", "tier": "strong", "pack": "beast_low", "gold": 4, "view": "all"}
 
 var manager: Node
 var page: Control
@@ -91,7 +91,7 @@ func _check_skin_gain() -> void:
 	await _frames(2)
 
 
-## 选难度的一层：三块按先后；中等、困难锁着（暗着、写怎么解锁、点了不选）；简单通关过一次中等就能选，开发模式下都能选；
+## 选难度的一层：三块按先后，各写每回合重打几次；中等、困难锁着（暗着、写怎么解锁、点了不选）；简单通关过一次中等就能选，开发模式下都能选；
 ## 战绩（通关几次 / 开了几局、最远的回合）没打过不写；点一块是选它、这一层关掉
 func _check_difficulty_select() -> void:
 	var saved := FileAccess.get_file_as_string(SaveData.path) if FileAccess.file_exists(SaveData.path) else ""
@@ -112,6 +112,9 @@ func _check_difficulty_select() -> void:
 		_fail("选难度：只有简单能选、中等和困难锁着，心 5、4、3，简单写战绩：%s %s %s %s" % [open_, locks, hearts, stats])
 	if found[2] and found[2].find_child("Views", true, false).get_child_count() != 4:
 		_fail("困难的对手信息：“每个对手随机一种”和三种看法各一行")
+	var retries := found.map(func(t): return t.find_child("Retries", true, false).text if t else "")
+	if retries != [tr("ui.difficulty.retries_any")] + [4, 3].map(func(n): return tr("ui.difficulty.retries") % n):
+		_fail("每档写“每回合重打 N 次”（简单不限、4、3）：%s" % [retries])
 	box.free()
 	SaveData.note_clear("easy")
 	box = DifficultySelect.open(manager)
@@ -234,12 +237,15 @@ func _battle(button: String) -> int:
 	return await _finish_battle(manager, button)
 
 
-## 第 1 回合：主按钮是"选对手"、对手那一行是两个卡包（强的另有金币）；选弱的，按钮变成"开始战斗"；打赢点"继续"：第 2 回合、卡包进手牌
+## 第 1 回合：主按钮是"选对手"、对手那一行是两个对手的奖励（弱的只有卡包；强的卡包盖着"胜"、后面金币）；选弱的，按钮变成"开始战斗"；
+## 打赢点"继续"：第 2 回合、卡包进手牌
 func _check_win() -> void:
 	_set_foes()
-	if page.battle.start_button.text != "ui.adventure.pick" or page.battle.foe_row.get_child_count() != 5 \
-			or page.battle.foe_row.get_child(4).name != "Gold" or page.plaque.run != run:
-		_fail("还没选对手：主按钮应是“选对手”、对手那一行是“赢了给 A 或 B”，强的后面是金币")
+	var row: Array = page.battle.foe_row.get_children().map(func(c): return String(c.name) if c.name == "Gold" else c.get_class())
+	var marks: Array = page.battle.foe_row.get_children().map(func(c): return c.find_child("WinMark", false, false) != null)
+	if page.battle.start_button.text != "ui.adventure.pick" or row != ["TextureRect", "Label", "TextureRect", "Gold"] \
+			or marks != [false, false, true, false] or page.plaque.run != run:
+		_fail("还没选对手：主按钮应是“选对手”、对手那一行是“卡包 或 卡包（盖着胜）金币”，实际 %s %s" % [row, marks])
 	# 没选时点对手那一行等于点"选对手"
 	page.battle.foe_row.pressed.emit()
 	await _frames(1)
@@ -402,8 +408,10 @@ func _check_item_drag() -> void:
 	state.blocked.erase("level_up")
 
 
-## 第 2 回合：选强的；输了有三个按钮（调整阵容、重来这回合、继续）；点"调整阵容"：回到开战前（阵容、手牌、金币、商店和开战时一样，
-## 卡牌重新摆），再开战结果相同；点"重来这回合"：回到选定那一刻（之后的操作退回）；再输点"继续 ♥−1"：第 3 回合、生命少 1
+## 第 2 回合：选强的；输了有三个按钮（调整阵容、重来这回合、继续）：简单不限次数，上面不写还能重打几次；"继续"上画生命 −1、金币 +7；
+## 强的没赢，卡包灰掉、划掉。点"调整阵容"：回到开战前（阵容、手牌、金币、商店和开战时一样，卡牌重新摆），再开战结果相同；
+## 点"重来这回合"：回到选定那一刻（之后的操作退回）；换成有次数的（3 次）：上面写还能重打几次，用完了两种重来灰着，
+## 那一句换成"这一回合的次数用完了"，点"继续"：第 3 回合、生命少 1
 func _check_retry_and_continue() -> void:
 	_set_foes()
 	await _pick(1)
@@ -415,11 +423,111 @@ func _check_retry_and_continue() -> void:
 	var winner := await _battle("Rewind")
 	run = AdventureRun.current
 	page = manager.current_scene
-	if winner != 1 or JSON.stringify(run.to_dict()) != at_battle or page.board.hand_node.player_hand.size() != state.hand.size():
+	if winner != 1 or JSON.stringify(run.to_dict()) != _used(at_battle, 1) or page.board.hand_node.player_hand.size() != state.hand.size():
 		_fail("输了调整阵容应回到开战前那一刻、卡牌按新的状态摆")
-	if run.picked != 1 or page.battle.start_button.text != "ui.battle.start" or JSON.stringify(run.snapshot) != at_pick:
-		_fail("调整阵容之后还是选定的那个对手，存档点不动")
-	var buttons: Array = []
+	if run.picked != 1 or page.battle.start_button.text != "ui.battle.start" or JSON.stringify(run.snapshot) != _used(at_pick, 1):
+		_fail("调整阵容之后还是选定的那个对手，存档点只记上用掉的次数")
+	var ending := await _ending()
+	var buttons: Array = ending.buttons.map(func(b): return String(b.name))
+	if ending.winner != winner or buttons != ["Rewind", "Retry", "Continue"] or ending.buttons.any(func(b): return b.disabled):
+		_fail("调整阵容之后再开战结果应相同，按钮是调整阵容、重来这回合、继续，都能按，实际 %s" % [buttons])
+	var paid: bool = ending.buttons.size() == 3 and ending.buttons[2].find_child("Gold", true, false) != null
+	if ending.hint != "" or not paid or not ending.reward or not ending.lost:
+		_fail("简单不限次数：上面不写还能重打几次；“继续”上画金币；强的没赢，卡包灰掉、划掉：%s %s %s %s" % [ending.hint, paid, ending.reward, ending.lost])
+	ending.buttons[1].pressed.emit()
+	await _frames(4)
+	run = AdventureRun.current
+	page = manager.current_scene
+	if winner != 1 or JSON.stringify(run.to_dict()) != _used(at_pick, 2) or page.board.hand_node.player_hand.size() != state.hand.size():
+		_fail("输了重来应回到选定对手那一刻、卡牌按新的状态摆")
+	if run.picked != 1 or page.battle.start_button.text != "ui.battle.start":
+		_fail("重来之后还是选定的那个对手")
+	# 有次数的难度（这里 3 次）
+	run.config.adventure.retries = 3
+	ending = await _ending()
+	if ending.hint != tr("ui.adventure.retries_left") % 1:
+		_fail("用了两次、一共 3 次：按钮上面应写“还能重打 1 次”，实际 %s" % ending.hint)
+	ending.buttons[0].pressed.emit()
+	await _frames(4)
+	run = AdventureRun.current
+	page = manager.current_scene
+	var life := state.life
+	ending = await _ending()
+	var spent: Array = ending.buttons.map(func(b): return [String(b.name), b.disabled])
+	if spent != [["Rewind", true], ["Retry", true], ["Continue", false]] or ending.hint != tr("ui.adventure.retries_out"):
+		_fail("次数用完了再输：两种重来灰着，只能继续，上面写“这一回合的次数用完了”，实际 %s %s" % [spent, ending.hint])
+	run.config.adventure.retries = null
+	ending.buttons[2].pressed.emit()
+	await _frames(4)
+	run = AdventureRun.current
+	page = manager.current_scene
+	if state.turn != 3 or state.life != life - 1 or run.results != ["win", "loss"] or page.plaque.run.player.life != state.life:
+		_fail("输了继续应进入第 3 回合、生命少 1，实际第 %d 回合、生命 %d" % [state.turn, state.life])
+
+
+## 最后一个回合只有一个首领：对手那一行是"首领"的小牌子、"胜"和通关的王冠，选对手的一层只有一排（"首领"）；
+## 首领打不过（换成三个二郎神）时：两种重来、"再战"（画生命 −1、金币 +7）、"结束这一局"；点再战：扣 1 点生命、给 7 金币、次数回满、
+## 回到选定对手那一刻；只剩 1 点生命时没有再战（点重来这回合回去）
+func _check_boss() -> void:
+	page.refresh()
+	await _frames(1)
+	var boss: Dictionary = run.foes[0]
+	var row_badges: Array = page.battle.foe_row.find_children("*", "TierBadge", true, false)
+	var row_text: Array = row_badges[0].find_children("*", "Label", true, false).map(func(l): return l.text) if row_badges else []
+	if run.foes.size() != 1 or AdventureRun.foe_kind(boss) != "boss" or row_text != ["ui.adventure.tier_boss"] \
+			or page.battle.foe_row.get_child_count() != 2 or page.battle.foe_row.get_child(1).find_child("WinMark", false, false) == null:
+		_fail("最后一个回合只有一个首领，对手那一行是“首领”的小牌子、“胜”和王冠：%s %s" % [run.foes.size(), row_text])
+	var layer: PickLayer = page.open_pick()
+	await _frames(1)
+	if layer._rows.size() != 1 or layer.find_child("Pick0", true, false) == null or layer.find_child("Pick1", true, false) != null:
+		_fail("选对手的一层只有首领一排")
+	layer.close()
+	await _frames(1)
+	boss.code = STRONG.code
+	boss.view = "all"
+	run._save()
+	_field(["soldier"])
+	await _pick(0)
+	run.retries_used = 1
+	var life := state.life
+	var gold := state.gold
+	var at_pick: Dictionary = run.to_dict()
+	var ending := await _ending()
+	var names: Array = ending.buttons.map(func(b): return String(b.name))
+	var paid: bool = ending.buttons.size() == 4 and ending.buttons[2].find_child("Gold", true, false) != null
+	if ending.winner != 1 or names != ["Rewind", "Retry", "Rematch", "End"] or ending.hint != "" or not paid or ending.reward:
+		_fail("首领打输了：两种重来（简单不写次数）、再战（画金币）、结束这一局，没有卡包，实际 %s %s %s" % [names, ending.hint, paid])
+	if ending.buttons.size() == 4:
+		ending.buttons[2].pressed.emit()
+	await _frames(4)
+	run = AdventureRun.current
+	page = manager.current_scene
+	at_pick.player.life = life - 1
+	at_pick.player.gold = gold + 7
+	at_pick.retries_used = 0
+	if JSON.stringify(run.to_dict()) != JSON.stringify(at_pick) or JSON.stringify(run.snapshot) != JSON.stringify(at_pick) \
+			or page.battle.start_button.text != "ui.battle.start" or page.plaque.run.player.life != life - 1:
+		_fail("再战：扣 1 点生命、给 7 金币、次数回满，回到选定对手那一刻（存档），实际生命 %d、金币 %d、用了 %d 次" % [state.life, state.gold, run.retries_used])
+	state.life = 1
+	ending = await _ending()
+	names = ending.buttons.map(func(b): return String(b.name))
+	if names != ["Rewind", "Retry", "End"]:
+		_fail("只剩 1 点生命时没有再战，实际 %s" % [names])
+	if names.has("Retry"):
+		ending.buttons[1].pressed.emit()
+	await _frames(4)
+	run = AdventureRun.current
+	page = manager.current_scene
+
+
+## 存档的内容（JSON 的文字）换上用掉的重来次数 n
+func _used(text: String, n: int) -> String:
+	return text.replace("\"retries_used\":0", "\"retries_used\":%d" % n)
+
+
+## 开战（这一页的主按钮是"开始战斗"），跳到结束：{winner, buttons: 结束时的按钮, hint: 两种重来上面的那一句（没有是 ""），
+## reward: 原因后面有没有卡包, lost: 卡包灰掉、划掉了没有, gold: 卡包后面有没有金币}
+func _ending() -> Dictionary:
 	page._on_start_pressed()
 	await _frames(2)
 	var battle_manager: Node = manager.get_node("main/battle_manager")
@@ -428,24 +536,10 @@ func _check_retry_and_continue() -> void:
 	battle_manager._on_skip_button_pressed()
 	while battle_manager.winner == 0:
 		await runner.process_frame
-	buttons = manager.get_node("main")._buttons.get_children().map(func(b): return String(b.name))
-	if battle_manager.winner != winner or buttons != ["Rewind", "Retry", "Continue"]:
-		_fail("调整阵容之后再开战结果应相同，按钮是调整阵容、重来这回合、继续，实际 %s" % [buttons])
-	var found: Node = manager.get_node("main")._buttons.find_child("Retry", false, false)
-	found.pressed.emit()
-	await _frames(4)
-	run = AdventureRun.current
-	page = manager.current_scene
-	if winner != 1 or JSON.stringify(run.to_dict()) != at_pick or page.board.hand_node.player_hand.size() != state.hand.size():
-		_fail("输了重来应回到选定对手那一刻、卡牌按新的状态摆")
-	if run.picked != 1 or page.battle.start_button.text != "ui.battle.start":
-		_fail("重来之后还是选定的那个对手")
-	var life := state.life
-	await _battle("Continue")
-	run = AdventureRun.current
-	page = manager.current_scene
-	if state.turn != 3 or state.life != life - 1 or run.results != ["win", "loss"] or page.plaque.run.player.life != state.life:
-		_fail("输了继续应进入第 3 回合、生命少 1，实际第 %d 回合、生命 %d" % [state.turn, state.life])
+	var ui: Node = manager.get_node("main")
+	var hint: Label = ui._buttons.find_child("Hint", true, false)
+	return {"winner": battle_manager.winner, "buttons": ui.ending_buttons(), "hint": hint.text if hint else "", "reward": ui._reward.visible,
+		"lost": ui._reward.get_meta("lost", false), "gold": ui._gold.visible}
 
 
 ## 一块"天赋"（名字 Talents）里的徽章（座和额外的天赋；概况里"额外"那一行不算）：每个的天赋 id（座是空的）
@@ -863,14 +957,15 @@ func _check_event() -> void:
 	await _frames(2)
 	if state.event_offer() or state.event_log[-1].end != "skip":
 		_fail("放弃了：事件没了，记成 skip")
-	# 精英的回合（这里直接换对手）：对手那一行是"精英"的牌子、"赢了给"和精英的图标；选对手的那一层只有一排
+	# 精英的回合（这里直接换对手）：对手那一行是"精英"的牌子、"胜"和精英的图标；选对手的那一层只有一排
 	var foes := run.foes.duplicate(true)
 	run.foes = [STRONG.duplicate()]
-	run.foes[0].merge({"pack": "", "elite": "elite"}, true)
+	run.foes[0].merge({"tier": "elite", "pack": "", "gold": 0, "elite": "elite"}, true)
 	page.refresh()
 	var labels: Array = page.battle.foe_row.find_children("*", "Label", true, false).map(func(l): return l.text)
-	if page.battle.foe_row.get_child_count() != 3 or not "ui.adventure.tier_elite" in labels:
-		_fail("精英的回合：对手那一行应是“精英”的牌子、“赢了给”和精英的图标，实际 %s" % [labels])
+	if page.battle.foe_row.get_child_count() != 2 or not "ui.adventure.tier_elite" in labels \
+			or page.battle.foe_row.get_child(1).find_child("WinMark", false, false) == null:
+		_fail("精英的回合：对手那一行应是“精英”的牌子、“胜”和精英的图标，实际 %s" % [labels])
 	page.battle.foe_row.pressed.emit()
 	await _frames(1)
 	var layers := page.find_children("*", "PickLayer", true, false)
@@ -1006,7 +1101,8 @@ func _check_bonus() -> void:
 			_fail("点附加的那一行应展开“附加”的说明")
 	for detail in details:
 		detail.free()
-	await _pick(0)
+	if run.picked < 0:
+		await _pick(0)
 	page._on_start_pressed()
 	await _frames(2)
 	var battle_manager: Node = manager.get_node_or_null("main/battle_manager")
@@ -1015,7 +1111,8 @@ func _check_bonus() -> void:
 		_fail("战斗页面上的牌应带着标签，开战时的战斗力是加过的 %d" % expected.strength)
 
 
-## 结算页"再来一局"：新的一局；打到最后一个回合赢了 → 通关的结算页（钻石那一行：是 0 的项不画，合计加进进度存档）；"主菜单"回主菜单
+## 结算页"再来一局"：新的一局；跳到最后一个回合（首领，_check_boss）赢了 → 通关的结算页（钻石那一行：是 0 的项不画，合计加进进度存档）；
+## "主菜单"回主菜单
 func _check_clear() -> void:
 	var summary = manager.current_scene
 	if not summary is RunSummary:
@@ -1034,7 +1131,9 @@ func _check_clear() -> void:
 	state.turn = run.rounds() - 1
 	run._start_round()
 	state.pending_talents.clear()
-	_set_foes()
+	await _check_boss()
+	run.foes[0].code = WEAK.code
+	run._save()
 	_field(["erlang"])
 	await _check_bonus()
 	await _finish_battle(manager, "Continue")
@@ -1043,13 +1142,13 @@ func _check_clear() -> void:
 	if not summary is RunSummary or summary.info.end != "clear" or summary.info.turn != run.rounds():
 		_fail("打赢最后一个回合应进通关的结算页")
 		return
-	# 钻石：跳到最后一个回合打赢弱的，只有通关的 3 个（简单）
+	# 钻石：跳到最后一个回合打赢首领，强对手 1 个、通关 3 个（简单），没有进度的
 	var row: Node = summary.find_child("Diamonds", true, false)
 	var parts: Array = ["progress", "strong", "clear"].filter(func(k): return row and row.find_child("Diamond_" + k, true, false) != null)
 	var total: Label = row.find_child("DiamondTotal", true, false).find_child("Amount", true, false) if row else null
 	var got := [summary.info.diamonds, parts, total.text if total else "", SaveData.diamonds() - gems]
-	if got != [{"progress": 0, "strong": 0, "clear": 3}, ["clear"], "+3", 3]:
-		_fail("通关的结算页：钻石应只有通关 3 个、只画这一项、合计 +3、加进进度存档，实际 %s" % [got])
+	if got != [{"progress": 0, "strong": 1, "clear": 3}, ["strong", "clear"], "+4", 4]:
+		_fail("通关的结算页：钻石应是首领 1 个、通关 3 个、只画这两项、合计 +4、加进进度存档，实际 %s" % [got])
 	# 第一次通关简单：发九天玄凤-国风墨韵（不自动换上），结算页先弹获得皮肤的提示；关掉接着看结算页
 	var gains: Array = summary.find_children("*", "SkinGain", true, false)
 	var expected: Array = ["phoenix.ink"] if first_clear else []

@@ -27,6 +27,12 @@ ui.welcome.title,欢迎来到魔法队列
 ui.welcome.close,关闭
 ui.welcome.never,不再弹出
 ui.welcome.text,第一次玩，先去[b]单人模式 → 闯关[/b]，把十关[b]教学关[/b]从头打一遍：每一关讲一点规则，打完就会了。\n然后去[b]单人模式 → 冒险[/b]：从第 1 回合打起，买牌、摆阵、选天赋，一直打到通关。\n冒险打到一定进度、教学关第一次通关都给[b]钻石[/b]。在[b]图鉴[/b]里用钻石换卡牌的皮肤，通关也会送皮肤。\n这段话以后可以在[b]设置[/b]里再看。\n水友群号：[b]1013044587[/b]，验证问题：魔法队列
+ui.update_notes.title,更新公告
+ui.update_notes.kind_adventure,冒险
+ui.update_notes.kind_cards,卡牌
+ui.update_notes.kind_ui,界面
+ui.update_notes.kind_fixes,修复
+ui.update_notes.kind_other,其他
 ui.game_menu.title,菜单
 ui.game_menu.continue,继续
 ui.game_menu.lineup_code,阵容码
@@ -54,6 +60,7 @@ ui.drop.evolve,进化
 ui.drop.reroll,重铸
 ui.drop.swap_card,置换
 ui.drop.apply,使用
+ui.drop.use_on,对 {target} 使用 {item}
 ui.pick.target,选一个目标
 ui.pick.second,再选一张同星级的
 ui.pick.choose,选这张
@@ -255,13 +262,15 @@ ui.adventure.extra,额外
 ui.adventure.extra_from,来自
 ui.adventure.extra_from_talent,第 %d 回合的天赋
 ui.adventure.extra_from_debug,调试
-ui.adventure.mark_final,最终对手
+ui.adventure.mark_final,首领
 ui.adventure.mark_finale,收尾
 ui.adventure.tier_normal,普通
 ui.adventure.tier_strong,强敌
 ui.adventure.tier_elite,精英
+ui.adventure.tier_boss,首领
+ui.adventure.boss_desc,最后一战
 ui.adventure.elite_reward,精英的奖励
-ui.adventure.win_gives,赢了给
+ui.adventure.win_mark,胜
 ui.adventure.or,或
 ui.adventure.pick,选对手
 ui.adventure.save_quit,保存并退出
@@ -300,6 +309,7 @@ ui.event.chosen,选过的事件
 ui.event.skipped,（放弃）
 ui.event.next,下一个事件会摆出：%s
 ui.event.fx.card,%s★ %s
+ui.event.fx.by_level,按等级的%s
 ui.event.fx.character,角色
 ui.event.fx.equipment,装备
 ui.event.fx.gold,%d 金币
@@ -318,6 +328,9 @@ ui.adventure.rewind,调整阵容
 ui.adventure.rewind_note,回到开战前
 ui.adventure.retry,重来这回合
 ui.adventure.retry_note,回到选定对手时
+ui.adventure.retries_left,还能重打 %d 次
+ui.adventure.retries_out,这一回合的次数用完了
+ui.adventure.rematch,再战
 ui.adventure.end,结束这一局
 ui.adventure.end_title,结束这一局？
 ui.adventure.win,赢
@@ -359,6 +372,8 @@ ui.difficulty.view_order,顺序未知
 ui.difficulty.random_view,每个对手随机一种：
 ui.difficulty.stronger_medium,对手稍强
 ui.difficulty.stronger_hard,对手更强
+ui.difficulty.retries,每回合重打 %d 次
+ui.difficulty.retries_any,重打不限次数
 ui.difficulty.cleared,通关 %d / %d 局
 ui.difficulty.best,最远第 %d 回合
 ui.difficulty.locked,通关%s后解锁
