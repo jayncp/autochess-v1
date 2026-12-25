@@ -57,7 +57,7 @@
 
 | 文档 | 内容 |
 |---|---|
-| [plans/archive/](plans/archive/) | 做完的计划和执行记录（41 份），每份对应哪个阶段见 `PROCESS.md` 的表 |
+| [plans/archive/](plans/archive/) | 做完的计划和执行记录（42 份），每份对应哪个阶段见 `PROCESS.md` 的表 |
 | [design/balance-report-*](design/) | 数值校正的模拟报告；`2026-11-22` 是收尾版的全阶段结果（`.html` 是趋势图） |
 | [design/lobby-report-2026-11-29.md](design/lobby-report-2026-11-29.md) | 整局模拟定版那一轮的报告 |
 | [design/economy-report-2026-11-29.md](design/economy-report-2026-11-29.md) | 经济系统的估算：均衡阵容的价格和成型回合（`.html` 是图表；`2026-11-25` 是定商店格子数和升级经验时的那一版） |
