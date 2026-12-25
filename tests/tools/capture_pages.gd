@@ -4,7 +4,7 @@ extends "res://tests/page_harness.gd"
 ## 图鉴（book*、detail_*，皮肤分区和细看里的皮肤 book_skins*、detail_skin_*）、关卡选择（levels*）、
 ## 闯关布阵（level*，齿轮菜单 level_menu 和阵容码 level_lineup_code）、科研模式（sandbox*）、
 ## 战斗（battle_*：完整卡、紧凑卡的开战前、战斗中、结束时，齿轮菜单 battle_menu；settings_overlay）；设置（settings、从设置里再看的
-## settings_welcome、settings_clear）；
+## settings_welcome、settings_clear，音效静音的 settings_muted）；
 ## 教学关（tut_*：开场的框、布阵页、输了的按钮 tut_loss、通关的"+1"和按钮、有锁的和都通关的关卡选择、第十关的获得皮肤）。
 
 
@@ -375,6 +375,9 @@ func settings(manager: Node) -> void:
 	manager.get_node("MenuScene")._on_settings_pressed()
 	await _frames(5)
 	await runner.shot("settings")
+	manager.current_scene.set_sound_on("sfx", false)
+	await runner.shot("settings_muted")
+	manager.current_scene.set_sound_on("sfx", true)
 	var welcome: WelcomeDialog = manager.current_scene.open_welcome()
 	await _frames(5)
 	await runner.shot("settings_welcome")

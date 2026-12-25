@@ -2,6 +2,7 @@ extends Node
 ## 场景切换：主菜单 → 单人模式的选择框（选难度 → 冒险的备战页面、闯关的关卡选择 → 布阵、对局记录）/ 科研模式 / 图鉴 / 设置。
 ## 启动时读设置和进度存档，按条件补发皮肤（先通关、后有皮肤的也拿得到），进主菜单时弹首次打开的对话框和读存档的通知（一次启动只一次）。
 ## Esc 和手机的返回手势也在这里（back）。
+## 音乐在这里换：战斗页面放战斗的，别处放平时的（Audio.music 和正在放的一样时不动，所以回放不断）。
 ## 开战时战斗场景盖在当前场景上面，当前场景隐藏并停用（停用后它的卡牌不参与物理拾取），战斗结束后回到它。
 
 const MENU := preload("res://scenes/menu/menu.tscn")
@@ -19,6 +20,7 @@ var current_scene = null
 
 func _ready() -> void:
 	GameSettings.load()
+	Audio.apply_settings()
 	SaveData.load()
 	SkinDB.grant()
 	load_menu_scene()
@@ -57,6 +59,7 @@ func back(gesture := false) -> void:
 
 ## 回主菜单；solo 为真时打开单人模式的选择框（从闯关、对局记录返回时）
 func load_menu_scene(solo := false) -> void:
+	Audio.music("calm")
 	if has_node("main"):
 		get_node("main").queue_free()
 	if current_scene:
@@ -113,6 +116,7 @@ func _play_from(path: String, index: int, redo: bool) -> void:
 
 ## 换成新场景：去掉主菜单或当前场景
 func _switch(scene: Node) -> void:
+	Audio.music("calm")
 	if has_node("MenuScene"):
 		get_node("MenuScene").queue_free()
 	if current_scene:
@@ -213,6 +217,7 @@ func _on_to_settings() -> void:
 ## 战斗页面里点了"回放"：重开一个战斗页面（选项由它给），当前场景照样藏着，不知道回放过。
 ## 结束时弹的获得皮肤的提示（闯关）里点了"去图鉴看看"：关掉战斗，去图鉴看这张皮肤
 func _on_start_battle(options: Dictionary) -> void:
+	Audio.music("battle")
 	var battle := BATTLE.instantiate()
 	battle.options = options
 	battle.get_node("battle_manager").back_to_last_scene.connect(_on_back_to_last_scene)
@@ -231,6 +236,7 @@ func _on_start_battle(options: Dictionary) -> void:
 
 
 func _on_back_to_last_scene() -> void:
+	Audio.music("calm")
 	get_node("main").queue_free()
 	current_scene.visible = true
 	current_scene.process_mode = Node.PROCESS_MODE_INHERIT

@@ -90,6 +90,7 @@ var _base := {}  # uid -> 当前基础技能（集结的光点从带集结值的
 var _specials := {}  # uid -> 当前特殊技能（庇护会被消耗，也会获得）
 var _special_sources := {}  # uid -> 特殊技能来自哪张卡（描述型效果的飘字用它的名字）
 var _tweens: Array[Tween] = []
+var _cues: Array[int] = []  # 排着的音效，跳过、离开时去掉还没放的
 
 
 #==============================================
@@ -101,6 +102,10 @@ func _ready() -> void:
 	_fx.shake_targets = [$"../cards", _badges, _fx]
 	show_battle_speed()
 	load_player_deck()
+
+
+func _exit_tree() -> void:
+	Audio.cancel(_cues)
 
 
 ## 按界面的布局摆卡（界面大小变化时也调用）：卡牌缩放、每个位置
@@ -164,6 +169,7 @@ func cycle_battle_speed():
 func _on_skip_button_pressed() -> void:
 	if is_pre_battle and winner == 0 and not have_been_skipped:
 		have_been_skipped = true
+		Audio.cancel(_cues)
 		show_final_state()
 
 ### "开始战斗"按钮：开始播放；结束后变成"返回"
@@ -182,6 +188,8 @@ func _on_start_battle_pressed_battle() -> void:
 ## 显示胜负（闯关的通关、冒险的结算由开战的一方给的 options.ending 管）
 func show_winner():
 	_ui.show_result(winner, _result_text())
+	var sound := SoundRules.result(winner)
+	Audio.play(sound[0], 0, sound[1])
 
 
 ## 结束的原因（我方是下面一排）：谁全部阵亡、另一方幸存几人；平局是同时全灭或连续无人阵亡
@@ -391,6 +399,7 @@ func play_special(e: Dictionary) -> Array:
 		await _play_effect(e)
 		return []
 	if e.skill == "wealth":
+		_sound("wealth", PACE.fly_self)
 		for f in e.effects:
 			var source = _cards[f.source]
 			_light_special(source)
@@ -399,6 +408,7 @@ func play_special(e: Dictionary) -> Array:
 		await wait(PACE.fly_self + _read())
 		return []
 	if e.skill == "bless":
+		_sound("bless", PACE.awaken)
 		for f in e.effects:
 			var source = _cards[f.source]
 			_badge(source, FloatBadge.keyword(e.skill))
@@ -409,6 +419,8 @@ func play_special(e: Dictionary) -> Array:
 		await wait(PACE.awaken + _read())
 		return []
 	var woken := []
+	# 光出发时开始放（不对最响的一下）
+	_sound("awaken", PACE.awaken * 0.15 + Audio.lead("awaken") * battle_speed)
 	for f in e.effects:
 		var source = _cards[f.source]
 		_badge(source, FloatBadge.keyword(e.skill))
@@ -427,6 +439,9 @@ func play_special(e: Dictionary) -> Array:
 ## 描述型特殊技能：来源卡的特殊技能栏亮起、弹卡名（一张卡弹一次），白线连到作用对象（复制是从被复制的卡连过来）；
 ## 作用对象上：获得弹词条或技能，技能方块和特殊技能栏更新（和开战时不同的标紫）；加战斗力弹卡名和数值；伤害弹卡名和扣的数值
 func _play_effect(e: Dictionary) -> void:
+	for kind in ["grant", "copy", "clear", "raise"]:
+		if e.effects.any(func(f): return f.kind == kind):
+			_sound(kind, PACE.awaken)
 	var named := {}
 	for f in e.effects:
 		var source: String = f.by if f.kind == "damage" else f.source
@@ -503,7 +518,9 @@ func play_beat(e: Dictionary) -> void:
 	var casters := _cards_of(e.actors)
 	var fly := _fly_time(skill, casters)
 	light_skill(casters, skill)
-	await wait(PACE.cast * (0.6 if _quick else 1.0))
+	var cast: float = PACE.cast * (0.6 if _quick else 1.0)
+	_beat_sounds(e, cast, fly)
+	await wait(cast)
 	if have_been_skipped:
 		return
 	var color: Color = FloatBadge.SKILL_COLORS[skill]
@@ -583,6 +600,18 @@ func play_beat(e: Dictionary) -> void:
 	_settle_strengths(e)
 
 
+## 一拍的声音：狂暴、集结、支援对在落到身上的时刻，振奋、腐蚀、湮灭对在发出去的时刻（"推出去""抛过去"的声音跟着飞）；
+## 多一次的每一下各放一次，一次比一次高。方块亮起时就排上，提前量才够
+func _beat_sounds(e: Dictionary, cast: float, fly: float) -> void:
+	var land := fly if e.skill in ["rage", "rally", "support"] else 0.0
+	var times := {}
+	for f in e.effects:
+		times[int(f.get("again", 0))] = true
+	for again in times:
+		var sound := SoundRules.beat(e.skill, again)
+		_sound(sound[0], cast + again * PACE.again + land, sound[1])
+
+
 ## 一拍结束时，受影响的卡的战斗力按日志对一次（这一拍里每张卡最后记的数）：
 ## 动画按先后落下，和日志的先后不一定相同（先受伤再加战斗力时，加的那一下先落下），写到最后可能停在前面的数上
 func _settle_strengths(e: Dictionary) -> void:
@@ -614,6 +643,8 @@ func play_clash(e: Dictionary, unit_cards: Array) -> void:
 		elif hit.get("immune", false):
 			_badge(unit_cards[k], FloatBadge.keyword("immune_lethal"))
 			_light_special(unit_cards[k])
+	for id in SoundRules.clash(e.effects):
+		_sound(id, PACE.clash_lunge)
 	_pose(unit_cards, OFF.clash, 1.0, PACE.clash_lunge, Tween.TRANS_QUAD, Tween.EASE_IN)
 	await wait(PACE.clash_lunge)
 	if have_been_skipped:
@@ -635,6 +666,8 @@ func play_clash(e: Dictionary, unit_cards: Array) -> void:
 func play_assist(events: Array) -> void:
 	var sword := PACE.sword if _detail() == 2 else 0.0
 	for k in events.size():
+		# 斩到的时刻同 _assist_later：向前一顿 0.12 秒，光剑飞到 85% 时斩下
+		_sound("assist", k * PACE.assist_gap + maxf(0.12, sword * 0.85))
 		for f in events[k].effects:
 			_assist_later(f, k * PACE.assist_gap, sword)
 	await wait((events.size() - 1) * PACE.assist_gap + sword + PACE.read)
@@ -655,6 +688,7 @@ func _assist_later(f: Dictionary, delay: float, sword: float) -> void:
 
 ## 反噬：持有者特殊技能栏亮起、炸开一圈尖刺，随后受到伤害
 func play_backlash(e: Dictionary) -> void:
+	_sound("backlash", 0.12)
 	for f in e.effects:
 		var card = _cards[f.unit]
 		_light_special(card)
@@ -667,6 +701,7 @@ func play_backlash(e: Dictionary) -> void:
 func play_death(uids: Array) -> void:
 	if have_been_skipped:
 		return
+	_sound("death", PACE.death_grey)
 	for uid in uids:
 		var card = _cards[uid]
 		player_battle_fields[_side(card)].erase(card)
@@ -747,6 +782,10 @@ func _land(f: Dictionary, delay: float) -> void:
 ## 先弹词条再弹数值的等待是 _defend_time
 func _damage(f: Dictionary) -> void:
 	var card = _cards[f.unit]
+	# 对撞的那一下在 play_clash 里放（和交战一起，最多两个）
+	var outcome := SoundRules.hit(f)
+	if outcome and f.source != "clash":
+		_sound(outcome)
 	if f.get("immune", false) and f.source != "clash":
 		# 致命伤害打在免疫致命的单位上：0 点，只弹"免疫致命"（对撞的免疫致命在 play_clash 里弹，伤害照常）
 		_badge(card, FloatBadge.keyword("immune_lethal"))
@@ -791,6 +830,8 @@ func _damage(f: Dictionary) -> void:
 	_badge(card, _damage_badge(f))
 	apply_effect(f)
 	if f.dealt > 0:
+		if f.source in CardDB.DESCRIPTIVE_SPECIALS:
+			_sound("extra_damage")
 		_hurt(card)
 
 
@@ -899,6 +940,14 @@ func _consume_shelter(uid: String) -> void:
 	_specials[uid].shelter -= 1
 	if _specials[uid].shelter <= 0:
 		_specials[uid].erase("shelter")
+
+
+## 放一个战斗里的音效，最响的一下对在 until 秒之后（1 倍速的时间，声音本身不跟着速度变快）；
+## 5×、20× 按 SoundRules.plays 筛，跳过后、测时长时不放
+func _sound(id: String, until := 0.0, pitch := 0) -> void:
+	if measuring or have_been_skipped or not SoundRules.plays(id, _detail()):
+		return
+	_cues.append(Audio.cue(id, until / battle_speed, pitch))
 
 
 ## 弹一个飘字；跳过后、20× 时不弹（建好的飘字直接释放）

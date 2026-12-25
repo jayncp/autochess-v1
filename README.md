@@ -36,6 +36,7 @@ godot --path .
 |---|---|
 | 代码：GDScript、场景与工程配置、工具脚本 | [AGPL-3.0-or-later](LICENSE) |
 | 美术资源（`assets/` 下的图片）、卡牌与关卡数据、文档（`docs/`） | [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt) |
+| 音效和音乐（`assets/audio/`） | 不在 CC BY-SA 4.0 里，出处和各自的授权见 [CREDITS.md](assets/audio/CREDITS.md) |
 | 字体 Noto Sans SC、Noto Serif SC（`assets/fonts/`，按常用字子集化） | [SIL OFL 1.1](assets/fonts/OFL.txt)，© Adobe |
 
 - 卡牌与关卡数据在 `data/`，翻译表在 `i18n/`，都按数据适用 CC BY-SA 4.0。

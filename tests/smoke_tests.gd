@@ -68,6 +68,30 @@ func run_all() -> void:
 		if GameSettings.collapsed_view != "cards" or views.foe.button_pressed:
 			failures.append("[smoke-settings] 收起商店后显示改成更大的牌应立刻保存")
 		settings.set_collapsed_view("foe")
+	# 声音：喇叭静音、恢复，拖滑块，改了立刻生效、立刻保存；音效恢复、松开滑块时放一下点击
+	for which in ["music", "sfx"]:
+		var bus := AudioServer.get_bus_index({"music": "Music", "sfx": "SFX"}[which])
+		var speaker: Button = settings._volumes[which].speaker
+		var slider: HSlider = settings._volumes[which].slider
+		if slider.value != GameSettings.DEFAULT_VOLUMES[which] or AudioServer.is_bus_mute(bus) \
+				or not is_equal_approx(AudioServer.get_bus_volume_linear(bus), Audio.volume(slider.value)):
+			failures.append("[smoke-settings] %s 的音量应是默认的，实际 %s" % [which, slider.value])
+		speaker.pressed.emit()
+		GameSettings.load()
+		if not AudioServer.is_bus_mute(bus) or slider.editable or GameSettings.sound_on[which]:
+			failures.append("[smoke-settings] 点 %s 的喇叭应静音、滑块变灰、立刻保存" % which)
+		_listen()
+		speaker.pressed.emit()
+		_expect_heard(["click"], "点 %s 的喇叭恢复" % which)
+		_listen()
+		slider.drag_started.emit()
+		slider.value = 50
+		slider.drag_ended.emit(true)
+		_expect_heard(["click"] if which == "sfx" else [], "松开 %s 的滑块" % which)
+		GameSettings.load()
+		if AudioServer.is_bus_mute(bus) or not is_equal_approx(AudioServer.get_bus_volume_linear(bus), 0.25) or GameSettings.volumes[which] != 50:
+			failures.append("[smoke-settings] %s 的滑块拖到 50 应是 −12 dB、立刻保存" % which)
+		settings.set_volume(which, GameSettings.DEFAULT_VOLUMES[which])
 	# 开发模式：默认关，切了立刻保存
 	var dev: CheckButton = settings.find_child("DevMode", true, false)
 	if dev == null or dev.button_pressed or GameSettings.dev_mode:
@@ -83,7 +107,10 @@ func run_all() -> void:
 			failures.append("[smoke-settings] 关掉开发模式应立刻保存")
 	_check_corners(settings, settings.get_node("Head/BackButton"), "[smoke-settings] 设置")
 	# 设置里再看首次打开的对话框："不再弹出"记进设置，以后启动不弹
+	_listen()
 	settings.find_child("Welcome", true, false).pressed.emit()
+	if Audio.current != "calm" or Audio.recent.size() != 2 or not "click" in Audio.recent or not "panel_open" in Audio.recent:
+		failures.append("[smoke-settings] 点按钮打开面板应放点击和面板打开，音乐是平时的，实际 %s、%s" % [Audio.recent, Audio.current])
 	var again: Array = settings.find_children("*", "WelcomeDialog", true, false)
 	if again.size() != 1:
 		failures.append("[smoke-welcome] 设置里的“查看”应打开首次打开的对话框")

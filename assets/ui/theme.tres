@@ -25,7 +25,9 @@
 [ext_resource type="Texture2D" path="res://assets/ui/theme/button_primary_disabled.png" id="17_ftr7c"]
 [ext_resource type="Texture2D" path="res://assets/ui/theme/button_primary_hover.png" id="18_cjkfm"]
 [ext_resource type="Texture2D" path="res://assets/ui/theme/button_primary_pressed.png" id="19_ko5j6"]
+[ext_resource type="Texture2D" path="res://assets/ui/theme/slider_grab.png" id="19_y7wg7"]
 [ext_resource type="Texture2D" path="res://assets/ui/theme/button_primary.png" id="20_jof8y"]
+[ext_resource type="Texture2D" path="res://assets/ui/theme/slider_grab_off.png" id="20_pk2vs"]
 [ext_resource type="FontVariation" path="res://assets/fonts/serif_title.tres" id="21_vlrnd"]
 
 [sub_resource type="StyleBoxTexture" id="Button_disabled"]
@@ -386,6 +388,39 @@ corner_radius_top_left = 3
 corner_radius_top_right = 3
 corner_radius_bottom_right = 3
 corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="HSlider_grabber_area"]
+content_margin_left = 2.0
+content_margin_top = 2.0
+content_margin_right = 2.0
+content_margin_bottom = 2.0
+bg_color = Color(1, 0.8509804, 0.5411765, 0.8)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="HSlider_grabber_area_highlight"]
+content_margin_left = 2.0
+content_margin_top = 2.0
+content_margin_right = 2.0
+content_margin_bottom = 2.0
+bg_color = Color(1, 0.8509804, 0.5411765, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="HSlider_slider"]
+content_margin_left = 2.0
+content_margin_top = 2.0
+content_margin_right = 2.0
+content_margin_bottom = 2.0
+bg_color = Color(1, 1, 1, 0.14)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
 
 [sub_resource type="StyleBoxTexture" id="IconButton_disabled"]
 content_margin_left = 14.0
@@ -1097,6 +1132,12 @@ HScrollBar/styles/grabber_highlight = SubResource("HScrollBar_grabber_highlight"
 HScrollBar/styles/grabber_pressed = SubResource("HScrollBar_grabber_pressed")
 HScrollBar/styles/scroll = SubResource("HScrollBar_scroll")
 HScrollBar/styles/scroll_focus = SubResource("HScrollBar_scroll_focus")
+HSlider/icons/grabber = ExtResource("19_y7wg7")
+HSlider/icons/grabber_disabled = ExtResource("20_pk2vs")
+HSlider/icons/grabber_highlight = ExtResource("19_y7wg7")
+HSlider/styles/grabber_area = SubResource("HSlider_grabber_area")
+HSlider/styles/grabber_area_highlight = SubResource("HSlider_grabber_area_highlight")
+HSlider/styles/slider = SubResource("HSlider_slider")
 HintLabel/base_type = &"Label"
 HintLabel/colors/font_color = Color(1, 0.94, 0.84, 0.7)
 HintLabel/font_sizes/font_size = 22

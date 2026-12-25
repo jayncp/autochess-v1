@@ -110,7 +110,7 @@ func _button(key: String, primary: bool, confirmed: bool) -> UiButton:
 
 func _close(confirmed: bool) -> void:
 	closed.emit(confirmed)
-	queue_free()
+	super.close()
 
 
 func close() -> void:

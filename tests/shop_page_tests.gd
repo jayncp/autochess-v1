@@ -101,12 +101,16 @@ func _check_buy() -> void:
 	var poor = board.shop_cards[2]
 	if board.can_pick(poor) or not poor.offer.poor:
 		_fail("买不起的牌应拿不起来、标成买不起")
+	_listen()
 	board.tap_card(poor)
+	_expect_heard(["reject"], "买不起")
+	_listen()
 	await _frames(1)
 	if state.shop[2] != "tiger_man" or state.gold != 1:
 		_fail("买不起的牌点了不应买")
 	board.tap_card(board.shop_cards[0])
 	await _frames(1)
+	_expect_heard(["coin_buy"], "买牌")
 	if state.shop[0] != "" or _hand_ids() != ["tiger"] or state.gold != 0 or board.shop_cards[0] != null:
 		_fail("点商店的牌应买进手牌、那一格空着，实际手牌 %s、商店 %s" % [_hand_ids(), state.shop])
 	if board.hand_node.player_hand.size() != 1 or board.hand_node.player_hand[0].card_id != "tiger":
@@ -318,6 +322,7 @@ func _check_merge() -> void:
 	_give([id])
 	_stock_shop(state, [id, "", "", "", "", ""])
 	page.refresh()
+	_listen()
 	board.tap_card(board.shop_cards[0])
 	await _frames(1)
 	if state.lineup_slots[0].get("card") != CardDB.awakened_id(id) or state.owned(id) != 3 or state.hand.any(func(item): return item.card == id):
@@ -325,6 +330,7 @@ func _check_merge() -> void:
 	# 动画不挡操作：播放中接着刷新
 	page.econ.refresh_pressed.emit()
 	await runner.create_timer(MergeFx.LIFT + MergeFx.FLY + MergeFx.GATHER + MergeFx.POP + 0.6).timeout
+	_expect_heard(["coin_buy", "refresh", "merge"], "买第三张、合成时接着刷新")
 	if board.slots[0].card_in_slot.card_id != CardDB.awakened_id(id) or board.slots[0].card_in_slot.scale != Vector2.ONE:
 		_fail("合成的动画播完，落点应是觉醒的卡面、原大小")
 	var cards := board.get_children().filter(func(c): return "card_id" in c and not c.is_queued_for_deletion())
@@ -359,7 +365,9 @@ func _check_buttons() -> void:
 	if not state.locked or page.econ.lock_button.style != "lock_on":
 		_fail("锁定后按钮应是蓝的")
 	var level := state.level
-	page.econ.buy_level_pressed.emit()
+	_listen()
+	page.econ.upgrade.pressed.emit()
+	_expect_heard(["upgrade"], "升级（按钮自己的声音，没有点击）")
 	if state.level != level + 1:
 		_fail("升级应升一级")
 	state.gold = 0
@@ -368,7 +376,9 @@ func _check_buttons() -> void:
 		_fail("钱不够升级时按钮应是灰的")
 	state.gold = 30
 	_give(["venom_sac", "tiger"])
+	_listen()
 	page.battle.sort_button.pressed.emit()
+	_expect_heard(["click"], "整理手牌")
 	await _frames(1)
 	if _hand_ids() != ["tiger", "venom_sac"]:
 		_fail("整理手牌应按序号排，实际 %s" % [_hand_ids()])
@@ -889,6 +899,8 @@ func _check_battle(manager: Node) -> void:
 	var shop := state.shop.duplicate()
 	var foe := run.foe_lineup(run.picked)
 	page._on_start_pressed()
+	if Audio.current != "battle":
+		_fail("开战应换成战斗的音乐")
 	var lineups: Dictionary = manager.get_node("main").options.get("lineups", {})
 	if lineups.get(2, []) != state.lineup() or lineups.get(1, []) != foe:
 		_fail("开战时双方的阵容应交给战斗，实际我方 %s、对方 %s" % [lineups.get(2), lineups.get(1)])
@@ -896,6 +908,8 @@ func _check_battle(manager: Node) -> void:
 		_fail("打完应有“继续”")
 	await _frames(2)
 	state = page.state
+	if Audio.current != "calm" or not "coin_sell" in Audio.recent:
+		_fail("打完回来应换回平时的音乐、结算放拿到金币的声音，实际 %s、%s" % [Audio.current, Audio.recent])
 	if state.turn != turn + 1 or state.gold <= gold:
 		_fail("打完回来应进入第 %d 回合、发金币，实际第 %d 回合、金币 %d → %d" % [turn + 1, state.turn, gold, state.gold])
 	if state.shop != shop or state.locked:

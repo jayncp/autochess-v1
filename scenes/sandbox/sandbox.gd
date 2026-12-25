@@ -145,6 +145,7 @@ func deploy_picked(id: String) -> void:
 		UiDraw.shake(_picker.cell(id))
 	else:
 		place(side, index, id)
+		Audio.play("drop")
 
 
 ## 阵容码面板：打开时是选卡区右上角选的那一方，可以导出、导入

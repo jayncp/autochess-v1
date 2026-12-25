@@ -45,10 +45,11 @@ static func stripes(canvas: CanvasItem, rect: Rect2, radius: float, color: Color
 		x += step
 
 
-## 没做成（买不起、没有空位、打不开的牌）时抖一下：item 是卡牌节点、头像、按钮；抖着时再调不叠加
+## 没做成（买不起、没有空位、打不开的牌）时抖一下，放拒绝的声音：item 是卡牌节点、头像、按钮；抖着时再调不叠加
 static func shake(item: CanvasItem) -> void:
 	if item.has_meta("shake"):
 		return
+	Audio.play("reject")
 	var x: float = item.position.x
 	var tween := item.create_tween()
 	item.set_meta("shake", tween)

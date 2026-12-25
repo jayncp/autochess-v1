@@ -33,8 +33,9 @@ static func blocks_peek(tree: SceneTree) -> bool:
 	return layer != null and not layer.allow_peek
 
 
-## 关掉这一层（叉、点框外、Esc）；子类可以改成带结果的关闭
+## 关掉这一层（叉、点框外、Esc）；子类可以改成带结果的关闭，最后调这里（放面板关闭的声音）
 func close() -> void:
+	Audio.play("panel_close")
 	queue_free()
 
 
@@ -44,5 +45,6 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _enter_tree() -> void:
+	Audio.play("panel_open")
 	if not allow_peek:
 		get_tree().call_group(CardPeek.GROUP, "cancel")

@@ -1,6 +1,6 @@
 class_name SettingsScene
 extends Control
-## 设置：默认速度、紧凑模式、下场时拆开装备、收起商店后显示什么、再看首次打开的对话框、存档位置、清除闯关记录、开发模式（docs/design/ui.md 6.7），
+## 设置：默认速度、紧凑模式、下场时拆开装备、收起商店后显示什么、再看首次打开的对话框、音乐和音效的音量、存档位置、清除闯关记录、开发模式（docs/design/ui.md 6.7），
 ## 最下面一行是游戏的版本号，点了打开更新公告（UpdateNotesPanel）。
 ## 改了立刻生效、立刻保存，没有"保存"按钮。
 ## 默认速度在开战时读（见 GameSettings）；紧凑模式在页面布局时读，从齿轮菜单打开的设置关掉时页面按新的值重新布局（GameMenu.settings_closed）。
@@ -16,6 +16,12 @@ const TOP := 110.0
 ## 这一列离屏幕下边至少多远（手机上是安全区的下沿）；滚动时滚动条离这一列多远
 const BOTTOM := 30.0
 const SCROLL_GAP := 30.0
+const SOUND := preload("res://assets/ui/icons/sound.png")
+const SOUND_OFF := preload("res://assets/ui/icons/sound_off.png")
+## 音量：滑块的宽，喇叭和滑块的高（PC、手机；手机上两行喇叭的点击范围不重叠）、喇叭和滑块之间的空（让开喇叭的点击范围）
+const SLIDER_WIDTH := 420.0
+const VOLUME_HEIGHT := {false: 54.0, true: 66.0}
+const VOLUME_GAP := {false: 18, true: 30}
 
 ## PC 上可以复制路径、打开存档文件夹；手机上存档在应用内部，改成一行说明
 var desktop := not OS.has_feature("mobile")
@@ -24,6 +30,7 @@ var overlay := false
 
 var _speed_buttons := {}  # 速度 -> 按钮
 var _view_buttons := {}  # 收起商店后显示什么 -> 按钮
+var _volumes := {}  # "music"、"sfx" -> {speaker, slider}
 var _copy: UiButton
 var _clear: UiButton
 var _cleared_hint: Label
@@ -96,6 +103,30 @@ func set_collapsed_view(view: String) -> void:
 	_view_buttons[view].button_pressed = true
 
 
+## 音量（which 是 "music" 或 "sfx"，0–100）：立刻生效；拖着滑块时先不写文件，松开再写（save 为假）
+func set_volume(which: String, value: float, save := true) -> void:
+	GameSettings.volumes[which] = value
+	Audio.apply_settings()
+	_volumes[which].slider.set_value_no_signal(value)
+	if save:
+		GameSettings.save()
+
+
+## 音乐、音效的开关（喇叭）：关掉时喇叭划掉、滑块变灰
+func set_sound_on(which: String, on: bool) -> void:
+	GameSettings.sound_on[which] = on
+	GameSettings.save()
+	Audio.apply_settings()
+	_show_volume(which)
+
+
+func _show_volume(which: String) -> void:
+	var on: bool = GameSettings.sound_on[which]
+	_volumes[which].speaker.icon = SOUND if on else SOUND_OFF
+	_volumes[which].slider.editable = on
+	_volumes[which].slider.modulate.a = 1.0 if on else 0.4
+
+
 ## 开发模式：开着时才有调试的入口（GameSettings.dev_mode）
 func set_dev_mode(on: bool) -> void:
 	GameSettings.dev_mode = on
@@ -165,6 +196,8 @@ func _build() -> void:
 		_row("ui.settings.split_equip", _hint("ui.settings.split_equip_hint"), _split),
 		_row("ui.settings.collapsed", _hint("ui.settings.collapsed_hint"), views),
 		_row("ui.settings.welcome", _hint("ui.settings.welcome_hint"), welcome)])
+
+	_group("ui.settings.sound", [_row("ui.settings.music", null, _volume("music")), _row("ui.settings.sfx", null, _volume("sfx"))])
 
 	# 存档位置：路径框可以选中复制；PC 上还有"复制路径""打开文件夹"
 	var location := VBoxContainer.new()
@@ -267,7 +300,7 @@ func _group(title_key: String, rows: Array) -> void:
 	_content.add_child(panel)
 
 
-## 一行：左边名称和说明，右边控件（可以没有）
+## 一行：左边名称和说明（可以没有），右边控件（可以没有）
 func _row(title_key: String, hint: Label, control: Control) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 30)
@@ -279,7 +312,11 @@ func _row(title_key: String, hint: Label, control: Control) -> HBoxContainer:
 	title.add_theme_font_override("font", UiStyle.SERIF)
 	title.add_theme_font_size_override("font_size", 30)
 	text.add_child(title)
-	text.add_child(hint)
+	if hint:
+		text.add_child(hint)
+	else:
+		title.size_flags_vertical = SIZE_EXPAND_FILL
+		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(text)
 	if control:
 		control.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -306,6 +343,34 @@ func _choices(values: Array, current: Variant, text: Callable, font: Font, actio
 		button.pressed.connect(action.bind(value))
 		row.add_child(button)
 		buttons[value] = button
+	return row
+
+
+## 一项音量：喇叭（点了静音、恢复）和滑块。音效的滑块松开时放一下点击当试听；点喇叭恢复时按钮自己的点击就是试听
+## （先恢复、再放点击：这里的 pressed 接在 Audio 前面）
+func _volume(which: String) -> HBoxContainer:
+	var touch: bool = global_var.touch
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", VOLUME_GAP[touch])
+	var speaker := HitButton.make(SOUND, VOLUME_HEIGHT[touch])
+	speaker.name = which.capitalize() + "On"
+	speaker.pressed.connect(func(): set_sound_on(which, not GameSettings.sound_on[which]))
+	row.add_child(speaker)
+	var slider := HSlider.new()
+	slider.name = which.capitalize()
+	slider.custom_minimum_size = Vector2(SLIDER_WIDTH, VOLUME_HEIGHT[touch])
+	slider.focus_mode = FOCUS_NONE
+	slider.scrollable = false  # 滚轮留给这一页上下滚动
+	slider.max_value = 100
+	slider.value = GameSettings.volumes[which]
+	slider.value_changed.connect(func(value: float): set_volume(which, value, false))
+	slider.drag_ended.connect(func(_changed: bool):
+		GameSettings.save()
+		if which == "sfx":
+			Audio.play("click"))
+	row.add_child(slider)
+	_volumes[which] = {"speaker": speaker, "slider": slider}
+	_show_volume(which)
 	return row
 
 

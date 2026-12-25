@@ -469,6 +469,7 @@ func _on_tap(control: Control, action: Callable) -> void:
 			var moved: bool = event.global_position.distance_to(press.at) > CardPeek.TAP_DISTANCE
 			press.clear()
 			if not moved:
+				Audio.play("click")
 				action.call())
 
 

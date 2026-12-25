@@ -84,6 +84,7 @@ func deploy(card) -> void:
 	var slot = first_empty_slot()
 	if slot and is_instance_valid(card) and card.card_slot_card_is_in == null:
 		place_card(card, slot)
+		Audio.play("drop")
 		lineup_changed.emit()
 
 
@@ -91,6 +92,7 @@ func deploy(card) -> void:
 func split(card) -> void:
 	if is_instance_valid(card) and card in player_hand_reference.player_hand:
 		_to_hand(card, player_hand_reference.player_hand.find(card))
+		Audio.play("drop")
 
 
 ## 场上的卡回手牌：放在手牌最后，带装备的拆不拆看设置
@@ -99,6 +101,7 @@ func to_hand(card) -> void:
 		return
 	_leave_slot(card)
 	_to_hand(card, player_hand_reference.player_hand.size(), GameSettings.split_equip)
+	Audio.play("drop")
 	lineup_changed.emit()
 
 
@@ -109,6 +112,7 @@ func unequip(card) -> void:
 	var equip = _spawn("", card.equip_id, card.position)
 	load_card.show_cards(card, card.card_id, "")
 	player_hand_reference.insert_card(equip, player_hand_reference.player_hand.size(), DEFAULT_CARD_MOVE_SPEED)
+	Audio.play("drop")
 	lineup_changed.emit()
 
 
@@ -159,20 +163,27 @@ func drop_card(target) -> void:
 	end_drag()
 	var hand: Array = player_hand_reference.player_hand
 	var slot: CardSlot = target if target is CardSlot and target.interactable else null
+	var done := true
 	if target is Dictionary:
 		_insert(card, target.insert, origin_slot)
 	elif target is String and target == "hand":
-		_to_hand(card, _hand_index(pointer.x, card), origin_slot == null or GameSettings.split_equip)
+		var index := _hand_index(pointer.x, card)
+		# 手牌放回自己原来的位置（没有拆开）不算放成了什么
+		done = origin_slot != null or index != hand.find(card) or card.equip_id != "" and card.card_id != ""
+		_to_hand(card, index, origin_slot == null or GameSettings.split_equip)
 	elif slot == null or (slot.card_in_slot == null and card.card_id == ""):
 		# 别处，或者装备拖到空卡位（装备不能单独上场）：弹回原处
 		if origin_slot != null:
 			place_card(card, origin_slot)
 		elif card in hand:
 			_to_hand(card, hand.find(card))
+		done = false
 	elif slot.card_in_slot == null:
 		place_card(card, slot)
 	else:
 		drop_on_card(card, slot, origin_slot)
+	if done:
+		Audio.play("drop")
 	lineup_changed.emit()
 
 

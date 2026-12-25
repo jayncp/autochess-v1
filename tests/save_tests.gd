@@ -16,13 +16,18 @@ func run() -> Array[String]:
 	GameSettings.collapsed_view = "cards"
 	GameSettings.dev_mode = true
 	GameSettings.hide_welcome = true
+	GameSettings.volumes = {"music": 0.0, "sfx": 35.0}
+	GameSettings.sound_on = {"music": false, "sfx": true}
 	GameSettings.save()
+	GameSettings.volumes = {}
 	GameSettings.load()
+	_check_sound({"music": 0.0, "sfx": 35.0}, {"music": false, "sfx": true}, "往返")
 	var loaded := [GameSettings.speed, GameSettings.compact, GameSettings.split_equip, GameSettings.dev_mode, GameSettings.hide_welcome, GameSettings.collapsed_view]
 	if loaded != [0.5, true, false, true, true, "cards"]:
 		fail.call("settings", "读写往返应是 0.5×、打开、不拆装备、打开、不再弹出、更大的牌，实际 %s" % [loaded])
-	TestFiles.write(GameSettings.path, "[battle]\nspeed=3\n[board]\ncompact=\"yes\"\nsplit_equip=0\ncollapsed_view=\"big\"\n[dev]\ndev_mode=1\n[welcome]\nhide=\"yes\"\n")
+	TestFiles.write(GameSettings.path, "[battle]\nspeed=3\n[board]\ncompact=\"yes\"\nsplit_equip=0\ncollapsed_view=\"big\"\n[dev]\ndev_mode=1\n[welcome]\nhide=\"yes\"\n[audio]\nmusic=120\nsfx=\"loud\"\nmusic_on=0\n")
 	GameSettings.load()
+	_check_sound({"music": 60.0, "sfx": 80.0}, {"music": true, "sfx": true}, "不合法的值用默认的")
 	loaded = [GameSettings.speed, GameSettings.compact, GameSettings.split_equip, GameSettings.dev_mode, GameSettings.hide_welcome, GameSettings.collapsed_view]
 	if loaded != [1.0, false, true, false, false, "foe"]:
 		fail.call("settings", "不合法的值应该用默认值，实际 %s" % [loaded])
@@ -153,3 +158,9 @@ func _test_levels(fail: Callable) -> void:
 
 func _read_json(path: String) -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(path))
+
+
+## 音量和开关读回来是不是这些
+func _check_sound(volumes: Dictionary, on: Dictionary, label: String) -> void:
+	if GameSettings.volumes != volumes or GameSettings.sound_on != on:
+		failures.append("[settings] 声音 %s：应是 %s、%s，实际 %s、%s" % [label, volumes, on, GameSettings.volumes, GameSettings.sound_on])
