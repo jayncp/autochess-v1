@@ -73,6 +73,28 @@ static func translate(key: String) -> String:
 	return String(TranslationServer.translate(key))
 
 
+## 交战位的标记（冒险的备战页面：我方的"交战位"、对方的"对方交战位"）：交叉的剑加字，压在第一张牌的左上角；key 是翻译 key
+static func front_mark(key: String) -> HBoxContainer:
+	var mark := HBoxContainer.new()
+	mark.mouse_filter = MOUSE_FILTER_IGNORE
+	mark.add_theme_constant_override("separation", 6)
+	var icon := TextureRect.new()
+	icon.mouse_filter = MOUSE_FILTER_IGNORE
+	icon.texture = preload("res://assets/ui/icons/on_engage.png")
+	icon.self_modulate = Color("ff7a62")
+	icon.custom_minimum_size = Vector2(26, 26)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.size_flags_vertical = SIZE_SHRINK_CENTER
+	mark.add_child(icon)
+	var label := Label.new()
+	label.text = key
+	label.theme_type_variation = &"GroupLabel"
+	label.add_theme_color_override("font_color", Color("ffb3a6"))
+	label.add_theme_font_size_override("font_size", 20)
+	mark.add_child(label)
+	return mark
+
+
 ## 蓝底的小牌子：选对手那一层的"我方"、结算页的"阵容"（蓝同科研模式我方的阵营标签）
 static func ally_tag(text_: String) -> Label:
 	var label := make(text_, UiStyle.SERIF_HEAVY, 24, Color("e6f0ff"))
