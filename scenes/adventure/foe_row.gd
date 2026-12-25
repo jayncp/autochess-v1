@@ -15,10 +15,13 @@ signal pressed
 ## 卡包的图、头像的直径（PC、手机）
 const PACK := {false: 60.0, true: 72.0}
 const PORTRAIT := {false: 34.0, true: 40.0}
-## 对手的看法的图标（全部可见的没有）和它们的颜色：选对手那一层的"顺序未知"、对局记录、选难度
+## 对手的看法的图标（全部可见的没有）和它们的颜色："顺序未知"的牌子、对局记录、选难度
 const VIEW_ICONS := {"half": preload("res://assets/ui/icons/view_half.png"), "equip": preload("res://assets/ui/icons/view_equip.png"),
 	"order": preload("res://assets/ui/icons/view_order.png")}
 const VIEW_TINT := Color("b9c4e6")
+## "顺序未知"的琥珀色（牌子的底、对方一排的斜纹和虚线框），牌子上的字和边
+const ORDER_COLOR := Color("ffb84a")
+const ORDER_TEXT := Color("2a1800")
 ## 金币的半径、数字的字号（PC、手机）
 const COIN := {false: 11.0, true: 13.0}
 const COIN_FONT := {false: 22, true: 26}
@@ -246,6 +249,38 @@ static func pack_image(id: String, size: float) -> TextureRect:
 	image.custom_minimum_size = Vector2.ONE * size
 	image.size_flags_vertical = SIZE_SHRINK_CENTER
 	return image
+
+
+## "顺序未知"：实心的琥珀色牌子，打乱的图标加字（收起商店后的对方一排、选对手那一层）
+static func order_tag() -> PanelContainer:
+	var tag := PanelContainer.new()
+	tag.name = "OrderTag"
+	tag.mouse_filter = MOUSE_FILTER_IGNORE
+	tag.size_flags_vertical = SIZE_SHRINK_CENTER
+	var box := StyleBoxFlat.new()
+	box.bg_color = ORDER_COLOR
+	box.set_corner_radius_all(18)
+	box.border_color = ORDER_TEXT
+	box.set_border_width_all(2)
+	box.content_margin_left = 16
+	box.content_margin_right = 16
+	box.content_margin_top = 2
+	box.content_margin_bottom = 2
+	tag.add_theme_stylebox_override("panel", box)
+	var row := HBoxContainer.new()
+	row.mouse_filter = MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 8)
+	var icon := TextureRect.new()
+	icon.mouse_filter = MOUSE_FILTER_IGNORE
+	icon.texture = VIEW_ICONS.order
+	icon.modulate = ORDER_TEXT
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.custom_minimum_size = Vector2(24, 24)
+	icon.size_flags_vertical = SIZE_SHRINK_CENTER
+	row.add_child(icon)
+	row.add_child(UiLabel.make("ui.difficulty.view_order", UiStyle.SERIF_HEAVY, 21, ORDER_TEXT))
+	tag.add_child(row)
+	return tag
 
 
 func _add_all(items: Array) -> void:

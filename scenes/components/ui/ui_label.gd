@@ -73,7 +73,7 @@ static func translate(key: String) -> String:
 	return String(TranslationServer.translate(key))
 
 
-## 交战位的标记（冒险的备战页面：我方的"交战位"、对方的"对方交战位"）：交叉的剑加字，压在第一张牌的左上角；key 是翻译 key
+## 交战位的标记（冒险的备战页面、选对手那一层：我方的"交战位"、对方的"对方交战位"）：交叉的剑加字，压在第一张牌的左上角；key 是翻译 key
 static func front_mark(key: String) -> HBoxContainer:
 	var mark := HBoxContainer.new()
 	mark.mouse_filter = MOUSE_FILTER_IGNORE

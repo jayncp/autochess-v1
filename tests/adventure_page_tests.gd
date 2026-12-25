@@ -177,9 +177,9 @@ func _check_masked() -> void:
 		return
 	var rows: Array = layers[0]._rows
 	var unknown: Array = rows.map(func(row): return row.cards.filter(func(c): return c and c.get_meta("face").is_unknown()).size())
-	var fronts: Array = rows.map(func(row): return row.front.get_child(1).text)
-	if unknown != [2, 0] or fronts != ["ui.board.front", "ui.difficulty.view_order"]:
-		_fail("选对手的一层：前一半的后 2 张是未知的牌，顺序未知的第一张上面写“顺序未知”：%s %s" % [unknown, fronts])
+	var fronts: Array = rows.map(func(row): return [row.front.name == "OrderTag", row.front.find_children("*", "Label", true, false)[0].text])
+	if unknown != [2, 0] or fronts != [[false, "ui.board.front"], [true, "ui.difficulty.view_order"]]:
+		_fail("选对手的一层：前一半的后 2 张是未知的牌，顺序未知的第一张上面是“顺序未知”的牌子：%s %s" % [unknown, fronts])
 	for layer in layers:
 		layer.free()
 	run.picked = 0
@@ -536,6 +536,8 @@ func _check_retry_and_continue() -> void:
 	ending = await _ending()
 	if ending.hint != tr("ui.adventure.retries_left") % 1:
 		_fail("用了两次、一共 3 次：按钮上面应写“还能重打 1 次”，实际 %s" % ending.hint)
+	await _check_battle_replay()
+	ending.buttons = manager.get_node("main").ending_buttons()
 	ending.buttons[0].pressed.emit()
 	await _frames(4)
 	run = AdventureRun.current
@@ -586,6 +588,11 @@ func _check_boss() -> void:
 	var paid: bool = ending.buttons.size() == 4 and ending.buttons[2].find_child("Gold", true, false) != null
 	if ending.winner != 1 or names != ["Rewind", "Retry", "Rematch", "End"] or ending.hint != "" or not paid or ending.reward:
 		_fail("首领打输了：两种重来（简单不写次数）、再战（画金币）、结束这一局，没有卡包，实际 %s %s %s" % [names, ending.hint, paid])
+	await _frames(2)
+	var ui: Control = manager.get_node("main")
+	var row: Rect2 = ui._buttons.get_global_rect()
+	if absf(row.get_center().x - ui.size.x / 2) > 1 or absf(ui.find_child("Replay", true, false).get_global_rect().get_center().x - ui.size.x / 2) > 1:
+		_fail("首领打输了：四个按钮和“回放”应在页面正中，实际按钮 %s" % row)
 	if ending.buttons.size() == 4:
 		ending.buttons[2].pressed.emit()
 	await _frames(4)
@@ -607,6 +614,21 @@ func _check_boss() -> void:
 	await _frames(4)
 	run = AdventureRun.current
 	page = manager.current_scene
+
+
+## 回放这一场：对局状态、重来的次数不变，不记进对局记录、不存档
+func _check_battle_replay() -> void:
+	var ops := []
+	var on_op := run.on_op
+	run.on_op = func(op: String, args: Array, events: Array) -> void:
+		ops.append(op)
+		on_op.call(op, args, events)
+	var files := func() -> Array: return [RunSave.path, RunRecord.current_path()].map(FileAccess.get_file_as_string)
+	var before := [JSON.stringify(run.to_dict()), run.retries_left(), files.call()]
+	await _replay_twice(manager, "冒险输了")
+	run.on_op = on_op
+	if ops or [JSON.stringify(run.to_dict()), run.retries_left(), files.call()] != before or AdventureRun.current != run:
+		_fail("回放不应动对局状态、重来的次数、对局记录和存档：多了操作 %s，还能重打 %d 次" % [ops, run.retries_left()])
 
 
 ## 存档的内容（JSON 的文字）换上用掉的重来次数 n

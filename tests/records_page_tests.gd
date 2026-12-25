@@ -361,7 +361,7 @@ func _check_watch_rules() -> void:
 	await _frames(2)
 
 
-## 看战斗：最后一个开战过的回合，播的是记录里最后一次开战（重算的胜负和记录的一样），播完只有"返回"，回到这一页
+## 看战斗：最后一个开战过的回合，播的是记录里最后一次开战（重算的胜负和记录的一样），播完只有"返回"、能回放，回到这一页
 func _check_watch(page: RecordPage, record: Dictionary) -> void:
 	var fought: Array = record.rounds.filter(func(r): return not r.battles.is_empty())
 	var round: Dictionary = fought[-1]
@@ -386,7 +386,8 @@ func _check_watch(page: RecordPage, record: Dictionary) -> void:
 	var ui: Node = manager.get_node("main")
 	if not ui.find_child("BackButton", true, false).visible or ui._buttons.visible:
 		_fail("看战斗播完只有“返回”")
-	ui.find_child("BackButton", true, false).pressed.emit()
+	await _replay_twice(manager, "看战斗")
+	manager.get_node("main").find_child("BackButton", true, false).pressed.emit()
 	await _frames(3)
 	if manager.has_node("main") or manager.current_scene != page or not page.visible:
 		_fail("看战斗的返回应回到这一局的页面")

@@ -177,6 +177,43 @@ func _finish_battle(manager: Node, button: String) -> int:
 	return winner
 
 
+## 战斗的结果画面上看得见的字和按钮（字、灰不灰、在哪）、卡包和图标：回放前后比
+func _result_look(ui: Node) -> Array:
+	var look := [ui._mark.visible, ui._reward.visible, ui._reward.get_meta("lost", false), ui._gold.visible]
+	for node in ui.get_node("%StatusBox").find_children("*", "Control", true, false):
+		if node.is_visible_in_tree() and (node is Label or node is Button):
+			look.append([node.text, node is Button and node.disabled, node.get_global_rect()])
+	return look
+
+
+## 停在结果画面上时点两次"回放"（一次停在 5×）：直接从头播（没有"开始战斗"），速度接着用、能切，跳过之后结果画面和之前一样、
+## 不弹获得皮肤的提示，场景里的胜负和重算的一样
+func _replay_twice(manager: Node, label: String) -> void:
+	await _frames(2)  # 结果刚摆出来，等排版
+	for speed in [5.0, 1.0]:
+		var ui: Node = manager.get_node("main")
+		ui.get_node("battle_manager").battle_speed = speed
+		var before := _result_look(ui)
+		var button: Button = ui.find_child("Replay", true, false)
+		if not button.is_visible_in_tree():
+			_fail("%s：结果画面上应有“回放”" % label)
+			return
+		button.pressed.emit()
+		await _frames(3)
+		ui = manager.get_node("main")
+		var battle_manager: Node = ui.get_node("battle_manager")
+		if manager.find_children("battle_manager", "", true, false).size() != 1 or battle_manager.winner != 0 or not battle_manager.is_pre_battle \
+				or ui.get_node("%StartButton").visible or button == ui.find_child("Replay", true, false):
+			_fail("%s：回放应重新开始播、不停在“开始战斗”" % label)
+		if battle_manager.battle_speed != speed or not ui.get_node("Controls").visible or ui.get_node("%SpeedButton").disabled or ui.get_node("%SkipButton").disabled:
+			_fail("%s：回放沿用当前的速度 %s×、能切速度和跳过，实际 %s×" % [label, speed, battle_manager.battle_speed])
+		battle_manager._on_skip_button_pressed()
+		await _frames(3)
+		_check_replay(battle_manager, "smoke-replay")
+		if _result_look(ui) != before or not ui.find_children("*", "SkinGain", true, false).is_empty():
+			_fail("%s：回放之后结果画面应和之前一样：%s，之前 %s" % [label, _result_look(ui), before])
+
+
 ## 左上角的返回离安全区的左边、右上角的齿轮离右边都是 GameMenu.GEAR_INSET.x，两个上边对齐（docs/design/ui.md 第 4 节）；没有齿轮的页面（设置）只看返回
 func _check_corners(page: Control, back: Control, label: String) -> void:
 	var safe := SafeArea.rect(page.get_viewport())

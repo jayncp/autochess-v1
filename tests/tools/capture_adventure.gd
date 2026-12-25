@@ -298,6 +298,7 @@ func run(manager: Node) -> void:
 	await _adventure_battle(manager, "fight", [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]], 1)
 	await _adventure_battle(manager, "win", [["erlang", ""], ["erlang", ""]], 1)
 	await _adventure_battle(manager, "loss", [["soldier", ""], ["pixie", ""]], 1)
+	await _adventure_battle(manager, "loss_hint", [["soldier", ""], ["pixie", ""]], 1)
 	await _adventure_battle(manager, "loss_weak", [["soldier", ""], ["pixie", ""]], 0)
 	await _adventure_battle(manager, "spent", [["soldier", ""], ["pixie", ""]], 1)
 	await _adventure_battle(manager, "last", [["soldier", ""]], 1)
@@ -503,13 +504,16 @@ func _talent_sheet() -> Control:
 
 
 ## 战斗之后的一张：kind 是 fight（战斗中）、win、loss（强敌：卡包划掉）、loss_weak（弱的：卡包照给）、
-## spent（有次数的难度，这一回合重来的次数用完了）、last（只剩 1 点生命）、draw、final（最后一个回合的首领：两种重来、再战、结束这一局）；
+## loss_hint（有次数的难度，两种重来上面写还能重打几次）、spent（有次数的难度，这一回合重来的次数用完了）、last（只剩 1 点生命）、draw、final（最后一个回合的首领：两种重来、再战、结束这一局）；
 ## last、final 另截点了"结束这一局"的确认。我方是 lineup，对手是样稿的第 foe 个（draw 换成 foe_code）
 func _adventure_battle(manager: Node, kind: String, lineup: Array, foe: int, foe_code := "") -> void:
 	var run := await mockup_run(manager, [], lineup)
 	var page: Control = manager.current_scene
 	if kind == "last":
 		run.player.life = 1
+	if kind == "loss_hint":
+		run.config.adventure.retries = 3
+		run.retries_used = 1
 	if kind == "spent":
 		run.config.adventure.retries = 3
 		run.retries_used = 3
