@@ -44,7 +44,7 @@ static func open(page: Control, state_: RunState, main_: Control, open_menu: Cal
 ## 收起（选中的动画在播时不收起：播完自己去掉）
 func close() -> void:
 	if not _leaving:
-		queue_free()
+		super()
 
 
 ## 选中的动画：第 index 个位置那张缩小，徽章飞到 seat（画布上的范围：左下角牌子上这一次的座），快到时淡掉；压暗的底、别的牌、叉、

@@ -191,6 +191,9 @@ ui.settings.collapsed_cards,更大的牌
 ui.settings.welcome,新手指引
 ui.settings.welcome_hint,打开游戏时弹出的那段说明，选过“不再弹出”也能在这里再看
 ui.settings.welcome_open,查看
+ui.settings.sound,声音
+ui.settings.music,音乐
+ui.settings.sfx,音效
 ui.settings.save,存档
 ui.settings.location,存档位置
 ui.settings.location_hint,设置和闯关记录都存在这个文件夹里

@@ -401,6 +401,10 @@ func _check_pack() -> void:
 		_fail("双击效果牌应是用掉它")
 	var shop_before: Array = board.shop_cards.filter(func(c): return c != null and is_instance_valid(c))
 	double.call()
+	# 卡包落到中间、牌飞出的那一闪各排一个声音，都提前各自的落点
+	var cues: Array = Audio._node._queue.map(func(item): return [item.id, snappedf(item.left + Audio.lead(item.id), 0.001)])
+	if cues != [["drop", snappedf(PackFx.FALL, 0.001)], ["refresh", snappedf(PackFx.FALL + PackFx.SHAKE, 0.001)]]:
+		_fail("打开卡包的声音应对着落下和飞出，实际 %s" % [cues])
 	await _frames(1)
 	var fx := page.find_children("*", "PackFx", true, false)
 	if fx.size() != 1 or state.pending_cards.size() != 1 or board.pending_cards.size() != 3 or board.pending_cards.any(func(c): return c.visible):

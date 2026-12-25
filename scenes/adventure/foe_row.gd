@@ -81,6 +81,7 @@ func _gui_input(event: InputEvent) -> void:
 	elif _pressing:
 		_pressing = false
 		if not disabled and _has_point(event.position):
+			Audio.play("click")
 			pressed.emit()
 
 

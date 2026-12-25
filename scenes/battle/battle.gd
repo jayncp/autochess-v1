@@ -248,6 +248,11 @@ func _show_only(nodes: Array) -> void:
 	_place_status()
 
 
+## 播完了、结果还没出来（等音乐停）：速度和跳过不能按
+func lock_controls() -> void:
+	_set_controls(false, false)
+
+
 func _set_controls(speed: bool, skip: bool) -> void:
 	%SpeedButton.disabled = not speed
 	%SkipButton.disabled = not skip

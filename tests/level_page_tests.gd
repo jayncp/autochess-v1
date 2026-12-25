@@ -337,6 +337,7 @@ func _check_lineup_rules(manager: Node) -> void:
 	cards.start_drag(dragged)
 	if cards.layer != null:
 		failures.append("[smoke-drag] 还没移动就打开了拖动层")
+	_listen()
 	cards.drag_to(s[0].global_position)
 	var deploy_all := {"hand": "ui.drop.hand"}
 	for i in s.size():
@@ -345,6 +346,17 @@ func _check_lineup_rules(manager: Node) -> void:
 	if cards.layer.hot.get("target") != s[0] or dragged.modulate.a >= 1:
 		failures.append("[smoke-drag] 指针所在的卡位应发光，原卡留下半透明的影子")
 	cards.cancel_drag()
+	_expect_heard(["pickup"], "拖起来又取消")
+	await _frames(1)
+	_listen()
+	_drag(cards, dragged, dragged.global_position + Vector2(0, 30))
+	_expect_heard(["pickup", "drop"], "手牌拿起来又放回原来的位置")
+	await _frames(1)
+	_listen()
+	_drag(cards, dragged, s[0].global_position)
+	_expect_heard(["pickup", "drop"], "拖到卡位上")
+	cards._leave_slot(dragged)
+	cards._to_hand(dragged, 0)
 	await _frames(1)
 	if cards.layer != null or dragged not in setup.get_node("player_hand").player_hand or dragged.modulate != Color.WHITE:
 		failures.append("[smoke-drag] 取消拖动后应关掉拖动层，卡回到手牌")

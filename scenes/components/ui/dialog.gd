@@ -16,6 +16,10 @@ const CLOSE_SIZE := 54.0
 const CLOSE_INSET := 22.0
 
 
+## 确认的那个按钮（通知是 null）
+var ok_button: UiButton
+
+
 static func notice(parent: Node, title: String, text: String) -> Dialog:
 	return _open(parent, title, text, false)
 
@@ -59,6 +63,7 @@ func _build(title: String, text: String, ask: bool, ok_key: String, danger: bool
 		if danger:
 			ok.theme_type_variation = &"DangerButton"
 		buttons.add_child(ok)
+		ok_button = ok
 	else:
 		buttons.add_child(_button("ui.dialog.ok", true, true))
 
@@ -110,7 +115,7 @@ func _button(key: String, primary: bool, confirmed: bool) -> UiButton:
 
 func _close(confirmed: bool) -> void:
 	closed.emit(confirmed)
-	queue_free()
+	super.close()
 
 
 func close() -> void:

@@ -614,6 +614,8 @@ func drop_card(target) -> void:
 	elif from[0] == RunState.HAND:
 		out = state.drop(from, from)
 	if out == null or out.reason == "same":
+		if from[0] == RunState.HAND and target is String and target == "hand":
+			Audio.play("drop")  # 手牌拿起来又放回手牌里
 		return_card(card)
 		return
 	_apply_from(card, out)

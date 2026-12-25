@@ -50,6 +50,7 @@
 | 详情面板 | 深色底加金框（关卡展开的详情） | `PanelContainer`，`DetailPanel` |
 | 弹出面板 | 深色底加金框（多选下拉的列表） | `PopupPanel` |
 | 开关、勾选块 | 金色 | `CheckButton`、`CheckBox` |
+| 滑块 | 细槽、左边一段金色，圆的抓手（静音时灰） | `HSlider` |
 | 筛选勾选块 | 带框，选中时金框淡金底；框里可以放图标、技能方块、星星。科研模式的选卡区放不下勾选框，只有框（`box` 为假） | `FilterOption`（`scenes/components/ui/filter_option.gd`，主题 `FilterCheck`） |
 | 单选块 | 同筛选勾选块，没有勾选框，只有文字（设置的默认速度） | `Button`，`FilterCheck`，`toggle_mode` 加 `ButtonGroup` |
 | 已选条件 | 圆角淡金底，点一下去掉 | `Button`，`TagButton` |

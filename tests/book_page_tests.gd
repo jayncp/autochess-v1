@@ -74,7 +74,9 @@ func _check_skins(book: Node) -> void:
 		fail.call("取消不应买")
 	detail.find_child("SkinAction", true, false).get_child(0).pressed.emit()
 	await _frames(1)
-	detail.find_children("*", "Dialog", true, false)[0].closed.emit(true)
+	_listen()
+	detail.find_children("*", "Dialog", true, false)[0].ok_button.pressed.emit()
+	_expect_heard(["coin_buy", "panel_close"], "买皮肤（没有点击）")
 	await _frames(1)
 	if not SkinDB.owns("tiger.girl") or SaveData.diamonds() != 5 or SkinDB.using("tiger") != "" or _action_text(detail) != "ui.detail.skin_use":
 		fail.call("买了：钻石 5、有了、没换上，按钮变成使用；实际钻石 %d" % SaveData.diamonds())

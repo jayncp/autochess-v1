@@ -32,6 +32,18 @@ func _frames(n: int) -> void:
 		await runner.process_frame
 
 
+## 从这里开始听：清掉放过的音效的记录和节流
+func _listen() -> void:
+	Audio.recent.clear()
+	Audio._last.clear()
+
+
+## 从 _listen 起放过的音效正好是这几个（按先后）
+func _expect_heard(ids: Array, label: String) -> void:
+	if Array(Audio.recent) != ids:
+		_fail("%s：应放 %s，实际 %s" % [label, ids, Audio.recent])
+
+
 ## 鼠标左键按下（pressed）或松开的一下，指针在 at（全局坐标）
 func _left(pressed: bool, at := Vector2.ZERO) -> InputEventMouseButton:
 	var click := InputEventMouseButton.new()
@@ -194,6 +206,7 @@ func _replay_twice(manager: Node, label: String) -> void:
 		var ui: Node = manager.get_node("main")
 		ui.get_node("battle_manager").battle_speed = speed
 		var before := _result_look(ui)
+		_listen()
 		var button: Button = ui.find_child("Replay", true, false)
 		if not button.is_visible_in_tree():
 			_fail("%s：结果画面上应有“回放”" % label)
@@ -202,6 +215,7 @@ func _replay_twice(manager: Node, label: String) -> void:
 		await _frames(3)
 		ui = manager.get_node("main")
 		var battle_manager: Node = ui.get_node("battle_manager")
+		var music := Audio.current
 		if manager.find_children("battle_manager", "", true, false).size() != 1 or battle_manager.winner != 0 or not battle_manager.is_pre_battle \
 				or ui.get_node("%StartButton").visible or button == ui.find_child("Replay", true, false):
 			_fail("%s：回放应重新开始播、不停在“开始战斗”" % label)
@@ -210,6 +224,9 @@ func _replay_twice(manager: Node, label: String) -> void:
 		battle_manager._on_skip_button_pressed()
 		await _frames(3)
 		_check_replay(battle_manager, "smoke-replay")
+		var sound: String = SoundRules.result(battle_manager.winner)[0]
+		if music != "battle" or Audio.current != "" or Audio.recent.count(sound) != 1:
+			_fail("%s：回放时放战斗的音乐，结束时停掉、照样放一次胜负，实际 %s、%s、%s" % [label, music, Audio.current, Audio.recent])
 		if _result_look(ui) != before or not ui.find_children("*", "SkinGain", true, false).is_empty():
 			_fail("%s：回放之后结果画面应和之前一样：%s，之前 %s" % [label, _result_look(ui), before])
 

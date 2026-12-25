@@ -85,6 +85,8 @@ func _ready() -> void:
 	run = AdventureRun.current
 	flow = TalentEventFlow.new(self)
 	shop_frame.setup(run, board, econ)
+	for button in [econ.refresh_button, econ.upgrade] + shop_frame.minis:
+		Audio.quiet(button)  # 按下去放刷新、升级、买的声音（apply）
 	add_child(shop_frame)
 	move_child(shop_frame, $Shade.get_index() + 1)
 	foe_strip.name = "FoeStrip"
@@ -178,7 +180,7 @@ func after_round(out: RunState.Outcome) -> void:
 
 # ---------- 操作的结果 ----------
 
-## 一个操作的结果：没做成按原因给反馈（抖一下，没有空位时再提示一句）；做成了按"发生了什么"重新摆。返回做成了没有
+## 一个操作的结果：没做成按原因给反馈（抖一下，没有空位时再提示一句）；做成了按"发生了什么"放声音（SoundRules.run）、重新摆。返回做成了没有
 func apply(out: RunState.Outcome, source: CanvasItem = null) -> bool:
 	if not out.ok():
 		if out.reason in ["no_gold", "no_slot", "blocked", "max_level", "no_target"] and source and is_instance_valid(source):
@@ -187,8 +189,14 @@ func apply(out: RunState.Outcome, source: CanvasItem = null) -> bool:
 			toast(tr("ui.shop.no_slot"))
 		board.sync()
 		return false
+	_play_sounds(out.events)
 	refresh(out.events)
 	return true
+
+
+func _play_sounds(events: Array) -> void:
+	for id in SoundRules.run(events):
+		Audio.play(id)
 
 
 ## 按状态重画整页。待选的牌（打开的卡包、天赋给的）来了而商店收着时自动展开，没选完时收起商店灰着；
@@ -571,6 +579,7 @@ func _on_visibility_changed() -> void:
 	elif out.events and out.events[0].type in ["retry", "rewind", "rematch"]:
 		board.reset()
 		board.sync([], 0)
+		_play_sounds(out.events)
 		refresh()
 	else:
 		apply(out)

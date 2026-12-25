@@ -112,6 +112,7 @@ class Action:
 static func open(parent: Node, card_id_: String, equip_id_: String, options := {}) -> CardDetail:
 	if not can_open(card_id_, equip_id_):
 		return null
+	Audio.play("click")
 	var detail := CardDetail.new()
 	detail.close_on_outside = true
 	detail.card_id = card_id_
@@ -279,6 +280,7 @@ func _build() -> void:
 		big_holder.mouse_filter = MOUSE_FILTER_STOP
 		big_holder.gui_input.connect(func(event: InputEvent):
 			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and above_card.visible:
+				Audio.play("click")
 				set_form(not awakened_form))
 	row.add_child(_left)
 	_right.add_theme_constant_override("separation", 18)
@@ -479,6 +481,7 @@ func _part(part_card: String, part_equip: String, caption: String, part_tags: Di
 			if part_equip == CardFace.UNKNOWN:
 				UiDraw.shake(holder)
 			else:
+				Audio.play("click")
 				show_single(part_card if part_card else part_equip))
 	box.add_child(holder)
 	var label := _label(caption, UiStyle.SANS_MEDIUM, 20, Color(1, 1, 1, 0.7))
@@ -831,7 +834,9 @@ func _skin_action() -> HBoxContainer:
 func _confirm_buy(id: String) -> void:
 	var dialog := Dialog.confirm(self, tr("ui.detail.skin_buy_title") % SkinDB.full_name(id), tr("ui.detail.skin_buy_text") % SkinDB.price(id),
 		"ui.detail.skin_buy", false, GEM)
+	Audio.quiet(dialog.ok_button)
 	if await dialog.closed and SkinDB.buy(id):
+		Audio.play("coin_buy")
 		skins_changed.emit()
 		_render()
 
