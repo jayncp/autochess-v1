@@ -10,17 +10,15 @@ extends Node
 
 const SFX_DIR := "res://assets/audio/sfx/"
 const MUSIC := {"calm": "res://assets/audio/music/calm_loop.ogg", "battle": "res://assets/audio/music/battle_loop.ogg"}
-## 用别的文件的音效（用户试听后换的：支援、振奋、唤醒轮了一圈）；不在这里的，文件和音效同名
-const FILES := {"support": "awaken", "inspire": "support", "awaken": "inspire"}
 ## 试听后调的：增减多少 dB，加在每次播放给的上面
 const GAINS := {"click": -10.0, "coin_sell": -5.0}
-## 落点：每个音效从开头到最响的一下多少毫秒（按它用的文件；包络到峰值七成的时间，5 毫秒的窗）。换了素材要重量。
+## 落点：每个音效从开头到最响的一下多少毫秒（包络到峰值七成的时间，5 毫秒的窗）。换了素材要重量。
 ## 胜利、失败从头就响，不对点
 const PEAKS := {
 	"click": 24, "pickup": 17, "drop": 11, "coin_buy": 17, "coin_sell": 17, "reject": 4, "panel_open": 52, "panel_close": 70,
 	"refresh": 193, "upgrade": 202, "merge": 283,
-	"clash": 33, "assist": 108, "backlash": 40, "sturdy": 19, "shelter_break": 23, "lethal": 20, "death": 35, "extra_damage": 31,
-	"rage": 89, "rally": 19, "support": 124, "inspire": 66, "corrode": 67,
+	"clash": 33, "assist": 108, "backlash": 40, "sturdy": 19, "shelter_break": 23, "lethal": 20, "death": 106, "extra_damage": 31,
+	"rage": 89, "rally": 19, "support": 185, "inspire": 66, "corrode": 67,
 	"awaken": 12, "wealth": 14, "bless": 188, "grant": 89, "copy": 20, "clear": 49, "raise": 92,
 	"victory": 0, "defeat": 0,
 }
@@ -93,11 +91,6 @@ static func wait_for(id: String, until: float, pitch := 0) -> float:
 ## 从开始放到最响的一下多少秒（升调放得快，跟着变短）
 static func lead(id: String, pitch := 0) -> float:
 	return PEAKS[id] / 1000.0 / _scale(pitch)
-
-
-## 音效用的文件
-static func path(id: String) -> String:
-	return SFX_DIR + FILES.get(id, id) + ".wav"
 
 
 ## 换音乐，交叉淡入淡出；和正在放的一样就什么都不做。两首各自记着放到哪，换回来接着放
@@ -183,7 +176,7 @@ func _ready() -> void:
 	if AudioServer.get_driver_name() == "Dummy":
 		return
 	for id in PEAKS:
-		_streams[id] = load(path(id))
+		_streams[id] = load(SFX_DIR + id + ".wav")
 	var sfx := AudioStreamPlayer.new()
 	sfx.stream = AudioStreamPolyphonic.new()
 	sfx.stream.polyphony = VOICES

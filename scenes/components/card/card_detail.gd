@@ -834,7 +834,9 @@ func _skin_action() -> HBoxContainer:
 func _confirm_buy(id: String) -> void:
 	var dialog := Dialog.confirm(self, tr("ui.detail.skin_buy_title") % SkinDB.full_name(id), tr("ui.detail.skin_buy_text") % SkinDB.price(id),
 		"ui.detail.skin_buy", false, GEM)
+	Audio.quiet(dialog.ok_button)
 	if await dialog.closed and SkinDB.buy(id):
+		Audio.play("coin_buy")
 		skins_changed.emit()
 		_render()
 
