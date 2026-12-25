@@ -200,6 +200,7 @@ func run_all() -> void:
 	if build.board.layer and build.board.layer.zones.any(func(z): return z.rect.size.x < 0 or z.rect.size.y < 0):
 		_fail("拖动层的区域让开大图后不应是负的宽")
 	build.board.cancel_drag()
+	await _check_foe_strip_safe(build, bar_buttons, safe)
 	var last_slot: CardSlot = build.slots[6]
 	for button in [build.fold_button, build.debug_button]:
 		if _hit(button).intersects(Rect2(last_slot.global_position - last_slot.size / 2, last_slot.size).grow(-1)):
@@ -213,6 +214,58 @@ func run_all() -> void:
 	view.free()
 	global_var.touch = touch
 	SafeArea.simulated = {}
+
+
+## 收起商店后的对方一排（手机）："选对手"的点击范围不小于 110、在安全区里面，不和细栏的按钮重叠、不压住头像（7 个人）；
+## 没选、选了，两种设置下卡位和手牌都在安全区里面，对手那一行的点击范围不碰卡位和图标按钮
+func _check_foe_strip_safe(build: Control, bar_buttons: Array, safe: Rect2) -> void:
+	var strip: FoeStrip = build.foe_strip
+	var foes: Array = build.run.foes
+	var seven := " / ".join(range(7).map(func(_i): return "soldier+iron_sword"))
+	build.run.foes = foes.map(func(foe): return foe.merged({"code": seven, "view": "order", "order": range(7)}, true))
+	build.refresh()
+	await _frames(1)
+	if strip.groups.size() != 2:
+		_fail("手机上收起商店、没选对手时应有两个框")
+		return
+	var hits: Array = strip.groups.map(func(g): return Rect2(g.button.global_position + g.button.hit.position, g.button.hit.size))
+	for i in 2:
+		_inside("收起商店后的“选对手”", hits[i], safe)
+		if hits[i].size.x < HitButton.HIT - 0.5 or hits[i].size.y < HitButton.HIT - 0.5 or not hits[i].encloses(strip.groups[i].button.get_global_rect()):
+			_fail("“选对手”的点击范围应不小于 110、盖住按钮，实际 %s" % hits[i])
+		for control in bar_buttons:
+			if hits[i].intersection(_hit(control)).has_area():
+				_fail("“选对手”的点击范围不应碰到细栏的 %s" % control.name)
+		for unit in strip.groups[i].units:
+			if hits[i].intersection(unit.get_global_rect()).has_area():
+				_fail("“选对手”的点击范围不应压住头像")
+			if not strip.groups[i].panel.get_global_rect().encloses(unit.get_global_rect()):
+				_fail("头像应在框里面：%s" % unit.get_global_rect())
+		if strip.groups[i].tag.get_global_rect().intersects(strip.groups[i].button.get_global_rect()):
+			_fail("“顺序未知”的牌子不应碰到“选对手”")
+	for view in ["cards", "foe"]:
+		GameSettings.collapsed_view = view
+		build._layout()
+		for picked in [-1, 1]:
+			build.run.picked = picked
+			build.refresh()
+			await _frames(2)
+			for slot in build.slots:
+				_inside("收起后的卡位", Rect2(slot.global_position - slot.size / 2, slot.size), safe)
+			_inside("收起后的手牌那一排", build.hand.row_rect().grow_individual(0, -12, 0, -12), safe)
+			for card in strip.cards if strip.visible else []:
+				_inside("对方的牌", card.get_global_rect(), safe)
+			var row: FoeRow = build.battle.foe_row
+			var row_hit := Rect2(row.global_position + row.hit_rect().position, row.hit_rect().size)
+			for control in build.battle.find_children("*", "HitButton", true, false):
+				if row_hit.intersects(_hit(control)):
+					_fail("收起后对手那一行的点击范围不应碰到 %s" % control.name)
+			_check_hits("收起后的战斗区", build.battle.find_children("*", "HitButton", true, false) + [build.battle.start_button])
+			if row_hit.size.y < 96:
+				_fail("收起后对手那一行的点击范围应不小于 96 高，实际 %s（%s）" % [row_hit.size, view])
+	build.run.foes = foes
+	build.run.picked = -1
+	build.refresh()
 
 
 ## 调试工具（手机）：调试控制台、选的面板（拿一张牌：筛选、开关、搜索框、第一排牌）：点击范围不小于 110、不重叠，都在安全区里面
@@ -249,6 +302,11 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2) -> vo
 	# 选天赋的弹窗：叉、收起、齿轮的点击范围不小于 110、不重叠，都在安全区里面；叉不压住旁边的牌，牌在安全区里面
 	state.offer_talents(1)
 	build.refresh()
+	# 有天赋没选：收起商店后的"选对手"灰着
+	build.set_collapsed(true)
+	if build.foe_strip.groups.is_empty() or build.foe_strip.groups.any(func(g): return not g.button.disabled):
+		_fail("有天赋没选时，收起商店后的“选对手”应灰着")
+	build.set_collapsed(false)
 	var layer: TalentLayer = build.flow.open_talent()
 	await _frames(3)
 	var slots: Array = layer.slots

@@ -65,7 +65,9 @@ var plaque := RunPlaque.new()
 var pending_panel := PendingPanel.new()
 ## 选天赋、特殊事件的两个弹窗和它们的流程
 var flow: TalentEventFlow
-var front_mark := HBoxContainer.new()
+var front_mark := UiLabel.front_mark("ui.board.front")
+## 收起商店后细栏下面的对方一排（设置"收起商店后显示"是"对手"时）
+var foe_strip := FoeStrip.new()
 var peek := CardPeek.new()
 var fold_button: HitButton
 ## 收起下面的"调试"（开发模式开着时才有，打开调试控制台）
@@ -85,15 +87,20 @@ func _ready() -> void:
 	shop_frame.setup(run, board, econ)
 	add_child(shop_frame)
 	move_child(shop_frame, $Shade.get_index() + 1)
+	foe_strip.name = "FoeStrip"
+	foe_strip.setup(run, self, peek)
+	foe_strip.chose.connect(func(i: int, button: UiButton): apply(run.pick_opponent(i), button))
+	add_child(foe_strip)
+	move_child(foe_strip, shop_frame.get_index() + 1)
 	add_child(econ)
-	move_child(econ, shop_frame.get_index() + 1)
+	move_child(econ, foe_strip.get_index() + 1)
 	add_child(pending_panel)
 	move_child(pending_panel, econ.get_index())
 	econ.buy_level_pressed.connect(func(): apply(state.buy_level(), econ.upgrade))
 	econ.refresh_pressed.connect(func(): apply(state.refresh(), econ.refresh_button))
 	econ.lock_pressed.connect(func(): apply(state.set_locked(not state.locked), econ.lock_button))
 	econ.level_pressed.connect(open_odds)
-	_build_front_mark()
+	add_child(front_mark)
 	battle.build(RIGHT_W[global_var.touch] - 10)
 	battle.foe_row.pressed.connect(func(): open_view() if run.picked >= 0 else open_pick())
 	battle.view_button.pressed.connect(open_view)
@@ -126,12 +133,14 @@ func _ready() -> void:
 
 
 ## 齿轮菜单：继续、阵容码（我方场上的，只能导出）、设置、保存并退出（不再确认：存档已经是最近的存档点那一刻的，不另存）。
-## 在盖着的设置里开关了开发模式：关掉设置时"调试"跟着出现、消失
+## 在盖着的设置里改了开发模式、"收起商店后显示"：关掉设置时"调试"跟着出现、消失，页面按新的值重新布局
 func open_menu() -> GameMenu:
 	var menu := GameMenu.open(self, "ui.adventure.save_quit", SAVE_ICON)
 	menu.add_lineup_code(state.lineup())
 	menu.back_pressed.connect(func(): back_to_menu.emit())
-	menu.settings_closed.connect(func(): debug_button.visible = GameSettings.dev_mode)
+	menu.settings_closed.connect(func():
+		debug_button.visible = GameSettings.dev_mode
+		_layout())
 	return menu
 
 
@@ -205,6 +214,7 @@ func refresh(events: Array = []) -> void:
 	plaque.show_run(run)
 	_fly_extras(events)
 	battle.foe_row.show_run(run)
+	foe_strip.show_run()
 	show_buttons()
 
 
@@ -259,6 +269,7 @@ func _open_waiting() -> void:
 ## 战斗区的按钮按在等什么重画（选了天赋之后，飞到牌子上的动画播着时就先变）
 func show_buttons() -> void:
 	battle.show_state(run, _waiting())
+	foe_strip.show_buttons()
 
 
 # ---------- 快捷键（PC，docs/design/ui.md 6.8）----------
@@ -569,7 +580,8 @@ func _on_visibility_changed() -> void:
 # ---------- 布局 ----------
 
 ## 三条横带（样稿 shop.js 的 renderShopPage）：商店和经济区同高；队列和手牌在剩下的高度里，队列最大 1 倍，
-## 多出来的给手牌（最大 1 倍），再多的上下分成三份。都在安全区里面
+## 多出来的给手牌（最大 1 倍），再多的上下分成三份。都在安全区里面。
+## 商店收着、设置里"收起商店后显示"是"对手"时细栏下面多一排对方（FoeStrip，紧凑卡的高），三排同一个缩放、列对齐，多的高度分成四份
 func _layout() -> void:
 	var touch: bool = global_var.touch
 	var safe := SafeArea.margins(get_viewport())
@@ -601,13 +613,22 @@ func _layout() -> void:
 	var queue_top := (shop_frame.bar.get_rect().end.y if collapsed else shop_frame.shop_rect.end.y) + GAP_ROW
 	var room_y := bottom - queue_top - GAP_AH
 	var queue_right: float = x1 - GEAR_STRIP[touch] if collapsed else x1 - side
-	var columns := BoardLayout.columns(x0 + side, queue_right, minf(1.0, room_y / 2 / BoardLayout.card_height(1, false)))
+	var full := BoardLayout.card_height(1, false)
+	var foe_on := collapsed and GameSettings.collapsed_view == "foe"
+	var max_scale := (room_y - FoeStrip.TOP_ROOM - GAP_ROW) / (2 * full + FoeStrip.CARD_HEIGHT) if foe_on else room_y / 2 / full
+	var columns := BoardLayout.columns(x0 + side, queue_right, minf(1.0, max_scale))
 	var row_h := BoardLayout.card_height(columns.scale, false)
-	var hand_scale := minf(1.0, (bottom - queue_top - row_h - GAP_AH) / BoardLayout.card_height(1, false))
+	var foe_h: float = FoeStrip.CARD_HEIGHT * columns.scale
+	var foe_room := FoeStrip.TOP_ROOM + foe_h + GAP_ROW if foe_on else 0.0
+	var hand_scale: float = columns.scale if foe_on else minf(1.0, (room_y - row_h) / full)
 	var hand_h := BoardLayout.card_height(hand_scale, false)
-	var extra := bottom - (queue_top + row_h + GAP_AH + hand_h)
-	var queue_y := queue_top + extra / 3
-	var hand_y := queue_y + row_h + GAP_AH + extra / 3
+	var extra := bottom - (queue_top + foe_room + row_h + GAP_AH + hand_h)
+	var share := extra / (4 if foe_on else 3)
+	var foe_y := queue_top + FoeStrip.TOP_ROOM + share
+	var queue_y := queue_top + foe_room + share * (2 if foe_on else 1)
+	var hand_y := queue_y + row_h + GAP_AH + share
+	foe_strip.visible = foe_on
+	foe_strip.layout(columns, foe_y, foe_h)
 	for i in slots.size():
 		slots[i].size = Vector2(columns.width, row_h)
 		slots[i].position = Vector2(columns.center.call(i), queue_y + row_h / 2)
@@ -659,25 +680,6 @@ func _build_bar() -> void:
 		var mini := shop_frame.minis[i]
 		mini.pressed.connect(func(): apply(state.buy(i), mini))
 		add_child(mini)
-
-
-func _build_front_mark() -> void:
-	front_mark.mouse_filter = MOUSE_FILTER_IGNORE
-	front_mark.add_theme_constant_override("separation", 6)
-	var icon := TextureRect.new()
-	icon.texture = preload("res://assets/ui/icons/on_engage.png")
-	icon.self_modulate = Color("ff7a62")
-	icon.custom_minimum_size = Vector2(26, 26)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.size_flags_vertical = SIZE_SHRINK_CENTER
-	front_mark.add_child(icon)
-	var label := Label.new()
-	label.text = "ui.board.front"
-	label.theme_type_variation = &"GroupLabel"
-	label.add_theme_color_override("font_color", Color("ffb3a6"))
-	label.add_theme_font_size_override("font_size", 20)
-	front_mark.add_child(label)
-	add_child(front_mark)
 
 
 ## 一句很快消失的提示（没有空位）：在屏幕中间偏下

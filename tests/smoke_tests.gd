@@ -58,6 +58,16 @@ func run_all() -> void:
 		if GameSettings.split_equip:
 			failures.append("[smoke-settings] 关掉下场时拆开装备应立刻保存")
 		settings.set_split_equip(true)
+	# 收起商店后显示：默认是对手，点另一块立刻保存
+	var views: Dictionary = settings._view_buttons
+	if views.keys() != ["foe", "cards"] or not views.foe.button_pressed or views.cards.button_pressed:
+		failures.append("[smoke-settings] 应有收起商店后显示的两个单选块，默认是对手")
+	else:
+		views.cards.pressed.emit()
+		GameSettings.load()
+		if GameSettings.collapsed_view != "cards" or views.foe.button_pressed:
+			failures.append("[smoke-settings] 收起商店后显示改成更大的牌应立刻保存")
+		settings.set_collapsed_view("foe")
 	# 开发模式：默认关，切了立刻保存
 	var dev: CheckButton = settings.find_child("DevMode", true, false)
 	if dev == null or dev.button_pressed or GameSettings.dev_mode:

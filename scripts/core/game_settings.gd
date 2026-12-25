@@ -1,5 +1,6 @@
 class_name GameSettings
 ## 玩家设置：默认速度、紧凑模式、下场时拆不拆装备、开发模式、首次打开的对话框选没选"不再弹出"。存在 user://settings.cfg（ConfigFile 文本），改了立刻保存。
+## collapsed_view：冒险的备战页面收起商店后显示什么（COLLAPSED_VIEWS：foe 对手、cards 更大的牌）；旧的设置文件没有这一项，当作对手。
 ## 静态类，启动时 load() 一次。缺的项用默认值，不认识的项和不合法的值忽略。
 ## 速度是默认值，每场开战时读，战斗中临时切的不写回；紧凑模式只有一个值（设置里切），闯关布阵、科研模式、战斗共用。
 ## split_equip：手动从场上移下来的角色（拖到手牌、细看的"回手牌"）拆不拆装备，闯关布阵、冒险的备战页面读它；
@@ -13,12 +14,15 @@ class_name GameSettings
 
 ## 战斗速度：战斗中的速度按钮按这个顺序循环，设置里的默认速度也从这里选
 const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 5.0, 20.0]
+## 收起商店后显示什么，设置里按这个顺序排
+const COLLAPSED_VIEWS: Array[String] = ["foe", "cards"]
 
 ## 文件路径；测试里改成测试专用的文件
 static var path := "user://settings.cfg"
 static var speed := 1.0
 static var compact := false
 static var split_equip := true
+static var collapsed_view := "foe"
 static var dev_mode := false
 static var hide_welcome := false
 static var notes_seen := ""
@@ -33,6 +37,7 @@ static func load() -> void:
 	speed = 1.0
 	compact = false
 	split_equip = true
+	collapsed_view = "foe"
 	dev_mode = false
 	hide_welcome = false
 	notes_seen = ""
@@ -48,6 +53,9 @@ static func load() -> void:
 	var saved_split = file.get_value("board", "split_equip", split_equip)
 	if saved_split is bool:
 		split_equip = saved_split
+	var saved_view = file.get_value("board", "collapsed_view", collapsed_view)
+	if saved_view is String and saved_view in COLLAPSED_VIEWS:
+		collapsed_view = saved_view
 	var saved_dev = file.get_value("dev", "dev_mode", dev_mode)
 	if saved_dev is bool:
 		dev_mode = saved_dev and dev_available()
@@ -64,6 +72,7 @@ static func save() -> void:
 	file.set_value("battle", "speed", speed)
 	file.set_value("board", "compact", compact)
 	file.set_value("board", "split_equip", split_equip)
+	file.set_value("board", "collapsed_view", collapsed_view)
 	file.set_value("dev", "dev_mode", dev_mode)
 	file.set_value("welcome", "hide", hide_welcome)
 	file.set_value("update_notes", "seen", notes_seen)

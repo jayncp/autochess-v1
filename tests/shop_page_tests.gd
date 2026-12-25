@@ -937,18 +937,23 @@ func _check_collapsed() -> void:
 	await _frames(1)
 	if page.shop_frame.minis.any(func(m): return m.id == "") and state.shop.all(func(id): return id != ""):
 		_fail("细栏里刷新后简写应跟着换")
-	# 收起时手牌那一排更高，拖动时的大图会压到手牌区和卖出那一条：指针在左半边（大图在右边）、右半边各拖一次，不报错
+	# 收起时拖动的大图会压到手牌区和卖出那一条（选"更大的牌"时手牌那一排更高）：两种设置下指针在左半边（大图在右边）、右半边各拖一次，不报错
 	_give(["pixie"])
-	var card = board.hand_node.player_hand[-1]
-	board.start_drag(card)
-	board.drag_to(Vector2(page.size.x * 0.1, board.hand_zone.get_center().y))
-	board.drag_to(Vector2(page.size.x * 0.9, board.hand_zone.get_center().y))
-	board.drag_to(board.sell_rect.get_center())
-	board.cancel_drag()
+	for view in ["cards", "foe"]:
+		GameSettings.collapsed_view = view
+		page._layout()
+		if page.foe_strip.visible != (view == "foe"):
+			_fail("收起商店后显示是 %s 时，对方一排应%s" % [view, "出现" if view == "foe" else "没有"])
+		var card = board.hand_node.player_hand[-1]
+		board.start_drag(card)
+		board.drag_to(Vector2(page.size.x * 0.1, board.hand_zone.get_center().y))
+		board.drag_to(Vector2(page.size.x * 0.9, board.hand_zone.get_center().y))
+		board.drag_to(board.sell_rect.get_center())
+		board.cancel_drag()
 	page.econ.lock_pressed.emit()  # 刷新会解锁；后面开战要检查锁着的商店不换
 	page.fold_button.pressed.emit()
 	await _frames(1)
-	if page.shop_frame.collapsed or page.econ.bar or board.shop_cards.filter(func(c): return c != null).size() != state.shop.filter(func(id): return id != "").size():
+	if page.shop_frame.collapsed or page.foe_strip.visible or page.econ.bar or board.shop_cards.filter(func(c): return c != null).size() != state.shop.filter(func(id): return id != "").size():
 		_fail("展开后商店的牌应回来")
 
 

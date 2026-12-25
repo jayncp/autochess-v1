@@ -13,6 +13,43 @@ const BOSS := {"code": "minotaur+iron_sword / shield_guard+holy_shield / half_el
 	"tier": "boss", "pack": "", "gold": 0, "view": "all"}
 
 
+## 收起商店后细栏下面的对方一排（adv_foe_*，和样稿 mockups/foe/ 对应）：没选、没选时一个顺序未知一个前一半、精英、选了、
+## 选了前一半、装备未知、顺序未知（7 个人）、有东西没选完时"选对手"灰着、拖牌；设置里选"更大的牌"（adv_foe_off）
+func foe_strip(manager: Node) -> void:
+	const LONG := "minotaur+iron_sword / shield_guard+holy_shield / half_elf+butterfly_wings / fairy+halo / dryad+venom_sac / tiger_man+war_horn / naga+thorns"
+	var run := await mockup_run(manager)
+	var page: Control = manager.current_scene
+	page.set_collapsed(true)
+	var show := func(name: String, foes: Array, picked: int) -> void:
+		run.foes = foes
+		run.picked = picked
+		page.refresh()
+		await _frames(4)
+		await runner.shot("adv_foe_" + name)
+	var strong: Dictionary = FOES[1].merged({"code": LONG}, true)
+	var half: Dictionary = strong.merged({"view": "half"}, true)
+	var equip: Dictionary = strong.merged({"view": "equip"}, true)
+	var order: Dictionary = strong.merged({"view": "order", "order": [3, 0, 4, 1, 5, 2, 6]}, true)
+	await show.call("none", [FOES[0], strong], -1)
+	if global_var.touch:
+		await runner.safe_shot(page, "adv_foe_safe")
+	await show.call("none_order", [FOES[0].merged({"view": "half"}, true), order], -1)
+	await show.call("none_elite", [FOES[1].merged({"tier": "elite", "pack": "", "gold": 10, "elite": "elite"}, true)], -1)
+	await show.call("chosen", [FOES[0], strong], 1)
+	await show.call("chosen_half", [FOES[0], half], 1)
+	await show.call("chosen_equip", [FOES[0], equip], 1)
+	await show.call("chosen_order", [FOES[0], order], 1)
+	page.board.start_drag(page.board.hand_node.player_hand[0])
+	page.board.drag_to(page.board.slots[4].position)
+	await _frames(4)
+	await runner.shot("adv_foe_drag")
+	page.board.cancel_drag()
+	GameSettings.collapsed_view = "cards"
+	page._layout()
+	await show.call("off", [FOES[0], strong], 1)
+	GameSettings.collapsed_view = "foe"
+
+
 ## 冒险模式的一局：备战页面（没选对手、选了强敌、手牌里的卡包、点一下、拖到场上、概况、收起、菜单），选对手（两个、7 个都带装备、查看），
 ## 最后一个回合的首领（对手那一行、选对手的一层、选了之后），
 ## 打开卡包（三帧、摆好、只开出两张、细看），选天赋的弹窗（6 张、删了露出、删空、只剩 1 张、收起后的备战页面、选对手只能看、
@@ -44,6 +81,13 @@ func run(manager: Node) -> void:
 	page.set_collapsed(true)
 	await _frames(4)
 	await runner.shot("adv_build_collapsed")
+	# 设置里选"更大的牌"：没有对方一排
+	GameSettings.collapsed_view = "cards"
+	page._layout()
+	await _frames(4)
+	await runner.shot("adv_build_collapsed_cards")
+	GameSettings.collapsed_view = "foe"
+	page._layout()
 	# 免费刷新剩 2 次：刷新按钮右上角的小圆（收起后的细栏里、展开的经济区里）
 	run.player.free_refreshes = 2
 	page.refresh()

@@ -176,22 +176,27 @@ func _build_row(i: int) -> Dictionary:
 		if k >= lineup.size():
 			cards.append(null)
 			continue
-		var holder := Control.new()
-		holder.mouse_filter = MOUSE_FILTER_STOP
-		var face := CardFace.new()
-		face.show_cards(lineup[k][0], lineup[k][1])
-		holder.add_child(face)
-		holder.set_meta("face", face)
-		var ids: Array = lineup[k]
-		var detail := func():
-			if CardDetail.open(self, ids[0], ids[1]) == null:
-				UiDraw.shake(face)
-		peek.watch(holder, ids[0], ids[1], detail)
+		var holder := foe_card(lineup[k], peek, self)
 		add_child(holder)
 		cards.append(holder)
 	var front := _front_mark(foe.view == "order")
 	add_child(front)
 	return {"index": i, "panel": panel, "info": info, "cards": cards, "front": front}
+
+
+## 对方的一张牌（选对手的一层、备战页面的对方一排 FoeStrip）：unit 是看得到的 [角色, 装备]，点一下细看（开在 parent 上，未知的牌抖一下），
+## 悬停快看。返回卡的容器，meta "face" 是卡面；大小、缩放由调用的地方排
+static func foe_card(unit: Array, peek_: CardPeek, parent: Node) -> Control:
+	var holder := Control.new()
+	holder.mouse_filter = MOUSE_FILTER_STOP
+	var face := CardFace.new()
+	face.show_cards(unit[0], unit[1])
+	holder.add_child(face)
+	holder.set_meta("face", face)
+	peek_.watch(holder, unit[0], unit[1], func():
+		if CardDetail.open(parent, unit[0], unit[1]) == null:
+			UiDraw.shake(face))
+	return holder
 
 
 ## 按画布大小排（样稿 pickLayout）：标题在左上角（返回和齿轮对称），各排在中间，我方在最下面；都在安全区里面

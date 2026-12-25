@@ -1,6 +1,6 @@
 extends "res://tests/page_harness.gd"
 ## 冒险模式一局的界面的冒烟检查，由 smoke_tests.gd 的冒烟流程调用：
-## 新的一局 → 点对手那一行选对手 → 开战 → 赢了拿到卡包 → 双击打开（动画落定没有跳变）、没选完时选对手只能看、再开一包盖在上面、
+## 新的一局 → 收起商店后的对方一排（两种设置、没选和选了、精英、遮挡）→ 点对手那一行选对手 → 开战 → 赢了拿到卡包 → 双击打开（动画落定没有跳变）、没选完时选对手只能看、再开一包盖在上面、
 ## 选一张 → 效果牌的拖动（挪位置、整屏的"用"、不能用时弹回）→ 输了调整阵容（回到开战前）→ 重来这回合（回到选定那一刻）
 ## → 输了继续（生命少 1）→ 选天赋的弹窗（自动打开、收起、选对手只能看、再打开、保存并退出再继续又自动打开、删一张、点空白处收起、
 ## 买一张牌、再打开选一张）、天赋给的拿 2 张 → 拖出手牌那一排用一张快速升级 → 事件的弹窗（自动打开、收起、主按钮和指南针、
@@ -50,6 +50,7 @@ func run_all(manager_: Node) -> void:
 		_fail("点“开始”应开始第 1 回合")
 		return
 	await _check_masked()
+	await _check_foe_strip()
 	await _check_win()
 	await _check_pack()
 	await _check_item_drag()
@@ -190,6 +191,94 @@ func _check_masked() -> void:
 		_fail("选了之后对手那一行的头像：5 个（人数看得出来），实际 %d" % units.size())
 	run.picked = -1
 	run._save()
+
+
+## 收起商店后细栏下面的对方一排（FoeStrip）：没选时每个对手一个框（牌子、奖励、"选对手"、头像），精英的回合一个框居中，按看法遮挡、
+## 顺序未知的牌子；点"选对手"就是选定，换成一排紧凑卡、和我方的列对齐，我方的牌不动；设置改成"更大的牌"就没有这一排、牌更大
+func _check_foe_strip() -> void:
+	var five := "tiger+wooden_sword / soldier / pixie+halo / sludge / butterfly+halo"
+	run.foes = [WEAK.merged({"code": five, "view": "half"}, true), STRONG.merged({"code": five, "view": "order", "order": [4, 2, 0, 3, 1]}, true)]
+	page.refresh()
+	var strip: FoeStrip = page.foe_strip
+	if strip.visible:
+		_fail("商店展开时不应有对方一排")
+	page.set_collapsed(true)
+	await _frames(1)
+	var badges := func(node: Node) -> Array:
+		return node.find_children("*", "TierBadge", true, false).map(func(b): return b.find_children("*", "Label", true, false)[0].text)
+	if not strip.visible or strip.groups.size() != 2 or not strip.cards.is_empty():
+		_fail("收起商店、没选对手：两个框，实际 %s %s" % [strip.visible, strip.groups.size()])
+		page.set_collapsed(false)
+		return
+	var shown: Array = strip.groups.map(func(g): return g.units.map(func(u): return u.get_meta("unit")))
+	if shown != run.foes.map(FoeRow.seen) or strip.groups.map(func(g): return g.tag != null) != [false, true]:
+		_fail("两个框的头像应按各自的看法画，只有顺序未知的有牌子：%s" % [shown])
+	if strip.groups.map(func(g): return badges.call(g.panel)) != [["ui.adventure.tier_normal"], ["ui.adventure.tier_strong"]] \
+			or strip.groups.map(func(g): return g.panel.find_children("WinMark", "", true, false).size()) != [0, 1]:
+		_fail("两个框应写普通、强敌，只有强敌的奖励盖“胜”")
+	var detail := _tap_unit(strip.groups[0].units[0], page)
+	if not _unit_detail_ok(detail, ["tiger", "wooden_sword"]):
+		_fail("点头像应打开这张牌的细看")
+	if detail:
+		detail.free()
+	if _tap_unit(strip.groups[0].units[4], page) != null:
+		_fail("未知的牌点了不应打开细看")
+	# 选定：我方的牌不动，对方换成一排紧凑卡
+	var places := func() -> Array:
+		return [page.slots.map(func(s): return [s.position, s.size]), page.hand.row_rect(), page.board.lineup_scale]
+	var before: Array = places.call()
+	strip.groups[1].button.pressed.emit()
+	await _frames(1)
+	if run.picked != 1 or not strip.groups.is_empty() or strip.cards.size() != 5 or places.call() != before:
+		_fail("点“选对手”应直接选定、换成一排牌，我方的牌不动：选了 %d，%d 张" % [run.picked, strip.cards.size()])
+	for k in strip.cards.size():
+		var face: CardFace = strip.cards[k].get_meta("face")
+		if not face.compact or not is_equal_approx(face.display_scale, page.board.lineup_scale) \
+				or not is_equal_approx(strip.cards[k].get_rect().get_center().x, page.slots[k].position.x):
+			_fail("对方第 %d 张应是紧凑卡、和我方的列对齐、同一个缩放" % [k + 1])
+	if strip.order_box == null or strip.order_tag == null or strip.mark.get_child_count() != 1:
+		_fail("选了顺序未知的对手：虚线框和“顺序未知”，不写“对方交战位”")
+	elif strip.order_tag.get_global_rect().position.y < page.shop_frame.bar.get_global_rect().end.y:
+		_fail("“顺序未知”的牌子不应顶到商店的细栏")
+	_tap(strip.cards[0])
+	var details: Array = page.find_children("*", "CardDetail", true, false)
+	if details.size() != 1 or details[0].card_id != "butterfly":
+		_fail("点对方的牌应打开细看")
+	for d in details:
+		d.free()
+	# 选了只看得到前一半的
+	run.picked = 0
+	page.refresh()
+	await _frames(1)
+	if strip.cards.map(func(c): return c.get_meta("face").is_unknown()) != [false, false, false, true, true] \
+			or strip.order_box != null or strip.mark.get_child_count() != 2:
+		_fail("选了前一半的对手：后 2 张是未知的牌，写“对方交战位”")
+	# 设置改成"更大的牌"（从齿轮菜单打开设置，关掉时重新布局）：没有对方一排，牌更大
+	for view in ["cards", "foe"]:
+		var menu: GameMenu = page.open_menu()
+		var settings := menu.open_settings()
+		settings.find_children("*", "SettingsScene", true, false)[0].set_collapsed_view(view)
+		settings.close()
+		await _frames(1)
+		menu.close()
+		await _frames(1)
+		for picked in [0, -1]:
+			run.picked = picked
+			page.refresh()
+			var bigger: bool = page.board.lineup_scale > before[2] or page.hand.row_rect().size.y > before[1].size.y
+			if strip.visible != (view == "foe") or bigger != (view == "cards"):
+				_fail("收起商店后显示 %s、选了 %d：对方一排 %s，牌%s变大" % [view, picked, strip.visible, "" if bigger else "没有"])
+	# 精英的回合：一个框，和平时一样宽，居中
+	var width: float = strip.groups[0].panel.size.x
+	run.foes = [STRONG.merged({"tier": "elite", "pack": "", "gold": 0, "elite": "elite"}, true)]
+	page.refresh()
+	await _frames(1)
+	var middle: float = (page.slots[0].position.x + page.slots[6].position.x) / 2
+	if strip.groups.size() != 1 or badges.call(strip.groups[0].panel) != ["ui.adventure.tier_elite"] \
+			or not is_equal_approx(strip.groups[0].panel.size.x, width) or not is_equal_approx(strip.groups[0].panel.get_rect().get_center().x, middle):
+		_fail("精英的回合应是一个框、和平时一样宽、居中")
+	page.set_collapsed(false)
+	_set_foes()
 
 
 ## 这个回合的两个对手换成数得清的（存进存档点，重来、读档都是它们）
