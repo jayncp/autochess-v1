@@ -29,9 +29,11 @@ func _test_files() -> void:
 	var ids := Audio.PEAKS.keys()
 	files.sort()
 	ids.sort()
-	_same(files, ids, "音效的文件")
+	var used := ids.map(func(id): return Audio.path(id).get_file().get_basename())
+	used.sort()
+	_same(files, used, "音效的文件")
 	for id in ids:
-		var stream: AudioStreamWAV = load(Audio.SFX_DIR + id + ".wav")
+		var stream: AudioStreamWAV = load(Audio.path(id))
 		_same([stream.format, stream.loop_mode, stream.stereo], [AudioStreamWAV.FORMAT_16_BITS, AudioStreamWAV.LOOP_DISABLED, false], id + " 的导入设置")
 		if Audio.PEAKS[id] / 1000.0 >= stream.get_length():
 			failures.append("[audio] %s 的落点超出了文件的长度" % id)
@@ -45,7 +47,7 @@ func _test_files() -> void:
 ## 提前落点那么久开始放；来不及就现在放；战斗的速度先除进 until；升调放得快，提前得少
 func _test_cue() -> void:
 	for spec in [["merge", 0.4, 0, 0.117], ["clash", 0.12, 0, 0.087], ["clash", 0.12 / 2, 0, 0.027], ["clash", 0.12 / 5, 0, 0.0],
-			["bless", 0.3 / 2, 0, 0.0], ["click", 0.0, 0, 0.0], ["victory", 0.0, 0, 0.0], ["support", 0.4, 12, 0.367]]:
+			["bless", 0.3 / 2, 0, 0.0], ["click", 0.0, 0, 0.0], ["victory", 0.0, 0, 0.0], ["support", 0.4, 12, 0.338], ["death", 0.15, 0, 0.096]]:
 		var got := Audio.wait_for(spec[0], spec[1], spec[2])
 		if absf(got - spec[3]) > 0.0005:
 			failures.append("[audio] %s 对在 %s 秒之后（%d 个半音）应等 %s 秒，实际 %s" % [spec[0], spec[1], spec[2], spec[3], got])
