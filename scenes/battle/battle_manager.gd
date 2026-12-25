@@ -96,6 +96,8 @@ var _tweens: Array[Tween] = []
 ##### 初始化 #####
 #==============================================
 func _ready() -> void:
+	if _ui.options.has("replay"):
+		battle_speed = _ui.options.replay.speed
 	_fx.shake_targets = [$"../cards", _badges, _fx]
 	show_battle_speed()
 	load_player_deck()
@@ -133,6 +135,11 @@ func load_player_deck():
 			_base[u.uid] = u.base_skills.duplicate()
 			_specials[u.uid] = u.special_skills.duplicate()
 			_special_sources[u.uid] = u.special_source
+
+
+## 这一场的结算（BattleSim 的结果；回放时交给重开的战斗页面，播放不改它）
+func result() -> Dictionary:
+	return _result
 
 
 #==============================================

@@ -210,11 +210,18 @@ func _on_to_settings() -> void:
 
 
 ## 开战：options 是开战的一方给战斗页面的选项（双方的阵容等，见 battle.gd 的 options）。
+## 战斗页面里点了"回放"：重开一个战斗页面（选项由它给），当前场景照样藏着，不知道回放过。
 ## 结束时弹的获得皮肤的提示（闯关）里点了"去图鉴看看"：关掉战斗，去图鉴看这张皮肤
 func _on_start_battle(options: Dictionary) -> void:
 	var battle := BATTLE.instantiate()
 	battle.options = options
 	battle.get_node("battle_manager").back_to_last_scene.connect(_on_back_to_last_scene)
+	battle.replay.connect(func(again: Dictionary):
+		# 换下来的这一页到这一帧结束才删掉，先让出名字
+		battle.name = "replayed"
+		battle.visible = false
+		battle.queue_free()
+		_on_start_battle(again))
 	battle.to_book.connect(func(skin: String):
 		battle.queue_free()
 		_on_to_book_mode(skin))

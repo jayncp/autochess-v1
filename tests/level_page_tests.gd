@@ -173,6 +173,10 @@ func _play_tutorial(manager: Node) -> void:
 		var got := [result[0], result[1], SaveData.is_cleared(id), SaveData.diamonds(), result[2] != null]
 		if got != expect:
 			_fail("[smoke-tutorial] %s：胜负、结果的钻石、通关、存档的钻石、获得皮肤的提示应是 %s，实际 %s" % [label, expect, got])
+		if i == 0:
+			await _replay_twice(manager, "[smoke-tutorial] 第一次通关")
+			if SaveData.diamonds() != diamonds + 1:
+				_fail("[smoke-tutorial] 回放之后不应多给钻石，实际 %d → %d" % [diamonds, SaveData.diamonds()])
 		if i < ids.size() - 1:
 			if _ending_buttons(manager) != ["NextLevel", "LevelSelect"]:
 				_fail("[smoke-tutorial] %s打赢了的按钮应是“下一关”“关卡选择”，实际 %s" % [label, _ending_buttons(manager)])
@@ -218,8 +222,41 @@ func _play_tutorial(manager: Node) -> void:
 	if again[0] != 2 or again[1] or SaveData.diamonds() != diamonds:
 		_fail("[smoke-tutorial] 再通关不再给钻石，实际 %s" % [again])
 	await _press_ending(manager, "LevelSelect")
+	await _check_replay_once(manager)
 	manager.current_scene._on_back_button_pressed()
 	await _frames(2)
+
+
+## 结束时的内容只算一次：回放不再调 ending、不再弹获得皮肤的提示（第一次弹过的关掉了），钻石照第一次的写；
+## 回放的中途从菜单退出也回到开战前的页面
+func _check_replay_once(manager: Node) -> void:
+	var calls := []
+	manager._on_start_battle({"lineups": {1: [["soldier", ""]], 2: [["erlang", ""]]}, "ending": func(winner: int) -> Dictionary:
+		calls.append(winner)
+		return {"diamonds": 1, "skins": ["phoenix.ink"], "buttons": [{"text": "ui.level_setup.level_select", "style": "primary", "on_press": func(): pass}]}})
+	await _frames(2)
+	var battle_manager: Node = manager.get_node("main/battle_manager")
+	battle_manager._on_start_battle_pressed_battle()
+	battle_manager._on_skip_button_pressed()
+	await _frames(3)
+	var gains := manager.get_node("main").find_children("*", "SkinGain", true, false)
+	if gains.size() != 1:
+		_fail("[smoke-replay] 第一次结束应弹获得皮肤的提示")
+	for gain in gains:
+		gain.close()
+	await _frames(2)
+	await _replay_twice(manager, "[smoke-replay] 带皮肤和钻石的")
+	if calls != [2]:
+		_fail("[smoke-replay] 结束时放什么只在第一次结束时问，实际问了 %d 次" % calls.size())
+	var page: Node = manager.current_scene
+	manager.get_node("main").find_child("Replay", true, false).pressed.emit()
+	await _frames(3)
+	var menu: GameMenu = manager.get_node("main").open_menu()
+	menu.back_pressed.emit()
+	menu.close()
+	await _frames(3)
+	if manager.has_node("main") or manager.current_scene != page or not page.visible:
+		_fail("[smoke-replay] 回放的中途退出应回到开战前的页面")
 
 
 ## 开场的框：进关时弹一个，标题是"第 N 关 · 关卡名"，文字是这一关的（不是 key），说明的条数和这一关列的一样；"开始"关掉

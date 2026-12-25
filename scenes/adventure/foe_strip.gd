@@ -29,8 +29,6 @@ const PAD_Y := 22.0
 const UNITS_INSET := 10.0
 ## 头像的外圈比头像大多少（"选对手"的点击范围到这里为止）
 const RING := 4.0
-const AMBER := Color("ffb84a")
-const AMBER_DARK := Color("2a1800")
 ## 选了之后顺序未知的虚线框比牌多出来多少：左右、上、下（下面是我方的"交战位"）
 const BOX := {"x": 12.0, "top": 10.0, "bottom": 4.0}
 
@@ -137,7 +135,7 @@ func _build_group(i: int, rect: Rect2) -> Dictionary:
 		var area := Rect2(Vector2.ZERO, panel.size)
 		panel.draw_style_box(box, area)
 		if shuffled:
-			UiDraw.stripes(panel, area.grow(-2), RADIUS - 2, Color(AMBER, 0.13)))
+			UiDraw.stripes(panel, area.grow(-2), RADIUS - 2, Color(FoeRow.ORDER_COLOR, 0.13)))
 	add_child(panel)
 
 	var head_h: float = HEAD[touch]
@@ -158,7 +156,7 @@ func _build_group(i: int, rect: Rect2) -> Dictionary:
 	head.add_child(reward)
 	var tag: Control = null
 	if shuffled:
-		tag = _order_tag()
+		tag = FoeRow.order_tag()
 		head.add_child(tag)
 	panel.add_child(head)
 	head.position = Vector2(PAD_X, y)
@@ -206,8 +204,8 @@ func _build_cards(foe: Dictionary) -> void:
 		order_box.size = area.size
 		order_box.draw.connect(func():
 			var inside := Rect2(Vector2.ZERO, order_box.size)
-			UiDraw.stripes(order_box, inside, 16, Color(AMBER, 0.16))
-			UiDraw.dashed_rect(order_box, inside, AMBER, 3, 16))
+			UiDraw.stripes(order_box, inside, 16, Color(FoeRow.ORDER_COLOR, 0.16))
+			UiDraw.dashed_rect(order_box, inside, FoeRow.ORDER_COLOR, 3, 16))
 		add_child(order_box)
 	for k in lineup.size():
 		var holder := PickLayer.foe_card(lineup[k], peek, page)
@@ -228,7 +226,7 @@ func _build_cards(foe: Dictionary) -> void:
 	mark = marks
 	_put(marks, Vector2(_columns.left + 4, _top - 16), 0)
 	if shuffled:
-		order_tag = _order_tag()
+		order_tag = FoeRow.order_tag()
 		_put(order_tag, Vector2(row.get_center().x, _top - BOX.top - 2), 0.5)
 
 
@@ -237,35 +235,3 @@ func _put(item: Control, at: Vector2, anchor: float) -> void:
 	add_child(item)
 	item.size = item.get_combined_minimum_size()
 	item.position = at - Vector2(item.size.x * anchor, item.size.y / 2)
-
-
-## "顺序未知"：实心的琥珀色牌子，打乱的图标加字
-func _order_tag() -> PanelContainer:
-	var tag := PanelContainer.new()
-	tag.name = "OrderTag"
-	tag.mouse_filter = MOUSE_FILTER_IGNORE
-	tag.size_flags_vertical = SIZE_SHRINK_CENTER
-	var box := StyleBoxFlat.new()
-	box.bg_color = AMBER
-	box.set_corner_radius_all(18)
-	box.border_color = AMBER_DARK
-	box.set_border_width_all(2)
-	box.content_margin_left = 16
-	box.content_margin_right = 16
-	box.content_margin_top = 2
-	box.content_margin_bottom = 2
-	tag.add_theme_stylebox_override("panel", box)
-	var row := HBoxContainer.new()
-	row.mouse_filter = MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 8)
-	var icon := TextureRect.new()
-	icon.mouse_filter = MOUSE_FILTER_IGNORE
-	icon.texture = FoeRow.VIEW_ICONS.order
-	icon.modulate = AMBER_DARK
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.custom_minimum_size = Vector2(24, 24)
-	icon.size_flags_vertical = SIZE_SHRINK_CENTER
-	row.add_child(icon)
-	row.add_child(UiLabel.make("ui.difficulty.view_order", UiStyle.SERIF_HEAVY, 21, AMBER_DARK))
-	tag.add_child(row)
-	return tag

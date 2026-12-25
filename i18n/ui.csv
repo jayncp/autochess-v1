@@ -120,6 +120,7 @@ ui.battle.stalemate,双方僵持
 ui.battle.win,胜利
 ui.battle.lose,失败
 ui.battle.draw,平局
+ui.battle.replay,回放
 ui.battle.enemy_wiped,对方全部阵亡 · 我方幸存 %d 人
 ui.battle.ally_wiped,我方全部阵亡 · 对方幸存 %d 人
 ui.battle.both_wiped,双方同时全部阵亡

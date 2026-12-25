@@ -333,6 +333,7 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2) -> vo
 	state.gain("soldier")
 	state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, 0])
 	run.foes[1].code = "erlang / erlang / erlang"
+	run.config.adventure.retries = 3  # 有次数的难度：按钮上面带提示，结束的这一块最高
 	run.pick_opponent(1)
 	run.battle()
 	var battle: Control = load("res://scenes/battle/battle.tscn").instantiate()
@@ -344,7 +345,12 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2) -> vo
 	var ending: Array = battle.ending_buttons()
 	if ending.map(func(b): return String(b.name)) != ["Rewind", "Retry", "Continue"]:
 		_fail("输了应有调整阵容、重来这回合、继续三个按钮，实际 %s" % [ending.map(func(b): return b.name)])
-	_check_hits("战斗结束的按钮", ending + [battle.get_node("Gear")])
+	var again: Control = battle.find_child("Replay", true, false)
+	_check_hits("战斗结束的按钮", ending + [battle.get_node("Gear"), again])
+	_inside("战斗结束的回放", _hit(again), safe)
+	var hint: Control = battle._buttons.find_child("Hint", true, false)
+	if hint == null or _hit(again).intersects(hint.get_global_rect()):
+		_fail("回放的点击范围不应压住按钮上面的提示")
 	for control in ending:
 		_inside("战斗结束的 " + control.name, _hit(control), safe)
 	battle.free()
