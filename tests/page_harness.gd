@@ -215,6 +215,7 @@ func _replay_twice(manager: Node, label: String) -> void:
 		await _frames(3)
 		ui = manager.get_node("main")
 		var battle_manager: Node = ui.get_node("battle_manager")
+		var music := Audio.current
 		if manager.find_children("battle_manager", "", true, false).size() != 1 or battle_manager.winner != 0 or not battle_manager.is_pre_battle \
 				or ui.get_node("%StartButton").visible or button == ui.find_child("Replay", true, false):
 			_fail("%s：回放应重新开始播、不停在“开始战斗”" % label)
@@ -224,8 +225,8 @@ func _replay_twice(manager: Node, label: String) -> void:
 		await _frames(3)
 		_check_replay(battle_manager, "smoke-replay")
 		var sound: String = SoundRules.result(battle_manager.winner)[0]
-		if Audio.current != "battle" or Audio.recent.count(sound) != 1:
-			_fail("%s：回放时一直是战斗的音乐，结束时照样放一次胜负，实际 %s、%s" % [label, Audio.current, Audio.recent])
+		if music != "battle" or Audio.current != "" or Audio.recent.count(sound) != 1:
+			_fail("%s：回放时放战斗的音乐，结束时停掉、照样放一次胜负，实际 %s、%s、%s" % [label, music, Audio.current, Audio.recent])
 		if _result_look(ui) != before or not ui.find_children("*", "SkinGain", true, false).is_empty():
 			_fail("%s：回放之后结果画面应和之前一样：%s，之前 %s" % [label, _result_look(ui), before])
 

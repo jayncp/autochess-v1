@@ -144,6 +144,11 @@ func _check_stock() -> void:
 	got = stock.call()
 	if _hand_ids() != ["tiger"] or got != [before, before]:
 		_fail("卖掉买来的那张，B 和细看面板应回到 %d，实际手牌 %s、%s" % [before, _hand_ids(), got])
+	_listen()
+	var tiger: Node = board.hand_node.player_hand[0]
+	_drag(board, tiger, board.hand_zone.get_center())
+	_expect_heard(["pickup", "drop"], "手牌拿起来又放回原来的位置")
+	await _frames(1)
 	_stock_shop(state, shop)
 	state.gold = 30
 	page.refresh()

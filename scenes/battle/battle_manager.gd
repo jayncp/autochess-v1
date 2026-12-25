@@ -62,9 +62,10 @@ const PASSIVE_BURST := Color("fff4cc")
 
 ## 双方当前在场的卡牌节点
 var player_battle_fields = {1: [], 2: []}
-## 0 = 未结束；1/2 = 该方胜；3 = 平局。播放结束或跳过后才设置
+## 0 = 未结束；1/2 = 该方胜；3 = 平局。结果显示出来时才设置
 var winner = 0
 var is_pre_battle = false
+var _ended := false  # 最终局面摆好了（结果可能还在等音乐停）
 
 ## 开战时是设置里的默认速度，战斗中可以临时切换
 var battle_speed: float = GameSettings.speed
@@ -167,7 +168,7 @@ func cycle_battle_speed():
 
 ### "跳过战斗"按钮：停止播放，直接显示最终局面
 func _on_skip_button_pressed() -> void:
-	if is_pre_battle and winner == 0 and not have_been_skipped:
+	if is_pre_battle and not _ended and not have_been_skipped:
 		have_been_skipped = true
 		Audio.cancel(_cues)
 		show_final_state()
@@ -185,8 +186,13 @@ func _on_start_battle_pressed_battle() -> void:
 	elif winner:
 		back_to_last_scene.emit()
 
-## 显示胜负（闯关的通关、冒险的结算由开战的一方给的 options.ending 管）
+## 显示胜负（闯关的通关、冒险的结算由开战的一方给的 options.ending 管）：先停掉音乐，静下来之后结果和胜负的声音一起出来
 func show_winner():
+	_ui.lock_controls()
+	var quiet := 0.0 if measuring else Audio.stop_music()
+	if quiet > 0:
+		await get_tree().create_timer(quiet).timeout
+	winner = _result.winner
 	_ui.show_result(winner, _result_text())
 	var sound := SoundRules.result(winner)
 	Audio.play(sound[0], 0, sound[1])
@@ -1018,6 +1024,7 @@ func _detail() -> int:
 
 ## 最终局面：停止所有动画，按结算结果摆好幸存单位，显示胜负
 func show_final_state() -> void:
+	_ended = true
 	for tween in _tweens:
 		tween.kill()
 	_tweens.clear()
@@ -1061,7 +1068,6 @@ func show_final_state() -> void:
 		card.modulate.a = 1
 	for side in [1, 2]:
 		player_battle_fields[side] = alive[side].map(func(uid): return _cards[uid])
-	winner = _result.winner
 	show_winner()
 
 

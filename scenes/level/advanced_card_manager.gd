@@ -168,8 +168,6 @@ func drop_card(target) -> void:
 		_insert(card, target.insert, origin_slot)
 	elif target is String and target == "hand":
 		var index := _hand_index(pointer.x, card)
-		# 手牌放回自己原来的位置（没有拆开）不算放成了什么
-		done = origin_slot != null or index != hand.find(card) or card.equip_id != "" and card.card_id != ""
 		_to_hand(card, index, origin_slot == null or GameSettings.split_equip)
 	elif slot == null or (slot.card_in_slot == null and card.card_id == ""):
 		# 别处，或者装备拖到空卡位（装备不能单独上场）：弹回原处
