@@ -1,6 +1,6 @@
 # 多人模式：局域网联机
 
-> 状态：已确认（2026-12-27），做完发 0.4.0。
+> 状态：已确认（2026-12-27），issue #117，做完发 0.4.0。
 > 规则的数在经济表 [../design/economic-system.xlsx](../design/economic-system.xlsx) 的 PVP 页；单人和多人共用的经济见 [../design/economy.md](../design/economy.md)，界面的规矩见 [../design/ui.md](../design/ui.md)。
 > 样稿在仓库外的 `../design-workspace/mockups/versus/`（用户看过定了的；页面的排法以它为准）。
 
