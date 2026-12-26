@@ -51,7 +51,8 @@ const BUTTON_H := {false: 86.0, true: HitButton.PHONE_PRIMARY}
 ##   点了按钮先执行 on_press，再回到开战前的页面。不给按钮就是"返回"；
 ## - menu_back：齿轮菜单里"返回"那一项换成什么（见 open_menu）；
 ## - replay：回放时才有（开战的一方不给，点"回放"时这一页加上）：{ending: 第一次结束时放的内容, speed: 接着用的速度}。
-##   打开就直接播；结束时不再调 ending（闯关的通关、钻石、皮肤都在那里面，只算一次）、不再弹获得皮肤的提示
+##   打开就直接播；结束时不再调 ending（闯关的通关、钻石、皮肤都在那里面，只算一次）、不再弹获得皮肤的提示；
+## - versus：多人的战斗 {clock: Callable() -> 阶段的第几秒}：倍速和演到哪都由钟定，没有速度、跳过、回放（battle_manager 的"多人模式"）
 var options := {}
 var card_scale := 0.6
 ## 紧凑模式（GameSettings.compact，布局时读）
@@ -96,6 +97,9 @@ func _ready() -> void:
 	_layout()
 	if options.has("replay"):
 		_manager._on_start_battle_pressed_battle()
+	elif options.has("versus"):
+		$Controls.visible = false
+		_manager.start_versus()
 	else:
 		show_ready()
 
@@ -206,7 +210,7 @@ func show_result(winner: int, sub: String) -> void:
 	elif options.get("ending") is Callable:
 		_ending = options.ending.call(winner)
 	var ending := _ending
-	var shown: Array = [%Result, %ResultRule, _replay, %Sub]
+	var shown: Array = [%Result, %ResultRule, %Sub] if options.has("versus") else [%Result, %ResultRule, _replay, %Sub]
 	if ending.get("mark", ""):
 		_mark.texture = load("res://assets/ui/adventure/%s.png" % ending.mark)
 		shown.append(_mark)

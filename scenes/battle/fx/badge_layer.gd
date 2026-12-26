@@ -16,6 +16,13 @@ func add(card: Node2D, badge: FloatBadge, speed: float) -> void:
 	add_child(badge)
 
 
+## 由外面的钟推 seconds 秒（1 倍速；多人的回放，这一层自己的 _process 关着）；rate 是现在放几倍，太快时飘字照样不跟着
+func advance(seconds: float, rate: float) -> void:
+	for badge: FloatBadge in get_children():
+		badge.speed = minf(rate, MAX_SPEED) / rate
+		badge._process(seconds)
+
+
 func clear() -> void:
 	for badge in get_children():
 		badge.queue_free()

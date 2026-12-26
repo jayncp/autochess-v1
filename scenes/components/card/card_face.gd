@@ -294,12 +294,13 @@ func set_killed() -> void:
 
 
 ## 战斗力变化时数字放大回弹，带绿光（增）或红光（减），duration 秒内恢复
-func pulse_strength(up: bool, duration: float) -> void:
+func pulse_strength(up: bool, duration: float) -> Tween:
 	_pulse_up = up
 	if _pulse_tween:
 		_pulse_tween.kill()
 	_pulse_tween = create_tween()
 	_pulse_tween.tween_property(self, "_pulse", 0.0, duration).from(1.0)
+	return _pulse_tween
 
 
 ## 基础技能（战斗中获得、清除、改数值、复制）；和开战时不同的方块标紫

@@ -30,6 +30,13 @@ func shake(amp: float, duration: float) -> void:
 	_shake_time = 0.0
 
 
+## 由外面的钟推 seconds 秒（1 倍速；多人的回放，这一层自己的 _process 关着）
+func advance(seconds: float) -> void:
+	_process(seconds)
+	for effect: FxEffect in get_children():
+		effect._process(seconds)
+
+
 func clear() -> void:
 	for effect in get_children():
 		effect.queue_free()
