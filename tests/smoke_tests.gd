@@ -11,8 +11,11 @@ const RecordsPageTests := preload("res://tests/records_page_tests.gd")
 const DebugPageTests := preload("res://tests/debug_page_tests.gd")
 const SafeAreaTests := preload("res://tests/safe_area_tests.gd")
 
+## 冒烟流程的各段（TESTS 里的名字），按先后；启动和设置那一段每次都跑（别的段从主菜单接着走）
+const PARTS := ["sandbox", "level", "book", "shop", "adventure", "records", "debug", "safe"]
 
-func run_all() -> void:
+
+func run_all(parts := PARTS) -> void:
 	# 启动时存档坏了：用备份恢复，主菜单弹一次通知，盖在首次打开的对话框（设置文件是新的，没选过"不再弹出"）上面
 	TestFiles.write(SaveData.path, "{")
 	TestFiles.write(SaveData.path + ".bak", JSON.stringify({"version": 1, "levels": {}}))
@@ -142,25 +145,18 @@ func run_all() -> void:
 		failures.append("[smoke-welcome] 回主菜单、选过不再弹出之后启动都不应弹，实际弹了 %d 次" % shown)
 
 	# 科研模式：选卡、拖放规则；设置阵容 → 开始战斗 → 跳过 → 返回 → 主菜单
-	await SandboxPageTests.new(runner).run_all(manager)
 	# 闯关：展开关卡详情；第一关检查布阵交互规则；两关各布阵一次 → 开始战斗 → 返回；设置里清除闯关记录
-	await LevelPageTests.new(runner).run_all(manager)
 	# 图鉴：筛选、排序、点卡放大、快看
-	await BookPageTests.new(runner).run_all(manager)
-
 	# 冒险模式：备战页面的商店那一半、一局的流程
-	await ShopPageTests.new(runner).run_all(manager)
-	await _frames(2)
-	await AdventurePageTests.new(runner).run_all(manager)
-	await _frames(2)
-	# 主菜单、单人模式的选择框、对局记录的页面
-	await RecordsPageTests.new(runner).run_all(manager)
-	await _frames(2)
-	# 调试工具：调试控制台、对局记录里的调试标记
-	await DebugPageTests.new(runner).run_all(manager)
-	await _frames(2)
-
-	await SafeAreaTests.new(runner).run_all()
+	# 主菜单、单人模式的选择框、对局记录的页面；调试工具：调试控制台、对局记录里的调试标记
+	var tests := {"sandbox": SandboxPageTests, "level": LevelPageTests, "book": BookPageTests, "shop": ShopPageTests,
+		"adventure": AdventurePageTests, "records": RecordsPageTests, "debug": DebugPageTests}
+	for part in parts:
+		if tests.has(part):
+			await tests[part].new(runner).run_all(manager)
+			await _frames(2)
+	if "safe" in parts:
+		await SafeAreaTests.new(runner).run_all()
 	manager.free()
 	print("冒烟流程：完成")
 

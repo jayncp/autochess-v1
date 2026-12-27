@@ -21,10 +21,10 @@ const BAR_HEIGHT := {false: 100.0, true: 110.0}
 const BAR_PAD := 14.0
 const MINI_GAP := 10.0
 
-var run: AdventureRun
+var page: BuildPage
 var state: RunState:
 	get:
-		return run.player
+		return page.state
 var board: BuildBoard
 var econ: EconPanel
 ## 商店收起成细栏（这一页里记着，不存档）
@@ -39,9 +39,9 @@ var _separator_x := 0.0
 var _bar_separator_x := 0.0
 
 
-## 页面的 _ready 里调：一局、卡牌（商店每一格的中心交给它）、经济区（摆在旁边，锁定时细栏跟着重画）
-func setup(run_: AdventureRun, board_: BuildBoard, econ_: EconPanel) -> void:
-	run = run_
+## 页面搭起来时调：页面（状态每次问它要）、卡牌（商店每一格的中心交给它）、经济区（摆在旁边，锁定时细栏跟着重画）
+func setup(page_: BuildPage, board_: BuildBoard, econ_: EconPanel) -> void:
+	page = page_
 	board = board_
 	econ = econ_
 	mouse_filter = MOUSE_FILTER_IGNORE
