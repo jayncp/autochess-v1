@@ -31,14 +31,14 @@ func run_all(manager_: Node) -> void:
 	_restore_records()
 
 
-## 主菜单六项：单人模式、多人模式（灰着）、科研模式、图鉴、设置、退出游戏；退出游戏先确认一次（"退出游戏？"，确定、取消），
+## 主菜单六项：单人模式、多人模式、科研模式、图鉴、设置、退出游戏；退出游戏先确认一次（"退出游戏？"，确定、取消），
 ## 取消了不退出（确定就真的退出了，不在这里点）
 func _check_menu() -> void:
 	var menu: Node = manager.get_node("MenuScene")
 	var items: Array = menu.get_node("Menu").get_children()
 	var names := items.map(func(b): return String(b.name))
-	if names != ["single_mode", "multi_mode", "test_mode", "book_mode", "settings", "quit"] or not items[1].disabled:
-		_fail("主菜单应是六项（多人模式灰着），实际 %s" % [names])
+	if names != ["single_mode", "multi_mode", "test_mode", "book_mode", "settings", "quit"] or items[1].disabled:
+		_fail("主菜单应是六项（都能点），实际 %s" % [names])
 	items[-1].pressed.emit()
 	var dialogs := menu.find_children("*", "Dialog", true, false)
 	var texts: Array = dialogs[0].find_children("*", "Button", true, false).map(func(b): return b.text) if dialogs.size() == 1 else []
