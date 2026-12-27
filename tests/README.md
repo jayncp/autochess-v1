@@ -4,7 +4,7 @@
 
 | 命令 | 作用 |
 |---|---|
-| `just test` | 全部测试：先是 Godot 的（约 85 秒，下面"测试文件"），运行中出现任何错误都算失败；最后跑 `just rs-test` |
+| `just test` | 全部测试：先是 Godot 的（约 120 秒，下面"测试文件"），运行中出现任何错误都算失败；最后跑 `just rs-test` |
 | `TESTS=组名,… just test` | 只跑几组（`logic`、`versus`、`battle`、`replay`，冒烟流程的各段 `sandbox`、`level`、`book`、`shop`、`adventure`、`records`、`debug`、`versus_page`、`safe`，`smoke` 是全部各段；不带 Rust 版的部分照跑）。几个进程可以同时各跑一部分 |
 | `just rs-test` | Rust 版结算的测试（`engine/`）：读同一份规则用例和冒烟用例，都检查左右对称；`VERSION` 和 `BattleSim.VERSION` 一致。没装 Rust 时提示去装 rustup |
 | `just diff-sim [场数]` | 对拍：同一批随机对局（固定种子，一半机制密集）分别用 Godot 和 Rust 版跑，逐场比较，默认 100 万场（约 45 秒）；不一致时指出第一处不同的步骤。加 `--cards <文件>` 可以带上额外的卡（还没写进正式数据的数值和机制）。见 `engine/README.md` |
