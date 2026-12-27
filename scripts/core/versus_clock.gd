@@ -1,11 +1,11 @@
 class_name VersusClock
 ## 多人战斗阶段的时钟（docs/plans/multiplayer.md 2.5）：阶段的第几秒 ↔ 回放演到第几秒（1 倍速的秒数）。都是纯函数。
-## 数先写成常量，以后从数据里读。
+## 数在 data/versus.json（speeds、cap），第一次用时读（只能写成 static var，当常量用，不要改）。
 
 ## 从阶段的第几秒起用几倍速
-const SPEEDS := [[0.0, 1.0], [30.0, 2.0], [60.0, 5.0]]
+static var SPEEDS: Array = RunConfig.load_versus().speeds
 ## 封顶：到这一秒还没演完的直接显示结果
-const CAP := 90.0
+static var CAP: float = RunConfig.load_versus().cap
 
 
 ## 阶段的第 phase 秒是几倍速

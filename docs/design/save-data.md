@@ -26,6 +26,7 @@
 | `settings.cfg` | 设置 | `GameSettings`（`scripts/core/game_settings.gd`） |
 | `save.json` | 进度 | `SaveData`（`scripts/core/save_data.gd`） |
 | `run.json` | 冒险模式正在打的一局 | `RunSave`（`scripts/core/run_save.gd`） |
+| `versus.json` | 多人正在打的一局（只有房主那边有） | `VersusSave`（`scripts/core/versus_save.gd`） |
 | `records/adventure/` | 冒险模式的对局记录（第 5 节） | `RunRecord`（`scripts/core/run_record.gd`） |
 
 都是静态类（对局记录的一局是一个对象，读写文件的是静态函数）。设置和进度启动时（场景管理器）读一次，改了立刻写；`run.json` 在每个存档点写，进冒险时读。文件路径是静态变量，测试和截图的文件放在带进程号的临时目录里（`test_<进程号>/`、`capture_<进程号>/`），跑完删掉：两个进程同时跑不会互相覆盖，也不读写玩家的存档。
@@ -176,6 +177,39 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 **数据用宽松的规则**：卡、天赋、效果牌、对手库、回合表、经济规则的数值变了，存着的一局照样接着打（数值按现在的数据算，经济规则也是读档时现读的）。只有这一局里用到的 id 认不得时作废：牌库、商店、手牌、队列、待选的牌里的卡和效果牌，记住的牌，选了的、待选的、天赋池里的天赋（单人的），待处理的、处理过的事件，两个对手的阵容和卡包（精英的事件），难度，牌上认不得的标签（以后版本的种类）。标签里存的是打上去时的数，调了数值也不变。天赋的效果条数变了时，它的计数（`counts`、`fired`）按现在的条数补 0 或截掉。中途换过数据的一局在对局记录里看得出来（第 5 节）。
 
+### versus.json
+
+多人的一局（规则见 [../plans/multiplayer.md](../plans/multiplayer.md) 2.9），房主那边只有一份。每个回合开始的事（发钱、刷新商店、摆天赋、定配对）都做完之后、拍卖之前写一次，打完了删掉；回合中间座位换了人，只改 `people` 那一段再写。写法同 `run.json`（先写 `.tmp`、留 `.bak`）。读回来停在这一回合的开头，接着从拍卖或备战走，回合开始的事不再做；真人都先当作掉线。
+
+```json
+{
+  "version": 1, "state_version": 8, "battle_version": 15,
+  "run": {
+    "seed": "123", "turn": 6, "talent_order": [3, 1, 3],
+    "pool": {"counts": {"tiger": 12, ...}, "removed": {}, "seed": "...", "state": "..."},
+    "people": [{"who": "a1b2", "name": "阿明", "avatar": "tiger"}, {"who": "", "name": "星尘", "avatar": "star_mage"}, ...],
+    "seats": [{"alive": true, "life": 88, "life_since": [5, 41.25], "streak": -2, "rank": 0, "out_turn": 0, "lineup": [["tiger", "lionheart", [], []], ...],
+      "state": {...}}, ...],
+    "history": [{"pairs": [[0, 3], [1, 7], ...], "mirror": []}, ...],
+    "rng": {"seed": "...", "state": "..."}
+  }
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `version` | 文件格式的版本（`VersusSave.VERSION`），现在是 1 |
+| `state_version`、`battle_version` | 写的时候的 `RunState.VERSION`、`BattleSim.VERSION` |
+| `run.seed`、`run.turn` | 种子（字符串）、第几回合；人数是 `seats` 的个数。规则（`data/versus_economy.json`、`data/versus.json`、经济规则、天赋）读的时候现读 |
+| `run.talent_order` | 这一局抽到的几次天赋的品质 |
+| `run.pool` | 共用的牌库，只写这一份；读回来所有座位指着同一个 |
+| `run.people` | 每个座位是谁：`who` 真人的编号（人机是空的）、`name`、`avatar`（一张卡的 id） |
+| `run.seats` | 每个座位：`alive` 活着没有，`life` 生命（出局的可以是负数），`life_since` 什么时候变成这个数的 `[回合, 战斗阶段的第几秒]`（玩家列表的排序、名次用），`streak` 连胜（正）、连败（负），`rank`、`out_turn` 名次和第几回合出局（还没定是 0），`lineup` 最近一场的阵容，`state` 是 `RunStateCodec` 的那一份（字段同 `run.player`，没有 `pool`） |
+| `run.history` | 每回合的配对：`pairs` 哪两个座位打、`mirror` `[打镜像的, 被抄的]`（没有是 `[]`）；最后一项是这一回合的 |
+| `run.rng` | 配对、分拍卖剩下的牌、到点替人选用的随机数 |
+
+读的时候（`VersusSave.check()`）的结果和 `run.json` 一样：`none`、`broken`、`newer`、`old`（版本旧，或者有认不得的卡、天赋、效果牌）、`rules`；不升级，不能接着打的作废。
+
 ## 3. 写入和读取
 
 - **写入**：先写到 `save.json.tmp`，原来的 `save.json` 改名为 `save.json.bak`，再把 `.tmp` 改名为 `save.json`。写到一半出错，原来的存档还在。
@@ -193,7 +227,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 ## 4. 加新内容
 
 1. 能加字段就加字段，旧存档缺这个字段时用默认值，不用升版本。
-2. 改了已有字段的含义或结构时 `VERSION` 加 1，在 `SaveData.load()` 里按版本号逐级升级旧存档（1 → 2 → 3），下次保存时写成新版本。现在只有版本 1，还没有升级代码。`run.json` 不升级：`RunSave.VERSION` 或 `RunState.VERSION` 加 1 之后，旧格式的一局直接作废（`old`，见上面）。
+2. 改了已有字段的含义或结构时 `VERSION` 加 1，在 `SaveData.load()` 里按版本号逐级升级旧存档（1 → 2 → 3），下次保存时写成新版本。现在只有版本 1，还没有升级代码。`run.json`、`versus.json` 不升级：`RunSave.VERSION`（`VersusSave.VERSION`） 或 `RunState.VERSION` 加 1 之后，旧格式的一局直接作废（`old`，见上面）。
 3. 更新本文档的字段表，测试里加旧版本升级的用例。
 
 ## 5. 对局记录
@@ -295,7 +329,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | 游戏版本（`game_version`） | 每个阶段性成果加中间一位，中间的试玩包加最后一位 | 手动，项目设置里；设置页面最下面显示 |
 | 记录格式（`format`） | 文件的结构变了；只读当前格式的记录 | 手动（`RunRecord.FORMAT`） |
 | 战斗规则、对局状态 | 已有的规则（`BattleSim.VERSION`、`RunState.VERSION`） | 手动 |
-| 数据的指纹（`fingerprint`） | 九个数据文件任何一个的内容变了：`cards`、`awakened`、`derived`、`talents`、`items`、`events`、`economy`、`adventure`、`opponents`。文字、卡图、界面不算 | 自动：SHA-256 的前 16 位十六进制，第一次用到时算一次（`GameVersion.fingerprint()`） |
+| 数据的指纹（`fingerprint`） | 九个数据文件任何一个的内容变了：`cards`、`awakened`、`derived`、`talents`、`items`、`events`、`economy`、`adventure`、`opponents`。文字、卡图、界面不算。多人进房间核对的是另一个（`GameVersion.versus_fingerprint()`）：再加 `versus_economy`、`versus`，不影响冒险的 | 自动：SHA-256 的前 16 位十六进制，第一次用到时算一次（`GameVersion.fingerprint()`） |
 
 - **只读当前格式**（`RunRecord.read`）：记录格式和现在的 `RunRecord.FORMAT` 不一样的（来自旧版本或更新版本）读不出来，不做升级、不认旧的写法。对局记录的列表里这样的文件只写一行（结束的时间和"来自旧版本"），不能点开，可以删除；`just run-record` 打印它是第几个格式。正在打的一局（`current.json`）是别的格式时，开新的一局照样把它写成放弃的文件（列表里也是这样一行）。
 - **能不能重演**（`RunRecord.replayable`）：战斗规则、对局状态的版本和现在的游戏一样，内容来源只有 `base`，每个回合（和每次读档）的数据指纹都和现在的一样。不一样时概况和每回合的内容照样能看，只是不能重演。

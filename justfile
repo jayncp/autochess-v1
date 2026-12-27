@@ -80,6 +80,14 @@ run-demo *args:
 adventure-stats games="200":
     {{limit}} {{godot}} --headless --path . --script res://cli/adventure_stats.gd -- {{games}}
 
+# 多人一局的演示：几个人机打完一局，打印每回合的配对、拍卖、每场的结果、生命、出局和最后的名次，中途存读一次并逐回合核对；参数：[种子] [人数（8 或 6）]
+versus-demo *args:
+    {{limit}} {{godot}} --headless --path . --script res://cli/versus_demo.gd -- {{args}}
+
+# 多人的统计：人机打几百局，打印打到第几回合、每个名次出局的回合、一局多少分钟（战斗的时长是假的），每回合结束核对全桌的牌；参数：[局数] [人数]
+versus-stats *args:
+    {{limit}} {{godot}} --headless --path . --script res://cli/versus_stats.gd -- {{args}}
+
 # 冒险模式的对局记录（.json.gz 或正在打的 current.json）：打印概要；版本和数据指纹都和现在一样时重演一遍，每回合核对，对不上报是第几回合
 run-record file:
     {{limit}} {{godot}} --headless --path . --script res://cli/run_record.gd -- "{{invocation_directory()}}" "{{file}}"
@@ -159,7 +167,7 @@ talents:
 talent-fit:
     {{limit}} {{godot}} --headless --path . --script res://cli/talent_fit.gd
 
-# 经济系统（tools/autochess_tools/economy/<模块>.py）：export 把游戏要用的数写成 data/economy.json，price 给均衡阵容算价格和成型回合，report 做成一页图表。
+# 经济系统（tools/autochess_tools/economy/<模块>.py）：export 把游戏要用的数写成 data/economy.json 和多人的 data/versus_economy.json，price 给均衡阵容算价格和成型回合，report 做成一页图表。
 # 规则在 docs/design/economic-system.xlsx，用法见 tools/README.md
 economy module *args:
     cd tools && uv run --group balance python -m autochess_tools.economy.{{module}} {{args}}

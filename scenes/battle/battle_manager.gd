@@ -1159,7 +1159,7 @@ const SEEK_GAP := 2.0
 ## 定位时从那一刻之前至少这么久（1 倍速）的时点起静默地推过来：那时弹出来、还没散的飘字也要在。去掉的话，定位过去的场面
 ## 少了前一步留下的飘字、余烬。飘字留得最久：1 倍速是 LIFE；放得再快也留 MIN_LIFE 的真实时间，按最快的倍速折成 1 倍速的秒数。
 ## 别的尾巴（余烬从阵亡起 1 秒、特殊技能栏 0.6 秒）都比它短
-const SEEK_LEAD := maxf(FloatBadge.LIFE, BadgeLayer.MIN_LIFE * VersusClock.SPEEDS[-1][1])
+static var SEEK_LEAD := maxf(FloatBadge.LIFE, BadgeLayer.MIN_LIFE * VersusClock.SPEEDS[-1][1])
 ## 音效的落点已经过去这么多秒（真实时间）就不放了：卡了一下再追上来时，不把过去的一起放出来；一帧之内晚一点点的照放
 const LATE_SOUND := 0.1
 

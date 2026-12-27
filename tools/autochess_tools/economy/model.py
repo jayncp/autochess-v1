@@ -61,6 +61,10 @@ class Economy:
     """拿天赋的回合"""
     talent_sets: tuple[tuple[float, tuple[int, ...]], ...]
     """天赋组合：(概率, 各次天赋折合的金币)，一局抽一种"""
+    talent_orders: tuple[tuple[float, tuple[int, ...]], ...] = ()
+    """同 talent_sets，写成品质：(概率, 各次天赋的品质 1 银 / 2 金 / 3 彩)"""
+    players: tuple[int, ...] = (8, 6)
+    """一局的人数有哪几种"""
     life: int = 100
     """玩家的初始生命值"""
     damage: tuple[float, float, float] = (1, 2, 1)
@@ -111,12 +115,18 @@ def load(path: Path = WORKBOOK) -> Economy:
         for combo, chance in block("天赋组合", 2)
         if all(q in worth for q in combo)
     )
+    talent_orders = tuple(
+        (float(chance), tuple("银金彩".index(q) + 1 for q in combo))
+        for combo, chance in block("天赋组合", 2)
+        if all(q in worth for q in combo)
+    )
     assert abs(sum(chance for chance, _ in talent_sets) - 1) < 1e-9, "天赋组合的概率加起来要是 1"
     assert all(len(combo) == len(talents) for _, combo in talent_sets), "天赋组合的个数要和拿天赋的回合数一样"
     labels = {ws.cell(r, 1).value: r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value}
     wins, losses = (tuple(gold for (gold,) in block(title, 1)) for title in ("连胜额外给", "连败额外给"))
     [(win_gold,)] = block("赢一场额外给", 1)
     [(life,)] = block("玩家生命值", 1)
+    players = tuple(count for (count,) in block("玩家人数", 1))
     damage = tuple(block(f"输一场扣的生命·{name}", 1)[0][0] for name in ("回合数的倍数", "固定值", "对方每个存活角色"))
 
     def row(label: str, first: int, last: int) -> tuple:
@@ -142,6 +152,8 @@ def load(path: Path = WORKBOOK) -> Economy:
         auctions=auctions,
         talents=talents,
         talent_sets=talent_sets,
+        talent_orders=talent_orders,
+        players=players,
         life=life,
         damage=damage,
         win_gold=win_gold,

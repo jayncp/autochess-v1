@@ -120,7 +120,7 @@ func _check_buy() -> void:
 	await _check_stock()
 
 
-## 商店牌下面的"▮B/C"：B 是牌库现在的张数（同细看面板的"牌库"），买走一张同样的少一、卖回去多一；做完摆回原来的商店
+## 商店牌下面的"▮B/C"：B 是牌库现在的张数（同细看面板的"牌库"）：商店里摆着的已经不在牌库里，买走一张同样的不变、卖回去多一；做完摆回原来的商店
 func _check_stock() -> void:
 	var shop := state.shop.duplicate()
 	_stock_shop(state, ["soldier", "soldier"] + shop.slice(2))
@@ -137,13 +137,13 @@ func _check_stock() -> void:
 	board.tap_card(board.shop_cards[0])
 	await _frames(1)
 	got = stock.call()
-	if got != [before - 1, before - 1]:
-		_fail("买走一张同样的牌，另一张的 B 和细看面板应都少一（%d），实际 %s" % [before - 1, got])
+	if got != [before, before]:
+		_fail("买走一张同样的牌，另一张的 B 和细看面板应不变（%d），实际 %s" % [before, got])
 	_drag(board, board.hand_node.player_hand[1], board.sell_rect.get_center())
 	await _frames(1)
 	got = stock.call()
-	if _hand_ids() != ["tiger"] or got != [before, before]:
-		_fail("卖掉买来的那张，B 和细看面板应回到 %d，实际手牌 %s、%s" % [before, _hand_ids(), got])
+	if _hand_ids() != ["tiger"] or got != [before + 1, before + 1]:
+		_fail("卖掉买来的那张，B 和细看面板应多一（%d），实际手牌 %s、%s" % [before + 1, _hand_ids(), got])
 	_listen()
 	var tiger: Node = board.hand_node.player_hand[0]
 	_drag(board, tiger, board.hand_zone.get_center())

@@ -1,0 +1,26 @@
+{
+  "life": 100,
+  "players": [8, 6],
+  "damage": {"turn": 1, "base": 2, "unit": 1},
+  "win_gold": 1,
+  "win_streak": [0, 1, 2, 3],
+  "loss_streak": [0, 1, 2, 3],
+  "auctions": [
+    {"turn": 5, "type": "character", "star": 3},
+    {"turn": 9, "type": "equipment", "star": 4},
+    {"turn": 13, "type": "character", "star": 5},
+    {"turn": 15, "type": "equipment", "star": 5}
+  ],
+  "talent_turns": [3, 7, 11],
+  "talent_orders": [
+    {"order": [1, 2, 3], "chance": 0.05},
+    {"order": [1, 3, 2], "chance": 0.05},
+    {"order": [2, 1, 3], "chance": 0.1},
+    {"order": [2, 2, 2], "chance": 0.1},
+    {"order": [2, 3, 1], "chance": 0.1},
+    {"order": [2, 3, 2], "chance": 0.15},
+    {"order": [3, 1, 3], "chance": 0.15},
+    {"order": [3, 3, 2], "chance": 0.15},
+    {"order": [3, 3, 3], "chance": 0.15}
+  ]
+}

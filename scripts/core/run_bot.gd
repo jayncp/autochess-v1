@@ -1,6 +1,7 @@
 class_name RunBot
 extends RefCounted
-## 自动运营的机器人：按一套简单的打法替一个 RunState 花钱。纯逻辑，只调 RunState（和 AdventureRun）的操作。
+## 自动运营的机器人：按一套简单的打法替一个 RunState 花钱。纯逻辑，只调 RunState（和 AdventureRun、VersusRun）的操作。
+## 备战那一半（build：选天赋、开卡包、运营）只碰 RunState，冒险、多人共用。
 ## 冒险模式的一整个回合是 play_round（just run-demo、just adventure-stats、测试、调试控制台的代打、构造对局都用这一个入口），
 ## 代打（调试）是 take_over。
 ## 打法（act，进入回合之后调用）：商店里的角色，已有一两张的（凑合成）或者场上还有空位的就买，能上场就直接放到第一个空卡位；
@@ -15,8 +16,10 @@ extends RefCounted
 ## （带上它会盖掉角色自己的特殊技能），一样的先给没带装备的；都带着装备时换下来的回到手牌；
 ## 摆出来的牌选自己已有张数最多的那张（一样多选前面的）；事件用最简单的选法：选摆出来的第一个，
 ## 选项从前往后第一个能办的就办（目标取第一个能用的，熔炼这种两张的再取和它配的第一张），一个都办不了就放弃或停下；
-## 再运营；选对手按 pick_mode：weak 一直选弱的，
+## 再运营（build）；选对手按 pick_mode：weak 一直选弱的，
 ## strong 打得过（开战前先算一遍）就选强的。不重来：平了、输了都是"继续"。
+## 多人（play_seat）：和真人走同一个入口（entry：VersusRun.act）。先把手牌里的角色上场、换下比它弱的（拍卖拿到的），再同上运营；
+## 拍卖（pick_bid）：用得上的牌（useful）出到它的卡价为止，别的不出。
 
 ## 刷新时手里至少要有这么多金币
 const REFRESH_GOLD := 8
@@ -31,6 +34,8 @@ var state: RunState
 var on_step := Callable()
 ## play_round 开战之前调一次：on_fight.call(AdventureRun)（演示打印阵容、统计记下选了哪个；可以不给）
 var on_fight := Callable()
+## 操作走哪个入口：entry.call(操作名, 参数) -> Outcome；不给是直接调 state 的
+var entry := Callable()
 ## 存钱：除了补空位的角色，花完至少留这么多金币；0 是不存
 var reserve := 0
 ## 选对手的打法：WEAK、STRONG
@@ -69,12 +74,61 @@ func take_over(run: AdventureRun, turn: int) -> RunState.Outcome:
 ## 冒险模式的一个回合的备战那一半（进入回合之后、开战之前）：选天赋、开卡包、运营、选对手
 func play(run: AdventureRun) -> void:
 	state = run.player
+	build()
+	var foe := pick_foe(run)
+	_do("选%s对手" % ("强的" if foe == 1 else "弱的"), run.pick_opponent(foe))
+
+
+## 备战：选天赋和待选的牌、用掉效果牌、运营（只碰 RunState，冒险和多人共用）
+func build() -> void:
 	resolve()
 	open_items()
 	act()
 	resolve()
-	var foe := pick_foe(run)
-	_do("选%s对手" % ("强的" if foe == 1 else "弱的"), run.pick_opponent(foe))
+
+
+## 多人的一个回合的备战（run 的第 seat 个座位）：每一步都走 VersusRun.act
+func play_seat(run: VersusRun, seat: int) -> void:
+	entry = func(op: String, args: Array) -> RunState.Outcome: return run.act(seat, op, args)
+	field_better()
+	build()
+
+
+## 手牌里的角色：有空位就上场，场上满了就换下比它弱的里面最弱的。不先做的话，商店的牌占了空位，tidy 会把拍卖拿到的好牌当多余的单张卖掉
+func field_better() -> void:
+	for i in range(state.hand.size() - 1, -1, -1):
+		if i >= state.hand.size():  # 上一步凑齐三张合成了，手牌少了
+			continue
+		var id: String = state.hand[i].card
+		if not CardDB.has(id) or CardDB.card(id).type != "character":
+			continue
+		var empty := state.first_empty_slot()
+		var weakest := weakest_unit()
+		if empty >= 0:
+			_do("上场 %s" % CardDB.card_name(id), _op("drop", [[RunState.HAND, i], [RunState.LINEUP, empty]]))
+		elif _power(id) > _power(state.lineup_slots[weakest].card):
+			_do("%s 换下 %s" % [CardDB.card_name(id), CardDB.card_name(state.lineup_slots[weakest].card)],
+				_op("drop", [[RunState.HAND, i], [RunState.LINEUP, weakest]]))
+
+
+## 拍卖里出哪张：cards 是摆出来的牌（{card, price: 现在再出要多少, open: 还能不能出}）。用得上、价不超过卡价、付得起的里面最便宜的
+## （一样的取前面的）；返回 [第几张, 价]，不出是 []
+func pick_bid(cards: Array) -> Array:
+	var best := []
+	for i in cards.size():
+		var c: Dictionary = cards[i]
+		if c.open and c.price <= CardDB.card(c.card).star and (c.price == 0 or c.price <= state.gold) and useful(c.card) \
+				and (best.is_empty() or c.price < best[1]):
+			best = [i, c.price]
+	return best
+
+
+## 阵容里用得上这张牌：角色是场上有空位、已有一两张（凑合成）、或者比场上最弱的强；装备是有角色没带装备
+func useful(id: String) -> bool:
+	if CardDB.card(id).type == "equipment":
+		return bare_unit() >= 0
+	var weakest := weakest_unit()
+	return state.first_empty_slot() >= 0 or state.owned(id) in [1, 2] or weakest >= 0 and _power(id) > _power(state.lineup_slots[weakest].card)
 
 
 ## 手牌里的卡包、快速升级、对着目标用的都用掉（清仓不用），摆出来的接着选
@@ -87,9 +141,9 @@ func open_items() -> void:
 			continue
 		if ItemDB.item(id).kind == "target":
 			var at := pick_target(i)
-			_do("用 %s 对 %s" % [ItemDB.item_name(id), CardDB.card_name(state.item_at(at).card)], state.use(i, at))
+			_do("用 %s 对 %s" % [ItemDB.item_name(id), CardDB.card_name(state.item_at(at).card)], _op("use", [i, at]))
 		else:
-			_do("用 %s" % ItemDB.item_name(id), state.use(i))
+			_do("用 %s" % ItemDB.item_name(id), _op("use", [i]))
 		resolve()
 
 
@@ -121,7 +175,7 @@ func resolve() -> void:
 	while state.waiting():
 		var talent := state.talent_offer()
 		if talent:
-			_do("选天赋 %s" % TalentDB.desc(talent.slots[0][0]), state.choose_talent(0))
+			_do("选天赋 %s" % TalentDB.desc(talent.slots[0][0]), _op("choose_talent", [0]))
 			continue
 		if state.card_offer().is_empty():
 			handle_event()
@@ -131,14 +185,14 @@ func resolve() -> void:
 		for k in cards.size():
 			if state.owned(cards[k]) > state.owned(cards[best]):
 				best = k
-		_do("选 %s" % CardDB.card_name(cards[best]), state.choose_card(best))
+		_do("选 %s" % CardDB.card_name(cards[best]), _op("choose_card", [best]))
 
 
 ## 处理事件的一步：还没选就选第一个；选了就办第一个能办的选项，一个都办不了就放弃或停下
 func handle_event() -> void:
 	var head := state.event_offer()
 	if head.event == "":
-		_do("选事件 %s" % EventDB.event_name(head.offer[0]), state.choose_event(0))
+		_do("选事件 %s" % EventDB.event_name(head.offer[0]), _op("choose_event", [0]))
 		return
 	var options := state.event_options()
 	for option in options.size():
@@ -151,9 +205,9 @@ func handle_event() -> void:
 				targets.append(state.event_targets(option, targets)[0])
 		var on := " 对 %s" % ", ".join(targets.map(func(at): return CardDB.card_name(state.item_at(at).card))) if targets else ""
 		var name: String = TranslationServer.translate("event_option.%s.%s" % [head.event, options[option].id]) if state.event_def().has("options") else ""
-		_do("办事件 %s%s%s" % [EventDB.event_name(head.event), "：" + name if name else "", on], state.event_step(option, targets))
+		_do("办事件 %s%s%s" % [EventDB.event_name(head.event), "：" + name if name else "", on], _op("event_step", [option, targets]))
 		return
-	_do("%s事件 %s" % ["停下" if head.steps > 0 else "放弃", EventDB.event_name(head.event)], state.skip_event())
+	_do("%s事件 %s" % ["停下" if head.steps > 0 else "放弃", EventDB.event_name(head.event)], _op("skip_event"))
 
 
 ## 选哪个对手：WEAK 是 0；STRONG 是打得过强的就 1，否则 0；精英的回合只有一个，是 0
@@ -168,11 +222,11 @@ func act() -> void:
 	shop_pass()
 	var rolls := 0
 	while rolls < MAX_REFRESHES and state.gold >= maxi(REFRESH_GOLD, reserve + state.refresh_cost()) and state.can_refresh() == "":
-		_do("刷新", state.refresh())
+		_do("刷新", _op("refresh"))
 		shop_pass()
 		rolls += 1
 	if state.turn % 2 == 0 and state.can_buy_level() == "" and state.gold - state.level_cost() >= maxi(KEEP_AFTER_LEVEL, reserve):
-		_do("升级", state.buy_level())
+		_do("升级", _op("buy_level"))
 	tidy()
 
 
@@ -188,14 +242,14 @@ func shop_pass() -> void:
 			var weakest := weakest_unit()
 			if empty >= 0 or state.owned(id) in [1, 2] and spare:
 				var to := [RunState.LINEUP, empty] if empty >= 0 else [RunState.HAND, state.hand.size()]
-				_do("买 %s" % CardDB.card_name(id), state.drop([RunState.SHOP, slot], to))
+				_do("买 %s" % CardDB.card_name(id), _op("drop", [[RunState.SHOP, slot], to]))
 			elif spare and weakest >= 0 and CardDB.card(id).star > _power(state.lineup_slots[weakest].card):
 				_do("买 %s 换下 %s" % [CardDB.card_name(id), CardDB.card_name(state.lineup_slots[weakest].card)],
-					state.drop([RunState.SHOP, slot], [RunState.LINEUP, weakest]))
+					_op("drop", [[RunState.SHOP, slot], [RunState.LINEUP, weakest]]))
 		else:
 			var host := bare_unit()
 			if host >= 0 and spare:
-				_do("买 %s" % CardDB.card_name(id), state.drop([RunState.SHOP, slot], [RunState.LINEUP, host]))
+				_do("买 %s" % CardDB.card_name(id), _op("drop", [[RunState.SHOP, slot], [RunState.LINEUP, host]]))
 
 
 ## 场上最弱的角色（_power 最小的，一样弱取前面的），场上没有角色是 -1
@@ -256,14 +310,19 @@ func tidy() -> void:
 		if CardDB.card(item.card).type == "equipment":
 			var host := grow_host() if _grows(item.card) else bare_unit()
 			if host >= 0:
-				_do("装上 %s" % CardDB.card_name(item.card), state.drop([RunState.HAND, i], [RunState.LINEUP, host]))
+				_do("装上 %s" % CardDB.card_name(item.card), _op("drop", [[RunState.HAND, i], [RunState.LINEUP, host]]))
 			continue
 		if state.first_empty_slot() >= 0:
-			_do("上场 %s" % CardDB.card_name(item.card), state.drop([RunState.HAND, i], [RunState.LINEUP, state.first_empty_slot()]))
+			_do("上场 %s" % CardDB.card_name(item.card), _op("drop", [[RunState.HAND, i], [RunState.LINEUP, state.first_empty_slot()]]))
 		elif state.owned(item.card) == 1:
-			_do("卖 %s" % CardDB.card_name(item.card), state.sell([RunState.HAND, i]))
+			_do("卖 %s" % CardDB.card_name(item.card), _op("sell", [[RunState.HAND, i]]))
 
 
 func _do(label: String, out: RunState.Outcome) -> void:
 	if on_step.is_valid():
 		on_step.call(label, out)
+
+
+## 做一个操作：给了 entry 走它（多人），没给直接调 state 的
+func _op(op: String, args := []) -> RunState.Outcome:
+	return entry.call(op, args) if entry.is_valid() else state.callv(op, args)

@@ -233,15 +233,18 @@ var rng := RandomNumberGenerator.new()
 var on_op := Callable()
 
 
-func _init(run_config: RunConfig) -> void:
+## seat、shared_pool 只有多人给：第几个座位（玩家、天赋池的随机数带上它，几个座位抽的才不一样）、全桌共用的牌库；
+## 不给时自己建一个牌库，种子的算法不能变（旧的对局记录要能重演）
+func _init(run_config: RunConfig, seat := -1, shared_pool: CardPool = null) -> void:
 	config = run_config
 	gold = int(config.economy.start_gold)
-	pool = CardPool.new(config.full_pool(), hash([config.rng_seed, "pool"]))
-	rng.seed = hash([config.rng_seed, "player"])
+	pool = shared_pool if shared_pool else CardPool.new(config.full_pool(), hash([config.rng_seed, "pool"]))
+	var suffix := [] if seat < 0 else [seat]
+	rng.seed = hash([config.rng_seed, "player"] + suffix)
 	var ids := {}
 	for id in config.talents:
 		ids[id] = 1
-	talent_pool = CardPool.new(ids, hash([config.rng_seed, "talents"]))
+	talent_pool = CardPool.new(ids, hash([config.rng_seed, "talents"] + suffix))
 	talent_order = config.talent_order.duplicate()
 	for i in LINEUP_SIZE:
 		lineup_slots.append({})
@@ -436,10 +439,9 @@ func total_copies(id: String) -> int:
 	return config.copies(id)
 
 
-## 这种牌还有几张不在自己手里：牌库里剩的（负数算 0）加商店里摆着的（商店牌下面"▮B/C"的 B、细看面板的"牌库"）
+## 这种牌牌库里还剩几张（负数算 0；商店牌下面"▮B/C"的 B、细看面板的"牌库"）：商店里摆着的已经拿出来了，不算
 func stock(id: String) -> int:
-	var base := CardDB.base_id(id)
-	return pool.left(base) + shop.count(base)
+	return pool.left(CardDB.base_id(id))
 
 
 ## 现在要选的天赋（待选的天赋的第一项），没有是 {}
@@ -1406,6 +1408,27 @@ func setback(life_loss: int, comp: int) -> Array:
 		gold += comp
 		events.append({"type": "gold", "gold": comp})
 	return events
+
+
+## 出局（多人）：场上、手牌（连同装备）、商店、待选的牌全部放回牌库，都清空；不触发天赋
+func give_back() -> void:
+	for item in hand + lineup_slots:
+		if _kind(item) != "":
+			pool.put(CardDB.base_id(item.card), _pooled(item.card))
+		if equip_id(item) != "":
+			pool.put(equip_id(item), _pooled(equip_id(item)))
+	for id in shop:
+		if id != "":
+			pool.put(id)
+	for offer in pending_cards:
+		for id in offer.cards:
+			pool.put(CardDB.base_id(id), _copies(id))
+	hand = []
+	shop = []
+	pending_cards = []
+	pending_talents = []
+	for i in LINEUP_SIZE:
+		lineup_slots[i] = {}
 
 
 # ---- 内部 ----
