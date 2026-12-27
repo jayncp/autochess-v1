@@ -1,5 +1,5 @@
 extends SceneTree
-## 测试入口，只管调度：按顺序调用各测试文件（数据、阵容码、对局状态和冒险模式的逻辑、战斗用例和单元测试、存档、回放检查、冒烟流程），汇总失败。
+## 测试入口，只管调度：按顺序调用各测试文件（数据、阵容码、对局状态和冒险模式的逻辑、战斗用例和单元测试、存档、回放检查、多人的回放、冒烟流程），汇总失败。
 ## 设置、进度、对局记录都用这个进程自己的临时目录（tests/test_files.gd），不读写玩家的存档。
 ## 运行中出现任何错误都算失败；协程因错误中断而卡住时，由看门狗判失败。
 ## 用法：just test；各文件管什么见 tests/README.md
@@ -12,6 +12,7 @@ const CardTextTests := preload("res://tests/card_text_tests.gd")
 const SaveTests := preload("res://tests/save_tests.gd")
 const SkinTests := preload("res://tests/skin_tests.gd")
 const ReplayTests := preload("res://tests/replay_tests.gd")
+const VersusReplayTests := preload("res://tests/versus_replay_tests.gd")
 const SmokeTests := preload("res://tests/smoke_tests.gd")
 const RunStateTests := preload("res://tests/run_state_tests.gd")
 const AdventureTests := preload("res://tests/adventure_tests.gd")
@@ -67,6 +68,7 @@ func _initialize() -> void:
 	failures.append_array(SkinTests.new().run())
 	await ReplayTests.new(self).run_all()
 	Harness.remove_test_cards()
+	await VersusReplayTests.new(self).run_all()
 	await SmokeTests.new(self).run_all()
 	await _frames(3)  # 让 queue_free 的节点真正释放，避免退出时报泄漏
 	TestFiles.remove()

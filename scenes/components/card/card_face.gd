@@ -294,12 +294,13 @@ func set_killed() -> void:
 
 
 ## 战斗力变化时数字放大回弹，带绿光（增）或红光（减），duration 秒内恢复
-func pulse_strength(up: bool, duration: float) -> void:
+func pulse_strength(up: bool, duration: float) -> Tween:
 	_pulse_up = up
 	if _pulse_tween:
 		_pulse_tween.kill()
 	_pulse_tween = create_tween()
 	_pulse_tween.tween_property(self, "_pulse", 0.0, duration).from(1.0)
+	return _pulse_tween
 
 
 ## 基础技能（战斗中获得、清除、改数值、复制）；和开战时不同的方块标紫
@@ -317,9 +318,18 @@ func set_specials(specials: Dictionary) -> void:
 
 ## 复制另一张卡的实时状态（点卡查看时，放大的卡和场上的一样，改变的数值也标紫）
 func copy_live(other: CardFace) -> void:
-	live = other.live.duplicate(true)
-	_origin = other._origin.duplicate(true)
-	_plain = other._plain.duplicate(true)
+	show_live(other.live_state())
+
+
+## 现在的实时状态（复制一份），给 show_live
+func live_state() -> Dictionary:
+	return {"live": live, "origin": _origin, "plain": _plain}.duplicate(true)
+
+
+func show_live(state: Dictionary) -> void:
+	live = state.live.duplicate(true)
+	_origin = state.origin.duplicate(true)
+	_plain = state.plain.duplicate(true)
 	queue_redraw()
 	_halo.queue_redraw()
 

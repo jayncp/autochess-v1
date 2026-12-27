@@ -67,6 +67,10 @@ arrange *args:
 replay-time *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/replay_time.gd -- {{args}}
 
+# 多人的回放验证：随机对局每场定位几处，和从头看到尾的比，再量四场满阵容的时长要多久；参数：[场数] [种子]，最后给 cases 改跑规则用例和冒烟用例
+versus-replay *args:
+    {{limit}} {{godot}} --headless --path . --script res://tests/tools/versus_replay.gd -- {{args}}
+
 # 冒险模式一局的演示：固定的种子，机器人从第 1 回合打到通关或出局，打印每一步（对手、开卡包、买卖、战斗、结算），中途存读一次并核对；
 # 参数：[种子] [回合数] [strong（打得过就选强的）] [难度（easy、medium、hard，默认 easy）]
 run-demo *args:

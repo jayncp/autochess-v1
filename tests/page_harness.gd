@@ -216,7 +216,7 @@ func _replay_twice(manager: Node, label: String) -> void:
 		ui = manager.get_node("main")
 		var battle_manager: Node = ui.get_node("battle_manager")
 		var music := Audio.current
-		if manager.find_children("battle_manager", "", true, false).size() != 1 or battle_manager.winner != 0 or not battle_manager.is_pre_battle \
+		if manager.find_children("battle_manager", "", true, false).size() != 1 or battle_manager.winner != 0 or not battle_manager.started \
 				or ui.get_node("%StartButton").visible or button == ui.find_child("Replay", true, false):
 			_fail("%s：回放应重新开始播、不停在“开始战斗”" % label)
 		if battle_manager.battle_speed != speed or not ui.get_node("Controls").visible or ui.get_node("%SpeedButton").disabled or ui.get_node("%SkipButton").disabled:
