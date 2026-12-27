@@ -59,8 +59,8 @@ const SKIN_ARROW_GAP := 30.0
 var card_id := ""
 var equip_id := ""
 var tags := {}
-## 战斗中的卡面（实时状态）；不是战斗时为 null
-var live: CardFace
+## 战斗中的卡点开那一刻的状态（CardFace.live_state）；不是战斗时是 {}。记下来而不是拿着场上的卡：面板开着时那张卡可能阵亡、重建
+var live := {}
 var actions: Array[Action] = []
 ## 双击执行的默认动作；没有为空的 Callable
 var default_action := Callable()
@@ -118,7 +118,8 @@ static func open(parent: Node, card_id_: String, equip_id_: String, options := {
 	detail.card_id = card_id_
 	detail.equip_id = equip_id_
 	detail.tags = options.get("tags", {})
-	detail.live = options.get("live")
+	if options.has("live"):
+		detail.live = options.live.live_state()
 	detail.actions.assign(options.get("actions", []))
 	detail.default_action = options.get("default", Callable())
 	detail.status_for = options.get("status", Callable())
@@ -181,7 +182,7 @@ func show_single(id: String) -> void:
 
 ## 有"原版 / 觉醒后"的切换：有觉醒版的角色，不是战斗中的
 func has_forms() -> bool:
-	return live == null and card_id != "" and card_id != CardFace.UNKNOWN and CardDB.awakened_id(card_id) != ""
+	return live.is_empty() and card_id != "" and card_id != CardFace.UNKNOWN and CardDB.awakened_id(card_id) != ""
 
 
 ## 现在预览的角色（原版或觉醒版）
@@ -271,9 +272,11 @@ func _build() -> void:
 	if has_skins():
 		_left.add_child(_skin_row(big_holder))
 		_skin_caption.add_theme_constant_override("separation", 2)
-		_left.add_child(_skin_caption)
 	else:
 		_left.add_child(big_holder)
+	# 不能切皮肤时也挂着（藏着），跟着面板一起释放
+	_skin_caption.visible = has_skins()
+	_left.add_child(_skin_caption)
 	if has_forms():
 		above_card.add_child(_form_switch())
 		# 点大卡也切（看单张的装备时不切）
@@ -310,7 +313,7 @@ func _render() -> void:
 	if has_skins():
 		_fill_skin_caption()
 	if live and single == "":
-		_big.copy_live(live)
+		_big.show_live(live)
 	var main := CardDB.card(shown_card if shown_card else known_equip)
 
 	_right.add_child(_head(main))

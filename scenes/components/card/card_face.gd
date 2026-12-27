@@ -318,9 +318,18 @@ func set_specials(specials: Dictionary) -> void:
 
 ## 复制另一张卡的实时状态（点卡查看时，放大的卡和场上的一样，改变的数值也标紫）
 func copy_live(other: CardFace) -> void:
-	live = other.live.duplicate(true)
-	_origin = other._origin.duplicate(true)
-	_plain = other._plain.duplicate(true)
+	show_live(other.live_state())
+
+
+## 现在的实时状态（复制一份），给 show_live
+func live_state() -> Dictionary:
+	return {"live": live, "origin": _origin, "plain": _plain}.duplicate(true)
+
+
+func show_live(state: Dictionary) -> void:
+	live = state.live.duplicate(true)
+	_origin = state.origin.duplicate(true)
+	_plain = state.plain.duplicate(true)
 	queue_redraw()
 	_halo.queue_redraw()
 

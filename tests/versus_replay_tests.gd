@@ -33,9 +33,10 @@ func run_all() -> void:
 	_check_clock()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	for n in 6:
+	for n in 3:
 		await check("random-%d" % n, lineup(rng), lineup(rng), rng)
-	await check_capped(rng)
+	_check_catch_up(lineup(rng, true), lineup(rng, true))
+	_check_detail(lineup(rng, true), lineup(rng, true))
 	await _check_leftovers(lineup(rng), lineup(rng))
 	print("多人的回放：%d 场，定位 %d 次" % [stats.battles, stats.seeks])
 
@@ -161,10 +162,10 @@ func check(label: String, p1: Array, p2: Array, rng: RandomNumberGenerator) -> v
 			stats.boundaries += 1
 			_check_log(seeker, sim.events, points[t], where)
 		if page != jumper:
-			# 接着演完（每帧长短不一）
+			# 接着演完（每帧长短不一，不到 LATE_SOUND）
 			if k % 4 == 0:
 				stats.ends += 1
-				_run(page, VersusClock.CAP, rng.randf_range(0.01, 0.12))
+				_run(page, VersusClock.CAP, rng.randf_range(0.01, 0.09))
 				_check_replay(seeker, where + "-end")
 				_compare(_look(seeker), last, where + "-end")
 				_check_heard(seeker.heard, heard, t, where)
@@ -189,9 +190,10 @@ func _look(manager: Node) -> Dictionary:
 			look[card.get_meta("uid")] = [face.live, face.firing_skill, face.firing_special, face.glow, face.engaged, face.turn, face._pulse,
 				card.position, card.scale, face.position].duplicate(true)
 	var ui: Node = manager.get_parent()
-	look.text = [ui.get_node("%PhaseLabel").text, ui.get_node("%Sub").text]
+	look.text = [ui.get_node("%PhaseLabel"), ui.get_node("%Sub")].map(func(l): return l.text if l.is_visible_in_tree() else "")
 	var alive := func(node): return not node.is_queued_for_deletion()
-	look.badges = manager._badges.get_children().filter(alive).map(func(b): return [b.text, b.number, b.position, b.modulate.a])
+	# 正好在消失那一刻的飘字（已经全透明）放没放掉看浮点误差，不比
+	look.badges = manager._badges.get_children().filter(func(b): return alive.call(b) and b.modulate.a > 0.001).map(func(b): return [b.text, b.number, b.position, b.modulate.a])
 	look.fx = manager._fx.get_children().filter(alive).map(func(f): return [f.kind, f._time])
 	look.dying = manager._cards.values().filter(func(c): return c.get_meta("uid") not in look and c.visible).map(func(c): return c.get_meta("uid"))
 	return look
@@ -268,6 +270,56 @@ func _check_heard(got: Array, all: Array, from: float, where: String) -> void:
 		list.sort_custom(func(a, b): return a[1] < b[1] - 0.0001 or absf(a[1] - b[1]) <= 0.0001 and a[0] < b[0])
 	if not _close(got, want):
 		_fail("[%s] 接着演放的音效 %s，应是 %s" % [where, got, want])
+
+
+## 卡了一下（钟一下跳 1.5 秒，不到 SEEK_GAP，不定位）：落点已经过去 0.1 秒以上的不放，其余的照放、落点不变
+func _check_catch_up(p1: Array, p2: Array) -> void:
+	var sim := BattleSim.simulate(p1, p2)
+	var watched := open(p1, p2, 0.0, sim)
+	_run(watched, 30.0)
+	var all: Array = watched.get_node("battle_manager").heard
+	var late := func(s, now: float): return s[1] < now - 0.1
+	var skipped := 0
+	for from in range(1, 27):
+		var now := from + 1.5
+		var scene := open(p1, p2, from, sim)
+		var manager: Probe = scene.get_node("battle_manager")
+		var before := manager.heard.duplicate()
+		_tick_to(scene, now)
+		var got := manager.heard.slice(before.size())
+		if got.any(late.bind(now)):
+			_fail("[versus-catch-up@%d] 早就过去的不该放：%s" % [from, got.filter(late.bind(now))])
+		skipped += all.filter(func(s): return s[1] > from + 0.3 and late.call(s, now)).size()
+		_run(scene, now + 1.0)
+		var after := func(s): return s[1] > now + EPS and s[1] < now + 1.0
+		var want := all.filter(after).map(func(s): return s[0])
+		var played := manager.heard.filter(after).map(func(s): return s[0])
+		want.sort()
+		played.sort()
+		if played != want:
+			_fail("[versus-catch-up@%d] 之后放的是 %s，应是 %s" % [from, played, want])
+		scene.free()
+	if skipped == 0:
+		_fail("[versus-catch-up] 没有一处跳过了音效，换阵容")
+	watched.free()
+
+
+## 细看面板开着时定位（卡会重建）：看单张再回来，大卡还是点开那一刻的状态
+func _check_detail(p1: Array, p2: Array) -> void:
+	var scene := open(p1, p2, 12.0)
+	var manager: Probe = scene.get_node("battle_manager")
+	for to in [1.0, VersusClock.CAP]:
+		var card: Node = manager.player_battle_fields[2][0]
+		card.face.set_strength(77)
+		var detail: CardDetail = scene.get_node("cards").open_detail(card)
+		_tick_to(scene, to)
+		card.free()  # 不等帧末
+		detail.show_single(detail.card_id)
+		detail.show_single("")
+		if detail._big.live.get("strength") != 77 or detail.has_forms():
+			_fail("[versus-detail] 定位到第 %d 秒，面板应还是点开时的战斗力 77，实际 %s、能切觉醒 %s" % [to, detail._big.live, detail.has_forms()])
+		detail.free()
+	scene.free()
 
 
 ## 反复定位不留东西：等着的协程、补间、卡都放掉

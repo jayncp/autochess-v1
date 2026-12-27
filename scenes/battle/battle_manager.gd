@@ -64,7 +64,7 @@ const PASSIVE_BURST := Color("fff4cc")
 var player_battle_fields = {1: [], 2: []}
 ## 0 = 未结束；1/2 = 该方胜；3 = 平局。结果显示出来时才设置
 var winner = 0
-var is_pre_battle = false
+var started = false  # 开始播了
 var _ended := false  # 最终局面摆好了（结果可能还在等音乐停）
 
 ## 开战时是设置里的默认速度，战斗中可以临时切换
@@ -92,7 +92,8 @@ var _specials := {}  # uid -> 当前特殊技能（庇护会被消耗，也会�
 var _special_sources := {}  # uid -> 特殊技能来自哪张卡（描述型效果的飘字用它的名字）
 var _tweens: Array[Tween] = []
 ## 多人模式（options.versus，见"多人模式"一节）：battle_speed 固定是 1（演出的详细程度固定成完整的），放多快由外面的钟定。
-## 主流程和延时的效果都等 _clock（1 倍速的秒数）走到点，补间、特效、飘字也由它一步步推，所以画面只由 _clock 定
+## 主流程和延时的效果都等 _clock（1 倍速的秒数）走到点，补间、特效、飘字也由它一步步推，所以画面只由 _clock 定。
+## 和单人分开走的只有：等一会儿（_sleep）、补间由谁推（create_battle_tween、_adopt）、放几倍速（_rate、_real_until）、摆最终局面
 var _versus := false
 var _sleepers: Array[Sleeper] = []  # 在等的，按到点的先后
 var _phase := 0.0  # 阶段的第几秒
@@ -100,7 +101,7 @@ var _seeking := false  # 正在定位：跳过的部分不出声
 ## 每个时点从第几秒开始和那时的计数（play_events 的 from），测时长时记下
 var _steps := []
 var _length := 0.0  # 整场多少秒（1 倍速）
-var _cues: Array[int] = []  # 排着的音效，跳过、离开时去掉还没放的
+var _cues: Array[int] = []  # 排着的音效，跳过、定位、离开时去掉还没放的
 
 
 ## 等 _clock 走到 at 的一处（多人模式）
@@ -194,15 +195,15 @@ func cycle_battle_speed():
 
 ### "跳过战斗"按钮：停止播放，直接显示最终局面
 func _on_skip_button_pressed() -> void:
-	if is_pre_battle and not _ended and not have_been_skipped:
+	if started and not _ended and not have_been_skipped:
 		have_been_skipped = true
 		Audio.cancel(_cues)
 		show_final_state()
 
 ### "开始战斗"按钮：开始播放；结束后变成"返回"
 func _on_start_battle_pressed_battle() -> void:
-	if not is_pre_battle:
-		is_pre_battle = true
+	if not started:
+		started = true
 		_fx.speed = battle_speed
 		_ui.show_phase("pre_battle", "")
 		mark_front()
@@ -986,11 +987,12 @@ func _sound(id: String, until := 0.0, pitch := 0) -> void:
 	if measuring or have_been_skipped or not SoundRules.plays(id, _detail_at(_rate(until))):
 		return
 	var real := _real_until(until)
-	if _seeking and real < 0:
+	if real < (0.0 if _seeking else -LATE_SOUND):
 		return
 	_cue(id, real, pitch)
 
 
+## 排一个音效，最响的一下落在真实时间 real 秒之后（测试的探针在这里记下放了什么）
 func _cue(id: String, real: float, pitch: int) -> void:
 	_cues.append(Audio.cue(id, real, pitch))
 
@@ -1013,16 +1015,10 @@ func _light_special(card) -> void:
 	if have_been_skipped:
 		return
 	card.face.firing_special = true
-	if _versus:
-		card.set_meta("special_lit_until", _clock + SPECIAL_LIT_TIME)
-		await _after(SPECIAL_LIT_TIME)
-		if is_instance_valid(card) and card.get_meta("special_lit_until") <= _clock:
-			card.face.firing_special = false
-		return
-	var seconds: float = SPECIAL_LIT_TIME / battle_speed
-	card.set_meta("special_lit_until", Time.get_ticks_msec() + seconds * 1000)
-	await get_tree().create_timer(seconds).timeout
-	if is_instance_valid(card) and card.get_meta("special_lit_until") <= Time.get_ticks_msec():
+	var nth: int = card.get_meta("special_lit", 0) + 1  # 第几次亮
+	card.set_meta("special_lit", nth)
+	await _after(SPECIAL_LIT_TIME)
+	if is_instance_valid(card) and card.get_meta("special_lit") == nth:
 		card.face.firing_special = false
 
 
@@ -1081,7 +1077,8 @@ func _rate(ahead := 0.0) -> float:
 ##### 最终局面 #####
 #==============================================
 
-## 最终局面：停止所有动画，按结算结果摆好幸存单位，显示胜负
+## 最终局面：停止所有动画，按结算结果摆好幸存单位，显示胜负。
+## 单人留着场上的卡改成最后的样子；多人的场面可能是任何时候的（直接定位到结束），和定位一样全部重建
 func show_final_state() -> void:
 	_ended = true
 	if _versus:
@@ -1091,11 +1088,7 @@ func show_final_state() -> void:
 			card.face.engaged = false
 		show_winner()
 		return
-	for tween in _tweens:
-		tween.kill()
-	_tweens.clear()
-	_badges.clear()
-	_fx.clear()
+	_clear_animations()
 	var alive: Dictionary = _rewind(_result.events.size()).alive
 	for uid in _cards:
 		var card = _cards[uid]
@@ -1120,6 +1113,15 @@ func show_final_state() -> void:
 	for side in [1, 2]:
 		player_battle_fields[side] = alive[side].map(func(uid): return _cards[uid])
 	show_winner()
+
+
+## 停掉补间，清掉飘字、特效
+func _clear_animations() -> void:
+	for tween in _tweens:
+		tween.kill()
+	_tweens.clear()
+	_badges.clear()
+	_fx.clear()
 
 
 ## 从初始状态重新推演前 count 个事件（播放途中跳过时，前面已经消耗过的庇护不能重复扣）：技能写进 _base、_specials，
@@ -1154,21 +1156,31 @@ func _rewind(count: int) -> Dictionary:
 
 ## 钟和现在差这么多秒（1 倍速）就定位，不一帧帧追
 const SEEK_GAP := 2.0
-## 定位时从那一刻之前至少这么久的时点起静默地推过来：飘字（5 倍速时留 2.25 秒）、余烬这些尾巴也和一直看着的一样
-const SEEK_LEAD := 2.5
+## 定位时从那一刻之前至少这么久（1 倍速）的时点起静默地推过来：那时弹出来、还没散的飘字也要在。去掉的话，定位过去的场面
+## 少了前一步留下的飘字、余烬。飘字留得最久：1 倍速是 LIFE；放得再快也留 MIN_LIFE 的真实时间，按最快的倍速折成 1 倍速的秒数。
+## 别的尾巴（余烬从阵亡起 1 秒、特殊技能栏 0.6 秒）都比它短
+const SEEK_LEAD := maxf(FloatBadge.LIFE, BadgeLayer.MIN_LIFE * VersusClock.SPEEDS[-1][1])
+## 音效的落点已经过去这么多秒（真实时间）就不放了：卡了一下再追上来时，不把过去的一起放出来；一帧之内晚一点点的照放
+const LATE_SOUND := 0.1
 
 
 ## 开始：先量出整场多长、每个时点从第几秒开始，再摆到钟说的地方
 func start_versus() -> void:
-	is_pre_battle = true
+	started = true
 	_measure()
 	_tick(true)
 
 
-## 量时长：同一套流程不等、不出声地走一遍（弄乱的场面由接着的 _seek 重摆）
+## 量时长：同一套流程不等、不出声地走一遍（弄乱的场面由接着的 _seek 重摆）。
+## 只有 play_events 里的等待都走 wait、_after（测时长时不等），才会当场走完；谁在流程里直接等了别的，这里报错
 func _measure() -> void:
 	measuring = true
-	play_events()
+	var done := [false]
+	var walk := func() -> void:
+		await play_events()
+		done[0] = true
+	walk.call()
+	assert(done[0], "测时长时 play_events 应当场走完：流程里的等待要走 wait、_after")
 	measuring = false
 	_length = _clock
 
@@ -1179,7 +1191,7 @@ func length() -> float:
 
 
 func _process(_delta: float) -> void:
-	if _versus and is_pre_battle and not _ended:
+	if _versus and started and not _ended:
 		_tick()
 
 
@@ -1216,6 +1228,7 @@ func _seek(to: float) -> void:
 	_seeking = false
 
 
+## 从 from 那个时点接着播到结束
 func _play_from(from: Dictionary) -> void:
 	await play_events(from)
 	if not have_been_skipped:
@@ -1229,11 +1242,7 @@ func _halt() -> void:
 	while not _sleepers.is_empty():
 		_sleepers.pop_back().woke.emit()
 	have_been_skipped = false
-	for tween in _tweens:
-		tween.kill()
-	_tweens.clear()
-	_badges.clear()
-	_fx.clear()
+	_clear_animations()
 	_quick = false
 	Audio.cancel(_cues)
 	_cues.clear()
@@ -1265,42 +1274,26 @@ func _restore(count: int) -> void:
 func _advance(to: float) -> void:
 	while not _ended and not _sleepers.is_empty() and _sleepers[0].at <= to:
 		var sleeper: Sleeper = _sleepers.pop_front()
-		_step(sleeper.at - _clock)
-		_clock = sleeper.at
+		_step(sleeper.at)
 		sleeper.woke.emit()
-	if not _ended and to > _clock:
-		_step(to - _clock)
-		_clock = to
+	if not _ended:
+		_step(to)
 
 
-func _step(seconds: float) -> void:
-	if seconds <= 0:
-		return
-	# 跨着倍速切换的一段分开推（飘字最多放快到 BadgeLayer.MAX_SPEED，两边快慢不一样）
-	for change in VersusClock.SPEEDS:
-		var edge := VersusClock.replay_at(change[0])
-		if _clock < edge and edge < _clock + seconds:
-			var rest := _clock + seconds - edge
-			_step(edge - _clock)
-			_clock = edge
-			_step(rest)
-			return
-	for tween in _tweens.duplicate():
-		if tween.is_valid():
-			tween.custom_step(seconds)
-	_fx.advance(seconds)
-	_badges.advance(seconds, _rate())
-
-
-## 过 seconds 秒（1 倍速）醒
-func _sleep(seconds: float) -> Signal:
-	var sleeper := Sleeper.new()
-	sleeper.at = _clock + seconds
-	var n := _sleepers.size()
-	while n > 0 and _sleepers[n - 1].at > sleeper.at:
-		n -= 1
-	_sleepers.insert(n, sleeper)
-	return sleeper.woke
+## 补间、特效、飘字推到第 to 秒，中间没有要叫醒的。跨着倍速切换时在边界拆开推：飘字最多放快到 BadgeLayer.MAX_SPEED，
+## 两边走得不一样快；不拆的话整段按一边的快慢算，飘字留多久就和帧长、从哪里推过来有关，定位和一直看着的对不上
+func _step(to: float) -> void:
+	var stops := VersusClock.SPEEDS.map(func(change): return VersusClock.replay_at(change[0]))
+	for stop in stops.filter(func(at): return at < to) + [to]:
+		var seconds: float = stop - _clock
+		if seconds <= 0:
+			continue
+		for tween in _tweens.duplicate():
+			if tween.is_valid():
+				tween.custom_step(seconds)
+		_fx.advance(seconds)
+		_badges.advance(seconds, _rate())
+		_clock = stop
 
 
 #==============================================
@@ -1318,22 +1311,29 @@ func wait(seconds: float) -> void:
 		measured[_segment] = measured.get(_segment, 0.0) + seconds
 		_clock += seconds
 		return
-	if _versus:
-		if not have_been_skipped:
-			await _sleep(seconds)
-		return
-	await get_tree().create_timer(seconds / battle_speed).timeout
+	await _sleep(seconds)
 
 
 ## 和 wait 一样，用在不挡住主流程的效果里（飘字、晚一点生效的伤害）；测时长时不计
 func _after(seconds: float) -> void:
-	if measuring:
+	if not measuring:
+		await _sleep(seconds)
+
+
+## 过 seconds 秒（1 倍速）。单人用场景树的计时器，按当前速度；多人排进 _sleepers，等 _advance 叫醒（被 _halt 叫醒的不再等）
+func _sleep(seconds: float) -> void:
+	if not _versus:
+		await get_tree().create_timer(seconds / battle_speed).timeout
 		return
-	if _versus:
-		if not have_been_skipped:
-			await _sleep(seconds)
+	if have_been_skipped:
 		return
-	await get_tree().create_timer(seconds / battle_speed).timeout
+	var sleeper := Sleeper.new()
+	sleeper.at = _clock + seconds
+	var n := _sleepers.size()
+	while n > 0 and _sleepers[n - 1].at > sleeper.at:
+		n -= 1
+	_sleepers.insert(n, sleeper)
+	await sleeper.woke
 
 
 func create_battle_tween() -> Tween:
