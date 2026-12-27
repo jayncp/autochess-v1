@@ -2,18 +2,19 @@
   "build": {"seconds": [30, 40, 50, 60], "every": 5, "talent": 30},
   "freeze": 5,
   "auction": {"seconds": 20, "extend": 3, "max": 40, "result": 3},
+  "battle": {"result": 3},
   "speeds": [[0, 1], [30, 2], [60, 5]],
   "cap": 90,
-  "recent": {"8": 4, "7": 3, "6": 3, "5": 2, "4": 2},
-  "no_talents": [],
+  "recent": {"8": 4, "7": 3, "6": 2, "5": 2, "4": 2},
+  "pace": {"start": [1, 3], "step": [0.5, 1.2], "bid": [2, 6], "rebid": [1, 2]},
   "bots": [
-    {"name": "星尘", "avatar": "star_mage"},
-    {"name": "月影", "avatar": "moon_envoy"},
-    {"name": "青藤", "avatar": "fairy_vine"},
-    {"name": "铁砧", "avatar": "minotaur"},
-    {"name": "白鸦", "avatar": "vulture"},
-    {"name": "松果", "avatar": "panda_hero"},
-    {"name": "琥珀", "avatar": "nine_tailed_fox"},
-    {"name": "潮汐", "avatar": "naga"}
+    {"id": "stardust", "avatar": "star_mage"},
+    {"id": "moonshade", "avatar": "moon_envoy"},
+    {"id": "greenvine", "avatar": "fairy_vine"},
+    {"id": "anvil", "avatar": "minotaur"},
+    {"id": "white_crow", "avatar": "vulture"},
+    {"id": "pinecone", "avatar": "panda_hero"},
+    {"id": "amber", "avatar": "nine_tailed_fox"},
+    {"id": "tide", "avatar": "naga"}
   ]
 }

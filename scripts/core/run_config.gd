@@ -64,14 +64,12 @@ static func for_adventure(seed_value: int, difficulty_name := "easy") -> RunConf
 	return config
 
 
-## 多人一局的设定：正式的经济规则、全部原卡，多人的规则，多人的天赋（去掉规则里 no_talents 列的）；没有特殊事件
+## 多人一局的设定：正式的经济规则、全部原卡，多人的规则，多人的天赋（天赋数据里 multi 为真的）；没有特殊事件
 static func for_versus(seed_value: int, player_count := 8) -> RunConfig:
 	var config := RunConfig.new(seed_value)
 	config.players = player_count
 	config.versus = load_versus()
 	config.talents = TalentDB.multi()
-	for id in config.versus.no_talents:
-		config.talents.erase(id)
 	return config
 
 

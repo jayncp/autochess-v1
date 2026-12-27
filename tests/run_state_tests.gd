@@ -1002,7 +1002,7 @@ func _test_bot() -> void:
 			bad.append(label))
 	for i in 15:
 		state.start_round()
-		bot.act()
+		bot.build()
 		if bad:
 			break
 	_same(bad, [], "机器人做了没做成的操作")

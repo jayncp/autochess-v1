@@ -67,6 +67,8 @@ func run() -> Array[String]:
 		keys.append_array(["event." + event_id, "event_desc." + event_id])
 		for option in EventDB.event(event_id).get("options", []):
 			keys.append("event_option.%s.%s" % [event_id, option.id])
+	for bot in RunConfig.load_versus().bots:
+		keys.append("bot." + bot.id)
 	for skin_id in SkinDB.all():
 		var skin := SkinDB.skin(skin_id)
 		for bad in SkinDB.problems(skin):

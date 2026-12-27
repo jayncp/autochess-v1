@@ -35,7 +35,7 @@ static func solo() -> Dictionary:
 	return _marked("solo")
 
 
-## 多人里出现的（多人的天赋池；规则里另有一个不用的名单，RunConfig.for_versus）
+## 多人里出现的（多人的天赋池，RunConfig.for_versus）
 static func multi() -> Dictionary:
 	return _marked("multi")
 

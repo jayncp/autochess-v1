@@ -47,10 +47,10 @@ static func view_for(run: VersusRun, who: String, watching := -1) -> Dictionary:
 	}
 
 
-## 一个座位会冻结的公开信息
+## 一个座位会冻结的公开信息（出局的人的生命是出局时的，可以是负数）
 static func public_info(run: VersusRun, seat: VersusRun.Seat) -> Dictionary:
 	return {
-		"life": maxi(_life(run, seat)[0], 0),
+		"life": _life(run, seat)[0],
 		"level": seat.state.level,
 		"gold": seat.state.gold,
 		"hand": seat.state.hand.size(),

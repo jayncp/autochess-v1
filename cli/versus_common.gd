@@ -9,6 +9,11 @@ static func fake_seconds(sim: Dictionary) -> float:
 	return sim.events.size() * SECONDS_PER_EVENT
 
 
+## 走到下一件到点的事（换阶段、冻结、人机的一步）刚过，返回发生了什么；多走一点点是免得小数的误差停在前面
+static func step(run: VersusRun) -> Array:
+	return run.advance(maxf(run._outside, 0.0) + maxf(run.next_at() - run.time, 0.0) + 1e-6)
+
+
 ## 全桌的牌对不对："" 是对，否则写哪一种多了少了。牌库（可以是负数）+ 这一局移除的 + 拍卖台上还没发的 + 每个座位的商店、手牌、
 ## 场上（连同装备）、待选的牌 = 开局的总数；觉醒的按 3 张，衍生卡、效果牌不算
 static func count_problem(run: VersusRun) -> String:

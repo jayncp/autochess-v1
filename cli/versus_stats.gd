@@ -1,6 +1,7 @@
 extends SceneTree
-## 多人的统计（just versus-stats）：全是人机打几百局（种子 1、2、3……），打印打了几个回合、每个名次出局的回合、平局、镜像、拍卖的成交价，
-## 每回合各阶段的平均秒数、一局多少分钟（战斗的时长是假的，versus_common.gd；没有真人就没人点准备，备战走满，所以是上限）。
+## 多人的统计（just versus-stats）：全是人机打几百局（种子 1、2、3……），打印打了几个回合、每个名次出局的回合、平局、拍卖的成交价，
+## 一局多少分钟、各阶段的秒数（战斗的时长是假的，versus_common.gd；全是人机，都做完了就开战，真人会慢），
+## 人机一个回合做几个操作、有多少在冻结之前做完。
 ## 每个阶段核对全桌的牌；对不上、没打完都报出来。分给几个进程同时跑（一半的核心），结果和一个进程跑的一样。
 ## 用法：just versus-stats [局数，默认 200] [人数，默认 8]
 
@@ -8,7 +9,8 @@ const Versus := preload("res://cli/versus_common.gd")
 
 
 ## 收集的数：都是能直接相加、接起来的，几个进程各跑一段再合并
-const EMPTY := {"turns": [], "minutes": [], "outs": {}, "battle": {}, "prices": {}, "build_s": 0.0, "auction_s": 0.0, "battle_s": 0.0,
+const EMPTY := {"turns": [], "minutes": [], "outs": {}, "battle": {}, "prices": {}, "build": {}, "ops": {}, "late": {},
+	"build_s": 0.0, "auction_s": 0.0, "battle_s": 0.0,
 	"fights": 0, "draws": 0, "tied": 0, "all_out": 0, "pairs": 0, "rematch": 0, "bad": []}
 
 
@@ -61,21 +63,37 @@ func _play(first: int, count: int, players: int) -> Dictionary:
 	var data := EMPTY.duplicate(true)
 	for seed_value in range(first, first + count):
 		var run := VersusRun.new(RunConfig.for_versus(seed_value, players), Versus.fake_seconds)
+		var spent := {}  # 回合 -> 备战的秒数
+		var steps := {}  # 座位 -> 这一回合做了几个操作
+		run.on_op = func(seat: int, op: String, _args: Array, _events: Array, auto: bool) -> void:
+			if op == "ready":
+				data.ops.get_or_add(_band(run.turn), []).append(steps.get(seat, 0))
+				data.late.get_or_add(_band(run.turn), []).append(1 if run._closing else 0)
+				steps.erase(seat)
+			elif op != "bid" and not auto:
+				steps[seat] = steps.get(seat, 0) + 1
 		var logs := run.begin()
 		run.advance(0)
-		var now := 0.0
 		while run.phase != VersusRun.OVER and run.turn < 100:
 			for e in logs:
 				_note(data, run, e)
-			var problem := Versus.count_problem(run)
-			if problem:
-				data.bad.append("种子 %d：%s" % [seed_value, problem])
-			# 一次走到这个阶段结束（冻结在中间，顺带做掉）
-			now += run.deadline - run.time
-			logs = run.advance(now)
+			if logs:
+				var problem := Versus.count_problem(run)
+				if problem:
+					data.bad.append("种子 %d：%s" % [seed_value, problem])
+			var phase := run.phase
+			var from := run.time
+			var turn := str(run.turn)
+			logs = Versus.step(run)
+			data[{"build": "build_s", "battle": "battle_s"}.get(phase, "auction_s")] += run.time - from
+			if phase == VersusRun.BUILD:
+				spent[turn] = spent.get(turn, 0.0) + run.time - from
+		run.on_op = Callable()  # 它抓着 run，不断开就放不掉
 		if run.phase != VersusRun.OVER:
 			data.bad.append("种子 %d：100 个回合没打完" % seed_value)
 			continue
+		for turn in spent:
+			data.build.get_or_add(turn, []).append(spent[turn])
 		data.turns.append(run.turn)
 		data.minutes.append(run.time / 60)
 		var ranks := run.seats.map(func(s): return s.rank)
@@ -90,7 +108,6 @@ func _play(first: int, count: int, players: int) -> Dictionary:
 func _note(data: Dictionary, run: VersusRun, e: Dictionary) -> void:
 	match e.type:
 		"phase":
-			data[{"build": "build_s", "battle": "battle_s"}.get(e.phase, "auction_s")] += e.seconds
 			if e.phase == VersusRun.BATTLE:
 				data.battle.get_or_add(str(run.turn), []).append(e.seconds)
 				data.fights += run.fights.size()
@@ -110,13 +127,25 @@ func _report(data: Dictionary, games: int, players: int, used: float) -> void:
 	if data.turns.is_empty():
 		return
 	print("回合数：%s" % _spread(data.turns))
-	print("一局的分钟（没人点准备）：%s" % _spread(data.minutes))
+	print("一局的分钟：%s" % _spread(data.minutes))
 	print("平均一局：备战 %.1f 分，拍卖 %.1f 分，战斗 %.1f 分" % [data.build_s / games / 60, data.auction_s / games / 60, data.battle_s / games / 60])
 	print("平局 %.1f%%，有并列名次的 %d 局，最后一起出局的 %d 局；还有 4 人以上时，和上一回合打同一个人的 %d / %d 对" % [
 		100.0 * data.draws / data.fights, data.tied, data.all_out, data.rematch, data.pairs])
 	_table("每个名次出局的回合：", "  第 %s 名：%s（%d 个）", data.outs)
+	print("人机一个回合做几个操作、有多少在冻结之前做完：")
+	var bands: Array = data.ops.keys()
+	bands.sort_custom(func(a, b): return int(a) < int(b))
+	for band in bands:
+		print("  第 %s 回合：%s；做完的 %.2f%%" % [band, _spread(data.ops[band]), 100.0 - 100.0 * data.late[band].count(1.0) / data.late[band].size()])
+	_table("备战阶段的秒数：", "  第 %s 回合：%s（%d 局）", data.build)
 	_table("战斗阶段的秒数（假的时长）：", "  第 %s 回合：%s（%d 局）", data.battle)
 	_table("拍卖付的价：", "  第 %s 回合：%s（%d 张）", data.prices)
+
+
+## 一段五个回合
+func _band(turn: int) -> String:
+	var first := (turn - 1) / 5 * 5 + 1
+	return "%d–%d" % [first, first + 4]
 
 
 func _table(title: String, line: String, lists: Dictionary) -> void:

@@ -10,11 +10,15 @@ extends RefCounted
 ##
 ## 一个回合：回合开始（按座位号：发钱、商店、天赋；定配对）→ 存一次 → 拍卖（有的回合）→ 备战 → 战斗 → 结算。
 ##
+## 人机（RunBot）走和真人一样的 act，按规则的 pace 隔一会儿做一步（每个座位的 bot_at 是下一步的时刻）：备战时一步一步做，每一步按那一刻的状态
+## 现想，做完了点准备，到最后几秒还没做完的一次做完；拍卖时过一会儿才出价，被顶掉了再隔一会儿出。间隔是随机的，但由种子、座位、回合定，
+## 同一个种子、真人在同样的时刻做同样的操作，结果一样。
+##
 ## 每做成一个操作调一次 on_op(座位, 操作名, 参数, 发生了什么, 是不是自动的)：OPS 里的、到点替人选的（choose_talent、choose_card，自动）、
 ## 拍卖分的（auction_award [第几张, 付了多少]，自动）、座位和流程的（take_over、to_bot、leave、rejoin、pause、unpause、finish；没有座位的是 -1）。
 ##
 ## 原因（除了 RunState 的那些）：late 这个阶段不能做（过了，或者还没到）；paused 暂停了；out 这个座位出局了；over 这一局结束了；
-## unknown 没有这个操作；invalid 参数不对；frozen 最后几秒里准备不能再变；taken 座位有人（在线的真人）；humans 还有真人活着，不能提前结束；
+## unknown 没有这个操作；invalid 参数不对；frozen 最后几秒里准备不能再变；taken 座位有人（在线的真人）；humans 还有在座的真人活着，不能提前结束；pending_talent、pending_cards 还有没选的，不能准备；
 ## 拍卖的：closed 这张牌定下来了、leading 已经领先着一张、price 价不对（已经变了）、no_gold。
 ##
 ## 发生了什么（advance、begin、finish 返回的）：
@@ -84,9 +88,17 @@ class Seat:
 	var out_turn := 0
 	## 最近一场的阵容（BattleSim 的格式）
 	var lineup := []
+	## 人机：这一回合备战的机器人（做完了、不在备战是 null）、下一步什么时候做（没有是 INF）、间隔的随机数（_start_bot 重新播种，不用存）
+	var bot: RunBot
+	var bot_at := INF
+	var pace := RandomNumberGenerator.new()
 
 	func is_bot() -> bool:
 		return who == ""
+
+	## 在座的真人（掉线的不算）
+	func manned() -> bool:
+		return who != "" and online
 
 
 var config: RunConfig
@@ -109,7 +121,7 @@ var history: Array = []
 ## 这一回合的拍卖，不在拍卖和看结果时是 null
 var auction: VersusAuction
 ## 战斗阶段的每一场：{a, b: 两个座位, mirror: b 是镜像, lineups: [a 的, b 的], sim, result: a 的结果, losses: [a, b 各扣几点生命],
-## ends: 战斗阶段的第几秒结束（到毫秒）}；不在战斗阶段是空的
+## ends: 战斗阶段的第几秒演完（到毫秒）}；不在战斗阶段是空的
 var fights: Array = []
 ## 配对、分剩下的牌、到点替人选用的随机数（牌库、每个座位的在它们自己里面）
 var rng := RandomNumberGenerator.new()
@@ -124,10 +136,11 @@ var snapshot := {}
 var _outside := -1.0
 var _log: Array = []
 var _auto := false
-var _bidding := false
+## 正在替没做完的人机一次做完（_freeze）
+var _closing := false
 
 
-## people：每个座位是谁 [{who, name, avatar}, …]，不够的、who 是 "" 又没名字的用人机补
+## people：每个座位是谁 [{who, name, avatar}, …]，不够的、who 是 "" 又没名字的用人机补（名字是显示用的文字）
 func _init(run_config: RunConfig, battle_seconds: Callable, people: Array = []) -> void:
 	config = run_config
 	rules = config.versus
@@ -168,6 +181,14 @@ func advance(now: float) -> Array:
 	if not paused and not phase in [START, OVER]:
 		_run_to(time + gap)
 	return _take_log()
+
+
+## 下一件到点的事在这一局的钟的什么时候（换阶段、冻结、人机的下一步）；不走的时候是 INF
+func next_at() -> float:
+	if phase in [START, OVER]:
+		return INF
+	var bot := _next_bot()
+	return minf(_phase_at(), bot.bot_at if bot else INF)
 
 
 # ---- 查询 ----
@@ -246,12 +267,12 @@ func act(i: int, op: String, args: Array = []) -> RunState.Outcome:
 	return seats[i].state.callv(op, args.duplicate(true))  # 做成之后 RunState 自己调 _player_op
 
 
-## 准备、取消：有天赋没选时不行，最后几秒里不再变；活着的在座真人都准备了就跳到最后几秒
+## 准备、取消：有天赋、待选的牌没选完时不行（原因同 RunState.waiting），最后几秒里不再变；都准备了就跳到最后几秒
 func _set_ready(seat: Seat, on: bool) -> RunState.Outcome:
 	if frozen:
 		return RunState.Outcome.new("frozen")
-	if on and seat.state.pending_talents:
-		return RunState.Outcome.new("pending_talent")
+	if on and seat.state.waiting():
+		return RunState.Outcome.new(seat.state.waiting())
 	if seat.ready == on:
 		return RunState.Outcome.new("same")
 	seat.ready = on
@@ -265,10 +286,12 @@ func _bid(seat: Seat, i: int, price: int) -> RunState.Outcome:
 	if why:
 		return RunState.Outcome.new(why)
 	var beaten := auction.bid(seat.index, i, price, time)
+	if beaten >= 0 and seats[beaten].is_bot():
+		seats[beaten].bot_at = time + _wait(seats[beaten], rules.pace.rebid)
+	if auction.settled(alive().map(func(s): return s.index)):
+		auction.close(time)
 	deadline = auction.ends()
-	var out := _tell(seat.index, "bid", [i, price], [{"type": "bid", "index": i, "price": price, "beaten": beaten}])
-	_bots_bid()
-	return out
+	return _tell(seat.index, "bid", [i, price], [{"type": "bid", "index": i, "price": price, "beaten": beaten}])
 
 
 # ---- 座位换人、暂停（谁能做由外面管）----
@@ -286,7 +309,7 @@ func take_over(i: int, who: String, name: String, avatar: String) -> RunState.Ou
 	return _people_changed(i, "take_over", [who, name, avatar])
 
 
-## 掉线的座位换成人机：从下一个备战阶段起由人机打（拍卖里马上开始出价）
+## 掉线的座位换成人机：这一个阶段就开始替他打（最后几秒里换的一次做完）
 func to_bot(i: int) -> RunState.Outcome:
 	var why := _can_change(i)
 	if why == "" and (seats[i].is_bot() or seats[i].online):
@@ -294,10 +317,8 @@ func to_bot(i: int) -> RunState.Outcome:
 	if why:
 		return RunState.Outcome.new(why)
 	_sit(seats[i], _bot_person())
-	var out := _people_changed(i, "to_bot", [])
-	_check_ready()
-	_bots_bid()
-	return out
+	_start_bot(seats[i])
+	return _people_changed(i, "to_bot", [])
 
 
 ## 掉线、退出房间：座位留着，没人操作
@@ -318,13 +339,13 @@ func unpause() -> RunState.Outcome:
 	return _set_paused("unpause", false)
 
 
-## 提前结束：活着的只剩人机时，剩下的回合直接算完
+## 提前结束：没有活着的在座真人时（只剩人机、掉线的真人），剩下的回合直接算完，规则照走，只是钟直接往前拨
 func can_finish() -> String:
 	if phase == OVER:
 		return "over"
 	if phase == START:
 		return "late"
-	return "" if alive().all(func(s): return s.is_bot()) else "humans"
+	return "humans" if alive().any(func(s): return s.manned()) else ""
 
 
 func finish() -> RunState.Outcome:
@@ -383,15 +404,16 @@ func _sit(seat: Seat, person: Dictionary) -> void:
 	seat.avatar = person.avatar
 	seat.online = person.get("online", true)
 	seat.ready = false
+	seat.bot = null
+	seat.bot_at = INF
 
 
-## 一个人机的名字和头像：表里第一个没人用的
+## 一个人机的名字（翻译表的 bot.<id>）和头像：表里第一个没人用的
 func _bot_person() -> Dictionary:
 	var used := seats.map(func(s): return s.name)
-	for bot in rules.bots:
-		if not bot.name in used:
-			return {"who": "", "name": bot.name, "avatar": bot.avatar}
-	return {"who": "", "name": rules.bots[0].name, "avatar": rules.bots[0].avatar}
+	var people: Array = rules.bots.map(func(b): return {"who": "", "name": String(TranslationServer.translate("bot." + b.id)), "avatar": b.avatar})
+	var free := people.filter(func(p): return not p.name in used)
+	return free[0] if free else people[0]
 
 
 func _people() -> Array:
@@ -400,19 +422,25 @@ func _people() -> Array:
 
 # ---- 阶段 ----
 
-## 走到这一局的钟的 target：路上到点的一件一件做
+## 走到这一局的钟的 target：路上到点的按各自的时刻一件一件做；同一刻先换阶段（冻结），再按座位号
 func _run_to(target: float) -> void:
 	while phase != OVER:
-		var freezing: bool = phase == BUILD and frozen.is_empty()
-		var next := deadline - float(rules.freeze) if freezing else deadline
-		if next > target:
+		var at := next_at()
+		if at > target:
 			time = target
 			return
-		time = maxf(time, next)
-		if freezing:
+		time = maxf(time, at)
+		if _phase_at() > at:
+			_bot_step(_next_bot())
+		elif phase == BUILD and frozen.is_empty():
 			_freeze()
 		else:
 			_next_phase()
+
+
+## 这个阶段的下一个时刻：备战先是冻结，再是结束
+func _phase_at() -> float:
+	return deadline - float(rules.freeze) if phase == BUILD and frozen.is_empty() else deadline
 
 
 func _next_phase() -> void:
@@ -433,6 +461,9 @@ func _enter(to: String, length: float) -> void:
 	phase = to
 	phase_start = time
 	deadline = time + length
+	for seat in seats:
+		seat.bot = null
+		seat.bot_at = INF
 	_log.append({"type": "phase", "phase": to, "seconds": length})
 
 
@@ -461,35 +492,107 @@ func _open_round() -> void:
 		return
 	auction = VersusAuction.new(VersusAuction.draw(pool, info.type, info.star, alive().size()), rules.auction, time)
 	_enter(AUCTION, rules.auction.seconds)
-	_bots_bid()
+	_start_bots()
 
 
-## 进入备战：人机按座位号一次做完
 func _start_build() -> void:
 	frozen = []
 	for seat in seats:
 		seat.ready = false
 	_enter(BUILD, build_seconds(turn))
-	for seat in alive():
-		if seat.is_bot():
-			RunBot.new(seat.state).play_seat(self, seat.index)
+	_start_bots()
 
 
+## 最后几秒：没做完的人机按座位号一次做完、准备，再记下每个人的公开信息
 func _freeze() -> void:
+	_closing = true
+	for seat in alive():
+		if seat.bot:
+			_finish_bot(seat)
+	_closing = false
 	frozen = seats.map(func(s): return VersusView.public_info(self, s))
 
 
-## 活着的在座真人都准备了、剩下的时间多于最后几秒：跳到最后几秒
+## 活着的在座真人和人机都准备了（掉线的不算；一个都没有时不跳）、剩下的时间多于最后几秒：跳到最后几秒
 func _check_ready() -> void:
-	if phase != BUILD or frozen:
+	if phase != BUILD or frozen or _closing:
 		return
-	var humans := alive().filter(func(s): return not s.is_bot() and s.online)
-	if humans and humans.all(func(s): return s.ready):
+	var needed := alive().filter(func(s): return s.is_bot() or s.online)
+	if needed and needed.all(func(s): return s.ready):
 		deadline = time + float(rules.freeze)
 		_freeze()
 
 
-## 到点：替没选完的人选完，锁定阵容，算出每一场和它在第几秒结束
+# ---- 人机 ----
+
+func _start_bots() -> void:
+	for seat in alive():
+		if seat.is_bot():
+			_start_bot(seat)
+
+
+## 人机在这个阶段开始动：备战过一会儿做第一步，拍卖过一会儿出价。间隔的随机数由种子、座位、回合、阶段定
+func _start_bot(seat: Seat) -> void:
+	seat.pace.seed = hash([config.rng_seed, "bot", seat.index, turn, phase])
+	match phase:
+		AUCTION:
+			if auction.leading(seat.index) < 0:
+				seat.bot_at = time + _wait(seat, rules.pace.bid)
+		BUILD:
+			seat.bot = RunBot.new(seat.state)
+			seat.bot.entry = _bot_act.bind(seat.index)
+			seat.bot.begin(true)
+			seat.bot_at = time + (_wait(seat, rules.pace.start) if frozen.is_empty() else 0.0)
+
+
+func _wait(seat: Seat, span: Array) -> float:
+	return seat.pace.randf_range(span[0], span[1])
+
+
+func _bot_act(op: String, args: Array, i: int) -> RunState.Outcome:
+	return act(i, op, args)
+
+
+## 最早要动的人机（一样早的座位号小的），没有是 null
+func _next_bot() -> Seat:
+	var first: Seat = null
+	for seat in seats:
+		if seat.bot_at < (first.bot_at if first else INF):
+			first = seat
+	return first
+
+
+## 人机到点了：备战做一步，没有可做的了就准备；拍卖出一次价（不想出的以后也不会想：价只涨不跌，被顶掉时另外排）
+func _bot_step(seat: Seat) -> void:
+	seat.bot_at = INF
+	if phase == AUCTION:
+		_bot_bid(seat)
+	elif frozen or not seat.bot.next():
+		_finish_bot(seat)
+	else:
+		seat.bot_at = time + _wait(seat, rules.pace.step)
+
+
+## 剩下的一次做完，准备
+func _finish_bot(seat: Seat) -> void:
+	while seat.bot.next():
+		pass
+	seat.bot = null
+	seat.bot_at = INF
+	act(seat.index, "ready", [true])
+
+
+func _bot_bid(seat: Seat) -> void:
+	var shown := range(auction.cards.size()).map(func(i): return {"card": auction.cards[i].card, "price": auction.next_price(i),
+		"open": time < auction.cards[i].ends})
+	var bid := RunBot.new(seat.state).pick_bid(shown)
+	if bid:
+		act(seat.index, "bid", bid)
+
+
+# ---- 战斗 ----
+
+## 到点：替没选完的人选完，锁定阵容（全队的加成算在牌上，镜像也就带着），算出每一场和它在第几秒演完；最晚的那场演完再停几秒
 func _start_battle() -> void:
 	for seat in alive():
 		_choose_rest(seat)
@@ -501,7 +604,7 @@ func _start_battle() -> void:
 		fights.append(_fight(seats[pair[0]], seats[pair[1]], false))
 	if history[-1].mirror:
 		fights.append(_fight(seats[history[-1].mirror[0]], seats[history[-1].mirror[1]], true))
-	_enter(BATTLE, fights.map(func(f): return f.ends).max())
+	_enter(BATTLE, fights.map(func(f): return f.ends).max() + rules.battle.result)
 
 
 func _fight(a: Seat, b: Seat, mirror: bool) -> Dictionary:
@@ -534,25 +637,6 @@ func _choose_rest(seat: Seat) -> void:
 
 
 # ---- 拍卖 ----
-
-## 人机出价：领先不了的一直出到没有想出的（马上出，不等）；别人出价之后再看一遍
-func _bots_bid() -> void:
-	if _bidding or phase != AUCTION:
-		return
-	_bidding = true
-	var moved := true
-	while moved:
-		moved = false
-		for seat in alive():
-			if not seat.is_bot() or auction.leading(seat.index) >= 0:
-				continue
-			var shown := range(auction.cards.size()).map(func(i): return {"card": auction.cards[i].card,
-				"price": auction.next_price(i), "open": time < auction.cards[i].ends})
-			var bid := RunBot.new(seat.state).pick_bid(shown)
-			if bid and act(seat.index, "bid", bid).ok():
-				moved = true
-	_bidding = false
-
 
 ## 拍卖结束：没领先的人把剩下的随机分掉；按座位号，领先的付钱，牌进手牌。摆出来时已经从牌库拿走了，所以先放回、再走平常的"拿到一张牌"
 func _award() -> void:

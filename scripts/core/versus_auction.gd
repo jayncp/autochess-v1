@@ -66,6 +66,17 @@ func bid(seat: int, i: int, price: int, now: float) -> int:
 	return beaten
 
 
+## 是不是 seats 里的座位都领先着一张（没有人还能出价了）
+func settled(seats: Array) -> bool:
+	return seats.all(func(i): return leading(i) >= 0)
+
+
+## 马上结束：都定下来
+func close(now: float) -> void:
+	for c in cards:
+		c.ends = minf(c.ends, now)
+
+
 ## 整个拍卖什么时候结束：最晚的那张
 func ends() -> float:
 	return cards.reduce(func(latest, c): return maxf(latest, c.ends), started)

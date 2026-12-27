@@ -18,7 +18,7 @@ func _init() -> void:
 
 func run() -> Array[String]:
 	for test in [_test_data, _test_pairings, _test_pick, _test_seats, _test_phases, _test_steps_of_time, _test_freeze, _test_ready, _test_rest,
-			_test_settle, _test_streaks, _test_out, _test_ranks, _test_mirror, _test_auction_bids, _test_auction_time, _test_auction_award,
+			_test_pace, _test_pace_ready, _test_pace_freeze, _test_pace_people, _test_owed, _test_settle, _test_streaks, _test_out, _test_ranks, _test_mirror, _test_auction_bids, _test_auction_time, _test_auction_award,
 			_test_auction_draw, _test_auction_bots, _test_ops, _test_people, _test_pause_finish, _test_save, _test_view, _test_view_spectator, _test_full_games]:
 		_groups += 1
 		length = 10.0
@@ -55,11 +55,20 @@ func _pass(run: VersusRun, t: float) -> Array:
 	return run.advance(run._outside + t)
 
 
-## 走到第 turn 回合的 phase 刚开始
+## 走到第 turn 回合的 phase 刚开始（一件一件到点的事地走，人机做完了会提前开战）
 func _goto(run: VersusRun, turn: int, phase: String) -> Array:
 	var log := []
 	while run.phase != VersusRun.OVER and (run.turn < turn or run.phase != phase):
-		log = _pass(run, run.deadline - run.time)
+		log = Versus.step(run)
+	return log
+
+
+## 走完现在这个阶段
+func _end_phase(run: VersusRun) -> Array:
+	var phase := run.phase
+	var log := []
+	while run.phase == phase:
+		log = Versus.step(run)
 	return log
 
 
@@ -105,11 +114,10 @@ func _test_data() -> void:
 	_same(economy.keys().filter(func(k): return rules.has(k)), [], "两个文件的字段不重名")
 	var bots: Array = rules.bots
 	_check(bots.size() >= economy.players.max(), "人机的名字要够一桌")
-	_check(bots.all(func(b): return CardDB.has(b.avatar) and b.name.length() in range(1, 7)), "人机的头像是卡、名字不超过 6 个字")
-	_check(bots.all(func(b): return bots.filter(func(o): return o.name == b.name).size() == 1), "人机的名字不重复")
-	var font: Font = load("res://assets/fonts/NotoSansSC.ttf")
-	_check(bots.all(func(b): return Array(b.name.split("")).all(func(c): return font.has_char(c.unicode_at(0)))), "人机的名字字体里都有")
-	_same(rules.no_talents.filter(func(id): return not TalentDB.has(id)), [], "多人不用的天赋都认得")
+	var names := bots.map(func(b): return String(TranslationServer.translate("bot." + b.id)))
+	_check(bots.all(func(b): return CardDB.has(b.avatar)) and names.all(func(n): return n.length() in range(1, 7)), "人机的头像是卡、名字不超过 6 个字 %s" % [names])
+	_check(names.all(func(n): return names.count(n) == 1), "人机的名字不重复")
+	_check(rules.pace.values().all(func(span): return span.size() == 2 and span[0] > 0 and span[0] <= span[1]), "人机的间隔是 [最短, 最长]")
 	_check(rules.recent.keys().all(func(k): return int(k) in range(2, 9)), "recent 的键是活着的人数")
 	var chance := 0.0
 	for entry in economy.talent_orders:
@@ -120,7 +128,7 @@ func _test_data() -> void:
 	_check(GameVersion.versus_fingerprint().length() == 16 and GameVersion.versus_fingerprint() != GameVersion.fingerprint(), "多人的指纹和冒险的不同")
 	_same(GameVersion._hash_files(GameVersion.DATA_FILES), GameVersion.fingerprint(), "冒险的指纹只算原来的九个文件")
 	var config := RunConfig.for_versus(1)
-	_same([config.talents.size(), config.events, config.adventure], [TalentDB.multi().size() - rules.no_talents.size(), {}, {}], "多人的设定")
+	_same([config.talents.size(), config.events, config.adventure], [TalentDB.multi().size(), {}, {}], "多人的设定")
 	# 品质的组合：全桌一种，几百个种子里各种都出过
 	var seen := {}
 	for s in 300:
@@ -150,16 +158,16 @@ func _test_pick() -> void:
 	var recent: Dictionary = RunConfig.load_versus().recent
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
+	_same([8, 6, 4].map(func(n): return int(recent[str(n)])), [4, 2, 2], "最近看几个回合")
+	# 每个人数从头连排 30 回合；开头几回合最容易排不出来，4、6 人换 20 个种子各排一遍
 	for count in [8, 6, 4]:
-		var history := []
 		var window := int(recent[str(count)])
-		for turn in 40:
-			history.append(VersusPairing.pick(range(count), history, recent, rng))
-			var last := history.slice(maxi(0, turn - window), turn)
-			# 6 人看 3 回合时有时怎么配都有重复的（没打过的连成两个三角形），那时取最少的
-			var least: int = VersusPairing.all(range(count)).map(func(o): return VersusPairing.repeats(o, last)).min()
-			_check(VersusPairing.repeats(history[-1], last) == least and (count == 6 or least == 0),
-				"%d 人第 %d 回合：最近 %d 回合里打过的又配到一起 %s" % [count, turn + 1, window, history[-1]])
+		for n in 1 if count == 8 else 20:
+			var history := []
+			for turn in 30:
+				history.append(VersusPairing.pick(range(count), history, recent, rng))
+				_check(VersusPairing.repeats(history[-1], history.slice(maxi(0, turn - window), turn)) == 0,
+					"%d 人第 %d 回合：最近 %d 回合里打过的又配到一起 %s" % [count, turn + 1, window, history[-1]])
 	for count in [7, 5, 3]:
 		var history := []
 		for turn in count * 4:
@@ -217,15 +225,15 @@ func _test_phases() -> void:
 	length = 45.0
 	_same(_pass(run, 29).map(func(e): return e.type), [], "29 秒还没开战")
 	var log := _pass(run, 1)
-	_same([run.phase, log[-1]], [VersusRun.BATTLE, {"type": "phase", "phase": "battle", "seconds": 37.5}], "30 秒开战；45 秒的回放在第 37.5 秒结束")
-	_pass(run, 37.4)
-	_same(run.phase, VersusRun.BATTLE, "还没演完")
+	_same([run.phase, log[-1]], [VersusRun.BATTLE, {"type": "phase", "phase": "battle", "seconds": 40.5}], "30 秒开战；45 秒的回放在第 37.5 秒演完，再停 3 秒")
+	_pass(run, 40.4)
+	_same([run.phase, run.fights[0].ends, run.seats[0].life], [VersusRun.BATTLE, 37.5, 100], "演完了停几秒，还没结算")
 	log = _pass(run, 0.2)
 	_same([run.phase, run.turn, snappedf(run.time - run.phase_start, 0.01)], [VersusRun.BUILD, 2, 0.1], "演完结算，进下一回合")
 	_same(_types(log), range(8).map(func(_i): return "settle") + ["round"] + range(8).map(func(_i): return "round_start") + ["pairing", "phase"], "结算和回合开始的事")
 	length = 1000.0
 	_goto(run, 2, VersusRun.BATTLE)
-	_same(run.deadline - run.phase_start, 90.0, "90 秒封顶")
+	_same(run.deadline - run.phase_start, 93.0, "90 秒封顶，再停 3 秒")
 	length = 10.0
 	_goto(run, 5, VersusRun.AUCTION)
 	_same([run.turn, run.deadline - run.phase_start], [5, 20.0], "第 5 回合先拍卖")
@@ -267,6 +275,10 @@ func _test_freeze() -> void:
 
 func _test_ready() -> void:
 	var run := _game(3)
+	run.take_over(3, "x", "新人", "tiger")
+	for i in range(3, 8):  # 只看真人的：别的座位都先出局
+		run.seats[i].alive = false
+		run.seats[i].bot_at = INF
 	_same(run.act(0, "ready", [true]).reason, "", "准备")
 	_same([run.seats[0].ready, run.act(0, "ready", [true]).reason], [true, "same"], "已经准备了")
 	run.act(0, "ready", [false])
@@ -292,7 +304,13 @@ func _test_ready() -> void:
 	_same(run.act(0, "ready", [true]).reason, "pending_talent", "有天赋没选不能准备")
 	run.act(0, "choose_talent", [0])
 	_same(run.act(0, "ready", [true]).reason, "", "选完才能准备")
-	run = _game(1)
+	run.act(0, "ready", [false])
+	run.pool.take("tiger")
+	run.seats[0].state.pending_cards.append({"kind": "pack", "source": "star_1", "cards": ["tiger"]})
+	_same(run.act(0, "ready", [true]).reason, "pending_cards", "有待选的牌没选不能准备")
+	run.act(0, "choose_card", [0])
+	_same(run.act(0, "ready", [true]).reason, "", "选完了可以")
+	run = _game()
 	_pass(run, 27)
 	run.act(0, "ready", [true])
 	_same(run.deadline, 30.0, "剩下不到 5 秒时不往后推")
@@ -320,6 +338,143 @@ func _test_rest() -> void:
 	_count(run, "到点收尾")
 
 
+# ---- 人机的节奏 ----
+
+## 记下每一步：[座位, 操作, 参数, 时刻]
+func _watched(humans: int, seed_value := 1) -> Array:
+	var run := _raw(humans, 8, seed_value)
+	var steps := []
+	var ref: WeakRef = weakref(run)
+	run.on_op = func(seat, op, args, _events, _auto): steps.append([seat, op, args, snappedf(ref.get_ref().time, 0.001)])
+	run.begin()
+	run.advance(0)
+	return [run, steps]
+
+
+## 同一个种子两次一样；advance 隔多久喂一次，每一步做什么、在第几秒都一样
+func _test_pace() -> void:
+	var got := []
+	for step in [0.05, 0.7, 40.0]:
+		var pair := _watched(4)
+		var run: VersusRun = pair[0]
+		while run._outside < 280:
+			_pass(run, minf(step, 280 - run._outside))
+		got.append([pair[1], JSON.stringify(run.to_dict()), run.phase, run.turn])
+	_check(got[0][0].size() > 60 and got[0][3] >= 6, "走过了几个回合和一次拍卖：%d 步，第 %d 回合" % [got[0][0].size(), got[0][3]])
+	_check(var_to_str(got[0]) == var_to_str(got[1]) and var_to_str(got[0]) == var_to_str(got[2]), "步长不同，人机的每一步都一样")
+	var again := _watched(4)
+	_pass(again[0], 280)
+	_check(var_to_str(again[1]) == var_to_str(got[0][0]), "同一个种子两次一样")
+	var other := _watched(4, 2)
+	_pass(other[0], 280)
+	_check(var_to_str(other[1]) != var_to_str(got[0][0]), "种子不同就不一样")
+	# 间隔：第一步 1–3 秒，之后每步 0.5–1.2 秒，最后一步是准备
+	var first := _watched(4)
+	_pass(first[0], 24)
+	for seat in range(4, 8):
+		var mine: Array = first[1].filter(func(s): return s[0] == seat)
+		var gaps := range(1, mine.size()).map(func(k): return mine[k][3] - mine[k - 1][3])
+		_check(mine[0][3] >= 1 and mine[0][3] <= 3 and gaps.all(func(g): return g > 0.498 and g < 1.202), "座位 %d 的间隔 %s" % [seat, mine])
+		_same(mine.map(func(s): return s[1]).find("ready"), mine.size() - 1, "座位 %d 做完了才准备" % seat)
+
+
+func _test_pace_ready() -> void:
+	var run := _game(2)
+	run.act(0, "ready", [true])
+	run.act(1, "ready", [true])
+	_same([run.deadline, run.frozen.is_empty()], [30.0, true], "真人都准备了、人机没做完：不跳")
+	while run.frozen.is_empty():
+		Versus.step(run)
+	_check(run.time < 25 and is_equal_approx(run.deadline, run.time + 5) and run.alive().all(func(s): return s.ready), "人机都做完了：跳到最后 5 秒（第 %s 秒）" % run.time)
+	run = _game(1)
+	_pass(run, 24)
+	_check(run.frozen.is_empty() and run.seats.slice(1).all(func(s): return s.ready), "真人没准备就等着")
+	run.leave(0)
+	_check(not run.frozen.is_empty(), "真人掉线了、人机都准备了：跳")
+	run = _game()
+	for i in 8:
+		run.leave(i)
+	_same([run.deadline, run.frozen.is_empty()], [30.0, true], "活着的全是掉线的真人：不跳，走满")
+
+
+## 冻结时没做完的一次做完：公开信息停在做完之后
+func _test_pace_freeze() -> void:
+	var run := _raw(1)
+	run.rules.pace.step = [12, 12]
+	run.begin()
+	run.advance(0)
+	_pass(run, 24.9)
+	_check(run.seats.slice(1).any(func(s): return s.bot != null), "有人机还没做完")
+	var before := heard.size()
+	_pass(run, 0.2)
+	_check(run.seats.slice(1).all(func(s): return s.bot == null and s.ready), "冻结时都做完、准备了")
+	_check(heard.slice(before).filter(func(h): return h[1] != "ready").size() > 1, "没做完的几步在这一刻一次做完 %s" % [heard.slice(before)])
+	_same([run.seats[0].ready, run.deadline], [false, 30.0], "到点照常")
+	_same(run.view_for("p0").seats[1].lineup, run.seats[1].state.lineup(), "冻结的是做完之后的样子")
+	before = heard.size()
+	_pass(run, 4.8)
+	_same(heard.size(), before, "最后几秒人机不再动")
+
+
+func _test_pace_people() -> void:
+	var run := _game()
+	_pass(run, 5)
+	run.leave(3)
+	heard.clear()
+	run.to_bot(3)
+	_same(heard.map(func(h): return h[1]), ["to_bot"], "换成人机的那一刻还没动")
+	_pass(run, 3.01)
+	_check(heard.size() > 1 and heard.slice(1).all(func(h): return h[0] == 3), "这一回合就开始替他打 %s" % [heard])
+	_pass(run, 1)
+	run.take_over(3, "x", "新人", "tiger")
+	heard.clear()
+	_pass(run, 10)
+	_same(heard, [], "真人接管了，人机停手")
+	# 最后几秒里换的：一次做完；暂停时换的，继续之后再动
+	run = _game()
+	_pass(run, 26)
+	run.leave(3)
+	run.pause()
+	run.to_bot(3)
+	_pass(run, 5)
+	_same(run.seats[3].state.lineup(), [], "暂停时不动")
+	run.unpause()
+	_pass(run, 0.1)
+	_check(run.seats[3].state.lineup().size() > 0 and run.seats[3].bot == null, "最后几秒里换成人机：一次做完")
+	# 拍卖里换的
+	run = _auction()
+	run.leave(3)
+	run.to_bot(3)
+	_same(run.auction.leading(3), -1, "拍卖里换成人机：不马上出价")
+	_pass(run, 6.01)
+	_check(run.auction.leading(3) >= 0, "过一会儿出价")
+
+
+# ---- 天赋：欠着的牌 ----
+
+## 牌库不够照样给，记成欠着；全桌的总数按有正负的算照样对，放回来先填平
+func _test_owed() -> void:
+	var run := _game()
+	var fives := CardDB.ids("character").filter(func(id): return CardDB.card(id).star == 5)
+	for id in fives:
+		while run.pool.counts[id] > 0:
+			run.seats[1].state.gain(id)
+	_count(run, "5★ 角色都在一个人手里")
+	var state := run.seats[0].state
+	state.pending_talents.append({"stage": 3, "quality": 1, "slots": [["t079"], [], []]})
+	state.talent_pool.take("t079")
+	_same(run.act(0, "choose_talent", [0]).reason, "", "选一条给随机 5★ 角色的天赋")
+	var id: String = state.hand[-1].card
+	_check(id in fives, "牌库里没有照样给 %s" % id)
+	_same([run.pool.counts[id], state.stock(id)], [-1, 0], "记成欠着，显示 0")
+	_count(run, "欠着一张")
+	state.give_back()
+	_same([run.pool.counts[id], run.pool.left(id)], [0, 0], "放回来先填平欠的")
+	run.seats[1].state.give_back()
+	_same(run.pool.counts[id], state.total_copies(id), "再放回来才是正数")
+	_count(run, "都放回来")
+
+
 # ---- 结算 ----
 
 func _test_settle() -> void:
@@ -335,7 +490,7 @@ func _test_settle() -> void:
 	_goto(run, 4, VersusRun.BATTLE)
 	var fights := run.fights
 	_same(fights.map(func(f): return f.result), ["win", "draw", "draw", "draw"], "有角色的赢空的；一样的、都空的是平局")
-	_pass(run, run.deadline - run.time)
+	_end_phase(run)
 	_same(_lives(run), [100, 91, 94, 94, 94, 94, 94, 94], "输了扣 4 + 2 + 3，平局各扣 4 + 2")
 	_same([run.seats[0].state.life, run.seats[1].state.life], [100, 91], "RunState 的生命跟着")
 	# 0 赢了：9 + 1 = 10，下一回合利息 1、收入 10；1 输了第一场没有连败的钱：9 没有利息
@@ -352,7 +507,7 @@ func _test_streaks() -> void:
 		_units(run, 0, 1 if result != "loss" else 0)
 		_units(run, 1, {"win": 0, "draw": 1, "loss": 1}[result])
 		_goto(run, run.turn, VersusRun.BATTLE)
-		var log := _pass(run, run.deadline - run.time)
+		var log := _end_phase(run)
 		var mine: Dictionary = log.filter(func(e): return e.type == "settle" and e.seat == 0)[0]
 		got.append([mine.result, mine.streak, mine.gold])
 		for seat in run.seats:
@@ -382,7 +537,7 @@ func _test_out() -> void:
 	state.locked = true
 	_goto(run, 1, VersusRun.BATTLE)
 	_check(run.seats[1].alive and state.shop.size() > 0, "战斗全部结束才确认出局")
-	_pass(run, run.deadline - run.time)
+	_end_phase(run)
 	_same([run.seats[1].alive, run.seats[1].life, run.seats[1].rank, run.seats[1].out_turn], [false, -2, 7, 1], "出局：生命可以是负数")
 	_same([run.seats[3].life, run.seats[3].rank], [-3, 8], "生命低的名次差")
 	_same([state.shop, state.hand, state.pending_cards, state.lineup()], [[], [], [], []], "出局的人手里清空")
@@ -404,7 +559,7 @@ func _test_ranks() -> void:
 	_goto(run, 1, VersusRun.BATTLE)
 	for f in run.fights:
 		f.ends = {0: 20.0, 2: 10.0, 4: 30.0}[f.a]
-	var log := _pass(run, run.deadline - run.time)
+	var log := _end_phase(run)
 	# 0、1 平局 → −2，20 秒；2、3 平局 → −2，10 秒；4 输 → 2 − (1+2+2) = −3；5 活着
 	_same(run.seats.map(func(s): return [s.life, s.rank]), [[-2, 2], [-2, 2], [-2, 4], [-2, 4], [-3, 6], [50, 1]], "名次：1、2、2、4、4、6")
 	_same([run.phase, log[-1].type], [VersusRun.OVER, "over"], "只剩一个：结束")
@@ -414,7 +569,7 @@ func _test_ranks() -> void:
 	for i in 6:
 		_units(run, i, 0)
 	_goto(run, 1, VersusRun.BATTLE)
-	_pass(run, run.deadline - run.time)
+	_end_phase(run)
 	_same([run.phase, run.seats.map(func(s): return s.rank)], [VersusRun.OVER, [1, 2, 3, 3, 3, 3]], "剩下的人同一回合都出局：排在最前面的是第 1 名")
 	_count(run, "全部出局")
 
@@ -431,9 +586,19 @@ func _test_mirror() -> void:
 	_units(run, 2, 0)
 	_goto(run, 2, VersusRun.BATTLE)
 	_same([run.fights[3].mirror, run.fights[3].losses, run.fight_of(1).b], [true, [0, 0], 2], "被抄的人自己的那一场是另一场")
-	var log := _pass(run, run.deadline - run.time)
+	var log := _end_phase(run)
 	var settled := log.filter(func(e): return e.type == "settle")
 	_same(settled.size(), 7, "每个人只结算一次")
+	# 镜像带着被抄的人的天赋加成（锁定阵容时已经算在牌上）
+	var copied := run.seats[1].state
+	copied.talent_pool.take("t139")
+	TalentEngine.take(copied, "t139", 1)
+	_pair(run, [[1, 2], [3, 4], [5, 6]], [0, 1])
+	_units(run, 0, 1)
+	_units(run, 1, 1)
+	_goto(run, 3, VersusRun.BATTLE)
+	_same([run.fights[3].lineups[1][0][2].map(func(t): return t.source), run.fights[3].result], [["t139"], "loss"], "镜像带着天赋的加成，同样的牌打不过")
+	_same(run.fights[3].lineups[1], run.fights[0].lineups[0], "和他自己上场的一样")
 	_same([settled[0].result, settled[0].gold, settled[1].result, settled[1].loss], ["win", 1, "draw", 4], "打镜像的照常算输赢，被抄的只算自己的那一场")
 
 
@@ -503,6 +668,9 @@ func _test_auction_award() -> void:
 	state.gain(ids[0])
 	state.gain(ids[0])
 	state.blocked = ["buy"]
+	# 座位 3 有一条"买牌时再给一张"的天赋：拍卖拿到的不算买，不触发
+	run.seats[3].state.talent_pool.take("t063")
+	TalentEngine.take(run.seats[3].state, "t063", 3)
 	run.act(0, "bid", [0, 0])
 	run.act(1, "bid", [0, 1])
 	run.act(1, "bid", [0, 2])
@@ -520,7 +688,7 @@ func _test_auction_award() -> void:
 	var got := awards.map(func(e): return e.index)
 	got.sort()
 	_same([awards.size(), got], [8, range(8)], "八张都分掉了")
-	_check(awards.all(func(e): return not "buy" in _types(e.events)), "不算买")
+	_check(awards.all(func(e): return not "buy" in _types(e.events) and not "trigger" in _types(e.events)), "不算买，不触发买牌时的天赋")
 	_same(heard.map(func(h): return [h[0], h[1], h[3]]), range(8).map(func(i): return [i, "auction_award", true]), "分的牌每个告诉一次 on_op")
 	_count(run, "拍卖分完")
 
@@ -554,13 +722,25 @@ func _test_auction_bots() -> void:
 	var run := _raw(1)
 	_jump(run, 5)
 	run.advance(0)
-	_same(range(1, 8).filter(func(i): return run.auction.leading(i) < 0), [], "场上空着的人机各领先一张")
+	_pass(run, 1.99)
+	_check(run.auction.cards.all(func(c): return c.leader < 0), "前 2 秒人机不出价")
+	_pass(run, 4.02)
+	_same(range(1, 8).filter(func(i): return run.auction.leading(i) < 0), [], "6 秒之内场上空着的人机各领先一张")
 	# 真人抢一张：价没到卡价时，被顶掉的人机去拿没人领先的那张
 	for seat in run.seats:
 		seat.state.gold = 10
 	var target := run.auction.leading(1)
 	run.act(0, "bid", [target, 1])
-	_check(run.auction.leading(0) == target and run.auction.leading(1) >= 0 and run.auction.next_price(run.auction.leading(1)) == 1, "被顶掉的人机换一张没人要的")
+	run.leave(0)
+	_same([run.auction.leading(0), run.auction.leading(1)], [target, -1], "被顶掉的人机不马上出")
+	_pass(run, 0.98)
+	_same(run.auction.leading(1), -1, "不到 1 秒还没出")
+	_same(run.auction.ends(), 20.0, "还有一个没领先：不提前结束")
+	_pass(run, 1.04)
+	_check(run.auction == null or run.auction.leading(1) >= 0, "2 秒之内换一张没人要的")
+	_same(run.phase, VersusRun.RESULT, "所有活着的座位都领先着一张：马上结束")
+	_check(run.time < 9, "提前结束的时刻 %s" % run.time)
+	run = _auction()
 	var bot := RunBot.new(run.seats[1].state)
 	var card := {"card": run.auction.cards[0].card, "price": 3, "open": true}
 	_same([bot.pick_bid([card]), bot.pick_bid([card.merged({"price": 4}, true)])], [[0, 3], []], "人机出到卡价为止")
@@ -573,7 +753,8 @@ func _test_auction_bots() -> void:
 	_units(run, 0, state.slots())
 	var strong: String = CardDB.ids("character").filter(func(id): return CardDB.card(id).star == 5)[0]
 	state.gain(strong)
-	RunBot.new(state).play_seat(run, 0)
+	run._start_bot(run.seats[0])
+	_end_phase(run)
 	_check(state.lineup().any(func(u): return u[0] == strong), "人机把手牌里更强的换上场 %s" % [state.lineup()])
 
 
@@ -638,8 +819,17 @@ func _test_pause_finish() -> void:
 	_same(run.finish().reason, "humans", "还有真人活着不能提前结束")
 	_set_life(run, {0: 1})
 	run.leave(0)
+	var early := VersusRun.from_dict(_json(run.snapshot), _seconds)
+	early.begin()
+	early.advance(0)
+	early.rejoin(0)
+	_same(early.finish().reason, "humans", "回来了又不能提前结束")
+	early.leave(0)
+	_same([early.finish().reason, early.phase], ["", VersusRun.OVER], "活着的只有人机和掉线的真人：可以提前结束")
 	_goto(run, 2, VersusRun.BUILD)
 	_check(not run.seats[0].alive, "没人操作的场上是空的，输了出局")
+	_same(run.view_for("p1").seats[0].life, run.seats[0].life, "出局的人的公开信息里生命可以是负数")
+	_check(run.seats[0].life < 0, "出局时的生命是负的")
 	var out := run.finish()
 	_same([out.reason, run.phase, out.events[-1].type, run.seats.any(func(s): return s.rank == 0)], ["", VersusRun.OVER, "over", false], "只剩人机：直接算完")
 
@@ -695,7 +885,7 @@ func _test_save() -> void:
 		_units(run, i, 0)
 	run.paused = false
 	while run.phase != VersusRun.OVER:
-		_pass(run, run.deadline - run.time)
+		_end_phase(run)
 	_check(not VersusSave.exists(), "打完了删掉")
 	VersusSave.path = old
 
@@ -744,13 +934,13 @@ func _test_view() -> void:
 	length = 20.0
 	_goto(run, 3, VersusRun.BATTLE)
 	view = run.view_for("p0")
-	_same([view.fights.size(), view.fights[0].ends, view.fights[1].ends, view.total], [4, 12.0, 20.0, 20.0], "每场什么时候结束")
+	_same([view.fights.size(), view.fights[0].ends, view.fights[1].ends, view.total], [4, 12.0, 20.0, 23.0], "每场什么时候演完，阶段多停 3 秒")
 	_same(BattleSim.simulate(view.fights[0].lineups[0], view.fights[0].lineups[1]).winner, 2, "凭阵容能算出同样的结果")
 	_same([view.seats[0].life, view.fights[0].losses, view.fights[0].result], [100, [7, 0], "loss"], "还没演完，生命没变")
 	_pass(run, 13)
 	view = run.view_for("p0")
 	_same([view.seats[0].life, view.seats[2].life, view.order[0], view.order[-1]], [93, 100, 1, 0], "演完的那一场扣了，没演完的没扣")
-	_pass(run, 7)
+	_pass(run, 10)
 	view = run.view_for("p0")
 	# 0：93（第 12 秒）；2–7 平局：95（第 20 秒）；1：100
 	_same([_lives(run), view.order], [[93, 100, 95, 95, 95, 95, 95, 95], [1, 2, 3, 4, 5, 6, 7, 0]], "玩家列表的先后")
@@ -793,10 +983,10 @@ func _test_full_games() -> void:
 				copy.begin()
 				copy.advance(0)
 			while run.turn == turn and run.phase != VersusRun.OVER:
-				_pass(run, run.deadline - run.time)
-				_count(run, "%d 人" % players)
+				if Versus.step(run):
+					_count(run, "%d 人" % players)
 			while copy and copy.turn == turn and copy.phase != VersusRun.OVER:
-				_pass(copy, copy.deadline - copy.time)
+				Versus.step(copy)
 			if copy and _json(copy.snapshot) != _json(run.snapshot):
 				_check(false, "%d 人第 %d 回合之后：存读接着打的不一样" % [players, turn])
 				break
