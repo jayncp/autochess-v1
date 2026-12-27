@@ -103,6 +103,8 @@ var _now := 0.0
 ## 有变化要发；VersusRun 上次的样子（只跟时间有关的变化靠它发现）
 var _dirty := false
 var _stamp := []
+## 这一次要发的 view_for 里所有人都一样的那部分（VersusView.common_of），_flush 发完就清掉
+var _common := {}
 ## 等着发的通知：[座位（-1 是所有人）, 给这个座位的, 给别人的（没有是 {}）]
 var _notices: Array = []
 
@@ -602,7 +604,9 @@ func _act(person: Person, m: Dictionary) -> void:
 
 ## 一个人手里的要变成现在的 view_for，差什么：整份的 {view}，或者 {changes, elapsed（时间的走法变了才有）}，没变是 {}
 func _news(person: Person, full := false) -> Dictionary:
-	var view := run.view_for(person.who, person.watching)
+	if _common.is_empty():
+		_common = VersusView.common_of(run)
+	var view := VersusView.view_for(run, person.who, person.watching, _common)
 	var old := person.sent
 	person.sent = view
 	if full or old.is_empty() or old.turn != view.turn:
@@ -633,7 +637,7 @@ func _hold(person: Person, old: Dictionary, view: Dictionary) -> void:
 		if before.is_empty():
 			continue
 		if _now < person.public_at[i] + PUBLIC_GAP:
-			view.seats[i].merge(before, true)
+			view.seats[i] = view.seats[i].merged(before, true)  # 这一项几个人共用，换成自己的一份
 			person.due = minf(person.due, person.public_at[i] + PUBLIC_GAP)
 		else:
 			person.public_at[i] = _now
@@ -674,6 +678,7 @@ func _flush() -> void:
 			if news:
 				_link.send(person.conn, {"type": "view" if news.has("view") else "changes"}.merged(news))
 	_dirty = false
+	_common = {}
 	var notices := _notices
 	_notices = []
 	for notice in notices:

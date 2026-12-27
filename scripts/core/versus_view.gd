@@ -21,7 +21,10 @@ const PUBLIC := ["life", "level", "gold", "hand", "streak", "talents", "lineup"]
 ## - auction：拍卖的牌 [{card, leader, price, ends（阶段的第几秒）}]（看结果时 leader 是拿到的人）；不在拍卖是 []
 ## - fights：战斗阶段每一场 {a, b, mirror, lineups, result（a 的）, losses, ends（阶段的第几秒）}；别的阶段是 []。
 ##   seats 里的 life 是现在的：已经结束的那几场扣过了，没结束的由看的人到 ends 时自己扣
-static func view_for(run: VersusRun, who: String, watching := -1) -> Dictionary:
+##
+## common 是所有人都一样的那部分（common_of），不给就现算；同一刻给好几个人看时算一次、传给每个人。返回的字典、seats 这个数组是自己的一份，
+## 里面的东西几个人共用，不能改
+static func view_for(run: VersusRun, who: String, watching := -1, common := {}) -> Dictionary:
 	var me := -1
 	for seat in run.seats:
 		if who != "" and seat.who == who and seat.alive:
@@ -29,24 +32,35 @@ static func view_for(run: VersusRun, who: String, watching := -1) -> Dictionary:
 	var shown := me if me >= 0 else watching
 	if shown < 0 or shown >= run.seats.size() or not run.seats[shown].alive:
 		shown = run.alive()[0].index if run.alive() else 0
-	var is_frozen := not run.frozen.is_empty()
+	if common.is_empty():
+		common = common_of(run)
+	var rows: Array = common.frozen.duplicate() if me >= 0 and common.frozen else common.seats.duplicate()
+	if me >= 0:
+		rows[me] = common.seats[me]
+	# 键写成字典里的文字：用 view.me = … 加的键是 StringName，发出去的路径里会混进两种
+	return common.shared.merged({"me": me, "seat": shown, "state": private_state(run.seats[shown].state), "seats": rows})
+
+
+## 所有人都一样的那部分（现在这一刻的）：shared 是 view_for 里直接照搬的几项，seats 是每个座位现在的样子，
+## frozen 是最后几秒里别人看到的样子（没冻结是空的）
+static func common_of(run: VersusRun) -> Dictionary:
 	return {
-		"turn": run.turn,
-		"phase": run.phase,
-		"elapsed": run.time - run.phase_start,
-		"total": run.deadline - run.phase_start,
-		"paused": run.paused,
-		"frozen": is_frozen,
-		"me": me,
-		"seat": shown,
-		"state": private_state(run.seats[shown].state),
-		"seats": run.seats.map(func(s): return _seat_info(run, s, me >= 0 and is_frozen and s.index != me)),
-		"order": order(run),
-		"stock": _stock(run.pool),
-		"pairing": run.history[-1].duplicate(true) if run.history else {},
-		"auction": _auction(run),
-		"fights": run.fights.map(func(f): return {"a": f.a, "b": f.b, "mirror": f.mirror, "lineups": f.lineups.duplicate(true),
-			"result": f.result, "losses": f.losses.duplicate(), "ends": f.ends}),
+		"shared": {
+			"turn": run.turn,
+			"phase": run.phase,
+			"elapsed": run.time - run.phase_start,
+			"total": run.deadline - run.phase_start,
+			"paused": run.paused,
+			"frozen": not run.frozen.is_empty(),
+			"order": order(run),
+			"stock": _stock(run.pool),
+			"pairing": run.history[-1].duplicate(true) if run.history else {},
+			"auction": _auction(run),
+			"fights": run.fights.map(func(f): return {"a": f.a, "b": f.b, "mirror": f.mirror, "lineups": f.lineups.duplicate(true),
+				"result": f.result, "losses": f.losses.duplicate(), "ends": f.ends}),
+		},
+		"seats": run.seats.map(func(s): return _seat_info(s, public_info(run, s))),
+		"frozen": run.seats.map(func(s): return _seat_info(s, run.frozen[s.index].duplicate(true))) if run.frozen else [],
 	}
 
 
@@ -100,8 +114,8 @@ static func _cover(slots: Array) -> void:
 			slot[k] = ""
 
 
-static func _seat_info(run: VersusRun, seat: VersusRun.Seat, old: bool) -> Dictionary:
-	var info: Dictionary = run.frozen[seat.index].duplicate(true) if old else public_info(run, seat)
+## 公开信息再加上不冻结的几项
+static func _seat_info(seat: VersusRun.Seat, info: Dictionary) -> Dictionary:
 	return info.merged({"name": seat.name, "avatar": seat.avatar, "bot": seat.is_bot(), "online": seat.online, "ready": seat.ready,
 		"alive": seat.alive, "rank": seat.rank, "out_turn": seat.out_turn})
 

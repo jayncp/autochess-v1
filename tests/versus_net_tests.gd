@@ -725,8 +725,7 @@ func _heard_bytes(p: Player, from := 0) -> String:
 func _keys(data: Variant, out: Dictionary) -> void:
 	if data is Dictionary:
 		for k in data:
-			if k is String:
-				out[k] = true
+			out[str(k)] = true  # 键也可能是 StringName
 			_keys(data[k], out)
 	elif data is Array:
 		for v in data:
@@ -740,6 +739,7 @@ func _check_clean(table: Table, p: Player) -> void:
 	for bytes in p.got:
 		var m: Dictionary = bytes_to_var(bytes)
 		_keys(m, keys)
+		_check(m.get("changes", []).all(func(c): return c[0].all(func(k): return k is String or k is int)), "变化的路径里只有文字和下标")
 		if m.has("view"):
 			for row in m.view.seats:
 				rows.merge(row)
