@@ -1,0 +1,111 @@
+class_name VersusView
+## 多人里"某个人能看到什么"（docs/plans/multiplayer.md 2.4、3.1）：别人的公开信息、冻结、观战看到的，只在这里定。
+## 只凭 view_for 的结果就能从空白的页面恢复（重连、中途进来观战都是发一次它）。里面都是数、文字、数组、字典，可以直接编码。
+## 不在里面的：别人的手牌和商店、随机数和种子、牌库的原样（只给每种还剩几张）、以后的天赋品质、盖着的天赋、谁的编号。
+
+## 座位的状态里玩家自己也不该看到的
+const HIDDEN := ["rng", "talent_pool", "talent_order", "next_event", "next_talent"]
+
+
+## who 是谁（真人的编号）：坐着活着的座位就是自己的视角；别的（观战的、出局的）看第 watching 个座位的第一视角，不冻结，
+## 没给、出局了是第一个活着的。返回：
+## - turn、phase、elapsed（这个阶段过了几秒）、total（一共几秒）、paused、frozen（最后几秒，别人的公开信息停住了）
+## - me：自己的座位（观战是 -1）；seat：看的是哪个座位；state：那个座位的状态（private_state）
+## - seats：每个座位 {name, avatar, bot, online, ready, alive, rank, out_turn, life, level, gold, hand, streak, talents, lineup}；
+##   order：玩家列表从上到下的座位号
+## - stock：每种牌牌库里还剩几张（不冻结）
+## - pairing：这一回合的配对 {pairs, mirror}（还没开始是 {}）
+## - auction：拍卖的牌 [{card, leader, price, ends（阶段的第几秒）}]（看结果时 leader 是拿到的人）；不在拍卖是 []
+## - fights：战斗阶段每一场 {a, b, mirror, lineups, result（a 的）, losses, ends（阶段的第几秒）}；别的阶段是 []。
+##   seats 里的 life 是现在的：已经结束的那几场扣过了，没结束的由看的人到 ends 时自己扣
+static func view_for(run: VersusRun, who: String, watching := -1) -> Dictionary:
+	var me := -1
+	for seat in run.seats:
+		if who != "" and seat.who == who and seat.alive:
+			me = seat.index
+	var shown := me if me >= 0 else watching
+	if shown < 0 or shown >= run.seats.size() or not run.seats[shown].alive:
+		shown = run.alive()[0].index if run.alive() else 0
+	var is_frozen := not run.frozen.is_empty()
+	return {
+		"turn": run.turn,
+		"phase": run.phase,
+		"elapsed": run.time - run.phase_start,
+		"total": run.deadline - run.phase_start,
+		"paused": run.paused,
+		"frozen": is_frozen,
+		"me": me,
+		"seat": shown,
+		"state": private_state(run.seats[shown].state),
+		"seats": run.seats.map(func(s): return _seat_info(run, s, me >= 0 and is_frozen and s.index != me)),
+		"order": order(run),
+		"stock": _stock(run.pool),
+		"pairing": run.history[-1].duplicate(true) if run.history else {},
+		"auction": _auction(run),
+		"fights": run.fights.map(func(f): return {"a": f.a, "b": f.b, "mirror": f.mirror, "lineups": f.lineups.duplicate(true),
+			"result": f.result, "losses": f.losses.duplicate(), "ends": f.ends}),
+	}
+
+
+## 一个座位会冻结的公开信息（出局的人的生命是出局时的，可以是负数）
+static func public_info(run: VersusRun, seat: VersusRun.Seat) -> Dictionary:
+	return {
+		"life": _life(run, seat)[0],
+		"level": seat.state.level,
+		"gold": seat.state.gold,
+		"hand": seat.state.hand.size(),
+		"streak": seat.streak,
+		"talents": seat.state.talents.map(func(t): return {"id": t.id, "stage": t.stage, "source": t.source.duplicate()}),
+		"lineup": seat.state.lineup() if seat.alive else seat.lineup.duplicate(true),
+	}
+
+
+## 玩家列表的先后：活着的按生命从高到低，一样的后变成这个数的在前，再按座位号；出局的在后面，按名次
+static func order(run: VersusRun) -> Array:
+	var key := func(s: VersusRun.Seat) -> Array:
+		var life := _life(run, s)
+		return [0, -life[0], -life[1][0], -life[1][1], s.index] if s.alive else [1, s.rank, 0, 0, s.index]
+	var list := run.seats.duplicate()
+	list.sort_custom(func(a, b): return key.call(a) < key.call(b))
+	return list.map(func(s): return s.index)
+
+
+## 一个座位自己看到的状态：存档的那一份去掉 HIDDEN 和牌库，盖着的天赋只留个空的 ""（知道下面还有几张）
+static func private_state(state: RunState) -> Dictionary:
+	var data := RunStateCodec.to_dict(state, false)
+	for key in HIDDEN:
+		data.erase(key)
+	for offer in data.pending_talents:
+		for slot in offer.slots:
+			for k in range(1, slot.size()):
+				slot[k] = ""
+	return data
+
+
+static func _seat_info(run: VersusRun, seat: VersusRun.Seat, old: bool) -> Dictionary:
+	var info: Dictionary = run.frozen[seat.index].duplicate(true) if old else public_info(run, seat)
+	return info.merged({"name": seat.name, "avatar": seat.avatar, "bot": seat.is_bot(), "online": seat.online, "ready": seat.ready,
+		"alive": seat.alive, "rank": seat.rank, "out_turn": seat.out_turn})
+
+
+## [现在的生命, 什么时候变成的]：战斗阶段自己那一场结束了就是扣过的（到结算才记进座位）
+static func _life(run: VersusRun, seat: VersusRun.Seat) -> Array:
+	if run.phase == VersusRun.BATTLE and seat.alive:
+		var fight := run.fight_of(seat.index)
+		var loss: int = fight.losses[0 if fight.a == seat.index else 1]
+		if loss and run.time - run.phase_start >= fight.ends:
+			return [seat.life - loss, [run.turn, fight.ends]]
+	return [seat.life, seat.life_since]
+
+
+static func _stock(pool: CardPool) -> Dictionary:
+	var left := {}
+	for id in pool.counts:
+		left[id] = pool.left(id)
+	return left
+
+
+static func _auction(run: VersusRun) -> Array:
+	if run.auction == null:
+		return []
+	return run.auction.cards.map(func(c): return {"card": c.card, "leader": c.leader, "price": c.price, "ends": c.ends - run.auction.started})

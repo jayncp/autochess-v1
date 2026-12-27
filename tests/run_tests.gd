@@ -21,6 +21,7 @@ const TalentTests := preload("res://tests/talent_tests.gd")
 const CardTagsTests := preload("res://tests/card_tags_tests.gd")
 const TargetItemsTests := preload("res://tests/target_items_tests.gd")
 const EventTests := preload("res://tests/event_tests.gd")
+const VersusTests := preload("res://tests/versus_tests.gd")
 const DebugToolsTests := preload("res://tests/debug_tools_tests.gd")
 const AudioTests := preload("res://tests/audio_tests.gd")
 const TIMEOUT_SEC := 300.0
@@ -58,6 +59,7 @@ func _initialize() -> void:
 	failures.append_array(TargetItemsTests.new().run())
 	failures.append_array(EventTests.new().run())
 	failures.append_array(DebugToolsTests.new().run())
+	failures.append_array(VersusTests.new().run())
 	failures.append_array(AudioTests.new().run())
 	# 测试卡（tests/cases/cards.json）只在规则用例、单元测试、回放检查里用，之后移除，不影响数据检查和冒烟流程
 	Harness.add_test_cards()
