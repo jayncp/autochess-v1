@@ -252,7 +252,7 @@ func can_act(i: int, op: String, args: Array = []) -> String:
 		return "paused"
 	if phase != OPS[op][0]:
 		return "late"
-	return "" if _args_ok(OPS[op].slice(1), args) else "invalid"
+	return "" if args_ok(OPS[op].slice(1), args) else "invalid"
 
 
 func act(i: int, op: String, args: Array = []) -> RunState.Outcome:
@@ -408,10 +408,15 @@ func _sit(seat: Seat, person: Dictionary) -> void:
 	seat.bot_at = INF
 
 
-## 一个人机的名字（翻译表的 bot.<id>）和头像：表里第一个没人用的
+## 全部人机 [{who: "", name, avatar}]：名字在翻译表的 bot.<id>
+static func bot_people(versus_rules: Dictionary) -> Array:
+	return versus_rules.bots.map(func(b): return {"who": "", "name": String(TranslationServer.translate("bot." + b.id)), "avatar": b.avatar})
+
+
+## 一个人机的名字和头像：表里第一个没人用的
 func _bot_person() -> Dictionary:
 	var used := seats.map(func(s): return s.name)
-	var people: Array = rules.bots.map(func(b): return {"who": "", "name": String(TranslationServer.translate("bot." + b.id)), "avatar": b.avatar})
+	var people := bot_people(rules)
 	var free := people.filter(func(p): return not p.name in used)
 	return free[0] if free else people[0]
 
@@ -826,7 +831,8 @@ func _draw_order() -> Array:
 	return rules.talent_orders[-1].order.duplicate()
 
 
-func _args_ok(kinds: Array, args: Array) -> bool:
+## 参数的样子对不对（房主的房间操作 VersusHost.ROOM_OPS 也用；那里另有 text：一段文字）
+static func args_ok(kinds: Array, args: Array) -> bool:
 	if args.size() > kinds.size():
 		return false
 	for k in kinds.size():
@@ -839,12 +845,14 @@ func _args_ok(kinds: Array, args: Array) -> bool:
 	return true
 
 
-func _fits(value: Variant, kind: String) -> bool:
+static func _fits(value: Variant, kind: String) -> bool:
 	match kind:
 		"int":
 			return value is int
 		"bool":
 			return value is bool
+		"text":
+			return value is String
 	if not value is Array or value.size() < 2 or not value[0] is String or not value[0] in ZONES[kind] or not value[1] is int:
 		return false
 	return value.size() == 2 or kind == "own" and value.size() == 3 and value[2] is String and value[2] == RunState.EQUIP

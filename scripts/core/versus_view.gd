@@ -6,6 +6,9 @@ class_name VersusView
 ## 座位的状态里玩家自己也不该看到的
 const HIDDEN := ["rng", "talent_pool", "talent_order", "next_event", "next_talent"]
 
+## 公开信息（public_info）的几项：会冻结，发的时候最多每秒一次
+const PUBLIC := ["life", "level", "gold", "hand", "streak", "talents", "lineup"]
+
 
 ## who 是谁（真人的编号）：坐着活着的座位就是自己的视角；别的（观战的、出局的）看第 watching 个座位的第一视角，不冻结，
 ## 没给、出局了是第一个活着的。返回：
@@ -76,10 +79,25 @@ static func private_state(state: RunState) -> Dictionary:
 	for key in HIDDEN:
 		data.erase(key)
 	for offer in data.pending_talents:
-		for slot in offer.slots:
-			for k in range(1, slot.size()):
-				slot[k] = ""
+		_cover(offer.slots)
 	return data
+
+
+## 座位上"发生了什么"（Outcome.events）里他自己能看到的：盖着的天赋、以后的品质去掉，规则同 private_state
+static func private_events(events: Array) -> Array:
+	var shown := events.duplicate(true)
+	for ev in shown:
+		if ev.type == "offer" and ev.kind == "talent":
+			_cover(ev.slots)
+		elif ev.type == "talent_quality":
+			ev.erase("quality")
+	return shown
+
+
+static func _cover(slots: Array) -> void:
+	for slot in slots:
+		for k in range(1, slot.size()):
+			slot[k] = ""
 
 
 static func _seat_info(run: VersusRun, seat: VersusRun.Seat, old: bool) -> Dictionary:
