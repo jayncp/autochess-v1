@@ -52,7 +52,8 @@ const BUTTON_H := {false: 86.0, true: HitButton.PHONE_PRIMARY}
 ## - menu_back：齿轮菜单里"返回"那一项换成什么（见 open_menu）；
 ## - replay：回放时才有（开战的一方不给，点"回放"时这一页加上）：{ending: 第一次结束时放的内容, speed: 接着用的速度}。
 ##   打开就直接播；结束时不再调 ending（闯关的通关、钻石、皮肤都在那里面，只算一次）、不再弹获得皮肤的提示；
-## - versus：多人的战斗 {clock: Callable() -> 阶段的第几秒}：倍速和演到哪都由钟定，没有速度、跳过、回放（battle_manager 的"多人模式"）
+## - versus：多人的战斗 {clock: Callable() -> 阶段的第几秒, menu: Callable(这一页) -> GameMenu（可以没有：齿轮菜单由开战的一方打开）}：
+##   倍速和演到哪都由钟定，没有速度、跳过、回放（battle_manager 的"多人模式"）
 var options := {}
 var card_scale := 0.6
 ## 紧凑模式（GameSettings.compact，布局时读）
@@ -107,6 +108,10 @@ func _ready() -> void:
 ## 齿轮菜单：继续、设置（紧凑模式在设置里，关掉时按新的值重新布局）、退出回开战前的页面
 ## （开战的一方可以换成别的：options.menu_back 是 [翻译 key, 图标, 点了做什么]，冒险模式是"保存并退出"）
 func open_menu() -> GameMenu:
+	if options.get("versus", {}).has("menu"):
+		var versus_menu: GameMenu = options.versus.menu.call(self)
+		versus_menu.settings_closed.connect(_layout)
+		return versus_menu
 	var back: Array = options.get("menu_back", [])
 	var menu := GameMenu.open(self, back[0] if back else "ui.game_menu.exit", back[1] if back else GameMenu.BACK)
 	menu.back_pressed.connect(back[2] if back else func(): _manager.back_to_last_scene.emit())

@@ -162,8 +162,7 @@ func _draw_number(y: float) -> void:
 
 ## 最上面一行："回合"，或者这一回合的小标签（天赋、事件、最终对手、收尾）
 func _draw_tag(mark: String, finale: bool, center: Vector2) -> void:
-	var key: String = {"talent": "ui.adventure.mark_talent", "event": "ui.adventure.mark_event", "elite": "ui.adventure.mark_elite",
-		"final": "ui.adventure.mark_final"}.get(mark, "")
+	var key := _tag_text(mark)
 	if key == "" and finale:
 		key = "ui.adventure.mark_finale"
 		mark = "finale"
@@ -186,6 +185,12 @@ func _draw_tag(mark: String, finale: bool, center: Vector2) -> void:
 		box.set_corner_radius_all(4)
 		draw_style_box(box, tag)
 	UiDraw.centered(self, UiStyle.SERIF_HEAVY, text, tag.get_center(), 16, Color("1a0e00"))
+
+
+## 有标记的回合的小标签写什么（翻译 key）；普通的回合是 ""
+func _tag_text(mark: String) -> String:
+	return {"talent": "ui.adventure.mark_talent", "event": "ui.adventure.mark_event", "elite": "ui.adventure.mark_elite",
+		"final": "ui.adventure.mark_final"}.get(mark, "")
 
 
 ## 接下来 5 个回合的小标记：普通的回合是一个小菱形（收尾的偏红），有东西的是图标；这一回合在最左，金色、发亮

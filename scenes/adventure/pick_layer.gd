@@ -184,17 +184,19 @@ func _build_row(i: int) -> Dictionary:
 	return {"index": i, "panel": panel, "info": info, "cards": cards, "front": front}
 
 
-## 对方的一张牌（选对手的一层、备战页面的对方一排 FoeStrip）：unit 是看得到的 [角色, 装备]，点一下细看（开在 parent 上，未知的牌抖一下），
+## 对方的一张牌（选对手的一层、备战页面的对方一排 FoeStrip、多人里别人的牌）：unit 是看得到的 [角色, 装备]（多人的带着加成的标签，
+## BattleSim 的格式），点一下细看（开在 parent 上，未知的牌抖一下），
 ## 悬停快看。返回卡的容器，meta "face" 是卡面；大小、缩放由调用的地方排
 static func foe_card(unit: Array, peek_: CardPeek, parent: Node) -> Control:
 	var holder := Control.new()
 	holder.mouse_filter = MOUSE_FILTER_STOP
 	var face := CardFace.new()
-	face.show_cards(unit[0], unit[1])
+	var tags := {"card": unit[2], "equip": unit[3]} if unit.size() > 3 else {}
+	face.show_cards(unit[0], unit[1], tags)
 	holder.add_child(face)
 	holder.set_meta("face", face)
 	peek_.watch(holder, unit[0], unit[1], func():
-		if CardDetail.open(parent, unit[0], unit[1]) == null:
+		if CardDetail.open(parent, unit[0], unit[1], {"tags": tags}) == null:
 			UiDraw.shake(face))
 	return holder
 

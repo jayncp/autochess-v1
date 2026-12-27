@@ -425,6 +425,14 @@ func release_pending() -> Array:
 	return cards
 
 
+## 牌库还剩几张变了（多人里别人买卖）：商店牌下面那一行重写，别的不动
+func show_stock() -> void:
+	for i in mini(shop_cards.size(), state.shop.size()):
+		var card = shop_cards[i]
+		if card and is_instance_valid(card) and card.shop_id == state.shop[i] and card.offer.stock != state.stock(state.shop[i]):
+			_label_offer(card, i)
+
+
 func _label_offer(card, i: int) -> void:
 	var id: String = state.shop[i]
 	var near: bool = CardDB.card(id).type == "character" and state.owned(id) == 2

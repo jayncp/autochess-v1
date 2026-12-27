@@ -22,7 +22,6 @@ ui.menu.book,图鉴模式
 ui.menu.settings,设置
 ui.menu.quit,退出游戏
 ui.menu.quit_title,退出游戏？
-ui.menu.locked,未开放
 ui.welcome.title,欢迎来到魔法队列
 ui.welcome.close,关闭
 ui.welcome.never,不再弹出
@@ -435,3 +434,72 @@ ui.keys.shop_card,商店的牌
 ui.keys.own_card,手牌、场上的牌
 ui.keys.hand_char,手牌的角色
 ui.keys.later,以后可以在设置里改键
+ui.versus.default_name,玩家%d
+ui.versus.edit,改
+ui.versus.create,创建房间
+ui.versus.create_ok,创建
+ui.versus.join_room,加入房间
+ui.versus.join,加入
+ui.versus.resume,继续上次的房间
+ui.versus.my_card,我的名片
+ui.versus.name,名字
+ui.versus.avatar,头像
+ui.versus.player_count,人数
+ui.versus.eight,8 人
+ui.versus.six,6 人
+ui.versus.players,%d 人
+ui.versus.password,密码
+ui.versus.no_password,不设密码
+ui.versus.scanning,正在找局域网里的房间
+ui.versus.address,房主的地址
+ui.versus.room_of,%s的房间
+ui.versus.turn,第 %d 回合
+ui.versus.ready,准备
+ui.versus.is_ready,已准备
+ui.versus.not_ready,没准备
+ui.versus.waiting,等待
+ui.versus.bot,人机
+ui.versus.add_bot,加人机
+ui.versus.to_bot,换成人机
+ui.versus.sit,坐下
+ui.versus.rank,第 %d 名
+ui.versus.watchers,观战
+ui.versus.go_watch,去观战
+ui.versus.start,开始
+ui.versus.go_on,继续
+ui.versus.mirror,镜像
+ui.versus.win_streak,胜%d
+ui.versus.loss_streak,败%d
+ui.versus.frozen,已冻结
+ui.versus.auction,拍卖
+ui.versus.auction_wait,拍卖中
+ui.versus.pick_talent,选天赋
+ui.versus.about_to_fight,即将开战
+ui.versus.watching,正在观战
+ui.versus.leave,退出房间
+ui.versus.manage,房间管理
+ui.versus.pause,暂停
+ui.versus.unpause,继续
+ui.versus.finish,提前结束
+ui.versus.humans_left,还有真人在打
+ui.versus.asks_for,想接管
+ui.versus.wants_seat,%s 想接管 %s
+ui.versus.refuse,拒绝
+ui.versus.accept,同意
+ui.versus.kick,踢出
+ui.versus.paused,房主暂停了
+ui.versus.dropped,掉线了
+ui.versus.reconnecting,重连中
+ui.versus.host_lost,房主已断开
+ui.versus.host_lost_text,等房主重开房间就能接着打
+ui.versus.wait,等待
+ui.versus.kicked,你被房主请出了房间。
+ui.versus.replaced,这台设备在别处又连上了这个房间。
+ui.versus.room_closed,房主关了房间。
+ui.versus.close_title,关掉房间？
+ui.versus.close_text,你是房主，退出就是关掉房间。以后可以从“继续上次的房间”接着打。
+ui.versus.close,关掉房间
+ui.versus.you_are_out,你出局了，第 %d 名
+ui.versus.ranking,名次
+ui.versus.out_at,第 %d 回合出局
+ui.versus.quit,退出

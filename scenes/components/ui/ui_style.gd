@@ -5,6 +5,13 @@ class_name UiStyle
 ## 金色：标题、菱形、金边、金字（带透明度的写 Color(GOLD, a)）
 const GOLD := Color("ffd98a")
 
+## 多人的八个座位的颜色（第几个座位，固定的；样稿 mockups/versus/colors.png）：头像的圈、名字、牌子的边
+const SEATS: Array[Color] = [Color("ff5d5d"), Color("ff9f2e"), Color("ffe14d"), Color("7be04a"), Color("2fd9c4"), Color("4da6ff"),
+	Color("a985ff"), Color("ff7fd1")]
+## 镜像的紫色（头像的圈、名字后面的"镜像"）
+const MIRROR := Color("b56bff")
+const MIRROR_TEXT := Color("c9a2ff")
+
 const SANS := preload("res://assets/fonts/sans.tres")
 const SANS_MEDIUM := preload("res://assets/fonts/sans_medium.tres")
 const SANS_BOLD := preload("res://assets/fonts/sans_bold.tres")

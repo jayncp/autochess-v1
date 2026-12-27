@@ -290,10 +290,11 @@ func _lost(conn: int) -> void:
 # ---- 房间 ----
 
 ## 房间现在的样子（发给每个人的）：{stage, password: 有没有密码, owner: 房主的号,
-## seats: [{} 空位 | {name, avatar, bot, online, ready, no: 坐着的人的号（人机是 0）}], watchers: [{no, name, avatar}], asks: [{no, seat}]}
+## seats: [{} 空位 | {name, avatar, bot, online, ready, no: 坐着的人的号（人机是 0）}], watchers: [{no, name, avatar}], asks: [{no, seat}]}。
+## 继续上次的房间时（RESUME，这时还没有 view_for）另有 turn（第几回合），每个座位另有 rank（出局的第几名，没出局是 0）
 func room() -> Dictionary:
 	var owner := _find(_owner)
-	return {
+	var info := {
 		"stage": stage,
 		"password": password != "",
 		"owner": owner.no if owner else 0,
@@ -301,6 +302,11 @@ func room() -> Dictionary:
 		"watchers": watchers().map(func(p): return {"no": p.no, "name": p.name, "avatar": p.avatar}),
 		"asks": asks.duplicate(true),
 	}
+	if stage == RESUME:
+		info.turn = run.turn
+		for i in run.seats.size():
+			info.seats[i].rank = run.seats[i].rank
+	return info
 
 
 ## 观战位上的人（出局的人坐过的座位还记着他，不占观战位）

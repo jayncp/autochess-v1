@@ -34,6 +34,16 @@ static func load_run(battle_seconds: Callable) -> VersusRun:
 	return run
 
 
+## 存着的一局的概要（多人的入口写"继续上次的房间"）：第几回合、每个座位 {avatar, bot, alive}；不能接着打时是 {}
+static func summary() -> Dictionary:
+	var loaded := _load()
+	if loaded[0] != "":
+		return {}
+	var run: Dictionary = loaded[1].run
+	return {"turn": int(run.turn), "seats": range(run.people.size()).map(func(i):
+		return {"avatar": run.people[i].avatar, "bot": run.people[i].who == "", "alive": run.seats[i].alive})}
+
+
 static func clear() -> void:
 	for suffix in ["", ".bak", ".tmp"]:
 		if FileAccess.file_exists(path + suffix):

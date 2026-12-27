@@ -49,6 +49,7 @@ func _initialize() -> void:
 	GameSettings.path = TestFiles.path("settings.cfg")
 	SaveData.path = TestFiles.path("save.json")
 	RunRecord.dir = TestFiles.path("records/adventure")
+	VersusSave.path = TestFiles.path("versus.json")
 	TestFiles.reset()
 	await process_frame
 	if _wanted("logic"):

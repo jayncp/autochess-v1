@@ -1,0 +1,7 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/adventure/build.tscn" id="1_page"]
+[ext_resource type="Script" path="res://scenes/versus/versus_build.gd" id="2_build"]
+
+[node name="VersusBuild" instance=ExtResource("1_page")]
+script = ExtResource("2_build")

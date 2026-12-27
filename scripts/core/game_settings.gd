@@ -12,6 +12,8 @@ class_name GameSettings
 ## 设置文件里写着开着也当作关）；开发版（导出预设带特性标签 dev）和在编辑器里运行、测试、截图时有。
 ## hide_welcome：首次打开的对话框（WelcomeDialog）里选了"不再弹出"；旧的设置文件没有这一项，当作没选过。
 ## notes_seen：看过的更新公告里最新的一版（UpdateNotes，打开面板就记下）；旧的设置文件没有这一项，当作没看过。
+## player_id、player_name、player_avatar：多人里自己是谁（docs/plans/multiplayer.md 2.9）：设备的编号（只发给房主，不显示、不能改）、名字、头像
+## （角色卡的 id，或者自己有的皮肤的 id）。第一次进多人时由 ensure_player 补上，之前是空的；改了用 set_player。
 
 ## 战斗速度：战斗中的速度按钮按这个顺序循环，设置里的默认速度也从这里选
 const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 5.0, 20.0]
@@ -20,6 +22,9 @@ const COLLAPSED_VIEWS: Array[String] = ["foe", "cards"]
 
 ## 音乐、音效默认的音量
 const DEFAULT_VOLUMES := {"music": 60.0, "sfx": 80.0}
+
+## 名字最宽多少：一个汉字算 2，一个字母、数字算 1（6 个汉字）
+const NAME_WIDTH := 12
 
 ## 文件路径；测试里改成测试专用的文件
 static var path := "user://settings.cfg"
@@ -32,6 +37,9 @@ static var sound_on := {"music": true, "sfx": true}
 static var dev_mode := false
 static var hide_welcome := false
 static var notes_seen := ""
+static var player_id := ""
+static var player_name := ""
+static var player_avatar := ""
 
 
 ## 这个包有没有开发者选项：编辑器里运行（含测试、截图），或者导出的开发版（特性标签 dev）
@@ -49,6 +57,9 @@ static func load() -> void:
 	dev_mode = false
 	hide_welcome = false
 	notes_seen = ""
+	player_id = ""
+	player_name = ""
+	player_avatar = ""
 	var file := ConfigFile.new()
 	if file.load(path) != OK:
 		return
@@ -80,6 +91,15 @@ static func load() -> void:
 	var saved_notes = file.get_value("update_notes", "seen", notes_seen)
 	if saved_notes is String:
 		notes_seen = saved_notes
+	var saved_id = file.get_value("player", "id", player_id)
+	if saved_id is String:
+		player_id = saved_id
+	var saved_name = file.get_value("player", "name", player_name)
+	if saved_name is String:
+		player_name = fit_name(saved_name)
+	var saved_avatar = file.get_value("player", "avatar", player_avatar)
+	if saved_avatar is String:  # 是不是自己有的由 ensure_player 看：这时进度存档还没读
+		player_avatar = saved_avatar
 
 
 static func save() -> void:
@@ -94,5 +114,66 @@ static func save() -> void:
 	file.set_value("dev", "dev_mode", dev_mode)
 	file.set_value("welcome", "hide", hide_welcome)
 	file.set_value("update_notes", "seen", notes_seen)
+	file.set_value("player", "id", player_id)
+	file.set_value("player", "name", player_name)
+	file.set_value("player", "avatar", player_avatar)
 	if file.save(path) != OK:
 		push_warning("设置保存失败：%s" % path)
+
+
+# ---- 多人里自己是谁 ----
+
+## 第一次进多人时：没有编号就随机生成一个（16 个字节），名字是"玩家"加 4 位数字，头像随机一张角色卡（不和人机的重）；已经有的不动，
+## 戴不了的头像（皮肤没有了、卡没有了）换成随机的
+static func ensure_player() -> void:
+	var before := [player_id, player_name, player_avatar]
+	if player_id == "":
+		player_id = Crypto.new().generate_random_bytes(16).hex_encode()
+	if player_name == "":
+		player_name = String(TranslationServer.translate("ui.versus.default_name")) % randi_range(1000, 9999)
+	if not can_wear(player_avatar):
+		var bots: Array = RunConfig.load_versus().bots.map(func(b): return b.avatar)
+		player_avatar = avatars().filter(func(id): return not id in bots).pick_random()
+	if before != [player_id, player_name, player_avatar]:
+		save()
+
+
+## 改名片：名字去掉头尾的空白、超宽的裁掉，空的不改；头像要是自己有的
+static func set_player(name: String, avatar: String) -> void:
+	var fitted := fit_name(name)
+	if fitted:
+		player_name = fitted
+	if can_wear(avatar):
+		player_avatar = avatar
+	save()
+
+
+## 能当头像的：全部角色卡的原画，再加上自己有的皮肤
+static func avatars() -> Array:
+	var cards := CardDB.all().values().filter(func(c): return c.type == "character" and CardArt.skin_art(c.id, "") != null).map(func(c): return c.id)
+	return cards + SkinDB.all().keys().filter(func(id): return SkinDB.owns(id))
+
+
+static func can_wear(avatar: String) -> bool:
+	return SkinDB.owns(avatar) if SkinDB.has(avatar) else CardDB.has(avatar) and CardDB.card(avatar).type == "character"
+
+
+## 一个名字多宽：汉字这样的宽字算 2，ASCII 算 1
+static func name_width(text: String) -> int:
+	var width := 0
+	for i in text.length():
+		width += 1 if text.unicode_at(i) < 0x80 else 2
+	return width
+
+
+## 去掉头尾的空白、看不见的字，超过 NAME_WIDTH 的裁掉
+static func fit_name(text: String) -> String:
+	var kept := ""
+	for i in text.strip_edges().length():
+		var c := text.strip_edges()[i]
+		if c.unicode_at(0) < 0x20 or c.unicode_at(0) == 0x7f:
+			continue
+		if name_width(kept + c) > NAME_WIDTH:
+			break
+		kept += c
+	return kept
