@@ -25,11 +25,26 @@ func run_all(manager_: Node) -> void:
 	await _check_ready_and_battle()
 	await _check_talent()
 	await _check_auction()
+	await _check_two_bids()
+	await _check_switch()
+	await _check_mirror()
+	await _check_quit_room()
+	await _check_game_room()
+	await _check_reconnect()
+	await _check_claim()
 	await _check_players()
 	await _check_manage()
+	await _check_out()
 	await _check_watch()
 	await _check_kicked()
 	await _check_resume()
+
+
+## 另一组（versus_game）：手机、耗时、一整局打两遍
+func run_games(manager_: Node) -> void:
+	manager = manager_
+	VersusSave.clear()
+	seed(5)
 	await _check_touch()
 	await _check_whole_game()
 
@@ -186,6 +201,7 @@ func _set_up(hand: Array, lineup: Array = [], gold := 50) -> void:
 	var run := session.host.run
 	run._start_build()
 	for seat in run.seats:
+		seat.bot = null  # 最后几秒也不替他们做完
 		seat.bot_at = INF
 	session.host._dirty = true
 	await _tick(0.1)
@@ -394,19 +410,24 @@ func _check_waiting_fights(battle: Node, mine: Dictionary) -> void:
 	_check(others.size() == 3, "8 个人是四场")
 	for f in others:
 		f.ends = mine.ends + 1.5
-	await _tick(mine.ends + 0.5 - session.client.seconds(), 0.5)
+	_listen()
+	await _tick(mine.ends - 0.1 - session.client.seconds(), 0.25)
+	await _tick(0.15, 0.15)
 	var row: Control = battle.find_child("Waiting", true, false)
-	for k in 100:  # 结果等音乐停了才出来（真实时间）
-		if battle.get_node("%Result").is_visible_in_tree():
-			break
-		await runner.create_timer(0.02).timeout
 	_check(battle.get_node("%Result").is_visible_in_tree() and row.is_visible_in_tree() and row.modulate.a == 1.0, "自己打完、别的还在打：写“等其他战斗结束”")
+	_same(Audio.current, "battle", "自己打完，音乐接着放")
+	_same(_result_sounds(), 1, "自己那一场演完响一声")
 	await _tick(1.5, 0.5)
 	_check(manager.has_node("main") and row.modulate.a == 0.0, "都打完了，那一行收掉，结果还在")
 	for f in others:
 		f.ends = mine.ends - 1
 	battle.show_result(2, "")
 	_check(battle.get_node("%Result").is_visible_in_tree() and not row.visible, "自己最后打完的没有这一行")
+
+
+## 从 _listen 起胜负的声音响了几次
+func _result_sounds() -> int:
+	return Audio.recent.count("victory") + Audio.recent.count("defeat")
 
 
 func _check_talent() -> void:
@@ -441,18 +462,387 @@ func _check_talent() -> void:
 	_same(page._talent_open(), not _state().talent_offer().is_empty(), "回到备战页，选天赋的层跟着这一回合有没有天赋")
 
 
-func _check_auction() -> void:
-	await _set_up([])
-	var page := _build()
+const LOTS := ["star_mage", "fairy", "tiger", "pixie", "sludge", "dryad", "butterfly", "porcupine"]
+
+
+## 摆一场拍卖，人机不出价；自己有 gold 金币
+func _open_auction(gold := 10) -> AuctionLayer:
+	await _set_up([], [], gold)
 	var run := session.host.run
-	run.auction = VersusAuction.new(["soldier", "fairy", "tiger", "pixie", "sludge", "dryad", "butterfly", "porcupine"], run.rules.auction, run.time)
+	run.auction = VersusAuction.new(LOTS, run.rules.auction, run.time)
+	for id in LOTS:
+		run.pool.take(id)
 	run._enter(VersusRun.AUCTION, run.rules.auction.seconds)
 	session.host._dirty = true
 	await _tick(0.1)
-	_check(page._auction.visible and page.busy(), "拍卖时是等待的样子，不能操作")
-	await _tick(run.rules.auction.seconds + run.rules.auction.result + 0.2, 1.0)
-	_same([page._auction.visible, _state().hand.size()], [false, 1], "拍卖完回备战页，手牌里多一张")
+	return _build().auction
+
+
+## 别的座位出价
+func _rival(seat: int, i: int, price: int) -> void:
+	_same(session.host.run.act(seat, "bid", [i, price]).reason, "", "第 %d 个座位出价" % seat)
+	_hush()
+	await _tick(0.1)
+
+
+## 人机被顶掉之后不自己再出
+func _hush() -> void:
+	for seat in session.host.run.seats:
+		seat.bot_at = INF
+
+
+func _check_auction() -> void:
+	var layer := await _open_auction()
+	var page := _build()
+	var run := session.host.run
+	_check(layer.is_visible_in_tree() and page.busy() and layer.lots.size() == 8, "拍卖盖在备战页上，八张牌，不能操作备战")
+	_check(not layer.bid_button.visible, "没选中时没有出价")
+	_check(layer.lots.all(func(lot): return lot.look.left == 0), "没顺延的牌上没有小倒计时")
+	_check(page.get_node("Gear").z_index > layer.z_index, "齿轮在拍卖上面")
+	# 选中
+	await _rival(1, 3, 0)
+	layer.tap(3)
+	_check(layer.selected == 3 and layer.bid_button.visible and layer._price == 1 and layer.lots[3].look.selected, "点一张选中，出价比现价高 1")
+	await _tick(0.1)
+	await _rival(2, 5, 0)
+	_same(layer.selected, 3, "别人出价不影响选中的")
+	# 细看：右键、快看
+	var right := InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	layer.lots[0].holder.gui_input.emit(right)
+	var details := page.find_children("*", "CardDetail", true, false)
+	_check(details.size() == 1 and details[0].card_id == LOTS[0], "右键细看")
+	for detail in details:
+		detail.free()
+	if not global_var.touch:
+		layer.lots[0].holder.mouse_entered.emit()
+		page.peek._pending.due = 0
+		page.peek._process(0)
+		_check(page.peek.visible, "悬停快看")
+		layer.lots[0].holder.mouse_exited.emit()
+	# 出价：等房主时转圈，不能再出
+	session.hub.delay = 0.3
+	_listen()
+	layer.bid_button.pressed.emit()
+	_check(layer.lots[3].holder.has_node("WaitMark") and page.bidding(), "出了价、没回来时牌上转圈")
+	layer.tap(0)
+	_check(layer.selected == 3, "等着的时候不能选别的")
+	await _tick(0.8)
+	_hush()
+	session.hub.delay = 0.0
+	_same([layer.mine, layer.selected, "coin_buy" in Audio.recent, layer.lots[3].holder.has_node("WaitMark")], [3, -1, true, false], "领先了")
+	_check(layer.lots[3].find_child("Mine", true, false) != null and layer.lots[0].look.dim and not layer.lots[3].look.dim, "领先的亮着，别的压暗")
+	layer.tap(0)
+	_same(layer.selected, -1, "领先着一张时别的点不了")
+	# 被顶掉
+	_listen()
+	await _rival(4, 3, 2)
+	_check(layer.mine < 0 and layer.lots[3].find_child("Beaten", true, false) != null and "reject" in Audio.recent, "被顶掉：抖一下、写被谁顶掉")
+	_check(not layer.lots[0].look.dim, "别的牌又能点了")
+	# 金币不够
+	_truth().gold = 2
+	session.host._dirty = true
+	await _tick(0.1)
+	layer.tap(3)
+	_check(layer.bid_button.visible and layer.bid_button.disabled and layer._price == 3, "金币不够：出价灰着")
+	layer.tap(3)
+	await _tick(0.1)
+	_same(run.auction.cards[3].leader, 4, "金币不够时双击也不出")
+	# 双击
+	layer._tapped = [-1, 0]
+	layer.tap(6)
+	layer.tap(6)
+	await _tick(0.1)
+	_same([layer.mine, run.auction.cards[6].leader], [6, 0], "双击直接出价")
+	# 最后三秒：这张自己顺延，别的到点定下来
+	await _tick(18.5 - session.client.seconds(), 0.5)
+	await _rival(5, 6, 1)
+	_check(layer.lots[6].look.left == 3 and layer.lots[6].find_child("Left", true, false) != null, "顺延的牌有自己的倒计时 %s" % layer.lots[6].look.left)
+	await _tick(20.3 - session.client.seconds(), 0.25)
+	_same([layer.timer.shown(), layer.lots[0].closed, layer.lots[6].closed, layer.visible, layer.done], [0, true, false, true, false], "别的都定下来了，这一张还在拍")
+	layer.tap(0)
+	_same(layer.selected, -1, "定下来的点不了")
+	layer.tap(6)
+	_same(layer.selected, 6, "顺延的还能出")
+	# 结束：谁拿到哪张、随机的写随机
+	await _tick(22.0 - session.client.seconds(), 0.25)
+	var auction: Array = session.client.view().auction
+	_check(layer.done and layer._ring.visible and not layer.timer.visible and not layer.bid_button.visible, "结束：小倒计时")
+	_same(auction.map(func(lot): return lot.random), [true, true, true, false, true, false, false, true], "没人出价的是随机分的")
+	_same(auction.map(func(lot): return lot.leader).filter(func(who): return who < 0), [], "每张都有人拿到")
+	var got: String = auction[layer.mine].card
+	_same([layer.lots[layer.mine]._price_text(), _truth().gold], [tr("ui.versus.random"), 2], "随机分到的不花钱")
+	_check(page.board.hand_node.player_hand.is_empty(), "看结果时手牌还没画上")
+	_listen()
+	await _tick(3.1, 0.5)
+	_check(not layer.visible, "停 3 秒回备战页")
+	_same(_hand(), [got], "拿到的牌在手牌里")
+	var card = page.board.hand_node.player_hand[0]
+	_check(page.board.has_node("Landing") and card.position.y < card.starting_position.y, "牌从上方落下来")
+	await runner.create_timer(VersusBuild.LAND_TIME + 0.4).timeout
+	_check(not page.board.has_node("Landing") and card.position.is_equal_approx(card.starting_position) and is_zero_approx(card.rotation), "落进手牌")
+	_check("drop" in Audio.recent, "落下的声音")
 	await _check_nodes("拍卖完")
+	# 每个活着的座位都领先着一张：马上结束；凑成三张的合成
+	layer = await _open_auction()
+	_truth().hand = ["star_mage", "star_mage"].map(func(id): return RunState.new_item(id))
+	session.host._dirty = true
+	await _tick(0.1)
+	for i in range(1, 8):
+		await _rival(i, i, 0)
+	_check(not layer.done, "还差自己")
+	layer.tap(0)
+	layer.tap(0)
+	await _tick(0.1)
+	_check(layer.done and session.client.seconds() < 1, "都领先着：马上结束")
+	await _tick(3.1, 0.5)
+	_same(_hand(), [CardDB.awakened_id("star_mage")], "拍到第三张：合成")
+	await _check_nodes("拍到第三张")
+
+
+## 两个人抢同一张：先到的领先，后到的没成，看到新的价
+func _check_two_bids() -> void:
+	var guest := await _join(1)
+	session.client.ask("give", [guest.client.no, 1])
+	await _tick(0.1)
+	var layer := await _open_auction()
+	session.hub.delays[guest.conn] = 0.3
+	guest.client.act("bid", [2, 0])
+	layer.tap(2)
+	layer.bid(2)
+	await _tick(0.1)
+	_same(layer.mine, 2, "自己先到")
+	var replies := []
+	guest.client.replied.connect(func(_seq, op, reason, _events): replies.append([op, reason]))
+	await _tick(1.0, 0.1)
+	_same([replies, session.host.run.auction.cards[2].leader], [[["bid", "price"]], 0], "后到的价已经变了，不算")
+	_same([guest.client.view().auction[2].leader, guest.client.view().auction[2].price], [0, 0], "他看到现在是谁领先")
+	guest.client.act("bid", [2, 1])
+	await _tick(1.0, 0.1)
+	_same([layer.mine, layer.lots[2].look.lot.price], [-1, 1], "照新的价出，把自己顶掉了")
+	session.hub.delays.clear()
+	# 反过来：自己的晚到
+	session.hub.delay = 0.3
+	layer.tap(5)
+	layer.bid(5)
+	session.host.run.act(3, "bid", [5, 0])
+	_listen()
+	await _tick(1.0, 0.1)
+	session.hub.delay = 0.0
+	_check(layer.mine < 0 and "reject" in Audio.recent and not page_bidding(), "自己的晚到：抖一下，还能再出")
+	guest.client.leave()
+	guests = []
+	await _tick(30, 1.0)
+	session.client.ask("to_bot", [1])
+	await _tick(0.1)
+
+
+func page_bidding() -> bool:
+	return _build().bidding()
+
+
+# ---------- 战斗 ----------
+
+## 到战斗阶段：自己 mine 对别人的，别的座位 rest（阵容是角色的列表）；配对固定 0-1、2-3、4-5、6-7
+func _open_battle(mine: Array, rest: Array) -> VersusBattle:
+	await _set_up([], mine)
+	var run := session.host.run
+	run.history[-1] = {"pairs": [[1, 0], [2, 3], [4, 5], [6, 7]], "mirror": []}
+	for i in range(1, 8):
+		var team: Array = rest[i - 1]
+		for k in RunState.LINEUP_SIZE:
+			run.seats[i].state.lineup_slots[k] = RunState.new_item(team[k]) if k < team.size() else {}
+	run.deadline = run.time + 0.01
+	await _tick(0.05, 0.05)
+	return manager.get_node("main").options.versus.head if manager.has_node("main") else null
+
+
+const LONG := ["shield_guard", "shield_guard", "fairy", "soldier", "tiger"]
+const SHORT := ["soldier"]
+
+
+## 切换看谁：别人正在打的、打完了的、切回来；胜负的声音只响一次；自己接管了座位换成那一场
+func _check_switch() -> void:
+	# 自己这一场长、赢不赢都行；2-3 最短；4-5 中间
+	var head := await _open_battle(LONG, [LONG, SHORT, [], ["tiger", "soldier"], ["soldier", "fairy"], LONG, LONG])
+	if head == null:
+		_fail("没有开战")
+		return
+	var battle: Control = manager.get_node("main")
+	var play: Node = battle.get_node("battle_manager")
+	var view := session.client.view()
+	_same([head.own, head.shown, head.chips.size(), VersusBattle.sides_of(view, 0).map(func(s): return s.seat)], [0, 0, 4, [1, 0]], "先看自己的一场，自己在下面")
+	_check(battle.get_node("Controls").visible == false and not battle._enemy_tag.visible, "没有速度、旗帜")
+	_check(head.chips[0].position.y < head.chips[2].position.y, "自己的一场排在最前面")
+	_listen()
+	await _tick(3.0)
+	var clock := func() -> float: return VersusClock.replay_at(session.client.seconds())
+	# 正在打的
+	_press(head, "Fight2")
+	_check(head.shown == 2 and absf(play._clock - clock.call()) < 0.001, "切过去接在现在这一秒")
+	_same(play.player_battle_fields.values().map(func(side): return side.size()), [2, 2], "是那一场的牌")
+	_same(Audio.current, "battle", "切换时音乐不断")
+	# 打完了的：2 号对空的阵容，一开始就结束
+	var ends: float = view.fights[1].ends
+	await _tick(maxf(ends + 0.2 - session.client.seconds(), 0))
+	_check(head.chips[1].find_child("Won", true, false) != null and head.chips[0].find_child("Won", true, false) == null, "打完的在赢家头像上有“胜”")
+	_press(head, "Fight1")
+	var winner := play.winner as int
+	_check(play._ended and winner == (2 if VersusBattle.sides_of(view, 1)[1].seat == 2 else 1), "切到打完了的：直接是结果")
+	_same(battle.get_node("%Result").text, tr("ui.versus.someone_wins") % view.seats[2].name, "写谁赢了")
+	_same(battle.find_child("Loss3", true, false).get_child(1).text, "−%d" % view.fights[1].losses[1], "输的人扣了多少")
+	_same(play.player_battle_fields.values().map(func(side): return side.size()).max(), 1, "剩下的牌停在场上")
+	_check(battle._backing.visible and battle.find_child("Waiting", true, false).visible, "别的还在打")
+	_press(head, "Fight0")
+	_check(not play._ended and play.winner == 0 and not battle._backing.visible and not battle.get_node("%Result").is_visible_in_tree(), "切回自己：接着打，结果收掉")
+	_same(_result_sounds(), 0, "别人的胜负不响")
+	# 自己演完的那一刻正看着别的：响一次，切回来不再响
+	_press(head, "Fight3")
+	await _tick(view.fights[0].ends - 0.1 - session.client.seconds(), 0.25)
+	_same(_result_sounds(), 0, "还没演完")
+	await _tick(0.2, 0.1)
+	_same(_result_sounds(), 1, "自己那一场演完的时候响一声")
+	Audio._last.clear()
+	_press(head, "Fight0")
+	await _tick(0.5)
+	_same([_result_sounds(), play._ended, battle.get_node("%Result").text != ""], [1, true, true], "切回来不再响，停在自己的结果上")
+	_same(battle.get_node("%Result").text in [tr("ui.battle.win"), tr("ui.battle.lose"), tr("ui.battle.draw")], true, "自己的写胜利、失败、平局")
+	_check(battle.find_child("Damage", true, false).is_visible_in_tree(), "扣了多少")
+	await _tick(session.client.view().total + 0.3 - session.client.seconds(), 1.0)
+	_same([manager.has_node("main"), Audio.current], [false, "calm"], "都打完了一起回备战页，音乐换回平时的")
+
+
+## 打镜像：对方是紫的、名字后面写镜像，被抄的人不扣生命
+func _check_mirror() -> void:
+	await _set_up([], LONG)
+	var run := session.host.run
+	run.seats[7].alive = false
+	run.seats[7].state.give_back()
+	run.history[-1] = {"pairs": [[1, 2], [3, 4], [5, 6]], "mirror": [0, 1]}
+	run.deadline = run.time + 0.01
+	await _tick(0.05, 0.05)
+	var head: VersusBattle = manager.get_node("main").options.versus.head
+	var view := session.client.view()
+	_same([head.own, VersusBattle.sides_of(view, head.own)[0]], [3, {"seat": 1, "mirror": true, "side": 1}], "对面是镜像")
+	_check(head._names[0].get_child(0).mirror and head._names[0].find_child("Mirror", true, false) != null, "紫的头像、写镜像")
+	await _tick(view.fights[3].ends + 0.2, 1.0)
+	_check(manager.get_node("main").find_child("Loss1", true, false) == null, "镜像输了不扣他本人的")
+	await _tick(session.client.view().total + 0.3 - session.client.seconds(), 1.0)
+
+
+## 战斗中途重连：换一个什么都不记得的客户端，画面接到现在这一秒；观战的人看的是备战时看的那个人的一场，也能切
+func _check_reconnect() -> void:
+	var guest := await _join(2)
+	session.client.ask("give", [guest.client.no, 2])
+	var watcher := await _join(3)
+	await _tick(0.1)
+	await _open_battle(LONG, [LONG, LONG, LONG, ["tiger", "soldier"], ["soldier", "fairy"], LONG, LONG])
+	watcher.client.ask("watch", [5])
+	await _tick(6.0)
+	_drop_guest(guest)
+	await _tick(0.2)
+	guest.client = VersusClient.new(guest.client.who, guest.client.name, guest.client.avatar)
+	guest.client.advance(session.now)
+	_connect_guest(guest)
+	await _tick(0.1)
+	for pair in [[guest, 2, 1], [watcher, 5, 2]]:
+		var client: VersusClient = pair[0].client
+		var head := VersusBattle.create(client)
+		_same([head.own, VersusBattle.sides_of(client.view(), head.own)[1].seat], [pair[2], pair[1]], "看的是第 %d 个座位的一场" % pair[1])
+		var page: Control = preload("res://scenes/battle/battle.tscn").instantiate()
+		page.options = {"lineups": VersusBattle.lineups_of(client.view(), head.own), "sim": head.sim_of(head.own), "versus": {"clock": client.seconds, "head": head},
+			"ending": func(_w): return {"buttons": []}}
+		manager.add_child(page)
+		var play: Node = page.get_node("battle_manager")
+		_check(absf(play._clock - VersusClock.replay_at(client.seconds())) < 0.01, "画面接到现在这一秒")
+		_check(absf(client.seconds() - (session.host.run.time - session.host.run.phase_start)) < 0.15 and client.seconds() > 5, "和房主的钟差不到一步")
+		_press(head, "Fight0")
+		_check(head.shown == 0 and absf(play._clock - VersusClock.replay_at(client.seconds())) < 0.01, "能切到别的一场")
+		if pair[0] == watcher:
+			# 战斗中途坐到 4 号座位上：换成那个座位自己的一场，自己在下面
+			session.client.ask("give", [client.no, 4])
+			await _tick(0.1)
+			_same([head.own, head.shown, VersusBattle.sides_of(client.view(), 2)[1].seat], [2, 2, 4], "中途接管了座位：换成那一场")
+			_check(absf(play._clock - VersusClock.replay_at(client.seconds())) < 0.3, "接在现在这一秒")
+		page.free()
+	for each in [guest, watcher]:
+		each.client.leave()
+	guests = []
+	await _tick(session.client.view().total + 0.3 - session.client.seconds(), 1.0)
+	for i in [2, 4]:
+		session.client.ask("to_bot", [i])
+	await _tick(0.1)
+
+
+## 观战的人申请接管：看人机、掉线的真人时有"接管"，等房主、拒绝、同意；看在线的真人时没有
+func _check_claim() -> void:
+	await _set_up([], ["soldier"])
+	var watcher := await _join(3)
+	var guest := await _join(2)
+	session.client.ask("give", [guest.client.no, 2])
+	watcher.client.ask("watch", [2])
+	await _tick(0.1)
+	var page: VersusBuild = load("res://scenes/versus/build.tscn").instantiate()
+	page.client = watcher.client
+	manager.add_child(page)
+	await _tick(0.1)
+	var button := page.column.claim_button
+	_check(page.column.watching and not button.visible, "看着在线的真人：没有接管")
+	_drop_guest(guest)
+	guests.erase(guest)
+	await _tick(0.1)
+	_check(button.visible and not button.disabled, "他掉线了：能接管")
+	button.pressed.emit()
+	await _tick(0.1)
+	_same([button.disabled, button.text, session.client.room.asks.size()], [true, "ui.versus.claim_wait", 1], "申请了：等房主同意")
+	_check(button.position.x + button.size.x <= page.column.size.x + 1 and button.position.x >= page.column.timer.position.x + page.column.timer.size.x, "按钮不伸出这一列、不压着倒计时")
+	var heard := []
+	watcher.client.noticed.connect(func(n): heard.append(n.what))
+	session.client.ask("answer", [watcher.client.no, false])
+	await _tick(0.1)
+	_check(not button.disabled and button.text == "ui.versus.claim" and "claim_refused" in heard, "拒绝了：又能申请")
+	flow._on_noticed({"what": "claim_refused", "seat": 2})
+	_check(not manager.find_children("NetToast*", "", false, false).is_empty(), "给一句提示")
+	watcher.client.ask("watch", [5])
+	await _tick(0.1)
+	_check(button.visible, "看人机也能接管")
+	watcher.client.ask("watch", [2])
+	await _tick(0.1)
+	button.pressed.emit()
+	await _tick(0.1)
+	session.client.ask("answer", [watcher.client.no, true])
+	await _tick(0.1)
+	_check(not page.readonly() and not page.column.watching and not button.visible and not page._frame.visible, "同意了：坐在那个座位上，换成自己打的样子")
+	_same([page.view.me, session.client.room.seats[2].name], [2, watcher.client.name], "座位是他的")
+	page.free()
+	watcher.client.leave()
+	guests = []
+	await _tick(0.1)
+	session.client.ask("to_bot", [2])
+	await _tick(0.1)
+
+
+## 自己出局：战斗都结束之后弹第几名，垫着战斗页；点观战收掉；看谁都行、能看战斗
+func _check_out() -> void:
+	await _open_battle(SHORT, [LONG, LONG, LONG, LONG, LONG, LONG, LONG])
+	var run := session.host.run
+	for i in [0, 4]:
+		run.seats[i].state.life = 1
+		run.seats[i].life = 1
+	run.seats[4].state.life = 100
+	run.seats[4].life = 100
+	await _tick(session.client.view().total + 0.3, 1.0)
+	_check(is_instance_valid(flow.out_box) and manager.has_node("main"), "出局：弹第几名，后面还是战斗页")
+	if not is_instance_valid(flow.out_box):
+		return
+	_same([run.seats[0].alive, flow.out_box.find_child("Rank", true, false).get_child(1).text], [false, str(run.seats[0].rank)], "第几名")
+	_same([Audio.current, run.phase in [VersusRun.BUILD, VersusRun.AUCTION]], ["calm", true], "已经是下一回合了")
+	_press(flow.out_box, "Watch")
+	await _tick(0.1)
+	_check(not manager.has_node("main") and _build().visible and _build().readonly(), "点观战：回到备战页看别人")
+	await _tick(1.0)
+	_check(not is_instance_valid(flow.out_box), "只说一次")
 
 
 func _check_players() -> void:
@@ -561,12 +951,47 @@ func _check_watch() -> void:
 	_check(not panel.find_child("Finish", true, false).disabled, "没有在座的真人时能提前结束")
 	_press(panel, "Finish")
 	await _tick(0.2)
-	_check(manager.current_scene is VersusResult, "提前结束之后是结果")
-	panel = null
+	var result := manager.current_scene as VersusResult
+	_check(result != null and not is_instance_valid(panel) or panel.is_queued_for_deletion(), "提前结束之后是名次表，房间管理收掉")
+	if result == null:
+		return
+	var seats: Array = session.client.view().seats
+	_same(result.rows.map(func(row): return row.find_child("Number", true, false).text.to_int()), range(8).map(func(k): return result.rows[k].get_meta("seat")).map(func(i): return seats[i].rank), "从第 1 名往下")
+	_check(result.rows.filter(func(row): return row.has_node("Me")).map(func(row): return row.get_meta("seat")) == [0], "自己的一行白框")
+	_check_ties(session.client.view())
 	_press(manager.current_scene, "Leave")
 	await _frames(3)
 	_check(not manager.has_node("VersusFlow") and manager.find_children("*", "VersusLobby", true, false).size() == 1, "退出回到多人的入口")
 	_close_lobby()
+
+
+## 并列的写一样的数，后面的空出来；不是房主的没有"回到房间"
+func _check_ties(view: Dictionary) -> void:
+	var tied := view.duplicate(true)
+	for i in 8:
+		tied.seats[i].rank = [1, 2, 2, 4, 5, 6, 7, 7][i]
+	var page := VersusResult.create(tied, session.client.room, 99, false)
+	manager.add_child(page)
+	_same(page.rows.map(func(row): return row.find_child("Number", true, false).text), ["1", "2", "2", "4", "5", "6", "7", "7"], "并列")
+	_check(page.find_child("ToRoom", true, false) == null and page.find_child("WaitHost", true, false).disabled, "别人是等房主的样子")
+	page.free()
+
+
+## 开一个新的房间：自己加 7 个人机，开始（第 1 回合备战）
+func _check_game_room() -> void:
+	await _open_room()
+	for i in range(1, 8):
+		session.client.ask("add_bot", [i])
+	session.client.ask("ready", [true])
+	await _tick(0.1)
+	session.client.ask("start")
+	await _tick(0.2)
+
+
+## 直接离开（不走确认框）
+func _check_quit_room() -> void:
+	await _quit()
+	VersusSave.clear()
 
 
 func _close_lobby() -> void:
@@ -701,11 +1126,59 @@ func _check_touch() -> void:
 	await _frames(2)
 	_check(safe.encloses(panel._panel.get_global_rect()), "房间管理在安全区里 %s" % panel._panel.get_global_rect())
 	panel.free()
+	_check_touch_play(view, safe)
 	view.free()
 	SafeArea.simulated = {}
 	global_var.touch = touch
+	await _measure_switch()
 	await _quit()
 	VersusSave.clear()
+
+
+## 手机：拍卖、战斗、出局、名次表的部件在安全区里，点击范围不重叠
+func _check_touch_play(view: SubViewport, safe: Rect2) -> void:
+	var run := session.host.run
+	run.auction = VersusAuction.new(LOTS, run.rules.auction, run.time)
+	run._enter(VersusRun.AUCTION, 20)
+	session.host._dirty = true
+	session.advance(0.1)
+	var page: VersusBuild = load("res://scenes/versus/build.tscn").instantiate()
+	page.client = session.client
+	view.add_child(page)
+	page.auction.update(session.client.view(), 1.0)
+	page.auction.tap(0)
+	var parts: Array = page.auction.lots.map(func(lot): return lot.holder) + [page.auction.bid_button, page.auction._gold, page.auction._head]
+	for part in parts:
+		_check(safe.grow(1).encloses(part.get_global_rect()), "拍卖：%s 在安全区里 %s" % [part.name, part.get_global_rect()])
+	_check(not page.auction.lots[0].get_global_rect().intersects(page.auction.bid_button.get_global_rect()), "出价不压着牌")
+	page.free()
+	run.auction = null
+	run._start_build()
+	run._start_battle()
+	session.host._dirty = true
+	session.advance(0.1)
+	var head := VersusBattle.create(session.client)
+	var battle: Control = preload("res://scenes/battle/battle.tscn").instantiate()
+	battle.options = {"lineups": VersusBattle.lineups_of(session.client.view(), 0), "sim": head.sim_of(0), "versus": {"clock": session.client.seconds, "head": head}}
+	view.add_child(battle)
+	var hits: Array = head.chips.values().map(func(c): return Rect2(c.global_position + c.hit.position, c.hit.size))
+	for a in hits.size():
+		_check(safe.grow(1).encloses(hits[a]) and hits[a].size.y >= 90, "战斗：一场的点击范围 %s" % hits[a])
+		for b in a:
+			_check(not hits[a].grow(-0.5).intersects(hits[b]), "战斗：两场的点击范围重叠")
+	for names in head._names:
+		_check(safe.grow(1).encloses(names.get_global_rect()), "战斗：名字在安全区里 %s" % names.get_global_rect())
+	battle.free()
+	var result := VersusResult.create(session.client.view(), session.client.room, session.client.no, true)
+	view.add_child(result)
+	for part in result.rows + [result._buttons]:
+		_check(safe.grow(5).encloses(part.get_global_rect()), "名次表：%s 在安全区里 %s" % [part.name, part.get_global_rect()])
+	_check(result.rows[-1].get_global_rect().end.y <= result._buttons.global_position.y, "名次表不压着按钮")
+	result.free()
+	run.fights = []
+	run._start_build()
+	run.deadline = INF
+	session.host._dirty = true
 
 
 ## 一次 changed 页面花多少毫秒：别人的变化（一个人、玩家列表开着）、自己的状态整个换了
@@ -731,43 +1204,115 @@ func _measure_changed() -> void:
 	page.open_players()
 	measure.call("玩家列表开着、一个人的阵容变了", func(k): run.seats[1].state.lineup_slots[5] = RunState.new_item(["dryad", "tiger"][k % 2]))
 	page.players.free()
+	# 八个人的拍卖里别人出一次价：两张牌轮着涨
+	run.auction = VersusAuction.new(LOTS, run.rules.auction.merged({"seconds": 1000, "max": 2000}, true), run.time)
+	run._enter(VersusRun.AUCTION, 1000)
+	session.host._dirty = true
+	session.advance(0.05)
+	page._process(0)
+	measure.call("拍卖里别人出价", func(k):
+		run.auction.cards[k % 2].price += 1
+		run.auction.cards[k % 2].leader = 1 + k % 5)
+	run.auction = null
+	run._start_build()
+	run.deadline = INF
 	measure.call("自己的状态整个换了", func(k): run.seats[0].state.gold = 20 + k % 2)
 	run.deadline = run.time + 30.0
 	print("多人的页面：一次 changed（毫秒）%s" % parts)
 
 
-## 页面上房主加 7 个人机，由测试替房主点，打到结束
+## 后期（双方都是七个带装备的）的战斗里切一场花多少毫秒：第一次看到那一场（含算结算）、之后
+func _measure_switch() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var replay := preload("res://tests/versus_replay_tests.gd")
+	var run := session.host.run
+	run._start_battle()
+	for f in run.fights:
+		f.lineups = [replay.lineup(rng, true), replay.lineup(rng, true)]
+		f.ends = 60.0
+	session.host._dirty = true
+	await _tick(20, 1.0)
+	var head: VersusBattle = manager.get_node("main").options.versus.head
+	var spent := {"first": [], "again": []}
+	for round in 5:
+		for k in run.fights.size():
+			if k == head.shown:
+				continue
+			var at := Time.get_ticks_usec()
+			var first := not head._sims.has(k)
+			head.watch(k)
+			spent["first" if first else "again"].append((Time.get_ticks_usec() - at) / 1000.0)
+	for key in spent:
+		spent[key].sort()
+	print("多人的战斗：切一场（毫秒）第一次看 %.1f，再看中位 %.1f、最多 %.1f" % [spent.first[-1], spent.again[spent.again.size() / 2], spent.again[-1]])
+
+
+## 页面上房主加 7 个人机，由测试替房主点，打到名次表；回到房间再打完一局
 func _check_whole_game() -> void:
 	await _open_room()
 	for i in range(1, 8):
 		_press(_room().bars[i], "AddBot")
 		await _tick(0.1)
-	_press(_room().bars[0], "Ready")
-	await _tick(0.1)
-	_press(_room(), "Start")
-	await _tick(0.2)
+	var names: Array = session.client.room.seats.map(func(s): return s.name)
+	var seeds := []
+	for round in 2:
+		_press(_room().bars[0], "Ready")
+		await _tick(0.1)
+		_press(_room(), "Start")
+		await _tick(0.2)
+		seeds.append(session.host.run.config.rng_seed)
+		_check(VersusSave.exists(), "开始了就有存档")
+		await _play_game()
+		if not manager.current_scene is VersusResult:
+			return
+		_check(not VersusSave.exists(), "打完了存档删掉")
+		if round == 0:
+			_press(manager.current_scene, "ToRoom")
+			await _tick(0.2)
+			_check(_room() != null and _room().start_button.disabled, "回到准备房间，要重新准备")
+			_same(session.client.room.seats.map(func(s): return s.name), names, "座位照原来的，人机留着")
+			_press(_room().bars[7], "Kick")
+			await _tick(0.1)
+			_press(_room().bars[7], "AddBot")
+			await _tick(0.1)
+	_check(seeds[0] != seeds[1], "新的种子")
+	_press(manager.current_scene, "Leave")
+	await _frames(3)
+	_close_lobby()
+
+
+func _play_game() -> void:
 	var turns := 0
 	var out := false
+	var bids := 0
 	while not manager.current_scene is VersusResult and turns < 60:
 		var view := session.client.view()
 		turns = maxi(turns, view.turn)
 		var page := _build()
-		if view.phase == VersusRun.BUILD and not page.readonly() and not view.frozen:
+		if is_instance_valid(flow.out_box) and not flow.out_box.is_queued_for_deletion():
+			out = true
+			_press(flow.out_box, "Watch")
+		elif view.phase == VersusRun.BUILD and not page.readonly() and not view.frozen:
 			await _play_turn(page)
 			await _check_nodes("第 %d 回合" % view.turn)
-		elif page.readonly() and not out:
-			out = true
-			_check(page.column.watching or view.phase != VersusRun.BUILD, "出局之后观战")
+		elif view.phase == VersusRun.AUCTION and page.auction.mine < 0 and not page.readonly():
+			var i := range(page.auction.lots.size()).find_custom(func(k): return page.auction.open_for(k) and page.auction.next_price(k) <= _state().gold)
+			if i >= 0:
+				page.auction.tap(i)
+				page.auction.bid(i)
+				bids += 1
+		elif manager.has_node("main"):
+			var head: VersusBattle = manager.get_node("main").options.versus.head
+			head.watch((head.shown + 1) % view.fights.size())
 		await _tick(2.0, 2.0)
 	_check(manager.current_scene is VersusResult, "一局应打得完，实际第 %d 回合" % turns)
 	_same(session.client.mismatches, 0, "一整局里预演都对得上")
-	_check(not VersusSave.exists(), "打完了存档删掉")
-	print("多人的页面：一局 %d 回合" % turns)
+	_check(bids > 0, "拍卖出过价")
 	if manager.current_scene is VersusResult:
-		_same(manager.current_scene.find_child("Column", true, false).find_children("Rank*", "HBoxContainer", false, false).size(), 8, "结果列出八个人")
-		_press(manager.current_scene, "Leave")
-	await _frames(3)
-	_close_lobby()
+		_same(manager.current_scene.rows.size(), 8, "名次表列出八个人")
+		_check(out or session.client.view().seats[0].out_turn in [0, turns], "中途出局的弹过第几名")
+	print("多人的页面：一局 %d 回合，出价 %d 次" % [turns, bids])
 
 
 ## 替房主打一个回合：选天赋、选待选的牌、买得起的都买、上场、刷新一次、升级、准备

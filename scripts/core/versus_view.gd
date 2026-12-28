@@ -18,7 +18,7 @@ const PUBLIC := ["life", "level", "gold", "hand", "streak", "talents", "lineup"]
 ##   order：玩家列表从上到下的座位号
 ## - stock：每种牌牌库里还剩几张（不冻结）
 ## - pairing：这一回合的配对 {pairs, mirror}（还没开始是 {}）
-## - auction：拍卖的牌 [{card, leader, price, ends（阶段的第几秒）}]（看结果时 leader 是拿到的人）；不在拍卖是 []
+## - auction：拍卖的牌 [{card, leader, price, random（结束时随机分到的）, ends（拍卖的第几秒）}]（看结果时 leader 是拿到的人）；不在拍卖是 []
 ## - fights：战斗阶段每一场 {a, b, mirror, lineups, result（a 的）, losses, ends（阶段的第几秒）}；别的阶段是 []。
 ##   seats 里的 life 是现在的：已经结束的那几场扣过了，没结束的由看的人到 ends 时自己扣
 ##
@@ -140,4 +140,4 @@ static func _stock(pool: CardPool) -> Dictionary:
 static func _auction(run: VersusRun) -> Array:
 	if run.auction == null:
 		return []
-	return run.auction.cards.map(func(c): return {"card": c.card, "leader": c.leader, "price": c.price, "ends": c.ends - run.auction.started})
+	return run.auction.cards.map(func(c): return {"card": c.card, "leader": c.leader, "price": c.price, "random": c.random, "ends": c.ends - run.auction.started})

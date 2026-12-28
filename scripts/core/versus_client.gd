@@ -262,6 +262,8 @@ func _on_received(_conn: int, m: Dictionary) -> void:
 				round_trip = maxf(_now - m.echo - m.held, 0.0)
 		"room":
 			room = m.room
+			if room.stage == VersusHost.PREP:
+				_forget()
 			changed.emit()
 		"view", "changes":
 			_absorb(m)
@@ -306,6 +308,15 @@ func _absorb(m: Dictionary) -> bool:
 			request.stale = true
 		state = _load_state(_base.state)
 	return mine
+
+
+## 回到准备房间了：上一局的状态丢掉。还没回的请求照样等结果，只是预演的那些不再算数
+func _forget() -> void:
+	_base = {}
+	state = null
+	for request in _pending:
+		request.after = {}
+		request.stale = false
 
 
 ## 断开了：没回的请求都作废；手里的状态留着给页面看，重连之后换成新的

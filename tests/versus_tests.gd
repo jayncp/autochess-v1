@@ -950,7 +950,7 @@ func _test_view() -> void:
 	run = _auction()
 	run.act(3, "bid", [2, 0])
 	view = run.view_for("p0")
-	_same([view.auction.size(), view.auction[2]], [8, {"card": run.auction.cards[2].card, "leader": 3, "price": 0, "ends": 20.0}], "拍卖进行到哪")
+	_same([view.auction.size(), view.auction[2]], [8, {"card": run.auction.cards[2].card, "leader": 3, "price": 0, "random": false, "ends": 20.0}], "拍卖进行到哪")
 	_same(_raw().view_for("p0").pairing, {}, "还没开始也能看")
 
 

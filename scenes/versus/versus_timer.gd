@@ -1,7 +1,7 @@
 class_name VersusTimer
 extends Control
 ## 阶段的倒计时（样稿 mockups/versus/build_*.png）：大的数字后面一个小的 s，下面一条会缩短的条；最后几秒（hot）变红、发光。
-## 数由页面每帧给（show_time），这里只画；plate 为假时不画底板（盖在别的层上时自己带底）。
+## 数由页面每帧给（show_time），这里只画。wide 是横着的样子（拍卖）：没有底板，数字在左、条在右。
 
 const PLATE := Color(0.016, 0.024, 0.063, 0.86)
 const HOT := Color("ff6a55")
@@ -10,6 +10,7 @@ var left := 0.0
 var total := 1.0
 var hot := false
 var font_size := 40
+var wide := false
 
 
 func _init() -> void:
@@ -32,6 +33,9 @@ func shown() -> int:
 
 
 func _draw() -> void:
+	if wide:
+		_draw_wide()
+		return
 	var box := StyleBoxFlat.new()
 	box.bg_color = PLATE
 	box.set_corner_radius_all(10)
@@ -53,6 +57,24 @@ func _draw() -> void:
 	draw_string(UiStyle.SANS_BOLD, Vector2(x, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, HOT if hot else Color.WHITE)
 	draw_string(UiStyle.SANS_BOLD, Vector2(x + width + 2, baseline), "s", HORIZONTAL_ALIGNMENT_LEFT, -1, small, Color(1, 1, 1, 0.75))
 	_bar(bar, Color(0, 0, 0, 0.75), Color("ff8a7a") if hot else Color(UiStyle.GOLD, 0.5))
+	var fill := bar.grow(-1.5)
+	fill.size.x *= clampf(left / total, 0, 1)
+	if fill.size.x >= 1:
+		_bar(fill, Color("ff5a45") if hot else Color("ffe3a8"), Color(0, 0, 0, 0))
+
+
+func _draw_wide() -> void:
+	var text := str(shown())
+	var small := roundi(font_size * 0.5)
+	var width := UiStyle.SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var baseline := size.y / 2 + (UiStyle.SANS_BOLD.get_ascent(font_size) - UiStyle.SANS_BOLD.get_descent(font_size)) / 2
+	# 数字靠右贴着条，位数变了条不动
+	var bar := Rect2(font_size * 1.9, size.y / 2 - 7, size.x - font_size * 1.9, 14)
+	var x := bar.position.x - 14 - small * 0.6 - width
+	draw_string_outline(UiStyle.SANS_BOLD, Vector2(x, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 8, Color.BLACK)
+	draw_string(UiStyle.SANS_BOLD, Vector2(x, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, HOT if hot else Color.WHITE)
+	draw_string(UiStyle.SANS_BOLD, Vector2(x + width + 2, baseline), "s", HORIZONTAL_ALIGNMENT_LEFT, -1, small, Color(1, 1, 1, 0.75))
+	_bar(bar, Color(0, 0, 0, 0.7), Color("ff8a7a") if hot else Color(UiStyle.GOLD, 0.5))
 	var fill := bar.grow(-1.5)
 	fill.size.x *= clampf(left / total, 0, 1)
 	if fill.size.x >= 1:

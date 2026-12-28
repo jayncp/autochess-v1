@@ -653,6 +653,7 @@ func _award() -> void:
 				continue
 			i = left.pop_at(rng.randi_range(0, left.size() - 1))
 			auction.cards[i].leader = seat.index
+			auction.cards[i].random = true
 		var card: Dictionary = auction.cards[i]
 		var events := []
 		if card.price > 0:

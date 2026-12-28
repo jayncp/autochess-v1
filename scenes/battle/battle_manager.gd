@@ -53,6 +53,8 @@ const ACT_SCALE := 1.04
 const SPECIAL_LIT_TIME := 0.6
 ## 连续多少次完全相同的交战算僵持，之后直接跳到结束（只在无人阵亡的平局里、最后一次阵亡之后，见 _calm_from）
 const STALEMATE_REPEATS := 3
+## 跟在一个时点后面、属于它的事件
+const STEP_EVENTS := ["round", "special", "beat", "clash", "assist", "backlash"]
 const BEAM_CYAN := Color("29c4d6")
 const RALLY_SPARK := Color("ffb66e")
 const ANNIHILATE_ORB := Color("b48cff")
@@ -98,8 +100,9 @@ var _versus := false
 var _sleepers: Array[Sleeper] = []  # 在等的，按到点的先后
 var _phase := 0.0  # 阶段的第几秒
 var _seeking := false  # 正在定位：跳过的部分不出声
-## 每个时点从第几秒开始和那时的计数（play_events 的 from），测时长时记下
+## 每个时点从第几秒开始和那时的计数（play_events 的 from），BattleLength 算的；测时长时另记一份（measured_marks）和它核对
 var _steps := []
+var measured_marks := []
 var _length := 0.0  # 整场多少秒（1 倍速）
 var _cues: Array[int] = []  # 排着的音效，跳过、定位、离开时去掉还没放的
 
@@ -213,15 +216,16 @@ func _on_start_battle_pressed_battle() -> void:
 	elif winner:
 		back_to_last_scene.emit()
 
-## 显示胜负（闯关的通关、冒险的结算由开战的一方给的 options.ending 管）：先停掉音乐，静下来之后结果和胜负的声音一起出来
+## 显示胜负（闯关的通关、冒险的结算由开战的一方给的 options.ending 管）：先停掉音乐，静下来之后结果和胜负的声音一起出来。
+## 多人的别的战斗可能还在打：音乐不停，结果马上出，胜负的声音由 VersusBattle 按自己那一场放
 func show_winner():
 	_ui.lock_controls()
-	var quiet := 0.0 if measuring else Audio.stop_music()
-	if quiet > 0 and not _seeking:
+	var quiet := 0.0 if measuring or _versus else Audio.stop_music()
+	if quiet > 0:
 		await get_tree().create_timer(quiet).timeout
 	winner = _result.winner
 	_ui.show_result(winner, _result_text())
-	if not _seeking:
+	if not _versus:
 		var sound := SoundRules.result(winner)
 		Audio.play(sound[0], 0, sound[1])
 
@@ -263,14 +267,14 @@ func play_events(from := {}) -> void:
 		await wait(PACE.start)
 	while i < events.size() and not have_been_skipped:
 		if measuring:
-			_steps.append({"time": _clock, "i": i, "no_death_engages": no_death_engages, "engages": engages,
+			measured_marks.append({"time": _clock, "i": i, "no_death_engages": no_death_engages, "engages": engages,
 				"pre_battle_steps": pre_battle_steps, "last_engage": last_engage, "repeats": repeats})
 		var e: Dictionary = events[i]
 		var at := i
 		_segment = e.type
 		var step := []
 		i += 1
-		while i < events.size() and events[i].type in ["round", "special", "beat", "clash", "assist", "backlash"]:
+		while i < events.size() and events[i].type in STEP_EVENTS:
 			step.append(events[i])
 			i += 1
 		var started := _clock
@@ -314,7 +318,7 @@ func play_events(from := {}) -> void:
 
 ## 从第几个事件起可以显示僵持：只有无人阵亡的平局，而且在最后一次阵亡之后（之后的交战局面不变、也没人阵亡，
 ## 跳到结束不漏掉什么）；别的结果不显示僵持。日志相同时局面也可能在变：庇护一层层被打掉，几次之后才分胜负
-func _calm_from(events: Array) -> int:
+static func _calm_from(events: Array) -> int:
 	if events[-1].reason != "no_death":
 		return events.size()
 	for k in range(events.size() - 1, -1, -1):
@@ -1030,7 +1034,7 @@ func _actor(f: Dictionary) -> String:
 
 
 ## 伤害先弹词条、过一会儿再弹扣的数值，要等多久：被庇护挡下等一次；坚固、减半各一次（两个都有等两次）；不是伤害的不等
-func _defend_time(f: Dictionary) -> float:
+static func _defend_time(f: Dictionary) -> float:
 	if f.kind != "damage":
 		return 0.0
 	return PACE.defend * (1 if f.shelter else int(f.sturdy > 0) + int(f.has("halved")))
@@ -1152,6 +1156,7 @@ func _rewind(count: int) -> Dictionary:
 #==============================================
 ## options.versus = {clock: Callable() -> 阶段的第几秒}：没有速度、跳过、回放，打开就按钟演到的地方接着播。
 ## 一场多长只有一个数（length，1 倍速的秒数），第几秒演到哪由 VersusClock 定。
+## 中途换成另一场（show_fight）就是换一份结算、定位到现在这一秒。
 ## 每帧 _advance 到钟说的那一秒；差得多了（切过来、重连、卡住）就 _seek：场面按事件日志重摆，不补动画
 
 ## 钟和现在差这么多秒（1 倍速）就定位，不一帧帧追
@@ -1164,16 +1169,37 @@ static var SEEK_LEAD := maxf(FloatBadge.LIFE, BadgeLayer.MIN_LIFE * VersusClock.
 const LATE_SOUND := 0.1
 
 
-## 开始：先量出整场多长、每个时点从第几秒开始，再摆到钟说的地方
+## 开始：先算出整场多长、每个时点从第几秒开始，再摆到钟说的地方
 func start_versus() -> void:
 	started = true
-	_measure()
+	_count()
 	_tick(true)
 
 
-## 量时长：同一套流程不等、不出声地走一遍（弄乱的场面由接着的 _seek 重摆）。
+## 换成另一场（别人的，或者换回来）：sim 是它的结算，lineups 同 options 的
+func show_fight(lineups: Dictionary, sim: Dictionary) -> void:
+	_halt()
+	_ended = false
+	winner = 0
+	_ui.options.lineups = lineups
+	_result = sim
+	_special_sources.clear()
+	_specials.clear()
+	_base.clear()
+	_count()
+	_tick(true)
+
+
+func _count() -> void:
+	var counted := BattleLength.walk(_result)
+	_length = counted[0]
+	_steps = counted[1]
+
+
+## 量时长：同一套流程不等、不出声地走一遍（弄乱的场面由接着的 _seek 重摆），用掉 _clock。只给测试和 cli 用，是 BattleLength 的基准。
 ## 只有 play_events 里的等待都走 wait、_after（测时长时不等），才会当场走完；谁在流程里直接等了别的，这里报错
 func _measure() -> void:
+	_clock = 0.0
 	measuring = true
 	var done := [false]
 	var walk := func() -> void:
@@ -1182,7 +1208,6 @@ func _measure() -> void:
 	walk.call()
 	assert(done[0], "测时长时 play_events 应当场走完：流程里的等待要走 wait、_after")
 	measuring = false
-	_length = _clock
 
 
 ## 整场多少秒（1 倍速）
@@ -1381,7 +1406,7 @@ func _mark_turn(cards: Array, value: float) -> void:
 
 
 ## 单位属于哪一方（按 uid，"1-0" 是 1）
-func _uid_side(uid: String) -> int:
+static func _uid_side(uid: String) -> int:
 	return int(uid.get_slice("-", 0))
 
 

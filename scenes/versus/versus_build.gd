@@ -2,7 +2,7 @@ class_name VersusBuild
 extends BuildPage
 ## 多人的备战页面（docs/design/ui.md 6.12，样稿 mockups/versus/build_*、watch_*）：三条横带、商店、拖放这些在 BuildPage，
 ## 这里是多人自己的：右下一列（VersusColumn：这一回合的对手、玩家列表、倒计时、准备；观战时是切换看谁），左下角的牌子（VersusPlaque），
-## 收起商店后的对方一排（VersusStrip），玩家列表（PlayerList），选天赋的层（带着倒计时），拍卖时的等待，暂停的牌子。
+## 收起商店后的对方一排（VersusStrip），玩家列表（PlayerList），选天赋的层（带着倒计时），拍卖（AuctionLayer），暂停的牌子。
 ## 只认 VersusClient：别人的信息、倒计时、牌库还剩几张都从 client.view()、seconds() 读，自己的状态是 client.state。
 ##
 ## 操作（act）走 client.act：
@@ -14,8 +14,11 @@ extends BuildPage
 ## 自己的状态对象换了（client.state 不是上次画的那个：被校正、换回合、别的座位的视角）才整页按状态重画，正拖着的牌先放开；
 ## 不然只更新别人那几处（_show_others：对手、玩家列表、牌库还剩几张），没变的部件自己不重建。
 ## 房主那边自己发生的事（回合开始、结算、到点替选的）在通知里，跟着状态晚一点到，也攒到这一帧，按它放声音、飞牌。
+## 看拍卖结果的几秒里状态已经是拿到牌之后的了，这一页先不重画，回到备战再画：拍到的牌从上方落进手牌（_land）。
 
 const DING_FROM := 5
+## 拍到的牌落进手牌多久
+const LAND_TIME := 0.6
 
 var client: VersusClient
 ## 房间管理（只有房主有）打开它；空的是没有这一项
@@ -37,13 +40,15 @@ var _drawn: RunState
 var _stale := false
 ## 通知里带来的、还没演的事：每条通知一组
 var _news: Array = []
+## 拍卖拿到牌的那几件事，等回到备战再演
+var _award: Array = []
 ## 在等房主的操作：第几个请求 -> {op, source, then, mark}
 var _waits := {}
 ## 正在播选中天赋的动画：这时不关那一层
 var _choosing := false
 var _last_second := -1
 var _frame := Panel.new()
-var _auction := AuctionWait.new()
+var auction := AuctionLayer.create(self)
 var _paused := PanelContainer.new()
 
 
@@ -81,10 +86,10 @@ func _ready() -> void:
 	column.sort_button.pressed.connect(func(): act("sort_hand", [], column.sort_button))
 	column.main_button.pressed.connect(_on_main_pressed)
 	column.watch.connect(func(i: int): client.ask("watch", [i]))
+	column.claim.connect(_on_claim)
 	plaque.pressed.connect(open_self)
 	_build()
-	_auction.visible = false
-	add_child(_auction)
+	add_child(auction)
 	_build_paused()
 	_frame.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_frame.mouse_filter = MOUSE_FILTER_IGNORE
@@ -155,6 +160,30 @@ func _perform(op: String, args: Array) -> RunState.Outcome:
 	return client.act(op, args)
 
 
+## 出价：第 i 张出 price，lot 是那张牌（等房主时上面转圈，没成抖一下：价已经变了、定下来了）
+func send_bid(i: int, price: int, lot: AuctionLayer.Lot) -> void:
+	var out := client.act("bid", [i, price])
+	if out.reason == VersusClient.WAIT:
+		_wait_for(client.last_seq, "bid", lot.holder, func(done: RunState.Outcome):
+			if done.ok():
+				Audio.play("coin_buy")
+			else:
+				UiDraw.shake(lot.holder))
+
+
+## 出了价、房主还没回
+func bidding() -> bool:
+	return _waits.values().any(func(w): return w.op == "bid")
+
+
+## 观战的人申请接管正在看的这个座位；房主自己的马上就给
+func _on_claim() -> void:
+	client.ask("claim", [view.seat])
+	_wait_for(client.last_seq, "claim", column.claim_button, func(done: RunState.Outcome):
+		if not done.ok():
+			UiDraw.shake(column.claim_button))
+
+
 func _finish_act(out: RunState.Outcome, source: CanvasItem, then: Callable) -> void:
 	if out.reason == VersusClient.WAIT:
 		_wait_for(client.last_seq, "", source, then)
@@ -206,6 +235,9 @@ func _on_changed() -> void:
 ## 通知：自己这个座位发生的事（回合开始、到点替选的、拍到的牌、结算）攒着，跟这一帧的重画一起演
 func _on_noticed(notice: Dictionary) -> void:
 	if notice.get("seat", -1) == client.view().get("seat", -2) and notice.has("events"):
+		if notice.what == "award":
+			_award = notice.events
+			return
 		_news.append(notice.events)
 		_stale = true
 
@@ -219,6 +251,11 @@ func _process(_delta: float) -> void:
 ## 把攒着的变化画出来
 func _update() -> void:
 	_stale = false
+	if client.view().phase == VersusRun.RESULT:
+		view = client.view()
+		_drawn = null  # 回到备战时一定重画
+		_paused.visible = view.paused
+		return
 	var news := _news
 	_news = []
 	view = client.view()
@@ -227,13 +264,65 @@ func _update() -> void:
 		board.let_go()
 		for events in news:
 			_play_sounds(events)
-		refresh(news.reduce(func(all, events): return all + events, []))
+		var all: Array = news.reduce(func(sum, events): return sum + events, [])
+		if _award:
+			board.gain_origin = Vector2(size.x / 2, -200)
+		refresh(all + _award)
+		if _award:
+			board.gain_origin = size / 2
+			_land(_award)
+			_award = []
 		_open_talent()
 		return
 	for events in news:
 		_play_sounds(events)
 		board.play_effects(events)
 	_show_others()
+
+
+## 拍到的牌（第一件 gain）从上方斜着落进手牌：落点一个虚线框，上面一道光，落下时响一声。凑成三张合掉了的走平常的合成动画
+func _land(events: Array) -> void:
+	var gained := events.filter(func(e): return e.type == "gain")
+	if gained.is_empty() or events.any(func(e): return e.type == "awaken"):
+		return
+	var card = board.card_at(gained[0].to)
+	if card == null:
+		return
+	var at: Vector2 = card.starting_position
+	var half: Vector2 = card.face.get_size() / 2
+	card.stop_moving()
+	card.position = Vector2(at.x + 30, -half.y)
+	card.rotation_degrees = -8
+	card.z_index = 100
+	var glow := Node2D.new()
+	glow.name = "Landing"
+	glow.draw.connect(func():
+		var top := -at.y
+		var light := Color(1, 0.88, 0.6, 0.28)
+		var clear := Color(light, 0.0)
+		glow.draw_polygon([Vector2(-half.x * 0.5, top), Vector2(half.x * 0.5, top), Vector2(half.x, half.y), Vector2(-half.x, half.y)],
+			[clear, clear, light, light])
+		glow.draw_rect(Rect2(-half, 2 * half), Color(1, 0.85, 0.54, 0.07))
+		UiDraw.dashed_rect(glow, Rect2(-half, 2 * half), Color(1, 0.85, 0.54, 0.8), 2.5, 12))
+	glow.position = at
+	board.add_child(glow)
+	board.move_child(glow, 0)
+	var tween: Tween = card.create_tween()
+	tween.tween_property(card, "position", at, LAND_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(card, "rotation_degrees", 0.0, LAND_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(func():
+		card.z_index = card.old_z_index
+		Audio.play("drop"))
+	card.tween = tween
+	# 中途被打断（重画、卡没了）也收掉
+	var fade := glow.create_tween()
+	fade.tween_interval(LAND_TIME)
+	fade.tween_property(glow, "modulate:a", 0.0, 0.2)
+	var landed: WeakRef = weakref(card)
+	fade.tween_callback(func():
+		if landed.get_ref():
+			landed.get_ref().rotation_degrees = 0.0
+		glow.queue_free())
 
 
 ## 按状态重画整页
@@ -261,7 +350,8 @@ func _show_others() -> void:
 		column.hide_foe = hide
 		column.relayout()
 	var was := column.watching
-	column.show_view(view, foe[0], foe[1], state.waiting())
+	var asked: Array = client.room.get("asks", []).filter(func(a): return a.no == client.no).map(func(a): return a.seat)
+	column.show_view(view, foe[0], foe[1], state.waiting(), asked[0] if asked else -1)
 	if column.watching != was:
 		column.relayout()
 	foe_strip.show_foe(foe[0], info, foe[1], view.frozen)
@@ -269,7 +359,6 @@ func _show_others() -> void:
 	for panel in [players, own_detail]:
 		if is_instance_valid(panel) and not panel.is_queued_for_deletion():
 			panel.show_view(view, foe[0], foe[1])
-	_auction.visible = view.phase in [VersusRun.AUCTION, VersusRun.RESULT]
 	_paused.visible = view.paused
 	_frame.visible = readonly()
 	if readonly():
@@ -315,7 +404,9 @@ func _layout() -> void:
 func _tick() -> void:
 	var left: float = view.total - client.seconds()
 	var hot: bool = view.phase == VersusRun.BUILD and left <= float(state.config.versus.freeze) + 0.001
-	for timer in [column.timer, _layer_timer if _talent_open() else null, _auction.timer if _auction.visible else null]:
+	auction.update(view, client.seconds())
+	get_node("Gear").z_index = auction.z_index + 1 if auction.visible else 0
+	for timer in [column.timer, _layer_timer if _talent_open() else null]:
 		if timer:
 			timer.show_time(left, view.total, hot)
 	var second := column.timer.shown()
@@ -380,29 +471,3 @@ func _build_paused() -> void:
 	_paused.name = "Paused"
 	_paused.visible = false
 	add_child(_paused)
-
-
-## 拍卖的回合：这一期没有拍卖的页面，压暗备战页写"拍卖中"和倒计时，到点随机分到一张，回到备战页时在手牌里
-class AuctionWait extends Control:
-	var timer := VersusTimer.new()
-
-	func _init() -> void:
-		name = "AuctionWait"
-		set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		mouse_filter = MOUSE_FILTER_STOP
-		z_index = 40
-		add_child(VersusLook.dim(0.82))
-		var center := CenterContainer.new()
-		center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		center.mouse_filter = MOUSE_FILTER_IGNORE
-		add_child(center)
-		var column := VBoxContainer.new()
-		column.add_theme_constant_override("separation", 26)
-		column.mouse_filter = MOUSE_FILTER_IGNORE
-		center.add_child(column)
-		var title := UiLabel.title("ui.versus.auction_wait", 64, 84.0)
-		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		column.add_child(title)
-		timer.custom_minimum_size = Vector2(320, 90)
-		timer.font_size = 48
-		column.add_child(timer)
