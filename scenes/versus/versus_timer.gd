@@ -1,0 +1,69 @@
+class_name VersusTimer
+extends Control
+## 阶段的倒计时（样稿 mockups/versus/build_*.png）：大的数字后面一个小的 s，下面一条会缩短的条；最后几秒（hot）变红、发光。
+## 数由页面每帧给（show_time），这里只画；plate 为假时不画底板（盖在别的层上时自己带底）。
+
+const PLATE := Color(0.016, 0.024, 0.063, 0.86)
+const HOT := Color("ff6a55")
+
+var left := 0.0
+var total := 1.0
+var hot := false
+var font_size := 40
+
+
+func _init() -> void:
+	mouse_filter = MOUSE_FILTER_IGNORE
+
+
+## 还剩 left_ 秒，一共 total_ 秒
+func show_time(left_: float, total_: float, hot_: bool) -> void:
+	if left == left_ and total == total_ and hot == hot_:
+		return
+	left = maxf(left_, 0.0)
+	total = maxf(total_, 0.01)
+	hot = hot_
+	queue_redraw()
+
+
+## 写出来的数：不到一秒也算一秒，走到头才是 0
+func shown() -> int:
+	return ceili(left - 0.001)
+
+
+func _draw() -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = PLATE
+	box.set_corner_radius_all(10)
+	box.border_color = Color("ff8a7a") if hot else Color(UiStyle.GOLD, 0.45)
+	box.set_border_width_all(2)
+	if hot:
+		box.shadow_color = Color(1, 0.27, 0.2, 0.45)
+		box.shadow_size = 12
+	draw_style_box(box, Rect2(Vector2.ZERO, size))
+	var bar := Rect2(14, size.y - 20, size.x - 28, 11)
+	var text := str(shown())
+	var small := roundi(font_size * 0.5)
+	var width := UiStyle.SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var unit := UiStyle.SANS_BOLD.get_string_size("s", HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
+	var x := (size.x - width - unit - 2) / 2
+	var middle := (bar.position.y + 2) / 2
+	var baseline := middle + (UiStyle.SANS_BOLD.get_ascent(font_size) - UiStyle.SANS_BOLD.get_descent(font_size)) / 2
+	draw_string_outline(UiStyle.SANS_BOLD, Vector2(x, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color.BLACK)
+	draw_string(UiStyle.SANS_BOLD, Vector2(x, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, HOT if hot else Color.WHITE)
+	draw_string(UiStyle.SANS_BOLD, Vector2(x + width + 2, baseline), "s", HORIZONTAL_ALIGNMENT_LEFT, -1, small, Color(1, 1, 1, 0.75))
+	_bar(bar, Color(0, 0, 0, 0.75), Color("ff8a7a") if hot else Color(UiStyle.GOLD, 0.5))
+	var fill := bar.grow(-1.5)
+	fill.size.x *= clampf(left / total, 0, 1)
+	if fill.size.x >= 1:
+		_bar(fill, Color("ff5a45") if hot else Color("ffe3a8"), Color(0, 0, 0, 0))
+
+
+func _bar(rect: Rect2, color: Color, line: Color) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(floori(minf(rect.size.y, rect.size.x) / 2))
+	box.border_color = line
+	if line.a > 0:
+		box.set_border_width_all(1)
+	draw_style_box(box, rect)

@@ -9,6 +9,8 @@ const CLASH_ORDER := ["lethal", "shelter_break", "sturdy"]
 ## 多一次：每一下比前一下升几个半音，最多升多少
 const AGAIN_STEP := 2
 const AGAIN_MAX := 12
+## 多人备战的倒计时最后几秒每秒一下，音高不变。素材还没做，先用财富的那一声代替（占位）
+const COUNTDOWN := "wealth"
 
 
 # ---------- 备战 ----------

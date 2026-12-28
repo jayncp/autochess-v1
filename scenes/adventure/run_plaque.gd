@@ -5,9 +5,10 @@ extends Button
 ## - 中间生命：两排（3 + 2），满的心、空的心座，上限被扣掉的是裂开的灰心（排在最后）；只剩 1 点时那颗心一跳一跳、发红光；
 ## - 下面天赋的三个座（有天赋的回合）：拿到的是天赋的徽章（TalentBadge），没到的是虚线八角写回合，这一回合要选的发亮；
 ##   PC 悬停在一个徽章上：牌子右边一块小牌子，只写这一条（徽章和说明），尖角指着它（手机点牌子看概况）。
-## - 额外的天赋（不占座的：别的天赋给的、事件给的，AdventureRun.extra_talents）：三个座后面挂一个小标签"+N"，压着牌子的右边框；
+## - 额外的天赋（不占座的：别的天赋给的、事件给的）：三个座后面挂一个小标签"+N"，压着牌子的右边框；
 ##   没有时不画。PC 悬停在它上面，右边的小牌子列出这几条（徽章和说明）。拿到时飞过来的那几条落下之前不算（landing）。
-## 收尾（最后几个回合）整块牌子变暗红。数都问 AdventureRun（show_run），这里只画。
+## 收尾（最后几个回合）整块牌子变暗红。
+## 要的数由页面给（show_info 的 info），这里只画。多人的牌子（VersusPlaque）换掉回合数和生命那两段。
 
 ## 尺寸（PC、手机）：心、天赋的座、回合的标记
 const HEART := {false: 34.0, true: 40.0}
@@ -20,13 +21,19 @@ const TAG_COLORS := {"event": Color("4fd1c5"), "elite": Color("ff8a72"), "final"
 const PRISM: Array[Color] = [Color("ff9ad8"), Color("ffd56e"), Color("8af5c6"), Color("7ab8ff")]
 ## 只剩 1 点生命时心跳的周期
 const BEAT := 1.1
+## 画从这一回合起几个回合的标记
+const AHEAD := 5
 ## "+N" 的小标签（PC、手机）：大小，压进牌子右边框多少
 const EXTRA := {false: Vector2(34, 24), true: Vector2(40, 28)}
 const EXTRA_INSET := 6.0
 ## 悬停在"+N"上时小牌子记的"天赋"
 const EXTRAS := "+"
 
-var run: AdventureRun
+## 现在的数：
+## - turn、rounds（一共几回合）；marks：从这一回合起每个回合 [标记（AdventureRun.round_mark，普通的是 ""）, 是不是收尾]，最多 AHEAD 个；
+## - life（现在的生命）、hearts（RunLook.hearts）；
+## - talent_rounds（有天赋的回合）、seats（每一次选的天赋的 id，还没选的是 ""）、extras（额外的天赋的 id）
+var info := {}
 ## 概况开着：边框发亮
 var open := false:
 	set(value):
@@ -73,17 +80,24 @@ func _init() -> void:
 		_hover_talent(""))
 
 
-## 按这一局重画；只剩 1 点生命时心开始跳
-func show_run(run_: AdventureRun) -> void:
-	run = run_
-	set_process(run.player.life == 1)
+## 按给的数重画（没变就不动）
+func show_info(info_: Dictionary) -> void:
+	if info_ == info:
+		return
+	info = info_
+	set_process(_beating())
 	queue_redraw()
 
 
+## 只剩 1 点生命时心开始跳
+func _beating() -> bool:
+	return info.life == 1
+
+
 ## 一共多高（宽由页面给）
-static func height_for() -> float:
+func full_height() -> float:
 	var touch: bool = global_var.touch
-	return PAD.y * 2 + 24 + 46 + 5 + MARK[touch] + GAP * 4 + 2 + HEART[touch] * 2 + SEAT[touch]
+	return PAD.y * 2 + 24 + 46 + 5 + MARK[touch] + GAP * 4 + 2 + _life_height() + SEAT[touch]
 
 
 func _process(delta: float) -> void:
@@ -92,11 +106,10 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	if run == null:
+	if info.is_empty():
 		return
 	var touch: bool = global_var.touch
-	var turn := run.player.turn
-	var finale := run.is_finale(turn)
+	var finale: bool = info.marks[0][1]
 	var rect := Rect2(Vector2.ZERO, size)
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.2, 0.06, 0.09, 0.97) if finale else Color(0.09, 0.11, 0.25, 0.97)
@@ -117,10 +130,26 @@ func _draw() -> void:
 	UiDraw.diamond(self, Vector2(size.x / 2, 0), 7, UiStyle.GOLD)
 
 	var y := PAD.y
-	_draw_tag(run.round_mark(turn), finale, Vector2(size.x / 2, y + 12))
+	_draw_tag(info.marks[0][0], finale, Vector2(size.x / 2, y + 12))
 	y += 24
-	var number := str(turn)
-	var total := "/%d" % run.rounds()
+	_draw_number(y)
+	y += 46 + 5
+	_draw_track(y)
+	y += MARK[touch] + GAP
+	_separator(y)
+	y += 1 + GAP
+	_draw_life(y)
+	y += _life_height() + GAP
+	_separator(y)
+	y += 1 + GAP
+	_draw_seats(y)
+
+
+## 第几回合："6/20"，"/20"小一些；y 是这一段（46 高）的上边
+func _draw_number(y: float) -> void:
+	var touch: bool = global_var.touch
+	var number := str(info.turn)
+	var total := "/%d" % info.rounds
 	var big := 40 if not touch else 46
 	var number_w := UiStyle.SANS_BOLD.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
 	var total_w := UiStyle.SANS_BOLD.get_string_size(total, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
@@ -129,22 +158,11 @@ func _draw() -> void:
 	draw_string_outline(UiStyle.SANS_BOLD, Vector2(x, baseline), number, HORIZONTAL_ALIGNMENT_LEFT, -1, big, 6, Color.BLACK)
 	draw_string(UiStyle.SANS_BOLD, Vector2(x, baseline), number, HORIZONTAL_ALIGNMENT_LEFT, -1, big, Color.WHITE)
 	draw_string(UiStyle.SANS_BOLD, Vector2(x + number_w + 3, baseline), total, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.55))
-	y += 46 + 5
-	_draw_track(turn, y)
-	y += MARK[touch] + GAP
-	_separator(y)
-	y += 1 + GAP
-	_draw_lives(y)
-	y += HEART[touch] * 2 + GAP
-	_separator(y)
-	y += 1 + GAP
-	_draw_seats(turn, y)
 
 
 ## 最上面一行："回合"，或者这一回合的小标签（天赋、事件、最终对手、收尾）
 func _draw_tag(mark: String, finale: bool, center: Vector2) -> void:
-	var key: String = {"talent": "ui.adventure.mark_talent", "event": "ui.adventure.mark_event", "elite": "ui.adventure.mark_elite",
-		"final": "ui.adventure.mark_final"}.get(mark, "")
+	var key := _tag_text(mark)
 	if key == "" and finale:
 		key = "ui.adventure.mark_finale"
 		mark = "finale"
@@ -169,23 +187,29 @@ func _draw_tag(mark: String, finale: bool, center: Vector2) -> void:
 	UiDraw.centered(self, UiStyle.SERIF_HEAVY, text, tag.get_center(), 16, Color("1a0e00"))
 
 
+## 有标记的回合的小标签写什么（翻译 key）；普通的回合是 ""
+func _tag_text(mark: String) -> String:
+	return {"talent": "ui.adventure.mark_talent", "event": "ui.adventure.mark_event", "elite": "ui.adventure.mark_elite",
+		"final": "ui.adventure.mark_final"}.get(mark, "")
+
+
 ## 接下来 5 个回合的小标记：普通的回合是一个小菱形（收尾的偏红），有东西的是图标；这一回合在最左，金色、发亮
-func _draw_track(turn: int, top: float) -> void:
+func _draw_track(top: float) -> void:
 	var m: float = MARK[global_var.touch]
-	var count := mini(5, run.rounds() - turn + 1)
+	var count: int = info.marks.size()
 	var gap := 3.0
 	var x := (size.x - count * m - (count - 1) * gap) / 2
 	for k in count:
-		var r := turn + k
 		var center := Vector2(x + m / 2, top + m / 2)
-		var mark := run.round_mark(r)
+		var mark: String = info.marks[k][0]
+		var late: bool = info.marks[k][1]
 		var now := k == 0
 		if mark == "":
 			var d := 6.5 if now else 4.0
 			if now:
 				draw_texture_rect(_glow, Rect2(center - Vector2.ONE * 12, Vector2.ONE * 24), false, Color(1, 0.85, 0.5, 0.8))
-			var fill := UiStyle.GOLD if now else (Color("3a1018") if run.is_finale(r) else Color("141a3a"))
-			var line := Color.BLACK if now else (Color(1, 0.55, 0.47, 0.75) if run.is_finale(r) else Color(UiStyle.GOLD, 0.6))
+			var fill := UiStyle.GOLD if now else (Color("3a1018") if late else Color("141a3a"))
+			var line := Color.BLACK if now else (Color(1, 0.55, 0.47, 0.75) if late else Color(UiStyle.GOLD, 0.6))
 			UiDraw.diamond(self, center, d + 1.5, line)
 			UiDraw.diamond(self, center, d, fill)
 		else:
@@ -196,13 +220,18 @@ func _draw_track(turn: int, top: float) -> void:
 		x += m + gap
 
 
+## 生命那一段的高
+func _life_height() -> float:
+	return HEART[global_var.touch] * 2
+
+
 ## 生命：两排（3 + 2），满的、空的、被扣掉的；只剩 1 点时那颗心一跳一跳、发红光
-func _draw_lives(top: float) -> void:
+func _draw_life(top: float) -> void:
 	var h: float = HEART[global_var.touch]
-	var kinds := RunLook.hearts_of(run)
+	var kinds: Array = info.hearts
 	var rows := [kinds.slice(0, 3), kinds.slice(3)]
 	var beat := 0.0
-	if run.player.life == 1:
+	if _beating():
 		var t := _time / BEAT
 		beat = maxf(0.0, sin(t * TAU * 2)) if t < 0.5 else 0.0
 	for row in rows.size():
@@ -210,7 +239,7 @@ func _draw_lives(top: float) -> void:
 		var x := (size.x - list.size() * h - (list.size() - 1) * 3) / 2
 		for kind in list:
 			var rect := Rect2(x, top + row * h, h, h)
-			if kind == "life_full" and run.player.life == 1:
+			if kind == "life_full" and _beating():
 				draw_texture_rect(_glow, rect.grow(h * 0.45), false, Color(1, 1, 1, 0.75 + 0.25 * beat))
 				rect = rect.grow(h * 0.06 * beat)
 			draw_texture_rect(RunLook.icon_of(kind), rect, false)
@@ -218,10 +247,10 @@ func _draw_lives(top: float) -> void:
 
 
 ## 天赋的三个座：拿到的是徽章，没到的是虚线八角写回合（这一回合要选的发亮、金色）；记下每个座的范围
-func _draw_seats(turn: int, top: float) -> void:
+func _draw_seats(top: float) -> void:
 	var s: float = SEAT[global_var.touch]
-	var rounds := run.talent_rounds()
-	var seats := run.talent_seats()
+	var rounds: Array = info.talent_rounds
+	var seats: Array = info.seats
 	var gap := 6.0
 	var x := (size.x - rounds.size() * s - (rounds.size() - 1) * gap) / 2
 	_seats = []
@@ -230,7 +259,7 @@ func _draw_seats(turn: int, top: float) -> void:
 		if seats[i]:
 			TalentBadge.draw(self, seats[i], center, s)
 		else:
-			TalentBadge.draw_seat(self, center, s, rounds[i], rounds[i] == turn)
+			TalentBadge.draw_seat(self, center, s, rounds[i], rounds[i] == info.turn)
 		_seats.append([Rect2(center - Vector2.ONE * s / 2, Vector2.ONE * s), seats[i]])
 		x += s + gap
 	var tab: Vector2 = EXTRA[global_var.touch]
@@ -243,7 +272,7 @@ func _draw_seats(turn: int, top: float) -> void:
 
 ## 现在"+N"写几（还在飞过来的不算）
 func extra_count() -> int:
-	return maxi(run.extra_talents().size() - landing, 0) if run else 0
+	return maxi(info.extras.size() - landing, 0) if info else 0
 
 
 ## "+N"：深底金边的小圆角标签，压着牌子的右边框
@@ -303,7 +332,7 @@ func _hover_talent(talent: String) -> void:
 	if talent == "" or open:
 		return
 	var seat: Rect2 = _extra if talent == EXTRAS else _seats.filter(func(x): return x[1] == talent)[0][0]
-	_tip = TalentTip.make(run.extra_talents().map(func(e): return e.id) if talent == EXTRAS else [talent])
+	_tip = TalentTip.make(info.extras if talent == EXTRAS else [talent])
 	add_child(_tip)
 	_tip.reset_size()
 	var center_y := seat.get_center().y

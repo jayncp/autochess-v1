@@ -333,7 +333,7 @@ func _check_win() -> void:
 	var row: Array = page.battle.foe_row.get_children().map(func(c): return String(c.name) if c.name == "Gold" else c.get_class())
 	var marks: Array = page.battle.foe_row.get_children().map(func(c): return c.find_child("WinMark", false, false) != null)
 	if page.battle.start_button.text != "ui.adventure.pick" or row != ["TextureRect", "Label", "TextureRect", "Gold"] \
-			or marks != [false, false, true, false] or page.plaque.run != run:
+			or marks != [false, false, true, false] or page.plaque.info.turn != run.player.turn:
 		_fail("还没选对手：主按钮应是“选对手”、对手那一行是“卡包 或 卡包（盖着胜）金币”，实际 %s %s" % [row, marks])
 	# 没选时点对手那一行等于点"选对手"
 	page.battle.foe_row.pressed.emit()
@@ -556,7 +556,7 @@ func _check_retry_and_continue() -> void:
 	await _frames(4)
 	run = AdventureRun.current
 	page = manager.current_scene
-	if state.turn != 3 or state.life != life - 1 or run.results != ["win", "loss"] or page.plaque.run.player.life != state.life:
+	if state.turn != 3 or state.life != life - 1 or run.results != ["win", "loss"] or page.plaque.info.life != state.life:
 		_fail("输了继续应进入第 3 回合、生命少 1，实际第 %d 回合、生命 %d" % [state.turn, state.life])
 
 
@@ -606,7 +606,7 @@ func _check_boss() -> void:
 	at_pick.player.gold = gold + 7
 	at_pick.retries_used = 0
 	if JSON.stringify(run.to_dict()) != JSON.stringify(at_pick) or JSON.stringify(run.snapshot) != JSON.stringify(at_pick) \
-			or page.battle.start_button.text != "ui.battle.start" or page.plaque.run.player.life != life - 1:
+			or page.battle.start_button.text != "ui.battle.start" or page.plaque.info.life != life - 1:
 		_fail("再战：扣 1 点生命、给 7 金币、次数回满，回到选定对手那一刻（存档），实际生命 %d、金币 %d、用了 %d 次" % [state.life, state.gold, run.retries_used])
 	state.life = 1
 	ending = await _ending()

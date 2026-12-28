@@ -1,5 +1,6 @@
 extends Node
-## 场景切换：主菜单 → 单人模式的选择框（选难度 → 冒险的备战页面、闯关的关卡选择 → 布阵、对局记录）/ 科研模式 / 图鉴 / 设置。
+## 场景切换：主菜单 → 单人模式的选择框（选难度 → 冒险的备战页面、闯关的关卡选择 → 布阵、对局记录）/ 多人的入口（创建、继续房间之后
+## 该在哪一页由 VersusFlow 定，它借这里换页面、开战）/ 科研模式 / 图鉴 / 设置。
 ## 启动时读设置和进度存档，按条件补发皮肤（先通关、后有皮肤的也拿得到），进主菜单时弹首次打开的对话框和读存档的通知（一次启动只一次）。
 ## Esc 和手机的返回手势也在这里（back）。
 ## 音乐在这里换：战斗页面放战斗的，别处放平时的（Audio.music 和正在放的一样时不动，所以回放不断）。
@@ -67,6 +68,7 @@ func load_menu_scene(solo := false) -> void:
 		current_scene = null
 	var menu := MENU.instantiate()
 	menu.to_single_mode.connect(_open_solo)
+	menu.to_multi_mode.connect(_open_multi)
 	menu.to_test_mode.connect(_on_to_test_mode)
 	menu.to_book_mode.connect(_on_to_book_mode)
 	menu.to_settings.connect(_on_to_settings)
@@ -85,6 +87,28 @@ func _open_solo() -> SoloSelect:
 	box.open_levels.connect(_show_level_select)
 	box.open_records.connect(_show_records)
 	return box
+
+
+## 多人的入口（盖在主菜单上）：创建房间、继续上次的房间
+func _open_multi() -> VersusLobby:
+	var box := VersusLobby.open(get_node("MenuScene"))
+	box.create_room.connect(func(players: int, password: String): start_versus(VersusSession.create(players, password)))
+	box.resume_room.connect(func(): start_versus(VersusSession.resume()))
+	return box
+
+
+## 进多人的房间；离开时（退出、被踢、房间关了）回主菜单，再打开多人的入口，有话要告诉玩家时弹出来
+func start_versus(session: VersusSession) -> VersusFlow:
+	if session == null:
+		return null
+	var flow := VersusFlow.open(self, session)
+	flow.done.connect(func(note: String):
+		flow.queue_free()
+		load_menu_scene()
+		_open_multi()
+		if note:
+			Dialog.notice(get_node("MenuScene"), tr("ui.dialog.hint"), tr(note)))
+	return flow
 
 
 ## 对局记录的列表；返回回到主菜单的单人模式选择框

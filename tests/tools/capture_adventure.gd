@@ -339,12 +339,15 @@ func run(manager: Node) -> void:
 	await runner.shot("adv_skin_gain")
 	if global_var.touch:
 		await runner.safe_shot(manager.current_scene, "adv_safe_skin_gain")
-	# 单人模式的选择框：没有正在进行的一局、能继续（和放弃的确认）、不能继续
 	AdventureRun.current = null
 	RunSave.clear()
 	manager.load_menu_scene()
 	await _frames(4)
 	await runner.shot("adv_entry_menu")
+
+
+## 单人模式的选择框：没有正在进行的一局、选难度、能继续（和放弃的确认）、不能继续
+func solo(manager: Node) -> void:
 	manager.get_node("MenuScene")._on_single_mode_pressed()
 	await _frames(5)
 	await runner.shot("solo_none")
@@ -364,7 +367,7 @@ func run(manager: Node) -> void:
 		await runner.safe_shot(manager.get_node("MenuScene"), "solo_difficulty_safe")
 	manager.load_menu_scene()
 	await _frames(2)
-	run = AdventureRun.new(RunConfig.for_adventure(6, "easy"))
+	var run := AdventureRun.new(RunConfig.for_adventure(6, "easy"))
 	run.persist = true
 	run.begin()
 	run.player.life = 4

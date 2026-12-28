@@ -4,9 +4,10 @@ extends SceneTree
 ## 按手机画时按样稿的数模拟安全区（左右 132、底部 50，SafeArea.simulated），第四个参数给 nosafe 不模拟；*_safe 几页把安全区外画成斜纹。
 ## 截图分成几组（_initialize 里的表，按表里的先后截），环境变量 SHOTS 给了组名时只截那一组（改哪块界面时看得快）：
 ## pages 主菜单和首次打开的对话框、主题控件、图鉴、闯关、科研模式、战斗、设置（capture_pages.gd）；tutorial 教学关 tut_*（capture_pages.gd）；cards 卡牌一览 cards_*（capture_cards.gd）；
-## shop 商店 shop_*（capture_shop.gd）；adventure 冒险的一局 adv_*、单人模式的选择框 solo_*（capture_adventure.gd）；
+## shop 商店 shop_*（capture_shop.gd）；adventure 冒险的一局 adv_*、solo 单人模式的选择框 solo_*（capture_adventure.gd）；
 ## foe 备战页面收起商店后的对方一排 adv_foe_*（capture_adventure.gd）；
-## events 特殊事件和额外的天赋（capture_events.gd）；records 对局记录和调试工具（capture_records.gd）。
+## events 特殊事件和额外的天赋（capture_events.gd）；records 对局记录和调试工具（capture_records.gd）；
+## versus_lobby、versus_build、versus_more 多人的入口和房间、备战页、别的（capture_versus.gd，名字和样稿 mockups/versus/ 的截图对应）。
 ## 设置、存档和对局记录用截图专用的临时目录（user://capture_<进程号>/），不读写玩家的存档
 
 const TestFiles := preload("res://tests/test_files.gd")
@@ -15,6 +16,7 @@ const CaptureCards := preload("res://tests/tools/capture_cards.gd")
 const CaptureShop := preload("res://tests/tools/capture_shop.gd")
 const CaptureAdventure := preload("res://tests/tools/capture_adventure.gd")
 const CaptureEvents := preload("res://tests/tools/capture_events.gd")
+const CaptureVersus := preload("res://tests/tools/capture_versus.gd")
 const CaptureRecords := preload("res://tests/tools/capture_records.gd")
 
 var out: String
@@ -34,6 +36,7 @@ func _initialize() -> void:
 	SaveData.path = TestFiles.path("save.json", "capture")
 	RunSave.path = TestFiles.path("run.json", "capture")
 	RunRecord.dir = TestFiles.path("records/adventure", "capture")
+	VersusSave.path = TestFiles.path("versus.json", "capture")
 	# 首次打开的对话框不在启动时弹（主菜单那一步自己打开它截图），免得挡住从主菜单进各页面
 	GameSettings.hide_welcome = true
 	GameSettings.save()
@@ -56,6 +59,7 @@ func _initialize() -> void:
 	var adventure := CaptureAdventure.new(self)
 	var events := CaptureEvents.new(self)
 	var records := CaptureRecords.new(self)
+	var versus := CaptureVersus.new(self)
 	# 截图的组和先后：[组名, 截图的那一步（都接场景管理器）]
 	var steps := [
 		["pages", pages.menu],
@@ -65,9 +69,13 @@ func _initialize() -> void:
 		["tutorial", pages.tutorial],
 		["shop", shop.run],
 		["adventure", adventure.run],
+		["solo", adventure.solo],
 		["foe", adventure.foe_strip],
 		["events", events.run],
 		["records", records.run],
+		["versus_lobby", versus.lobby],
+		["versus_build", versus.build],
+		["versus_more", versus.others],
 		["pages", pages.settings],
 	]
 	var only := OS.get_environment("SHOTS")
