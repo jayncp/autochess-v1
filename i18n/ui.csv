@@ -438,6 +438,8 @@ ui.versus.default_name,玩家%d
 ui.versus.edit,改
 ui.versus.create,创建房间
 ui.versus.create_ok,创建
+ui.versus.create_over,创建新的房间？
+ui.versus.create_over_text,新的一局开始后，上次的就不能再继续。
 ui.versus.join_room,加入房间
 ui.versus.join,加入
 ui.versus.resume,继续上次的房间
@@ -493,6 +495,7 @@ ui.versus.reconnecting,重连中
 ui.versus.host_lost,房主已断开
 ui.versus.host_lost_text,等房主重开房间就能接着打
 ui.versus.wait,等待
+ui.versus.wait_fights,等其他战斗结束
 ui.versus.kicked,你被房主请出了房间。
 ui.versus.replaced,这台设备在别处又连上了这个房间。
 ui.versus.room_closed,房主关了房间。

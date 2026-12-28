@@ -1,7 +1,7 @@
 extends "res://tests/versus_page_harness.gd"
 ## 截图（capture.gd 调用）：多人的页面，名字前面加 vs_，后面和样稿 mockups/versus/ 的截图对应：入口和加入 vs_lobby_*、准备房间 vs_room_*、
 ## 备战页 vs_build_*、观战 vs_watch_*、房间管理 vs_host_panel*、连接的提示 vs_net_*。人、牌、数摆成样稿的那一局（_deal）。
-## 没有样稿的：暂停 vs_paused、拍卖的等待 vs_auction_wait、等房主时转的圈 vs_waiting、战斗 vs_battle、结果 vs_result。
+## 没有样稿的：暂停 vs_paused、拍卖的等待 vs_auction_wait、等房主时转的圈 vs_waiting、战斗 vs_battle、有存档时创建房间的确认 vs_lobby_create_over、结果 vs_result。
 
 
 func _shot(name: String) -> void:
@@ -192,6 +192,15 @@ func others(manager_: Node) -> void:
 	run.deadline = run.time + 0.1
 	await _tick(9, 1.0)
 	await _shot("battle")
+	# 自己这一场打完了、别的还在打
+	var view := session.client.view()
+	var mine := VersusFlow.fight_of(view)
+	for f in view.fights:
+		if f != mine:
+			f.ends = maxf(f.ends, mine.ends + 2)
+	await _tick(mine.ends + 0.5 - session.client.seconds(), 1.0)
+	await runner.create_timer(0.8).timeout
+	await _shot("battle_wait")
 	run.seats[0].life = 60
 	for i in run.seats.size():
 		run.seats[i].rank = i + 1
@@ -210,6 +219,8 @@ func others(manager_: Node) -> void:
 	await _leave()
 	var box: VersusLobby = manager._open_multi()
 	await _shot("lobby_menu")
+	box._on_create()
+	await _shot("lobby_create_over")
 	box.free()
 	_take(manager.start_versus(VersusSession.resume()))
 	guests = []

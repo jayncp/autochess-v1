@@ -53,7 +53,8 @@ const BUTTON_H := {false: 86.0, true: HitButton.PHONE_PRIMARY}
 ## - replay：回放时才有（开战的一方不给，点"回放"时这一页加上）：{ending: 第一次结束时放的内容, speed: 接着用的速度}。
 ##   打开就直接播；结束时不再调 ending（闯关的通关、钻石、皮肤都在那里面，只算一次）、不再弹获得皮肤的提示；
 ## - versus：多人的战斗 {clock: Callable() -> 阶段的第几秒, menu: Callable(这一页) -> GameMenu（可以没有：齿轮菜单由开战的一方打开）}：
-##   倍速和演到哪都由钟定，没有速度、跳过、回放（battle_manager 的"多人模式"）
+##   倍速和演到哪都由钟定，没有速度、跳过、回放（battle_manager 的"多人模式"）。waiting: Callable() -> 别的战斗还在打（可以没有）：
+##   演完时还在打，结果下面多一行"等其他战斗结束"，都打完了那一行收掉
 var options := {}
 var card_scale := 0.6
 ## 紧凑模式（GameSettings.compact，布局时读）
@@ -76,6 +77,8 @@ var _reward := TextureRect.new()
 var _gold := HBoxContainer.new()
 var _diamonds := HBoxContainer.new()
 var _buttons := HBoxContainer.new()
+## 多人：结果下面的"等其他战斗结束"
+var _waiting := HBoxContainer.new()
 ## 结束时的那一块后面的暗底（整个宽度，上下边渐隐）；结束前不显示
 var _backing := TextureRect.new()
 
@@ -83,6 +86,7 @@ var _backing := TextureRect.new()
 
 
 func _ready() -> void:
+	set_process(false)
 	add_child(_enemy_tag)
 	add_child(_ally_tag)
 	move_child(_enemy_tag, $cards.get_index())
@@ -103,6 +107,13 @@ func _ready() -> void:
 		_manager.start_versus()
 	else:
 		show_ready()
+
+
+## 只在"等其他战斗结束"那一行出来之后才走：别的战斗都打完了就看不见它（地方留着，结果不跳）
+func _process(_delta: float) -> void:
+	if not options.versus.waiting.call():
+		_waiting.modulate.a = 0.0
+		set_process(false)
 
 
 ## 齿轮菜单：继续、设置（紧凑模式在设置里，关掉时按新的值重新布局）、退出回开战前的页面
@@ -216,6 +227,9 @@ func show_result(winner: int, sub: String) -> void:
 		_ending = options.ending.call(winner)
 	var ending := _ending
 	var shown: Array = [%Result, %ResultRule, %Sub] if options.has("versus") else [%Result, %ResultRule, _replay, %Sub]
+	if options.get("versus", {}).has("waiting") and options.versus.waiting.call():
+		shown.append(_waiting)
+		set_process(true)
 	if ending.get("mark", ""):
 		_mark.texture = load("res://assets/ui/adventure/%s.png" % ending.mark)
 		shown.append(_mark)
@@ -348,6 +362,22 @@ func _build_ending() -> void:
 	_gold.visible = false
 	_sub_row.add_child(_gold)
 	# 钻石：图标加"+N"
+	_waiting.name = "Waiting"
+	_waiting.alignment = BoxContainer.ALIGNMENT_CENTER
+	_waiting.add_theme_constant_override("separation", 12)
+	_waiting.mouse_filter = MOUSE_FILTER_IGNORE
+	_waiting.visible = false
+	var glass := TextureRect.new()
+	glass.texture = CardArt.cached_texture("res://assets/ui/icons/pre_battle.png")
+	glass.modulate = Color("ffe3a3")
+	glass.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glass.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	glass.custom_minimum_size = Vector2(28, 28)
+	glass.mouse_filter = MOUSE_FILTER_IGNORE
+	_waiting.add_child(glass)
+	_waiting.add_child(UiLabel.make("ui.versus.wait_fights", UiStyle.SANS_BOLD, 26, Color(1, 0.94, 0.84, 0.75)))
+	box.add_child(_waiting)
+	box.move_child(_waiting, _sub_row.get_index() + 1)
 	_diamonds.name = "Diamonds"
 	_diamonds.add_theme_constant_override("separation", 6)
 	_diamonds.mouse_filter = MOUSE_FILTER_IGNORE

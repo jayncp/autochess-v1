@@ -87,19 +87,32 @@ func _sync_battle() -> void:
 		return
 	_fight = [view.turn, view.seat]
 	manager.current_scene.close_layers()
-	manager._on_start_battle({"lineups": shown, "versus": {"clock": client.seconds, "menu": _battle_menu},
+	manager._on_start_battle({"lineups": shown, "versus": {"clock": client.seconds, "menu": _battle_menu, "waiting": _others_fighting},
 		"ending": func(_winner: int) -> Dictionary: return {"buttons": []}})
 	_raise()
 
 
 ## 所看的座位那一场双方的阵容 {1: 对手, 2: 自己}（自己在下面）；别人打他的镜像的那一场不算；没有是 {}
 static func lineups_of(view: Dictionary) -> Dictionary:
+	var fight := fight_of(view)
+	if fight.is_empty():
+		return {}
+	var first: bool = fight.a == view.seat
+	return {1: fight.lineups[1 if first else 0], 2: fight.lineups[0 if first else 1]}
+
+
+static func fight_of(view: Dictionary) -> Dictionary:
 	for fight in view.fights:
-		if fight.a == view.seat:
-			return {1: fight.lineups[1], 2: fight.lineups[0]}
-		if fight.b == view.seat and not fight.mirror:
-			return {1: fight.lineups[0], 2: fight.lineups[1]}
+		if fight.a == view.seat or fight.b == view.seat and not fight.mirror:
+			return fight
 	return {}
+
+
+## 除了正在看的这一场，还有没打完的
+func _others_fighting() -> bool:
+	var view := client.view()
+	var mine := fight_of(view)
+	return view.fights.any(func(f): return f != mine and f.ends > client.seconds())
 
 
 func _close_battle() -> void:

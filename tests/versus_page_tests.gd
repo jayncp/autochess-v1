@@ -146,6 +146,17 @@ func _check_room() -> void:
 	_press(page.bars[0], "Sit")
 	await _tick(0.1)
 	_same(page.my_seat(), 0, "坐下")
+	# 坐着的人点空位直接换过去，准备取消；按钮和整条都行
+	_press(page.bars[0], "Ready")
+	await _tick(0.1)
+	_check(client.room.seats[0].ready, "准备了")
+	_press(page.bars[3], "Sit")
+	await _tick(0.1)
+	_same([page.my_seat(), client.room.seats[3].ready, client.room.seats[0], client.room.watchers.size()], [3, false, {}, 0], "换到空位：准备取消，不经过观战")
+	for pressed in [true, false]:
+		page.bars[0].gui_input.emit(_left(pressed, page.bars[0].get_global_rect().get_center()))
+	await _tick(0.1)
+	_same(page.my_seat(), 0, "点空位那一条也换过去")
 	for i in range(1, 8):
 		_press(page.bars[i], "AddBot")
 		await _tick(0.1)
@@ -369,10 +380,33 @@ func _check_ready_and_battle() -> void:
 	var menu: GameMenu = battle.open_menu()
 	_check(menu.find_child("Manage", true, false) != null and menu.find_child("Leave", true, false) != null, "战斗里的菜单：房间管理、退出房间")
 	menu.free()
+	await _check_waiting_fights(battle, fight)
 	await _tick(view.total + 0.5, 2.0)
 	_check(not manager.has_node("main") and page.visible, "战斗阶段结束回备战页")
 	_same([_state().turn, page.plaque.info.turn], [2, 2], "第 2 回合")
 	await _check_nodes("打完回来")
+
+
+## 自己这一场先打完：结果下面有"等其他战斗结束"，都打完了收掉；别的都先打完的没有这一行
+func _check_waiting_fights(battle: Node, mine: Dictionary) -> void:
+	var fights: Array = session.client.view().fights
+	var others := fights.filter(func(f): return f != mine)
+	_check(others.size() == 3, "8 个人是四场")
+	for f in others:
+		f.ends = mine.ends + 1.5
+	await _tick(mine.ends + 0.5 - session.client.seconds(), 0.5)
+	var row: Control = battle.find_child("Waiting", true, false)
+	for k in 100:  # 结果等音乐停了才出来（真实时间）
+		if battle.get_node("%Result").is_visible_in_tree():
+			break
+		await runner.create_timer(0.02).timeout
+	_check(battle.get_node("%Result").is_visible_in_tree() and row.is_visible_in_tree() and row.modulate.a == 1.0, "自己打完、别的还在打：写“等其他战斗结束”")
+	await _tick(1.5, 0.5)
+	_check(manager.has_node("main") and row.modulate.a == 0.0, "都打完了，那一行收掉，结果还在")
+	for f in others:
+		f.ends = mine.ends - 1
+	battle.show_result(2, "")
+	_check(battle.get_node("%Result").is_visible_in_tree() and not row.visible, "自己最后打完的没有这一行")
 
 
 func _check_talent() -> void:
@@ -573,6 +607,15 @@ func _check_resume() -> void:
 	await _answer(true)
 	await _frames(2)
 	var box: VersusLobby = manager.find_children("*", "VersusLobby", true, false)[0]
+	# 有能继续的存档时创建房间先确认一次
+	for yes in [false, true]:
+		_click_tile(box.find_child("Create", true, false))
+		await _frames(1)
+		_check(box.find_children("*", "CreateRoom", true, false).is_empty(), "先确认，不直接进创建的页面")
+		await _answer(yes)
+		_same(box.find_children("*", "CreateRoom", true, false).size(), 1 if yes else 0, "确认了才进创建的页面")
+	box.find_children("*", "CreateRoom", true, false)[0].free()
+	_check(VersusSave.check() == "", "只是打开创建的页面，存档还在")
 	_click_tile(box.find_child("Resume", true, false))
 	await _frames(1)
 	_take(manager.get_node("VersusFlow"))
@@ -580,6 +623,7 @@ func _check_resume() -> void:
 	await _tick(0.2)
 	var page := _room()
 	_same([session.client.room.stage, session.client.room.turn, page.my_seat()], [VersusHost.RESUME, 9, 0], "继续上次的房间：先进准备房间，回到自己的座位")
+	_check(page.find_child("Sit", true, false) == null, "继续上次的房间不能换座位")
 	_check(page.bars[2].find_child("ToBot", true, false) != null and page.start_button.disabled, "没回来的能换成人机，自己没准备不能继续")
 	_press(page.bars[2], "ToBot")
 	await _tick(0.1)

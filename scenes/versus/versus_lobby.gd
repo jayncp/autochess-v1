@@ -2,7 +2,7 @@ class_name VersusLobby
 extends Modal
 ## 多人的入口（样稿 mockups/versus/lobby_menu）：主菜单点"多人模式"弹出的选择框，样子同单人模式的。上面是自己的名片（头像、名字、"改"），
 ## 下面三块：创建房间、加入房间、继续上次的房间（有存档才有：第几回合、几个人、头像；存档接不上时灰着、写为什么）。
-## 创建、加入、名片都是再盖一层；建好了、继续交给 SceneManager（信号），这一层先关掉。
+## 有能继续的存档时点"创建房间"先确认一次（开了新的一局，存档就换掉了）。创建、加入、名片都是再盖一层；建好了、继续交给 SceneManager（信号），这一层先关掉。
 
 signal create_room(players: int, password: String)
 signal resume_room
@@ -40,15 +40,23 @@ func _build() -> void:
 	row.add_theme_constant_override("separation", 26)
 	column.add_child(row)
 	var create := _tile("Create", "plus", "ui.versus.create", TILE[touch])
-	create.pressed.connect(func(): CreateRoom.open(self).submitted.connect(func(players: int, password: String):
-		close()
-		create_room.emit(players, password)))
+	create.pressed.connect(_on_create)
 	row.add_child(create)
 	var join := _tile("Join", "chain", "ui.versus.join_room", TILE[touch])
 	join.pressed.connect(func(): JoinRoom.open(self))
 	row.add_child(join)
 	if saved != "none":
 		row.add_child(_resume(saved, Vector2(RESUME_W[touch], TILE[touch].y)))
+
+
+func _on_create() -> void:
+	if VersusSave.check() == "":
+		var dialog := Dialog.confirm(self, tr("ui.versus.create_over"), tr("ui.versus.create_over_text"))
+		if not await dialog.closed:
+			return
+	CreateRoom.open(self).submitted.connect(func(players: int, password: String):
+		close()
+		create_room.emit(players, password))
 
 
 ## 自己的名片：头像、名字、"改"

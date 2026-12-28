@@ -3,6 +3,9 @@ extends "res://tests/page_harness.gd"
 ## 钟由测试拨（session.manual）；再连几个假的玩家（Guest：和房主同一个 VersusMemoryHub 的客户端，没有页面）；
 ## 把一局直接摆成样稿的那个样子（mockup）。
 
+const VersusCommon := preload("res://cli/versus_common.gd")
+
+
 ## 一个假的玩家
 class Guest:
 	var client: VersusClient
@@ -101,7 +104,8 @@ func _open_mockup() -> void:
 	await _tick(0.1)
 
 
-## 把房主那边的一局摆成样稿的样子：第 turn 回合的备战；mirror 是这一回合打的是阿橘的镜像
+## 把房主那边的一局摆成样稿的样子：第 turn 回合的备战；mirror 是这一回合打的是阿橘的镜像。
+## 原来拿着的牌先放回牌库，摆上的再从牌库里拿出来：商店牌上写的"还剩几张"和全桌拿着的对得上
 func _deal(turn := 9, mirror := false) -> void:
 	var run := session.host.run
 	run.turn = turn
@@ -114,9 +118,9 @@ func _deal(turn := 9, mirror := false) -> void:
 		state.talents = []
 		for k in info[7].size():
 			TalentEngine.take(state, info[7][k], mini(k + 1, 2), {} if k < 2 else {"kind": "talent", "id": info[7][0]})
+		state.give_back()
 		state.level = info[3]
 		state.xp = 14
-		state.hand = []
 		for k in info[5]:
 			state.hand.append(RunState.new_item(HAND[k % HAND.size()]))
 		for k in RunState.LINEUP_SIZE:
@@ -126,9 +130,11 @@ func _deal(turn := 9, mirror := false) -> void:
 				if info[8][k][1]:
 					state.lineup_slots[k].equip = RunState.new_item(info[8][k][1])
 		state.gold = info[4]
-		state.pending_talents = []
-		state.pending_cards = []
-		state.shop = SHOP.duplicate()
+		_stock_shop(state, SHOP)
+		for item in state.hand + state.lineup_slots:
+			for id in [item.get("card", ""), RunState.equip_id(item)]:
+				if CardDB.has(id):
+					state.pool.take(id)
 		state.life = maxi(info[2], 0)
 		seat.life = info[2]
 		seat.life_since = [turn - 1, 10.0]
@@ -136,8 +142,13 @@ func _deal(turn := 9, mirror := false) -> void:
 		seat.alive = info[2] > 0
 		seat.rank = 0 if seat.alive else 8
 		seat.lineup = state.lineup()
+		if not seat.alive:
+			state.give_back()
 	run.history[-1] = {"pairs": [[2, 5], [3, 4], [1, 6]], "mirror": [0, 1]} if mirror else {"pairs": [[0, 1], [2, 5], [3, 4]], "mirror": [6, 0]}
 	run._start_build()
+	var wrong := VersusCommon.count_problem(run)
+	if wrong:
+		_fail("摆成样稿的那一局，全桌的牌对不上：" + wrong)
 	for seat in run.seats:
 		seat.bot_at = INF
 	session.host._dirty = true

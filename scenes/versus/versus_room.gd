@@ -2,7 +2,7 @@ class_name VersusRoom
 extends Control
 ## 多人的准备房间（样稿 mockups/versus/room_*）：一块面板，左边座位两列（1–4 号在左、5–8 号在右），右边是人数、密码、观战位、去观战和开始。
 ## 座位一条：座位号、头像圈、名字、状态。自己那条亮着，上面是"准备"按钮；房主（皇冠压在头像圈左上角）能加人机、去掉人机、踢人、
-## 切人数、改密码、开始。坐在观战位上的人在空位上有"坐下"。
+## 切人数、改密码、开始。空位上有"坐下"，点整条也行：观战的人坐下，坐着的人换过去（准备取消）。
 ## 继续上次的房间（RESUME）也是这一页：座位按存档列着，没回来的灰着、房主可以换成人机，出局的写第几名；不能换座位、切人数，"开始"写"继续"。
 ## 都从 client.room 画（show_room），变了才重画；能不能做由房主那边查，这里只管按钮灰不灰。
 
@@ -155,8 +155,9 @@ func _seat_bar(i: int, seat: Dictionary) -> Panel:
 		line.add_child(_spacer())
 		if hosting:
 			_action(line, "ui.versus.add_bot", "bot", "add_bot", [i]).name = "AddBot"
-		if mine < 0:
-			_action(line, "ui.versus.sit", "", "sit", [i], true).name = "Sit"
+		if room.stage == VersusHost.PREP:
+			_action(line, "ui.versus.sit", "", "sit", [i], mine < 0).name = "Sit"
+			_sit_on_tap(bar, box, i)
 		return bar
 	var out: bool = seat.get("rank", 0) > 0
 	var away: bool = not seat.online
@@ -200,6 +201,23 @@ func _seat_bar(i: int, seat: Dictionary) -> Panel:
 		if hosting:
 			_kick(line, "kick", [seat.no])
 	return bar
+
+
+## 空位整条都能点：指着时边亮一点，按下和松开在同一处才算（同 TilePanel）
+func _sit_on_tap(bar: Panel, box: StyleBoxFlat, i: int) -> void:
+	var press := [Vector2.INF]
+	bar.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	bar.mouse_entered.connect(func(): box.border_color = Color(UiStyle.GOLD, 0.8))
+	bar.mouse_exited.connect(func(): box.border_color = Color(1, 1, 1, 0.14))
+	bar.gui_input.connect(func(event: InputEvent):
+		if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+			return
+		if event.pressed:
+			press[0] = event.global_position
+		elif event.global_position.distance_to(press[0]) <= CardPeek.TAP_DISTANCE:
+			press[0] = Vector2.INF
+			Audio.play("click")
+			client.ask("sit", [i]))
 
 
 func _green(button: UiButton) -> void:
