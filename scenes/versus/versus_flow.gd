@@ -136,7 +136,6 @@ func _sync_out() -> void:
 		_told.append([i, info.out_turn])
 		_close_out()
 		Audio.music("calm")
-		Audio.play("defeat")
 		out_box = VersusOut.open(manager, info.rank)
 		out_box.leave_room.connect(ask_leave)
 		_raise()

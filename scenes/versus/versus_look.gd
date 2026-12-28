@@ -154,6 +154,13 @@ static func state_mark(which: String, size: float) -> Control:
 	return mark
 
 
+## 打完的一场赢的人头像上的"胜"：r 是半径
+static func draw_won(on: CanvasItem, center: Vector2, r: float) -> void:
+	on.draw_circle(center, r, UiStyle.GOLD, true, -1, true)
+	on.draw_circle(center, r - 2, Color("7a3a08"), true, -1, true)
+	UiDraw.centered(on, UiStyle.SERIF_HEAVY, UiLabel.translate("ui.versus.won"), center, roundi(r * 1.06), Color("ffe08a"))
+
+
 ## 一个座位现在的状态有哪些小圆（房间的名单、玩家列表共用）：出局的只有出局；人机、掉线
 static func states_of(seat: Dictionary) -> Array:
 	if not seat.get("alive", true):

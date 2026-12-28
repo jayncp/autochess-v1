@@ -1,11 +1,13 @@
 class_name VersusBattle
 extends Control
 ## 多人的战斗页上多出来的（样稿 mockups/versus/battle_fight、mirror、other、wait），战斗页（battle.gd）按 options.versus.head 放它：
-## - 左边双方的头像圈、名字、生命（打镜像时紫圈、名字后面"镜像"），换掉单人的旗帜；
+## - 右上角齿轮下面的玩家的一列（VersusRail，位置同备战页）：正在看的那一场的两个人亮框，打完的赢了带"胜"、输了压暗；点一格切到他那一场；
+## - 左边双方的头像圈、名字、等级和生命（打镜像时紫圈、名字后面"镜像"），换掉单人的旗帜；
 ## - 中间一带右边：现在的倍速、阶段过了多久，下面这一轮的几场各一块"甲 对 乙"：打完的赢家头像上有"胜"、输的变灰，正在看的亮着；
 ##   点一块切过去看，就是换一份结算、定位到现在这一秒（battle_manager.show_fight）。自己那一场排在第一个；
+##   再下面一行是玩家列表的按钮，看着别人的一场时左边多一个"回到自己"（观战的没有）；
 ## - 结果下面谁扣了多少生命（damage，放进战斗页的状态区）；不是自己的一场，结果写"某某 胜"；
-## - 胜负的那一声：只在自己那一场（观战的是所看的座位那一场）演完的那一刻响一次，正看着别的也响，切回来不再响；
+## - 胜负的那一声：只在自己那一场（观战的是所看的座位那一场）演完的那一刻正看着它时响一次；正看着别的不响，切回来也不补；
 ##   卡住、重连过来时早就演完了的不响。
 ## 每一场的结算由客户端拿双方的阵容自己算（战斗是确定性的），第一次看到那一场时算，之后留着。
 
@@ -14,6 +16,9 @@ const SMALL := {false: 48.0, true: 54.0}
 const PILL_H := 54.0
 const CHIP := {false: Vector2(168, 76), true: Vector2(180, 80)}
 const GAP := 10.0
+## 小牌子下面那一行按钮的高、离小牌子多远
+const BUTTON_H := 60.0
+const BUTTON_GAP := 12.0
 ## 两边的名字最宽
 const NAME_W := 122.0
 
@@ -29,11 +34,17 @@ var battle: Control
 var damage := HBoxContainer.new()
 ## 每一场的一块，按 view.fights 的下标
 var chips := {}
+var rail := VersusRail.new()
+var list_button := VersusButton.make_icon(VersusLook.icon("users"))
+var back_button := VersusButton.new()
+var players: PlayerList
 var pill := Control.new()
 var _names: Array[VBoxContainer] = [VBoxContainer.new(), VBoxContainer.new()]
 var _paused := PanelContainer.new()
 var _sims := {}
 var _key := ""
+## 收到了新的状态，开着的玩家列表要跟着变
+var _stale := false
 var _pill_key := []
 var _place := []
 ## 上一次是阶段的第几秒
@@ -66,6 +77,22 @@ func _init() -> void:
 	pill.draw.connect(_draw_pill)
 	pill.z_index = 21  # 结束时的暗底（battle.gd 的 ENDING_Z）上面
 	add_child(pill)
+	list_button.name = "List"
+	list_button.pressed.connect(open_players)
+	back_button.name = "Back"
+	back_button.theme_type_variation = &"PrimaryButton"
+	back_button.focus_mode = FOCUS_NONE
+	back_button.text = "ui.versus.back_to_mine"
+	back_button.icon = VersusLook.icon("home")
+	back_button.add_theme_constant_override("icon_max_width", 28)
+	back_button.add_theme_constant_override("h_separation", 8)
+	back_button.add_theme_font_size_override("font_size", 26)
+	back_button.visible = false
+	back_button.pressed.connect(func(): watch(own))
+	rail.pressed.connect(func(i: int): _switch(fight_of(client.view(), i)))
+	for control in [list_button, back_button, rail]:
+		control.z_index = 21
+		add_child(control)
 	damage.name = "Damage"
 	damage.mouse_filter = MOUSE_FILTER_IGNORE
 	damage.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -79,9 +106,14 @@ func _init() -> void:
 
 # ---------- 哪一场、谁在下面 ----------
 
-## 所看的座位自己的那一场是第几场；别人打他的镜像的那一场不算；没有是 -1
+## 第 i 个座位自己的那一场是第几场；别人打他的镜像的那一场不算；没有（出局了）是 -1
+static func fight_of(view: Dictionary, i: int) -> int:
+	return view.fights.find_custom(func(f): return f.a == i or f.b == i and not f.mirror)
+
+
+## 所看的座位的那一场
 static func own_of(view: Dictionary) -> int:
-	return view.fights.find_custom(func(f): return f.a == view.seat or f.b == view.seat and not f.mirror)
+	return fight_of(view, view.seat)
 
 
 ## 第 k 场里上面、下面各是谁：[{seat, mirror, side: 是 a（0）还是 b（1）}, …]。自己（所看的座位）在下面，别人的一场 a 在下面，镜像总在上面
@@ -112,6 +144,7 @@ func sim_of(k: int) -> Dictionary:
 
 func start(battle_: Control) -> void:
 	battle = battle_
+	client.changed.connect(func(): _stale = true)
 	_update(client.view())
 
 
@@ -125,10 +158,24 @@ func watch(k: int) -> void:
 	battle.get_node("battle_manager").show_fight(lineups_of(view, k), sim_of(k))
 
 
+## 点了一场：不是正在看的就切过去
+func _switch(k: int) -> void:
+	if k >= 0 and k != shown:
+		watch(k)
+
+
+## 玩家列表，和备战页的一样；盖在战斗页上，这一阶段结束跟着战斗页收掉
+func open_players() -> PlayerList:
+	var view := client.view()
+	var foe := VersusBuild.foe_of(view)
+	players = PlayerList.open(battle, view, foe[0], foe[1])
+	return players
+
+
 ## 右边那一块要多高（两排卡之间至少留这么多）
 func height() -> float:
 	var rows := ceili(maxi(client.view().fights.size(), 1) / 2.0)
-	return PILL_H + 12 + rows * CHIP[global_var.touch].y + (rows - 1) * GAP
+	return PILL_H + 12 + rows * CHIP[global_var.touch].y + (rows - 1) * GAP + BUTTON_GAP + BUTTON_H
 
 
 func layout(columns: Dictionary, rows: Dictionary, safe: Dictionary) -> void:
@@ -139,7 +186,8 @@ func layout(columns: Dictionary, rows: Dictionary, safe: Dictionary) -> void:
 		box.size = box.get_combined_minimum_size()
 		box.position = Vector2(safe.left + (BoardLayout.TAG_COLUMN + 16) / 2 + 4, rows[k + 1]) - box.size / 2
 		box.position.x = maxf(box.position.x, safe.left + 4)
-	var right: float = columns.right
+	rail.place(size, safe)
+	var right: float = size.x - safe.right - BuildPage.GEAR_STRIP[touch] - 6
 	var chip: Vector2 = CHIP[touch]
 	var top := size.y / 2 - height() / 2
 	pill.size = Vector2(250, PILL_H)
@@ -155,10 +203,27 @@ func layout(columns: Dictionary, rows: Dictionary, safe: Dictionary) -> void:
 		button.position = Vector2(right - per_row * chip.x - (per_row - 1) * GAP + (n % 2) * (chip.x + GAP), top + PILL_H + 12 + (n / 2) * (chip.y + GAP))
 		if touch:
 			# 手机上往外扩到 110：第一排往上（倍速那一条不能点），最后一排往下，中间各占一半的空
-			var last := n / 2 == (count - 1) / 2
+			var last := n / 2 == (count - 1) / 2  # 下面是那一行按钮
 			var up := HitButton.HIT - chip.y if n < 2 else GAP / 2
-			var down := HitButton.HIT - chip.y if last else GAP / 2
+			var down := BUTTON_GAP / 2 if last else GAP / 2
 			button.hit = Rect2(-GAP / 2, -up, chip.x + GAP, chip.y + up + down)
+
+
+	list_button.size = Vector2.ONE * BUTTON_H
+	list_button.position = Vector2(right - BUTTON_H, top + height() - BUTTON_H)
+	back_button.size = Vector2(back_button.get_combined_minimum_size().x + 12, BUTTON_H)
+	back_button.position = list_button.position - Vector2(back_button.size.x + GAP + 4, 0)
+	if touch:  # 往下伸到我方那一排牌为止
+		var down := minf(HitButton.HIT - BUTTON_H - BUTTON_GAP / 2, _cards_top() - list_button.position.y - BUTTON_H)
+		var side := GAP / 2 + 2
+		for button in [list_button, back_button]:
+			var left := side if back_button.visible else HitButton.HIT - BUTTON_H - side
+			button.hit = Rect2(-left, -BUTTON_GAP / 2, left + button.size.x + side, BUTTON_H + BUTTON_GAP / 2 + down)
+
+
+## 我方那一排牌的上边
+func _cards_top() -> float:
+	return _place[1][2] - BoardLayout.card_height(_place[0].scale, GameSettings.compact) / 2
 
 
 ## 演完了：谁扣了多少；返回结果写什么，"" 是照常（自己的一场：胜利、失败、平局）
@@ -200,13 +265,18 @@ func _process(_delta: float) -> void:
 	_paused.visible = view.paused
 	_update(view)
 	_sound(view)
+	if _stale:
+		_stale = false
+		if is_instance_valid(players) and not players.is_queued_for_deletion():
+			var foe := VersusBuild.foe_of(view)
+			players.show_view(view, foe[0], foe[1])
 
 
-## 自己那一场演完的那一刻响一声
+## 自己那一场演完的那一刻，正看着它就响一声
 func _sound(view: Dictionary) -> void:
 	var was := _was
 	_was = view.elapsed
-	if own < 0:
+	if own < 0 or shown != own:
 		return
 	var ends: float = view.fights[own].ends
 	if was >= ends or view.elapsed < ends:
@@ -238,8 +308,8 @@ func _update(view: Dictionary) -> void:
 		_pill_key = line
 		pill.queue_redraw()
 	var ended: Array = view.fights.map(func(f): return view.elapsed >= f.ends)
-	var people: Array = view.seats.map(func(s): return [s.name, s.avatar, s.life])
-	var key := var_to_str([shown, own, view.seat, ended, people])
+	var people: Array = view.seats.map(func(s): return [s.name, s.avatar, s.life, s.level, s.alive])
+	var key := var_to_str([shown, own, view.seat, ended, people, view.order, view.me])
 	if key == _key:
 		return
 	_key = key
@@ -254,8 +324,24 @@ func _update(view: Dictionary) -> void:
 		var sides := sides_of(view, shown)
 		for n in 2:
 			_fill_name(_names[n], view.seats[sides[n].seat], sides[n])
+	back_button.visible = view.me >= 0 and own >= 0 and shown != own
+	_show_rail(view, ended)
 	if _place:
 		layout(_place[0], _place[1], _place[2])
+
+
+## 玩家的一列：被抄的人只看他自己那一场，打他镜像的那一场的胜负不算他的
+func _show_rail(view: Dictionary, ended: Array) -> void:
+	var marks := {"idle": true, "on": sides_of(view, shown).map(func(s): return s.seat) if shown >= 0 else [], "wins": [], "loses": []}
+	for k in view.fights.size():
+		var winner := result_of(view, k) if ended[k] else 3
+		if winner == 3:
+			continue
+		var sides := sides_of(view, k)
+		for n in 2:
+			if not sides[n].mirror:
+				marks["wins" if winner == n + 1 else "loses"].append(sides[n].seat)
+	rail.show_rail(view, marks)
 
 
 func _fill_name(box: VBoxContainer, info: Dictionary, side: Dictionary) -> void:
@@ -268,9 +354,12 @@ func _fill_name(box: VBoxContainer, info: Dictionary, side: Dictionary) -> void:
 	var who := VersusLook.who(info.name, side.seat, 20, NAME_W, side.mirror)
 	who.size_flags_horizontal = SIZE_SHRINK_CENTER
 	box.add_child(who)
-	var life := VersusLook.life_label(info.life, 26)
-	life.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(life)
+	var line := VersusLook.row(8)
+	line.name = "Line"
+	line.size_flags_horizontal = SIZE_SHRINK_CENTER
+	line.add_child(VersusLook.level_mark(info.level, 42))
+	line.add_child(VersusLook.life_label(info.life, 26))
+	box.add_child(line)
 
 
 ## 一场的一块：上面那一方 对 下面那一方
@@ -294,9 +383,7 @@ func _chip(view: Dictionary, k: int, ended: bool) -> VersusButton:
 			box.shadow_color = Color(1, 0.78, 0.43, 0.5)
 			box.shadow_size = 12
 		button.add_theme_stylebox_override(state, box)
-	button.pressed.connect(func():
-		if k != shown:
-			watch(k))
+	button.pressed.connect(_switch.bind(k))
 	var line := VersusLook.row(8)
 	line.alignment = BoxContainer.ALIGNMENT_CENTER
 	line.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -316,10 +403,7 @@ func _chip(view: Dictionary, k: int, ended: bool) -> VersusButton:
 			var mark := Control.new()
 			mark.name = "Won"
 			mark.mouse_filter = MOUSE_FILTER_IGNORE
-			mark.draw.connect(func():
-				mark.draw_circle(Vector2.ZERO, 16, UiStyle.GOLD, true, -1, true)
-				mark.draw_circle(Vector2.ZERO, 14, Color("7a3a08"), true, -1, true)
-				UiDraw.centered(mark, UiStyle.SERIF_HEAVY, tr("ui.versus.won"), Vector2.ZERO, 17, Color("ffe08a")))
+			mark.draw.connect(func(): VersusLook.draw_won(mark, Vector2.ZERO, 16))
 			mark.position = Vector2(SMALL[touch] * (0.1 if n == 0 else 0.9), 0)
 			face.add_child(mark)
 	return button

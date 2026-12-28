@@ -193,7 +193,8 @@ func update(view: Dictionary, seconds: float) -> void:
 		if price != _price or poor != bid_button.disabled:
 			_price = price
 			bid_button.disabled = poor
-			_bid_row.modulate = Color(0.7, 0.7, 0.75, 0.6) if poor else Color.WHITE
+			bid_button.material = VersusFace.gray() if poor else null  # 整个是灰的，不是主题里暗金色的
+			_bid_row.modulate = Color(0.7, 0.7, 0.7, 0.85) if poor else Color.WHITE
 			_bid_price.custom_minimum_size.x = Coin.amount_width(20, str(price), 44)
 			_bid_price.queue_redraw()
 

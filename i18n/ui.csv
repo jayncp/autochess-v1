@@ -465,6 +465,8 @@ ui.versus.add_bot,加人机
 ui.versus.to_bot,换成人机
 ui.versus.sit,坐下
 ui.versus.rank,第 %d 名
+ui.versus.out_rank,第 %d 回合出局 · 第 %d 名
+ui.versus.back_to_mine,回到自己
 ui.versus.watchers,观战
 ui.versus.go_watch,去观战
 ui.versus.start,开始

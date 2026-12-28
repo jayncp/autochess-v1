@@ -3,7 +3,7 @@ extends "res://tests/versus_page_harness.gd"
 ## 备战页 vs_build_*、观战 vs_watch_*、房间管理 vs_host_panel*、连接的提示 vs_net_*、拍卖 vs_auction_*、战斗、出局、名次表 vs_battle_*。
 ## 人、牌、数摆成样稿的那一局（_deal）。没有样稿的：暂停 vs_paused、等房主时转的圈 vs_waiting、有存档时创建房间的确认 vs_lobby_create_over、
 ## 出了价在等 vs_auction_wait、别人的一场打完了 vs_battle_other_done、观战的看拍卖 vs_auction_watch、接管和等房主同意 vs_watch_claim*、
-## 名次表在别人眼里 vs_battle_rank_guest。
+## 观战时收起商店 vs_watch_collapsed、名次表在别人眼里 vs_battle_rank_guest。
 
 
 func _shot(name: String) -> void:
@@ -88,8 +88,16 @@ func build(manager_: Node) -> void:
 	list.open_detail(1)
 	await _shot("build_list_open_many")
 	list.free()
+	page.open_foe()
+	await _shot("build_foe_open")
+	page.detail.free()
+	page.open_detail(7)
+	await _shot("build_out_open")
+	page.detail.free()
 	page.set_collapsed(true)
 	await _shot("build_collapsed")
+	if global_var.touch:
+		await runner.safe_shot(page, "vs_build_collapsed_safe")
 	page.set_collapsed(false)
 	run.seats[0].ready = true
 	session.host._dirty = true
@@ -122,8 +130,8 @@ func build(manager_: Node) -> void:
 	await _tick(17, 1.0)
 	await _shot("build_mirror")
 	page.open_foe()
-	await _shot("build_list_open_mirror")
-	page.players.free()
+	await _shot("build_foe_open_mirror")
+	page.detail.free()
 	# 选天赋
 	_deal(7)
 	run.seats[0].state.talents.resize(1)
@@ -175,6 +183,7 @@ func others(manager_: Node) -> void:
 	await _shot("net_host")
 	lost.free()
 	# 观战：出局的青柠看阿橘
+	page.visible = false  # 下面几张是盖在上面的另一页
 	guests[5].client.ask("watch", [1])
 	await _tick(0.1)
 	var watch: VersusBuild = load("res://scenes/versus/build.tscn").instantiate()
@@ -193,6 +202,8 @@ func others(manager_: Node) -> void:
 	watch.column.claim_button.pressed.emit()
 	await _tick(0.1)
 	await _shot("watch_claim_wait")
+	watch.set_collapsed(true)
+	await _shot("watch_collapsed")
 	watch.free()
 	await _leave()
 	# 继续上次的房间：存着样稿那一局

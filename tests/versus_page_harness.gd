@@ -141,6 +141,7 @@ func _deal(turn := 9, mirror := false) -> void:
 		seat.streak = info[6]
 		seat.alive = info[2] > 0
 		seat.rank = 0 if seat.alive else 8
+		seat.out_turn = 0 if seat.alive else turn - 1
 		seat.lineup = state.lineup()
 		if not seat.alive:
 			state.give_back()

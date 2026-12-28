@@ -746,6 +746,36 @@ func _test_auction_bots() -> void:
 	_same([bot.pick_bid([card]), bot.pick_bid([card.merged({"price": 4}, true)])], [[0, 3], []], "人机出到卡价为止")
 	_same(bot.pick_bid([card.merged({"open": false}, true)]), [], "定下来的不出")
 	_same(bot.pick_bid([{"card": "lionheart", "price": 0, "open": true}]), [], "没有角色能带的装备用不上")
+	# 装备：都带着的时候，比最低星的那件高才用得上；拿到之后换下它、卖掉它，不来回换
+	run = _raw(0)
+	_jump(run, 6)
+	var wearer := run.seats[0].state
+	_units(run, 0, wearer.slots())
+	var by_star := func(star: int) -> String: return CardDB.ids("equipment").filter(func(id): return CardDB.card(id).star == star and not RunBot._grows(id))[0]
+	for k in wearer.slots():
+		wearer.lineup_slots[k] = RunState.new_item(["tiger", "soldier", "fairy", "pixie", "dryad", "sludge", "butterfly"][k])  # 各不一样，不会合成
+		wearer.lineup_slots[k].equip = RunState.new_item(by_star.call(1 if k == 1 else 2))
+	bot = RunBot.new(wearer)
+	_same([1, 2, 3].map(func(star): return bot.useful(by_star.call(star))), [false, true, true], "比场上最低星的那件高才出价")
+	_same(bot.pick_bid([{"card": by_star.call(3), "price": 3, "open": true}]), [0, 3] if wearer.gold >= 3 else [], "装备也出到卡价")
+	wearer.gain(by_star.call(3))
+	wearer.gold = 0
+	wearer.shop = wearer.shop.map(func(_id): return "")
+	var steps := []
+	bot.on_step = func(label: String, _out): steps.append(label.split(" ")[0])
+	bot.begin(true)
+	while bot.next() and steps.size() < 30:
+		pass
+	_same(steps, ["装上", "卖"], "换上、卖掉换下来的，就这两步")
+	_same([RunState.equip_id(wearer.lineup_slots[1]), wearer.hand, bot.useful(by_star.call(3))], [by_star.call(3), [], true], "换在带着最低星装备的角色身上")
+	# 冒险的打法不换
+	wearer.lineup_slots[1].equip = RunState.new_item(by_star.call(1))
+	wearer.gain(by_star.call(3))
+	steps = []
+	bot.begin()
+	while bot.next() and steps.size() < 30:
+		pass
+	_check(not "装上" in steps and wearer.hand.size() == 1, "冒险的机器人照旧留在手牌里 %s" % [steps])
 	# 拍卖拿到的好牌：场上满了时换下最弱的，不当多余的卖掉
 	run = _raw(0)
 	_jump(run, 6)

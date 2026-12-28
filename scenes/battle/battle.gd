@@ -154,7 +154,10 @@ func _layout() -> void:
 	compact = GameSettings.compact
 	var fit := (size.y - 2 * EDGE - _band_height()) / 2 / BoardLayout.card_height(1, compact)
 	var names := 16.0 if _head else 0.0  # 多人的头像比旗帜宽
-	_columns = BoardLayout.columns(safe.left + BoardLayout.TAG_COLUMN + names, size.x - safe.right - RIGHT_MARGIN - GameMenu.GEAR_SIZE - 10,
+	var strip := RIGHT_MARGIN + GameMenu.GEAR_SIZE + 10
+	if _head:  # 齿轮下面是玩家的一列
+		strip = maxf(strip, BuildPage.GEAR_STRIP[global_var.touch])
+	_columns = BoardLayout.columns(safe.left + BoardLayout.TAG_COLUMN + names, size.x - safe.right - strip,
 		minf(MAX_SCALE, fit))
 	card_scale = _columns.scale
 	var height := BoardLayout.card_height(card_scale, compact)

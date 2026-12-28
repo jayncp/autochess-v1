@@ -2,7 +2,7 @@ class_name VersusBuild
 extends BuildPage
 ## 多人的备战页面（docs/design/ui.md 6.12，样稿 mockups/versus/build_*、watch_*）：三条横带、商店、拖放这些在 BuildPage，
 ## 这里是多人自己的：右下一列（VersusColumn：这一回合的对手、玩家列表、倒计时、准备；观战时是切换看谁），左下角的牌子（VersusPlaque），
-## 收起商店后的对方一排（VersusStrip），玩家列表（PlayerList），选天赋的层（带着倒计时），拍卖（AuctionLayer），暂停的牌子。
+## 收起商店后的对方一排（VersusStrip），齿轮下面的玩家的一列（VersusRail，点一格是他的细看），玩家列表（PlayerList），选天赋的层（带着倒计时），拍卖（AuctionLayer），暂停的牌子。
 ## 只认 VersusClient：别人的信息、倒计时、牌库还剩几张都从 client.view()、seconds() 读，自己的状态是 client.state。
 ##
 ## 操作（act）走 client.act：
@@ -32,7 +32,10 @@ var column := VersusColumn.new()
 var foe_strip := VersusStrip.new()
 var talent_layer: TalentLayer
 var players: PlayerList
-var own_detail: PlayerDetail
+## 从这一页直接打开的细看（点对手、玩家的一列、左下角自己的牌子）
+var detail: PlayerDetail
+## 齿轮下面的玩家的一列
+var rail := VersusRail.new()
 ## 选天赋的层上的倒计时（页面的那个被压暗了）
 var _layer_timer: VersusTimer
 ## 上次画的状态对象
@@ -70,6 +73,10 @@ func busy() -> bool:
 	return view.phase != VersusRun.BUILD or view.paused or _waits.values().any(func(w): return w.op != "ready")
 
 
+func _strip_taken() -> bool:
+	return true
+
+
 func _strip_room() -> float:
 	return VersusStrip.TOP_ROOM
 
@@ -87,8 +94,10 @@ func _ready() -> void:
 	column.main_button.pressed.connect(_on_main_pressed)
 	column.watch.connect(func(i: int): client.ask("watch", [i]))
 	column.claim.connect(_on_claim)
-	plaque.pressed.connect(open_self)
+	plaque.pressed.connect(func(): open_detail(view.seat))
+	rail.pressed.connect(open_detail)
 	_build()
+	add_child(rail)
 	add_child(auction)
 	_build_paused()
 	_frame.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -136,18 +145,23 @@ func open_players() -> PlayerList:
 	return players
 
 
-## 这一回合的对手的细看（开在玩家列表上）
+## 这一回合的对手的细看
 func open_foe() -> void:
 	var foe: int = foe_of(view)[0]
 	if foe >= 0:
-		open_players().open_detail(foe)
+		open_detail(foe)
 
 
-## 所看的这个座位自己的细看（点左下角的牌子）：天赋和说明在里面
-func open_self() -> PlayerDetail:
+## 第 i 个座位的细看：只有这一层，关掉就回到备战页
+func open_detail(i: int) -> PlayerDetail:
 	var foe := foe_of(view)
-	own_detail = PlayerDetail.open(self, view, view.seat, foe[0], foe[1])
-	return own_detail
+	detail = PlayerDetail.open(self, view, i, foe[0], foe[1])
+	return detail
+
+
+func set_dragging(on: bool) -> void:
+	super(on)
+	rail.set_passive(on)
 
 
 # ---------- 操作 ----------
@@ -340,7 +354,7 @@ func refresh(events: Array = []) -> void:
 	_fly_extras(events)
 
 
-## 别人的、和阶段有关的：对手、玩家列表、牌子、牌库还剩几张、主按钮。都是没变就不重建
+## 别人的、和阶段有关的：对手、玩家的一列、玩家列表、牌子、牌库还剩几张、主按钮。都是没变就不重建
 func _show_others() -> void:
 	var foe := foe_of(view)
 	var info: Dictionary = view.seats[foe[0]] if foe[0] >= 0 else {}
@@ -354,9 +368,10 @@ func _show_others() -> void:
 	column.show_view(view, foe[0], foe[1], state.waiting(), asked[0] if asked else -1)
 	if column.watching != was:
 		column.relayout()
+	rail.show_rail(view, {"foe": -1 if readonly() else foe[0], "mirror": foe[1]})
 	foe_strip.show_foe(foe[0], info, foe[1], view.frozen)
 	board.show_stock()
-	for panel in [players, own_detail]:
+	for panel in [players, detail]:
 		if is_instance_valid(panel) and not panel.is_queued_for_deletion():
 			panel.show_view(view, foe[0], foe[1])
 	_paused.visible = view.paused
@@ -393,6 +408,8 @@ func _set_fold(on: bool) -> void:
 
 func _layout() -> void:
 	column.hide_foe = shop_frame.collapsed and GameSettings.collapsed_view == "foe"
+	rail.place(size, SafeArea.margins(get_viewport()))
+	column.clear = rail.bottom(view.seats.size()) if view else 0.0
 	super()
 	if is_node_ready() and view:
 		_show_others()

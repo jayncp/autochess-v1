@@ -20,6 +20,7 @@ extends RefCounted
 ## 再运营（build）；选对手按 pick_mode：weak 一直选弱的，
 ## strong 打得过（开战前先算一遍）就选强的。不重来：平了、输了都是"继续"。
 ## 多人：和真人走同一个入口（entry：VersusRun.act）。先把手牌里的角色上场、换下比它弱的（FIELD，拍卖拿到的），再同上运营；
+## 手牌里的装备没有空着的角色能带时，换到带着最低星装备的角色身上，换下来的那件卖掉；
 ## 拍卖（pick_bid）：用得上的牌（useful）出到它的卡价为止，别的不出。
 
 ## 刷新时手里至少要有这么多金币
@@ -49,6 +50,10 @@ var _stage := Stage.DONE
 ## 这一段看到第几张手牌、第几格商店
 var _at := 0
 var _rolls := 0
+## 多人的打法（begin 的 field）
+var _versus := false
+## 刚换下来、下一步要卖掉的装备；没有是 ""
+var _spare := ""
 
 
 func _init(run_state: RunState, step := Callable()) -> void:
@@ -95,9 +100,11 @@ func build() -> void:
 		pass
 
 
-## 从头开始备战；field 为真时先把手牌里的好角色换上场（多人）
+## 从头开始备战；field 为真是多人的打法：先把手牌里的好角色换上场，装备能换下更低星的
 func begin(field := false) -> void:
 	_rolls = 0
+	_versus = field
+	_spare = ""
 	_enter(Stage.FIELD if field else Stage.RESOLVE)
 
 
@@ -119,6 +126,8 @@ func _enter(stage: Stage) -> void:
 func _step() -> bool:
 	match _stage:
 		Stage.FIELD, Stage.TIDY:
+			if _spare:
+				return _sell_spare()
 			if _at < 0:
 				_enter(Stage.RESOLVE if _stage == Stage.FIELD else Stage.LAST)
 				return false
@@ -188,10 +197,11 @@ func pick_bid(cards: Array) -> Array:
 	return best
 
 
-## 阵容里用得上这张牌：角色是场上有空位、已有一两张（凑合成）、或者比场上最弱的强；装备是有角色没带装备
+## 阵容里用得上这张牌：角色是场上有空位、已有一两张（凑合成）、或者比场上最弱的强；装备是有角色没带装备，
+## 或者比场上带着的最低星的那件高（只有多人的拍卖问它）
 func useful(id: String) -> bool:
 	if CardDB.card(id).type == "equipment":
-		return bare_unit() >= 0
+		return bare_unit() >= 0 or worse_equipped(id) >= 0
 	var weakest := weakest_unit()
 	return state.first_empty_slot() >= 0 or state.owned(id) in [1, 2] or weakest >= 0 and _power(id) > _power(state.lineup_slots[weakest].card)
 
@@ -315,6 +325,18 @@ func bare_unit() -> int:
 	return -1
 
 
+## 带着最低星装备的角色（一样的取前面的），那件比装备 id 低星才算；没有是 -1
+func worse_equipped(id: String) -> int:
+	var found := -1
+	var lowest: int = CardDB.card(id).star
+	for i in state.slots():
+		var worn := RunState.equip_id(state.lineup_slots[i])
+		if worn and CardDB.card(worn).star < lowest:
+			found = i
+			lowest = CardDB.card(worn).star
+	return found
+
+
 ## 成长装备给谁：场上还没带着成长的角色里，没有特殊技能的（按角色和现在的装备合并之后算）优先，一样的没带装备的优先，
 ## 再一样的取前面的；没有是 -1
 func grow_host() -> int:
@@ -340,17 +362,30 @@ static func _grows(id: String) -> bool:
 	return specials is Dictionary and specials.has(CardDB.GROW)
 
 
-## 手牌第 i 张：角色能上场的上场，多出来的单张卖掉（只留凑合成的）；装备装到没带装备的角色身上（成长装备见 grow_host）
+## 手牌第 i 张：角色能上场的上场，多出来的单张卖掉（只留凑合成的）；装备装到没带装备的角色身上（成长装备见 grow_host）；
+## 多人里没有空着的角色时换下更低星的那件（worse_equipped），下一步卖掉它。每换一次场上的星级只升不降，不会来回换
 func _tidy_card(i: int) -> bool:
 	var item: Dictionary = state.hand[i]
 	if not CardDB.has(item.get("card", "")):
 		return false
 	if CardDB.card(item.card).type == "equipment":
 		var host := grow_host() if _grows(item.card) else bare_unit()
+		if host < 0 and _versus and not _grows(item.card):
+			host = worse_equipped(item.card)
+			if host >= 0:
+				_spare = RunState.equip_id(state.lineup_slots[host])
 		return host >= 0 and _do("装上 %s" % CardDB.card_name(item.card), _op("drop", [[RunState.HAND, i], [RunState.LINEUP, host]]))
 	if state.first_empty_slot() >= 0:
 		return _do("上场 %s" % CardDB.card_name(item.card), _op("drop", [[RunState.HAND, i], [RunState.LINEUP, state.first_empty_slot()]]))
 	return state.owned(item.card) == 1 and _do("卖 %s" % CardDB.card_name(item.card), _op("sell", [[RunState.HAND, i]]))
+
+
+## 卖掉刚换下来的那件装备（在手牌里）
+func _sell_spare() -> bool:
+	var id := _spare
+	_spare = ""
+	var i := state.hand.rfind_custom(func(item): return item.get("card", "") == id)
+	return i >= 0 and _do("卖 %s" % CardDB.card_name(id), _op("sell", [[RunState.HAND, i]]))
 
 
 ## 告诉 on_step，返回做成了没有

@@ -45,6 +45,8 @@ var watching := false
 var main := ""
 ## 收起商店、下面有对方一排时不画对手
 var hide_foe := false
+## 上面玩家的一列到页面的哪里为止：手牌那一排很高时，最上面的东西、点击范围不伸上去
+var clear := 0.0
 var _key := ""
 var _area := [Vector2.ZERO, 0.0, 0.0, 0.0, false]
 
@@ -118,12 +120,14 @@ func _layout_play(width: float, hand_h: float, above: float, touch: bool) -> voi
 		var up := gap if foe.visible else HitButton.HIT - icon
 		button.hit = Rect2(-side, -up, icon + 2 * side, icon + up + gap / 2)
 	main_button.hit = Rect2(0, -gap / 2, width, READY_H[touch] + gap / 2)
-	foe.hit = Rect2(0, -minf(maxf(0, above - 2) + foe.position.y, 20), width, foe_h + minf(maxf(0, above - 2) + foe.position.y, 20))
+	var up := clampf(minf(maxf(0, above - 2) + foe.position.y, position.y + foe.position.y - clear), 0, 20)
+	foe.hit = Rect2(0, -up, width, foe_h + up)
 
 
 func _layout_watch(width: float, hand_h: float, touch: bool) -> void:
 	var gap: float = GAP[touch]
-	watch_bar.position = Vector2.ZERO
+	var start := maxf(0, clear - position.y)
+	watch_bar.position = Vector2(0, start)
 	watch_bar.size = Vector2(width, BAR_H)
 	var timer_h: float = WATCH_TIMER_H[touch]
 	timer.position = Vector2(0, hand_h - timer_h)
@@ -138,7 +142,7 @@ func _layout_watch(width: float, hand_h: float, touch: bool) -> void:
 			claim_button.hit = Rect2(-gap / 2, -gap / 2, claim_w + gap, timer_h + gap / 2 + maxf(0, HitButton.HIT - timer_h - gap / 2))
 	var rows := ceili(cells.size() / 4.0)
 	# 头像的格子把中间占满：手机上越大越好点；PC 上不比 74 高
-	var room := hand_h - timer_h - BAR_H - 2 * gap
+	var room := hand_h - start - timer_h - BAR_H - 2 * gap
 	var cell_h := room / maxf(1, rows) if touch else minf(74, room / maxf(1, rows))
 	var top := hand_h - timer_h - gap - cell_h * rows
 	if not touch:
