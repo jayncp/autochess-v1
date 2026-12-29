@@ -1,7 +1,8 @@
 class_name PlayerDetail
 extends Modal
-## 多人里一个人的细看（样稿 mockups/versus/build_list_open*）：玩家列表里点一行、点这一回合的对手、点左下角自己的牌子打开。
-## 上面一行是头像圈、名字、生命、等级、金币、手牌、连胜连败、状态；中间是他场上的牌（完整的卡，带着加成，点一张是这张牌的细看）；
+## 多人里一个人的细看（样稿 mockups/versus/build_list_open*）：玩家列表里点一行、备战页上点玩家的一列的一格、
+## 点这一回合的对手、点左下角自己的牌子打开。
+## 上面一行是头像圈、名字、生命、等级、金币、手牌、连胜连败、状态（出局的写第几回合出局、第几名）；中间是他场上的牌（完整的卡，带着加成，点一张是这张牌的细看）；
 ## 下面是天赋和说明，两列，多了上下滚。边是座位的颜色，打他的镜像时是紫的。开着的时候跟着变（show_view）。
 
 const MAX_WIDTH := {false: 1800.0, true: 2000.0}
@@ -67,6 +68,11 @@ func show_view(view: Dictionary, foe: int, mirror_: bool) -> void:
 	head.add_child(VersusLook.streak_mark(info.streak, 22))
 	for state in VersusLook.states_of(info):
 		head.add_child(VersusLook.state_mark(state, 44))
+	if not info.alive:
+		var out := UiLabel.make(tr("ui.versus.out_rank") % [info.out_turn, info.rank], UiStyle.SERIF_HEAVY, 26, Color("c9cfe4"))
+		out.name = "OutNote"
+		out.size_flags_vertical = SIZE_SHRINK_CENTER
+		head.add_child(out)
 	column.add_child(head)
 	# 牌：七张并排放得下，矮的屏幕上再缩小
 	var talents: Array = info.talents

@@ -141,9 +141,11 @@ func _deal(turn := 9, mirror := false) -> void:
 		seat.streak = info[6]
 		seat.alive = info[2] > 0
 		seat.rank = 0 if seat.alive else 8
+		seat.out_turn = 0 if seat.alive else turn - 1
 		seat.lineup = state.lineup()
 		if not seat.alive:
 			state.give_back()
+	_deal_results(run, turn)
 	run.history[-1] = {"pairs": [[2, 5], [3, 4], [1, 6]], "mirror": [0, 1]} if mirror else {"pairs": [[0, 1], [2, 5], [3, 4]], "mirror": [6, 0]}
 	run._start_build()
 	var wrong := VersusCommon.count_problem(run)
@@ -152,6 +154,20 @@ func _deal(turn := 9, mirror := false) -> void:
 	for seat in run.seats:
 		seat.bot_at = INF
 	session.host._dirty = true
+
+
+## 每个座位打过的回合：八个人两两轮着打；自己赢、输、平都有，第 6 回合打的是镜像
+func _deal_results(run: VersusRun, turn: int) -> void:
+	var mine := ["win", "loss", "draw", "win", "win", "loss", "win", "win"]
+	for seat in run.seats:
+		seat.results = []
+		for t in range(1, turn):
+			var foe := seat.index ^ ((t - 1) % 7 + 1)
+			var first := mini(seat.index, foe)
+			var result: String = mine[(t - 1 + first) % mine.size()]
+			if seat.index != first:
+				result = {"win": "loss", "loss": "win", "draw": "draw"}[result]
+			seat.results.append({"turn": t, "foe": foe, "mirror": seat.index == 0 and t == 6, "result": result})
 
 
 ## 备战页（现在的页面）

@@ -16,8 +16,8 @@ const SEAT := {false: 33.0, true: 38.0}
 const MARK := {false: 20.0, true: 22.0}
 const PAD := Vector2(6, 12)
 const GAP := 9.0
-## 小标签的底色：天赋是彩色的（画成一条渐变），事件青色，最终对手和收尾红色
-const TAG_COLORS := {"event": Color("4fd1c5"), "elite": Color("ff8a72"), "final": Color("ff8a72"), "finale": Color("ff8a72")}
+## 小标签的底色：天赋是彩色的（画成一条渐变），事件青色，多人的拍卖紫色，最终对手和收尾红色
+const TAG_COLORS := {"event": Color("4fd1c5"), "auction": Color("c79bff"), "elite": Color("ff8a72"), "final": Color("ff8a72"), "finale": Color("ff8a72")}
 const PRISM: Array[Color] = [Color("ff9ad8"), Color("ffd56e"), Color("8af5c6"), Color("7ab8ff")]
 ## 只剩 1 点生命时心跳的周期
 const BEAT := 1.1

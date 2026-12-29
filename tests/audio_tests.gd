@@ -116,6 +116,9 @@ func _test_battle() -> void:
 	_same([SoundRules.beat("rally"), SoundRules.beat("rally", 2), SoundRules.beat("support", 9), SoundRules.beat("annihilate"), SoundRules.beat("annihilate", 1)],
 		[["rally", 0], ["rally", 4], ["support", 12], ["corrode", -3], ["corrode", -1]], "一拍")
 	_same([SoundRules.result(2), SoundRules.result(1), SoundRules.result(3)], [["victory", 0.0], ["defeat", 0.0], ["defeat", -3.0]], "胜负")
+	# 倒计时：前四下原样，最后一下升 5 个半音、加 2 dB
+	_same([5, 4, 3, 2, 1].map(SoundRules.countdown),
+		[["countdown", 0, 0.0], ["countdown", 0, 0.0], ["countdown", 0, 0.0], ["countdown", 0, 0.0], ["countdown", 5, 2.0]], "倒计时")
 	# 回放时会放的每个 id 都在表里
 	for skill in CardDB.BASE_SKILLS:
 		if not Audio.PEAKS.has(SoundRules.beat(skill)[0]):

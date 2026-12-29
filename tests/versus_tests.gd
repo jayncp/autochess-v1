@@ -18,7 +18,7 @@ func _init() -> void:
 
 func run() -> Array[String]:
 	for test in [_test_data, _test_pairings, _test_pick, _test_seats, _test_phases, _test_steps_of_time, _test_freeze, _test_ready, _test_rest,
-			_test_pace, _test_pace_ready, _test_pace_freeze, _test_pace_people, _test_owed, _test_settle, _test_streaks, _test_out, _test_ranks, _test_mirror, _test_auction_bids, _test_auction_time, _test_auction_award,
+			_test_pace, _test_pace_ready, _test_pace_freeze, _test_pace_people, _test_owed, _test_settle, _test_streaks, _test_out, _test_ranks, _test_mirror, _test_results, _test_auction_bids, _test_auction_time, _test_auction_award,
 			_test_auction_draw, _test_auction_bots, _test_ops, _test_people, _test_pause_finish, _test_save, _test_view, _test_view_spectator, _test_full_games]:
 		_groups += 1
 		length = 10.0
@@ -600,6 +600,57 @@ func _test_mirror() -> void:
 	_same([run.fights[3].lineups[1][0][2].map(func(t): return t.source), run.fights[3].result], [["t139"], "loss"], "镜像带着天赋的加成，同样的牌打不过")
 	_same(run.fights[3].lineups[1], run.fights[0].lineups[0], "和他自己上场的一样")
 	_same([settled[0].result, settled[0].gold, settled[1].result, settled[1].loss], ["win", 1, "draw", 4], "打镜像的照常算输赢，被抄的只算自己的那一场")
+	_same(run.seats[0].results[0], {"turn": 2, "foe": 1, "mirror": true, "result": "win"}, "历史：打镜像的记的是被抄的人、mirror")
+	_same(run.seats[1].results[0], {"turn": 2, "foe": 2, "mirror": false, "result": "draw"}, "历史：被抄的人记自己的那一场")
+
+
+## 每个座位打过的回合（results）：人机打完一局，逐回合对得上配对和结算；经过 JSON 存读一样；以前存的没有这一项，读成空的；只给看的那个座位的
+func _test_results() -> void:
+	var run := VersusRun.new(RunConfig.for_versus(11, 8), Versus.fake_seconds)
+	var log := run.begin()
+	run.advance(0)
+	var expected := range(8).map(func(_i): return [])
+	var pairing := {}
+	var turn := 0
+	var mirrors := 0
+	var checked := false
+	while run.phase != VersusRun.OVER and run.turn < 60:
+		log.append_array(Versus.step(run))
+		for e in log:
+			match e.type:
+				"round":
+					turn = e.turn
+				"pairing":
+					pairing = e
+				"settle":
+					var foe := -1
+					var mirror: bool = pairing.mirror != [] and pairing.mirror[0] == e.seat
+					if mirror:
+						foe = pairing.mirror[1]
+						mirrors += 1
+					for pair in pairing.pairs:
+						if e.seat in pair and not mirror:
+							foe = pair[1] if pair[0] == e.seat else pair[0]
+					expected[e.seat].append({"turn": turn, "foe": foe, "mirror": mirror, "result": e.result})
+		log = []
+		if run.turn == 7 and not checked:
+			checked = true
+			_same(run.seats.map(func(s): return s.results), expected, "几回合之后的历史")
+			_same(run.seats[0].results.size(), 6, "六个回合")
+			var data := _json_data(run)
+			var copy := VersusRun.from_dict(data, Versus.fake_seconds)
+			_same(copy.seats.map(func(s): return s.results), expected, "存读之后历史一样")
+			for seat in data.seats:
+				seat.erase("results")
+			_same(VersusRun.from_dict(data, Versus.fake_seconds).seats.map(func(s): return s.results), range(8).map(func(_i): return []), "以前存的没有历史，读成空的")
+			_same([run.view_for("", 3).results, run.view_for("", 5).results], [expected[3], expected[5]], "只给看的那个座位的")
+			_check(run.view_for("", 3).seats.all(func(s): return not s.has("results")), "座位那一栏没有历史")
+	_same(run.seats.map(func(s): return s.results), expected, "打完一局的历史")
+	_check(checked and mirrors > 0, "这一局有镜像")
+
+
+func _json_data(run: VersusRun) -> Dictionary:
+	return JSON.parse_string(JSON.stringify(run.snapshot))
 
 
 # ---- 拍卖 ----
@@ -724,28 +775,85 @@ func _test_auction_bots() -> void:
 	run.advance(0)
 	_pass(run, 1.99)
 	_check(run.auction.cards.all(func(c): return c.leader < 0), "前 2 秒人机不出价")
+	var bidders := {}
+	run.on_op = func(seat: int, op: String, _args, _events, _auto): if op == "bid": bidders[seat] = true
 	_pass(run, 4.02)
-	_same(range(1, 8).filter(func(i): return run.auction.leading(i) < 0), [], "6 秒之内场上空着的人机各领先一张")
-	# 真人抢一张：价没到卡价时，被顶掉的人机去拿没人领先的那张
+	_same(bidders.size(), 7, "6 秒之内场上空着的人机都出过价")
+	run.on_op = Callable()
+	# 真人抢一张，价抢到卡价：被顶掉的人机去拿别的
 	for seat in run.seats:
 		seat.state.gold = 10
-	var target := run.auction.leading(1)
-	run.act(0, "bid", [target, 1])
+	var target: int = range(8).filter(func(i): return run.auction.cards[i].leader > 0)[0]
+	var beaten: int = run.auction.cards[target].leader
+	var star: int = CardDB.card(run.auction.cards[target].card).star
+	run.auction.cards[target].price = star - 1
+	run.act(0, "bid", [target, star])
 	run.leave(0)
-	_same([run.auction.leading(0), run.auction.leading(1)], [target, -1], "被顶掉的人机不马上出")
+	_same([run.auction.leading(0), run.auction.leading(beaten)], [target, -1], "被顶掉的人机不马上出")
 	_pass(run, 0.98)
-	_same(run.auction.leading(1), -1, "不到 1 秒还没出")
-	_same(run.auction.ends(), 20.0, "还有一个没领先：不提前结束")
+	_same(run.auction.leading(beaten), -1, "不到 1 秒还没出")
+	var auction := run.auction
 	_pass(run, 1.04)
-	_check(run.auction == null or run.auction.leading(1) >= 0, "2 秒之内换一张没人要的")
-	_same(run.phase, VersusRun.RESULT, "所有活着的座位都领先着一张：马上结束")
-	_check(run.time < 9, "提前结束的时刻 %s" % run.time)
+	_check(auction.leading(beaten) >= 0 or auction.next_price(target) > star, "2 秒之内换一张")
+	var settled := 0.0
+	while run.phase == VersusRun.AUCTION and run.time < 60:
+		settled = run.time
+		_pass(run, 0.1)
+	_same([run.phase, auction.leading(0), range(8).filter(func(i): return auction.leading(i) < 0)], [VersusRun.RESULT, target, []], "人机抢完，每人一张")
+	_check(auction.cards.all(func(c): return c.price <= CardDB.card(c.card).star), "人机都没出过卡价")
+	_check(settled < 20.0, "都领先着一张就马上结束，不等到点：%s" % settled)
 	run = _auction()
 	var bot := RunBot.new(run.seats[1].state)
 	var card := {"card": run.auction.cards[0].card, "price": 3, "open": true}
 	_same([bot.pick_bid([card]), bot.pick_bid([card.merged({"price": 4}, true)])], [[0, 3], []], "人机出到卡价为止")
 	_same(bot.pick_bid([card.merged({"open": false}, true)]), [], "定下来的不出")
+	# 先抢自己最想要的，不看便宜：由 taste 定，同一个 taste 两次一样；超过卡价换下一张；同一种牌取便宜的；能凑合成的优先
+	var threes: Array = CardDB.ids("character").filter(func(id): return CardDB.card(id).star == 3 and bot.state.owned(id) == 0).slice(0, 4)
+	var shown := threes.map(func(id): return {"card": id, "price": 1, "open": true})
+	bot.state.gold = 10
+	var firsts := range(20).map(func(taste): return bot.pick_bid(shown, taste)[0])
+	_same(firsts, range(20).map(func(taste): return bot.pick_bid(shown, taste)[0]), "想要哪张是定的")
+	_check(range(4).all(func(i): return i in firsts), "人机想要的不一样 %s" % [firsts])
+	shown[firsts[0]].price = 3
+	_same(bot.pick_bid(shown, 0), [firsts[0], 3], "贵了也先抢最想要的")
+	shown[firsts[0]].price = 4
+	_check(bot.pick_bid(shown, 0)[0] != firsts[0], "超过卡价换下一张")
+	_same(bot.pick_bid([shown[firsts[0]].merged({"price": 2}, true), shown[firsts[0]].merged({"price": 1}, true)], 0), [1, 1], "同一种牌取便宜的")
+	var other: int = (firsts[0] + 1) % 4
+	bot.state.gain(threes[other])
+	shown[firsts[0]].price = 0
+	_check(range(20).all(func(taste): return bot.pick_bid(shown, taste)[0] == other), "能凑合成的优先")
 	_same(bot.pick_bid([{"card": "lionheart", "price": 0, "open": true}]), [], "没有角色能带的装备用不上")
+	# 装备：都带着的时候，比最低星的那件高才用得上；拿到之后换下它、卖掉它，不来回换
+	run = _raw(0)
+	_jump(run, 6)
+	var wearer := run.seats[0].state
+	_units(run, 0, wearer.slots())
+	var by_star := func(star: int) -> String: return CardDB.ids("equipment").filter(func(id): return CardDB.card(id).star == star and not RunBot._grows(id))[0]
+	for k in wearer.slots():
+		wearer.lineup_slots[k] = RunState.new_item(["tiger", "soldier", "fairy", "pixie", "dryad", "sludge", "butterfly"][k])  # 各不一样，不会合成
+		wearer.lineup_slots[k].equip = RunState.new_item(by_star.call(1 if k == 1 else 2))
+	bot = RunBot.new(wearer)
+	_same([1, 2, 3].map(func(star): return bot.useful(by_star.call(star))), [false, true, true], "比场上最低星的那件高才出价")
+	_same(bot.pick_bid([{"card": by_star.call(3), "price": 3, "open": true}]), [0, 3] if wearer.gold >= 3 else [], "装备也出到卡价")
+	wearer.gain(by_star.call(3))
+	wearer.gold = 0
+	wearer.shop = wearer.shop.map(func(_id): return "")
+	var steps := []
+	bot.on_step = func(label: String, _out): steps.append(label.split(" ")[0])
+	bot.begin(true)
+	while bot.next() and steps.size() < 30:
+		pass
+	_same(steps, ["装上", "卖"], "换上、卖掉换下来的，就这两步")
+	_same([RunState.equip_id(wearer.lineup_slots[1]), wearer.hand, bot.useful(by_star.call(3))], [by_star.call(3), [], true], "换在带着最低星装备的角色身上")
+	# 冒险的打法不换
+	wearer.lineup_slots[1].equip = RunState.new_item(by_star.call(1))
+	wearer.gain(by_star.call(3))
+	steps = []
+	bot.begin()
+	while bot.next() and steps.size() < 30:
+		pass
+	_check(not "装上" in steps and wearer.hand.size() == 1, "冒险的机器人照旧留在手牌里 %s" % [steps])
 	# 拍卖拿到的好牌：场上满了时换下最弱的，不当多余的卖掉
 	run = _raw(0)
 	_jump(run, 6)
@@ -950,7 +1058,7 @@ func _test_view() -> void:
 	run = _auction()
 	run.act(3, "bid", [2, 0])
 	view = run.view_for("p0")
-	_same([view.auction.size(), view.auction[2]], [8, {"card": run.auction.cards[2].card, "leader": 3, "price": 0, "ends": 20.0}], "拍卖进行到哪")
+	_same([view.auction.size(), view.auction[2]], [8, {"card": run.auction.cards[2].card, "leader": 3, "price": 0, "random": false, "ends": 20.0}], "拍卖进行到哪")
 	_same(_raw().view_for("p0").pairing, {}, "还没开始也能看")
 
 

@@ -13,12 +13,13 @@ const PUBLIC := ["life", "level", "gold", "hand", "streak", "talents", "lineup"]
 ## who 是谁（真人的编号）：坐着活着的座位就是自己的视角；别的（观战的、出局的）看第 watching 个座位的第一视角，不冻结，
 ## 没给、出局了是第一个活着的。返回：
 ## - turn、phase、elapsed（这个阶段过了几秒）、total（一共几秒）、paused、frozen（最后几秒，别人的公开信息停住了）
-## - me：自己的座位（观战是 -1）；seat：看的是哪个座位；state：那个座位的状态（private_state）
+## - me：自己的座位（观战是 -1）；seat：看的是哪个座位；state：那个座位的状态（private_state）；
+##   results：那个座位打过的每一回合 [{turn, foe, mirror, result}]（别人的不给）
 ## - seats：每个座位 {name, avatar, bot, online, ready, alive, rank, out_turn, life, level, gold, hand, streak, talents, lineup}；
 ##   order：玩家列表从上到下的座位号
 ## - stock：每种牌牌库里还剩几张（不冻结）
 ## - pairing：这一回合的配对 {pairs, mirror}（还没开始是 {}）
-## - auction：拍卖的牌 [{card, leader, price, ends（阶段的第几秒）}]（看结果时 leader 是拿到的人）；不在拍卖是 []
+## - auction：拍卖的牌 [{card, leader, price, random（结束时随机分到的）, ends（拍卖的第几秒）}]（看结果时 leader 是拿到的人）；不在拍卖是 []
 ## - fights：战斗阶段每一场 {a, b, mirror, lineups, result（a 的）, losses, ends（阶段的第几秒）}；别的阶段是 []。
 ##   seats 里的 life 是现在的：已经结束的那几场扣过了，没结束的由看的人到 ends 时自己扣
 ##
@@ -38,7 +39,8 @@ static func view_for(run: VersusRun, who: String, watching := -1, common := {}) 
 	if me >= 0:
 		rows[me] = common.seats[me]
 	# 键写成字典里的文字：用 view.me = … 加的键是 StringName，发出去的路径里会混进两种
-	return common.shared.merged({"me": me, "seat": shown, "state": private_state(run.seats[shown].state), "seats": rows})
+	return common.shared.merged({"me": me, "seat": shown, "state": private_state(run.seats[shown].state),
+		"results": run.seats[shown].results.duplicate(true), "seats": rows})
 
 
 ## 所有人都一样的那部分（现在这一刻的）：shared 是 view_for 里直接照搬的几项，seats 是每个座位现在的样子，
@@ -140,4 +142,4 @@ static func _stock(pool: CardPool) -> Dictionary:
 static func _auction(run: VersusRun) -> Array:
 	if run.auction == null:
 		return []
-	return run.auction.cards.map(func(c): return {"card": c.card, "leader": c.leader, "price": c.price, "ends": c.ends - run.auction.started})
+	return run.auction.cards.map(func(c): return {"card": c.card, "leader": c.leader, "price": c.price, "random": c.random, "ends": c.ends - run.auction.started})

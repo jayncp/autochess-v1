@@ -18,7 +18,7 @@ var _last := 0
 ## 开一个新的房间：几个人、密码（空的是不设）
 static func create(players: int, password: String) -> VersusSession:
 	var session := VersusSession.new()
-	session._open(VersusHost.new(session.hub.host, GameSettings.player_id, session.battle_seconds))
+	session._open(VersusHost.new(session.hub.host, GameSettings.player_id, BattleLength.seconds))
 	session.host.persist = true
 	session.host.password = password
 	session._join(password)
@@ -30,7 +30,7 @@ static func create(players: int, password: String) -> VersusSession:
 ## 继续上次的房间（读存档）；不能接着打时是 null
 static func resume() -> VersusSession:
 	var session := VersusSession.new()
-	var host_ := VersusHost.resume(session.hub.host, GameSettings.player_id, session.battle_seconds)
+	var host_ := VersusHost.resume(session.hub.host, GameSettings.player_id, BattleLength.seconds)
 	if host_ == null:
 		session.free()
 		return null
@@ -82,18 +82,3 @@ func leave() -> void:
 	if host and host.stage != VersusHost.CLOSED:
 		host.close()
 		hub.deliver(now)
-
-
-## 一场的结果 → 回放 1 倍速多少秒：建一个战斗页面用测量模式走一遍（不等、不出声），量完丢掉。
-## 桌面上一场约 10 毫秒，四场在开战那一帧一起量；第 4 期再决定要不要改成只按事件日志算（计划 3.4）
-func battle_seconds(sim: Dictionary) -> float:
-	var page: Control = load("res://scenes/battle/battle.tscn").instantiate()
-	page.options = {"lineups": {1: [], 2: []}, "sim": sim}
-	page.visible = false
-	add_child(page)
-	var manager: Node = page.get_node("battle_manager")
-	manager.battle_speed = 1.0
-	manager._measure()
-	var seconds: float = manager.length()
-	page.free()
-	return seconds

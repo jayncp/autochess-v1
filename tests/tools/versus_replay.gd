@@ -42,7 +42,7 @@ func _initialize() -> void:
 ## 四场 7 对 7、都带装备：各一部分多少毫秒
 func _time(checks: RefCounted, rng: RandomNumberGenerator) -> void:
 	var totals := []
-	var parts := {"sim": 0.0, "scene": 0.0, "measure": 0.0, "seek": 0.0}
+	var parts := {"sim": 0.0, "scene": 0.0, "measure": 0.0, "seek": 0.0, "count": 0.0}
 	for round in 10:
 		var four := 0.0
 		for n in 4:
@@ -51,7 +51,7 @@ func _time(checks: RefCounted, rng: RandomNumberGenerator) -> void:
 			var at := Time.get_ticks_usec()
 			var sim := BattleSim.simulate(p1, p2)
 			parts.sim += _since(at)
-			# 照现在的做法量一场：建一个战斗页面、走一遍、丢掉
+			# 建一个战斗页面、走一遍、丢掉（BattleLength 的基准；游戏里用的是下面的 count）
 			at = Time.get_ticks_usec()
 			var scene: Node = load("res://scenes/battle/battle.tscn").instantiate()
 			scene.options = {"lineups": {1: p1, 2: p2}, "sim": sim}
@@ -64,6 +64,9 @@ func _time(checks: RefCounted, rng: RandomNumberGenerator) -> void:
 			parts.measure += _since(middle)
 			four += _since(at)
 			scene.free()
+			at = Time.get_ticks_usec()
+			BattleLength.seconds(sim)
+			parts.count += _since(at)
 			var page: Node = checks.open(p1, p2, 0.0, sim)
 			var seeker: Node = page.get_node("battle_manager")
 			at = Time.get_ticks_usec()
@@ -73,7 +76,7 @@ func _time(checks: RefCounted, rng: RandomNumberGenerator) -> void:
 			await process_frame
 		totals.append(four)
 	print("量四场满阵容的时长：每次 %s 毫秒" % [totals.map(func(t): return snappedf(t, 0.1))])
-	print("平均每场（毫秒）：%s" % [parts.keys().map(func(k): return "%s %.1f" % [k, parts[k] / 40])])
+	print("平均每场（毫秒）：%s" % [parts.keys().map(func(k): return "%s %.2f" % [k, parts[k] / 40])])
 
 
 func _since(at: int) -> float:

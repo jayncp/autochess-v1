@@ -1,7 +1,9 @@
 extends "res://tests/versus_page_harness.gd"
 ## 截图（capture.gd 调用）：多人的页面，名字前面加 vs_，后面和样稿 mockups/versus/ 的截图对应：入口和加入 vs_lobby_*、准备房间 vs_room_*、
-## 备战页 vs_build_*、观战 vs_watch_*、房间管理 vs_host_panel*、连接的提示 vs_net_*。人、牌、数摆成样稿的那一局（_deal）。
-## 没有样稿的：暂停 vs_paused、拍卖的等待 vs_auction_wait、等房主时转的圈 vs_waiting、战斗 vs_battle、有存档时创建房间的确认 vs_lobby_create_over、结果 vs_result。
+## 备战页 vs_build_*、观战 vs_watch_*、房间管理 vs_host_panel*、连接的提示 vs_net_*、拍卖 vs_auction_*、战斗、出局、名次表 vs_battle_*。
+## 人、牌、数摆成样稿的那一局（_deal）。没有样稿的：这一局的概况 vs_build_status、暂停 vs_paused、等房主时转的圈 vs_waiting、有存档时创建房间的确认 vs_lobby_create_over、
+## 出了价在等 vs_auction_wait、别人的一场打完了 vs_battle_other_done、观战的看拍卖 vs_auction_watch、接管和等房主同意 vs_watch_claim*、
+## 观战时收起商店 vs_watch_collapsed、名次表在别人眼里 vs_battle_rank_guest。
 
 
 func _shot(name: String) -> void:
@@ -74,6 +76,11 @@ func build(manager_: Node) -> void:
 	await _shot("build_default")
 	if global_var.touch:
 		await runner.safe_shot(page, "vs_build_safe")
+	page.open_status()
+	await _shot("build_status")
+	if global_var.touch:
+		await runner.safe_shot(page, "vs_build_status_safe")
+	page.status.free()
 	var list := page.open_players()
 	await _shot("build_list")
 	var badge: Control = list.rows[2].find_child("Talent1", true, false)
@@ -86,8 +93,16 @@ func build(manager_: Node) -> void:
 	list.open_detail(1)
 	await _shot("build_list_open_many")
 	list.free()
+	page.open_foe()
+	await _shot("build_foe_open")
+	page.detail.free()
+	page.open_detail(7)
+	await _shot("build_out_open")
+	page.detail.free()
 	page.set_collapsed(true)
 	await _shot("build_collapsed")
+	if global_var.touch:
+		await runner.safe_shot(page, "vs_build_collapsed_safe")
 	page.set_collapsed(false)
 	run.seats[0].ready = true
 	session.host._dirty = true
@@ -120,8 +135,8 @@ func build(manager_: Node) -> void:
 	await _tick(17, 1.0)
 	await _shot("build_mirror")
 	page.open_foe()
-	await _shot("build_list_open_mirror")
-	page.players.free()
+	await _shot("build_foe_open_mirror")
+	page.detail.free()
 	# 选天赋
 	_deal(7)
 	run.seats[0].state.talents.resize(1)
@@ -173,6 +188,7 @@ func others(manager_: Node) -> void:
 	await _shot("net_host")
 	lost.free()
 	# 观战：出局的青柠看阿橘
+	page.visible = false  # 下面几张是盖在上面的另一页
 	guests[5].client.ask("watch", [1])
 	await _tick(0.1)
 	var watch: VersusBuild = load("res://scenes/versus/build.tscn").instantiate()
@@ -180,36 +196,20 @@ func others(manager_: Node) -> void:
 	manager.add_child(watch)
 	await _shot("watch_build")
 	watch.free()
-	# 拍卖的等待
-	run._enter(VersusRun.AUCTION, 20.0)
-	run.auction = VersusAuction.new(["tiger", "soldier"], run.rules.auction, run.time)
-	session.host._dirty = true
-	await _tick(4, 1.0)
-	await _shot("auction_wait")
-	# 开战
-	run.auction = null
-	run._start_build()
-	run.deadline = run.time + 0.1
-	await _tick(9, 1.0)
-	await _shot("battle")
-	# 自己这一场打完了、别的还在打
-	var view := session.client.view()
-	var mine := VersusFlow.fight_of(view)
-	for f in view.fights:
-		if f != mine:
-			f.ends = maxf(f.ends, mine.ends + 2)
-	await _tick(mine.ends + 0.5 - session.client.seconds(), 1.0)
-	await runner.create_timer(0.8).timeout
-	await _shot("battle_wait")
-	run.seats[0].life = 60
-	for i in run.seats.size():
-		run.seats[i].rank = i + 1
-		run.seats[i].out_turn = 0 if i == 0 else 22 - i
-	run.phase = VersusRun.OVER
-	run.fights = []
-	session.host._dirty = true
+	# 看人机：能接管；申请了等房主同意
+	session.client.ask("answer", [guests[5].client.no, false])
+	guests[5].client.ask("watch", [4])
 	await _tick(0.1)
-	await _shot("result")
+	watch = load("res://scenes/versus/build.tscn").instantiate()
+	watch.client = guests[5].client
+	manager.add_child(watch)
+	await _shot("watch_claim")
+	watch.column.claim_button.pressed.emit()
+	await _tick(0.1)
+	await _shot("watch_claim_wait")
+	watch.set_collapsed(true)
+	await _shot("watch_collapsed")
+	watch.free()
 	await _leave()
 	# 继续上次的房间：存着样稿那一局
 	await _open_mockup()
@@ -229,6 +229,179 @@ func others(manager_: Node) -> void:
 	session.client.ask("ready", [true])
 	await _tick(0.2)
 	await _shot("room_resume")
+	await _leave()
+
+
+## 样稿里摆出来的牌
+const LOTS := ["minotaur", "spirit_deer", "holy_monk", "star_mage", "assassin", "forest_archer", "celestial_soldier", "alpha_wolf"]
+const LOTS_FIVE := ["heart_potion", "general_token", "omniscient_robe", "moon_dial", "golden_sword"]
+
+
+## 拍卖摆成样稿的样子：bids 是每张牌 [领先的座位（-1 没有）, 价]，过了 at 秒
+func _set_auction(ids: Array, turn: int, bids: Array, at: float) -> AuctionLayer:
+	var run := session.host.run
+	run.turn = turn
+	run.auction = VersusAuction.new(ids, run.rules.auction, run.time)
+	run._enter(VersusRun.AUCTION, run.rules.auction.seconds)
+	for i in bids.size():
+		run.auction.cards[i].leader = bids[i][0]
+		run.auction.cards[i].price = bids[i][1]
+	session.host._dirty = true
+	_build()._award = []
+	await _tick(at, 1.0)
+	for lot in _build().auction.lots:
+		lot.beaten_until = 0
+	return _build().auction
+
+
+func auction(manager_: Node) -> void:
+	manager = manager_
+	await _open_mockup()
+	var run := session.host.run
+	var bids := [[1, 2], [4, 0], [2, 5], [5, 2], [-1, 0], [6, 1], [-1, 0], [3, 0]]
+	run.seats[7].alive = true
+	var layer := await _set_auction(LOTS, 5, bids, 6)
+	layer.tap(3)
+	await _shot("auction_pick")
+	if global_var.touch:
+		await runner.safe_shot(_build(), "vs_auction_safe")
+	session.hub.delay = 5.0
+	layer.bid(3)
+	await runner.create_timer(0.3).timeout
+	await _shot("auction_wait")
+	session.hub.delay = 0.0
+	await _tick(6, 1.0)
+	bids[3] = [0, 3]
+	layer = await _set_auction(LOTS, 5, bids, 9)
+	await _shot("auction_lead")
+	run.auction.cards[3].leader = 5
+	run.auction.cards[3].price = 4
+	session.host._dirty = true
+	await _tick(0.1)
+	await runner.create_timer(0.4).timeout
+	await _shot("auction_outbid")
+	bids[3] = [5, 2]
+	run.seats[0].state.gold = 4
+	layer = await _set_auction(LOTS, 5, bids, 6)
+	layer.tap(2)
+	await _shot("auction_poor")
+	run.seats[0].state.gold = 23
+	bids = [[2, 2], [4, 0], [1, 6], [0, 4], [-1, 0], [6, 1], [-1, 0], [3, 0]]
+	layer = await _set_auction(LOTS, 5, bids, 1)
+	run.auction.cards[2].ends = run.phase_start + 22
+	run.deadline = run.phase_start + 22
+	session.host._dirty = true
+	await _tick(19.3, 1.0)
+	await _shot("auction_extend")
+	await _tick(2.0, 1.0)
+	await _shot("auction_done")
+	# 观战的人看拍卖
+	bids[3] = [5, 2]
+	await _set_auction(LOTS, 5, bids, 6)
+	run.seats[7].alive = false
+	session.host._dirty = true
+	await _tick(0.1)
+	var watch: VersusBuild = load("res://scenes/versus/build.tscn").instantiate()
+	watch.client = guests[5].client
+	manager.add_child(watch)
+	await _shot("auction_watch")
+	watch.free()
+	_deal(9)
+	await _tick(0.1)
+	await _set_auction(LOTS_FIVE, 9, [[1, 3], [-1, 0], [5, 1], [2, 6], [0, 0]], 8)
+	await _shot("auction_five")
+	# 拍到的牌落进手牌
+	run.auction = null
+	run._start_build()
+	session.host._dirty = true
+	await _tick(0.1)
+	var page := _build()
+	run.seats[0].state.pool.take("star_mage")
+	page._award = run.seats[0].state.gain("star_mage").events
+	page._drawn = null
+	session.host._dirty = true
+	await _tick(0.05, 0.05)
+	await runner.create_timer(VersusBuild.LAND_TIME * 0.75).timeout
+	await runner.shot("vs_build_drop")
+	await _leave()
+
+
+## 开战：每一场的时长改成 ends，结果照实际的；到第 at 秒
+func _fight(ends: Array, at: float) -> VersusBattle:
+	var run := session.host.run
+	run._start_battle()
+	for k in ends.size():
+		if ends[k]:
+			run.fights[k].ends = ends[k]
+	run.deadline = run.time + 90
+	session.host._dirty = true
+	await _tick(at, 1.0)
+	return manager.get_node("main").options.versus.head
+
+
+func battle(manager_: Node) -> void:
+	manager = manager_
+	await _open_mockup()
+	var run := session.host.run
+	var head := await _fight([], 31)
+	await _shot("battle_fight")
+	if global_var.touch:
+		await runner.safe_shot(manager.get_node("main"), "vs_battle_safe")
+	head.watch(1)
+	await _shot("battle_other")
+	var fights: Array = session.client.view().fights
+	var last: float = fights.map(func(f): return f.ends).max()
+	var other := range(4).filter(func(k): return k != head.own and fights[k].ends < last)[0] as int
+	await _tick(maxf(fights[other].ends + 0.3 - session.client.seconds(), 0.05), 1.0)
+	head.watch(other)
+	await _shot("battle_other_done")
+	# 自己先打完：别的几场拖长
+	head.watch(head.own)
+	await _tick(maxf(fights[head.own].ends + 0.3 - session.client.seconds(), 0.05), 1.0)
+	for f in run.fights:
+		if f.a != 0 and f.b != 0:
+			f.ends = 85.0
+	session.host._dirty = true
+	head._was = 0.0
+	await _tick(0.1)
+	manager.get_node("main").get_node("battle_manager").show_fight(VersusBattle.lineups_of(session.client.view(), head.own), head.sim_of(head.own))
+	await _shot("battle_wait")
+	run.fights = []
+	_deal(9, true)
+	await _tick(0.1)
+	await _fight([], 18)
+	await _shot("battle_mirror")
+	# 出局
+	run.fights = []
+	_deal()
+	await _tick(0.1)
+	run.seats[0].state.lineup_slots[0] = {}
+	run.seats[0].state.life = 1
+	run.seats[0].life = 1
+	await _fight([], 60)
+	run.deadline = run.time + 0.1
+	await _tick(0.3)
+	if is_instance_valid(flow.out_box):
+		await _shot("battle_out")
+		flow.out_box.close()
+	# 名次表
+	_deal()
+	var ranks := [3, 1, 2, 6, 5, 4, 7, 8]
+	for i in 8:
+		run.seats[i].rank = ranks[i]
+		run.seats[i].alive = ranks[i] == 1
+		run.seats[i].out_turn = [0, 21, 19, 17, 16, 14, 12, 9][ranks[i] - 1]
+	run.turn = 22
+	run.phase = VersusRun.OVER
+	session.host._dirty = true
+	await _tick(0.1)
+	await _shot("battle_rank")
+	if global_var.touch:
+		await runner.safe_shot(manager.current_scene, "vs_battle_rank_safe")
+	var theirs := VersusResult.create(guests[1].client.view(), guests[1].client.room, guests[1].client.no, false)
+	manager.add_child(theirs)
+	await _shot("battle_rank_guest")
+	theirs.free()
 	await _leave()
 
 

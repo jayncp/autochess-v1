@@ -7,6 +7,7 @@ extends RefCounted
 ## 谁能做什么在这一层查：座位的操作先按编号找到自己的座位再转给 VersusRun.act；房间的操作见 ROOM_OPS。
 ##
 ## 房间的阶段（stage）：PREP 准备房间；RESUME 读了存档的准备房间（座位按存档列着，等原来的人回来）；GAME 对局中（含打完了）；CLOSED 关了。
+## 打完了房主可以 to_room：回到 PREP，座位照着打完的样子（见 _seats_after），这一局丢掉，再开始是新的种子。
 ## 一个人（Person）记着编号和一个公开的号 no：发给别人的东西里只有 no，编号（who）只在这里和存档里。
 ##
 ## 只发变化：每个人手里现在是什么记在 Person.sent，每次和新的 view_for 比，不一样的才发（VersusWire.diff），所以客户端合起来一直等于
@@ -44,6 +45,7 @@ const ROOM_OPS := {
 	"pause": [[GAME], true],
 	"unpause": [[GAME], true],
 	"finish": [[GAME], true],
+	"to_room": [[GAME], true],
 }
 
 
@@ -507,6 +509,49 @@ func _do_finish(_person: Person) -> String:
 	var out := run.finish()
 	_heard_run(out.events)
 	return out.reason
+
+
+## 打完了回到准备房间：座位留着，这一局的东西全部丢掉（存档也清掉），真人重新准备，新的种子
+func _do_to_room(_person: Person) -> String:
+	if run.phase != VersusRun.OVER:
+		return "late"
+	_seats = _seats_after()
+	run = null
+	stage = PREP
+	seed_value = randi()
+	asks = []
+	_notices = []
+	_stamp = []
+	if persist:
+		VersusSave.clear()
+	for person in _people:
+		person.ready = false
+		person.watching = -1
+		person.sent = {}
+		person.public_at = {}
+		person.stock_at = 0.0
+		person.due = INF
+	return ""
+
+
+## 打完之后每个座位给谁：真人坐自己的座位，出局之后又接管过别的座位的人回最早出局的那个（他原来的），接管的那个变回人机；
+## 不在的真人（掉线、退出了）座位空出来；人机留着
+func _seats_after() -> Array:
+	var home := {}
+	for seat in run.seats:
+		var best = home.get(seat.who)
+		# 还活着的（out_turn 是 0）是最后坐的
+		if not seat.is_bot() and (best == null or best.out_turn == 0 or 0 < seat.out_turn and seat.out_turn < best.out_turn):
+			home[seat.who] = seat
+	var names := run.seats.map(func(s): return s.name)
+	var spare := VersusRun.bot_people(_rules).filter(func(b): return not b.name in names)
+	return run.seats.map(func(seat) -> Dictionary:
+		var who := {"who": seat.who, "name": seat.name, "avatar": seat.avatar}
+		if seat.is_bot():
+			return who
+		if home[seat.who] != seat:
+			return spare.pop_front()
+		return who if _find(seat.who).conn >= 0 else {})
 
 
 func _take_seat(person: Person, i: int) -> String:

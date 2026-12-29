@@ -201,7 +201,7 @@ func run() -> Array[String]:
 
 func tests() -> Array:
 	return [_test_wire, _test_link, _test_hello, _test_room, _test_room_in_game, _test_beat, _test_predict, _test_predict_random, _test_late, _test_gap,
-		_test_secrets, _test_freeze_secrets, _test_reconnect, _test_delay, _test_resume, _test_full_eight, _test_full_one]
+		_test_secrets, _test_freeze_secrets, _test_reconnect, _test_delay, _test_resume, _test_to_room, _test_full_eight, _test_full_one]
 
 
 # ---- 工具 ----
@@ -461,6 +461,16 @@ func _test_room_in_game() -> void:
 	_same([nine.client.view().me, nine.client.room.watchers.size()], [-1, 1], "对局中新来的进观战位")
 	_same([table.ask(nine, "watch", [2]), nine.client.view().seat, table.ask(nine, "watch", [99]), table.ask(one, "watch", [2])], ["", 2, "invalid", "seated"], "观战看谁")
 	_in_sync(table, "换了看谁", true)
+	# 打过的回合：只有所看的座位的，换人之后是那个人的
+	for i in run.seats.size():
+		run.seats[i].results = [{"turn": 1, "foe": i ^ 1, "mirror": false, "result": "win" if i % 2 else "loss"}]
+	table.host._dirty = true
+	table.tick(0.1)
+	_same([nine.client.view().results, one.client.view().results], [run.seats[2].results, run.seats[1].results], "只有所看的座位打过的回合")
+	table.ask(nine, "watch", [5])
+	_same(nine.client.view().results, run.seats[5].results, "观战换人之后是那个人的")
+	table.ask(nine, "watch", [2])
+	_in_sync(table, "换回来", true)
 	_same([nine.client.state.shop, nine.client.act("refresh").reason], [run.seats[2].state.shop, "out"], "看得到他的商店，不能替他操作")
 	_same([table.ask(one, "sit", [4]), table.ask(owner, "start"), table.ask(owner, "add_bot", [4])], ["late", "late", "late"], "准备房间的操作不能做了")
 	# 接管：要房主同意
@@ -1039,6 +1049,65 @@ func _compare_round(copy: VersusRun, rounds: Dictionary) -> void:
 
 # ---- 完整的两局 ----
 
+## 打完了回到准备房间：座位照原来的，接管过的人回原位，离开的空出来，人机留着；真人重新准备，新的种子，旧存档清掉；能照常再开一局
+func _test_to_room() -> void:
+	var table := _table(5)
+	var owner := table.players[0]
+	var run := table.host.run
+	run.persist = true
+	table.host.persist = true
+	VersusSave.write(run.to_dict())
+	_same(table.ask(owner, "to_room"), "late", "还没打完不能回房间")
+	# 玩家1 第 3 回合出局，接管 6 号座位，第 5 回合又出局，再接管 7 号，一直活着；观战的玩家9 接管 5 号，留在那里
+	var one := table.players[1]
+	for pair in [[1, 3, 6], [6, 5, 7]]:
+		run.seats[pair[0]].alive = false
+		run.seats[pair[0]].out_turn = pair[1]
+		table.host._dirty = true
+		table.tick(0)
+		table.ask(one, "claim", [pair[2]])
+		table.ask(owner, "answer", [one.client.no, true])
+	_same(one.client.view().me, 7, "接管了两次")
+	var nine := table.add(9)
+	table.ask(owner, "give", [nine.client.no, 5])
+	var watcher := table.add(10)
+	table.cut(table.players[2])
+	table.players[3].client.leave()
+	# 剩下的在座真人都出局，提前结束
+	for i in [0, 4, 5, 7]:
+		run.seats[i].alive = false
+		run.seats[i].out_turn = 6
+	table.host._dirty = true
+	table.tick(0)
+	_same([table.ask(owner, "finish"), run.phase, table.ask(one, "to_room")], ["", VersusRun.OVER, "not_owner"], "打完了；只有房主能回房间")
+	VersusSave.write(run.to_dict())
+	var seed_before := table.host.seed_value
+	one.client._request("act", "ready", [true], {"x": 1})  # 路上还有一个预演过的请求
+	_same(table.ask(owner, "to_room"), "", "回到房间")
+	table.tick(0)
+	_same([table.host.stage, table.host.run, VersusSave.exists()], [VersusHost.PREP, null, false], "回到准备房间，存档清掉")
+	_same(_rows(table), ["玩家0", "玩家1", "", "", "玩家4", "玩家9", "bot", "bot"], "座位：接管过的回原位，离开的空出来，观战的人接管的留着")
+	var names: Array = table.host.room().seats.filter(func(s): return s and s.bot).map(func(s): return s.name)
+	_check(names[0] != names[1] and names.all(func(n): return n != ""), "变回人机的有自己的名字 %s" % [names])
+	_check(table.host.seed_value != seed_before, "新的种子")
+	_check(table.host.room().seats.all(func(s): return s.is_empty() or s.bot or not s.ready), "真人要重新准备")
+	for p in [owner, one, nine, watcher]:
+		_same([p.client.view(), p.client.state, p.client.room.stage, p.client.waiting()], [{}, null, VersusHost.PREP, false], "客户端手里没有上一局的")
+	_same(table.host.watchers().map(func(p): return p.name), ["玩家10"], "观战的还在观战位")
+	# 照常换座位、加减人机，再开一局
+	_same([table.ask(one, "sit", [2]), table.ask(owner, "start"), table.ask(owner, "remove_bot", [7]), table.ask(owner, "add_bot", [7])], ["", "empty_seat", "", ""], "照常换座位")
+	table.connect_(table.players[2])
+	_same(_rows(table)[1], "玩家2", "掉线的回来当新来的，坐第一个空位")
+	table.ask(owner, "add_bot", [3])
+	_same(table.ask(owner, "start"), "not_ready", "没准备不能开始")
+	for p in [owner, one, nine, table.players[2], table.players[4]]:
+		table.ask(p, "ready", [true])
+	_same([table.ask(owner, "start"), table.host.run.turn, table.host.run.config.rng_seed], ["", 1, table.host.seed_value], "再开一局")
+	table.tick(0)
+	_in_sync(table, "第二局", true)
+	_same([one.client.view().me, one.client.view().seats[2].life, VersusSave.exists()], [2, 100, true], "从头开始，存的是新的一局")
+
+
 func _test_full_eight() -> void:
 	_full_game(8)
 
@@ -1091,5 +1160,13 @@ func _measure(p: Player) -> String:
 		k[1] += bytes.size()
 		k[2] = maxi(k[2], bytes.size())
 		total += bytes.size()
-	return "一个客户端收了 %d 条、%d KB；%s" % [p.got.size(), total / 1024, "，".join(kinds.keys().map(func(k):
+	# 每回合开战时多出来的：fights（每一场双方的阵容、结果、扣血、结束时刻；客户端自己算、自己演，不发事件日志）
+	var fights := []
+	for bytes in p.got:
+		for change in bytes_to_var(bytes).get("changes", []):
+			if change[0] == ["fights"] and change[1]:
+				fights.append(var_to_bytes(change[1]).size())
+	fights.sort()
+	return "一个客户端收了 %d 条、%d KB；开战时的几场中位 %.1f KB、最多 %.1f KB；%s" % [p.got.size(), total / 1024, fights[fights.size() / 2] / 1024.0,
+		fights[-1] / 1024.0, "，".join(kinds.keys().map(func(k):
 		return "%s %d 条 %d KB 最大 %d" % [k, kinds[k][0], kinds[k][1] / 1024, kinds[k][2]]))]

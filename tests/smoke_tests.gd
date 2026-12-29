@@ -13,7 +13,7 @@ const VersusPageTests := preload("res://tests/versus_page_tests.gd")
 const SafeAreaTests := preload("res://tests/safe_area_tests.gd")
 
 ## 冒烟流程的各段（TESTS 里的名字），按先后；启动和设置那一段每次都跑（别的段从主菜单接着走）
-const PARTS := ["sandbox", "level", "book", "shop", "adventure", "records", "debug", "versus_page", "safe"]
+const PARTS := ["sandbox", "level", "book", "shop", "adventure", "records", "debug", "versus_page", "versus_game", "safe"]
 
 
 func run_all(parts := PARTS) -> void:
@@ -150,13 +150,17 @@ func run_all(parts := PARTS) -> void:
 	# 图鉴：筛选、排序、点卡放大、快看
 	# 冒险模式：备战页面的商店那一半、一局的流程
 	# 主菜单、单人模式的选择框、对局记录的页面；调试工具：调试控制台、对局记录里的调试标记
-	# 多人：入口、准备房间、备战页、一局打到完
+	# 多人：入口、准备房间、备战页、拍卖、战斗、出局、接管
 	var tests := {"sandbox": SandboxPageTests, "level": LevelPageTests, "book": BookPageTests, "shop": ShopPageTests,
 		"adventure": AdventurePageTests, "records": RecordsPageTests, "debug": DebugPageTests, "versus_page": VersusPageTests}
 	for part in parts:
 		if tests.has(part):
 			await tests[part].new(runner).run_all(manager)
 			await _frames(2)
+	# 多人的另一半：手机、耗时、连着打两局
+	if "versus_game" in parts:
+		await VersusPageTests.new(runner).run_games(manager)
+		await _frames(2)
 	if "safe" in parts:
 		await SafeAreaTests.new(runner).run_all()
 	manager.free()

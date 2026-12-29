@@ -3,7 +3,7 @@ extends RefCounted
 ## 多人的一次拍卖（docs/plans/multiplayer.md 2.7）：摆出来的牌、谁领先、出多少、每张什么时候结束。纯逻辑。
 ## 只管出价的规则；付钱、发牌、分剩下的由 VersusRun 做。时刻都是 VersusRun 的钟（秒）。
 
-## 每张牌 {card, leader: 领先的座位（没有是 -1）, price: 领先的人出的价, ends: 什么时候结束}
+## 每张牌 {card, leader: 领先的座位（没有是 -1）, price: 领先的人出的价, ends: 什么时候结束, random: 没人出价、结束时随机分到的}
 var cards: Array = []
 ## 规则的 auction：{seconds, extend, max, result}
 var rules: Dictionary
@@ -14,7 +14,7 @@ func _init(ids: Array, auction_rules: Dictionary, now: float) -> void:
 	rules = auction_rules
 	started = now
 	for id in ids:
-		cards.append({"card": id, "leader": -1, "price": 0, "ends": now + rules.seconds})
+		cards.append({"card": id, "leader": -1, "price": 0, "ends": now + rules.seconds, "random": false})
 
 
 ## 从牌库抽 count 张摆出来（抽到就拿走）：type、star 的，先不同种，不够再重复；这个星级的都抽完了用低一星的补

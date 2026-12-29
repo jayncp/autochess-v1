@@ -26,19 +26,21 @@ class Clock:
 
 
 ## 查过的数：定位几次、时长和结束时刻最多差多少、最长的时点（tests/tools/versus_replay.gd 打印）
-var stats := {"battles": 0, "seeks": 0, "ends": 0, "boundaries": 0, "length_gap": 0.0, "end_gap": 0.0, "capped": 0, "past_30": 0, "past_60": 0, "longest_step": 0.0, "longest_step_real": 0.0}
+var stats := {"battles": 0, "lengths": 0, "seeks": 0, "ends": 0, "boundaries": 0, "length_gap": 0.0, "end_gap": 0.0, "capped": 0, "past_30": 0, "past_60": 0, "longest_step": 0.0, "longest_step_real": 0.0}
 
 
 func run_all() -> void:
 	_check_clock()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
+	_check_lengths(rng)
 	for n in 3:
 		await check("random-%d" % n, lineup(rng), lineup(rng), rng)
 	_check_catch_up(lineup(rng, true), lineup(rng, true))
 	_check_detail(lineup(rng, true), lineup(rng, true))
+	_check_switch(rng)
 	await _check_leftovers(lineup(rng), lineup(rng))
-	print("多人的回放：%d 场，定位 %d 次" % [stats.battles, stats.seeks])
+	print("多人的回放：%d 场，定位 %d 次，核对时长 %d 场" % [stats.battles, stats.seeks, stats.lengths])
 
 
 ## 随机的阵容（正式卡）；full 是 7 个都带装备
@@ -61,6 +63,44 @@ func check_capped(rng: RandomNumberGenerator) -> void:
 		if stats.capped > before:
 			return
 	_fail("[versus-capped] 没有一场超过 240 秒，换阵容")
+
+
+## 只按事件日志算的时长（BattleLength，房主用它）和照着演一遍量出来的一样：规则用例、冒烟用例和随机的几十场；
+## 左右换过来（每个客户端把自己摆在下面）也一样
+func _check_lengths(rng: RandomNumberGenerator) -> void:
+	Harness.add_test_cards()
+	for path in [Harness.CASES_PATH, Harness.SMOKE_PATH]:
+		for c in JSON.parse_string(FileAccess.get_file_as_string(path)):
+			_check_length(c.id, c.p1, c.p2)
+	Harness.remove_test_cards()
+	for n in 40:
+		_check_length("random-%d" % n, lineup(rng, n % 2 > 0), lineup(rng, n % 2 > 0))
+
+
+func _check_length(label: String, p1: Array, p2: Array) -> void:
+	var sim := BattleSim.simulate(p1, p2)
+	var scene := open(p1, p2, VersusClock.CAP + 1, sim)
+	compare_length(label, sim, scene.get_node("battle_manager"))
+	var swapped := BattleLength.seconds(BattleSim.simulate(p2, p1))
+	if absf(swapped - BattleLength.seconds(sim)) > 0.0005:
+		_fail("[versus-length-%s] 左右换过来应一样长：%.4f、%.4f" % [label, BattleLength.seconds(sim), swapped])
+	scene.free()
+
+
+## manager 是刚开的战斗页面，照着演一遍量出来，一位小数都不差；每个时点从第几秒开始、那时的计数也要一样（日志相同几次只有会显示僵持的才记，不比）
+func compare_length(label: String, sim: Dictionary, manager: Node) -> void:
+	stats.lengths += 1
+	manager._restore(1)
+	manager._measure()
+	var counted := BattleLength.walk(sim)
+	if counted[0] != manager._clock:
+		_fail("[versus-length-%s] 按事件日志算是 %.4f 秒，照着演一遍是 %.4f 秒" % [label, counted[0], manager._clock])
+	for list in [counted[1], manager.measured_marks]:
+		for step in list:
+			step.erase("last_engage")
+			step.erase("repeats")
+	if counted[1] != manager.measured_marks:
+		_fail("[versus-length-%s] 时点对不上：%s、%s" % [label, counted[1], manager.measured_marks])
 
 
 func _check_clock() -> void:
@@ -107,6 +147,9 @@ func check(label: String, p1: Array, p2: Array, rng: RandomNumberGenerator) -> v
 	var scene := open(p1, p2, 0.0, sim)
 	var manager: Probe = scene.get_node("battle_manager")
 	var length: float = manager.length()
+	var measure := open(p1, p2, VersusClock.CAP + 1, sim)
+	compare_length(label, sim, measure.get_node("battle_manager"))
+	measure.free()
 	var ends := VersusClock.phase_at(length)
 	stats.past_30 += int(ends > 30)
 	stats.past_60 += int(ends > 60)
@@ -302,6 +345,32 @@ func _check_catch_up(p1: Array, p2: Array) -> void:
 	if skipped == 0:
 		_fail("[versus-catch-up] 没有一处跳过了音效，换阵容")
 	watched.free()
+
+
+## 在同一页里换另一场（多人切换看谁）：和另开一页看那一场的一样，正在打的、打完了的、换回来的都是；接着演的也一样
+func _check_switch(rng: RandomNumberGenerator) -> void:
+	var sides := range(2).map(func(_k): return [lineup(rng, true), lineup(rng, true)])
+	var sims := sides.map(func(s): return BattleSim.simulate(s[0], s[1]))
+	var page := open(sides[0][0], sides[0][1], 3.0, sims[0])
+	var manager: Probe = page.get_node("battle_manager")
+	for step in [[1, 9.0], [0, 9.5], [1, VersusClock.CAP + 1], [0, 14.0], [1, 14.0]]:  # 往回拨钟只在这里有
+		page.get_meta("clock").now = step[1]
+		var lineups: Array = sides[step[0]]
+		manager.heard = []
+		manager.show_fight({1: lineups[0], 2: lineups[1]}, sims[step[0]])
+		var fresh := open(lineups[0], lineups[1], step[1], sims[step[0]])
+		var other: Probe = fresh.get_node("battle_manager")
+		var where := "versus-switch %s" % [step]
+		_compare(_look(manager), _look(other), where)
+		if [manager._ended, manager.winner, page._backing.visible] != [other._ended, other.winner, fresh._backing.visible]:
+			_fail("[%s] 演完没有、结果应一样" % where)
+		_run(page, step[1] + 2.0)
+		_run(fresh, step[1] + 2.0)
+		_compare(_look(manager), _look(other), where + " 接着演")
+		if not _close(manager.heard, other.heard):
+			_fail("[%s] 放的音效 %s，应是 %s" % [where, manager.heard, other.heard])
+		fresh.free()
+	page.free()
 
 
 ## 细看面板开着时定位（卡会重建）：看单张再回来，大卡还是点开那一刻的状态

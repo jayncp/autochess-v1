@@ -1,8 +1,9 @@
 class_name VersusFlow
 extends Node
 ## 多人的页面怎么换（SceneManager 的子节点，从进房间到离开一直在）：拿着这一次的连接（VersusSession），每走一次钟按 VersusClient 手里的东西
-## 决定现在该在哪一页：准备房间（VersusRoom）→ 备战（VersusBuild；拍卖的回合上面盖一层等待）→ 战斗阶段在备战页上盖着自己那一场
-## → 备战 → … → 结果（VersusResult）。只看状态、不看通知，所以中途进来、重连、继续上次的房间都是同一条路。
+## 决定现在该在哪一页：准备房间（VersusRoom）→ 备战（VersusBuild；拍卖是它上面的一层）→ 战斗阶段在备战页上盖着战斗页（看哪一场由
+## VersusBattle 管）→ 备战 → … → 名次表（VersusResult）→ 房主点了回到房间又是准备房间。只看状态、不看通知，所以中途进来、重连、
+## 继续上次的房间都是同一条路。自己出局的那一回合，战斗页留着，上面盖"第几名"（VersusOut），选了观战才收。
 ## 房间管理（HostPanel）、连接的提示（NetHint）也从这里开，盖在哪一页上都行。
 ## 离开（退出、被踢、房间关了）发 done：note 是要告诉玩家的一句（翻译 key，没有是 ""）。
 
@@ -16,8 +17,11 @@ var client: VersusClient
 ## 场景管理器：换页面、开战都用它的
 var manager: Node
 var panel: HostPanel
-## 正演着哪一场：[第几回合, 看的座位]；没有是 []
-var _fight := []
+## 战斗页是第几回合的；没有是 0
+var _battle_turn := 0
+## 开着的"第几名"；已经告诉过的出局 [座位, 第几回合]
+var out_box: VersusOut
+var _told := []
 ## 已经在离开了
 var _leaving := false
 
@@ -43,23 +47,31 @@ func _route() -> void:
 		return
 	var page = manager.current_scene
 	if client.room.stage in [VersusHost.PREP, VersusHost.RESUME]:
+		_told = []
 		if not page is VersusRoom:
 			_show(VersusRoom.create(client, session.hosting()))
 	elif client.state == null:
 		return
 	elif client.view().phase == VersusRun.OVER:
 		if not page is VersusResult:
-			_show(VersusResult.create(client.view()))
+			var result := VersusResult.create(client.view(), client.room, client.no, session.hosting())
+			result.to_room.connect(func(): client.ask("to_room"))
+			_show(result)
 	else:
 		if not page is VersusBuild:
 			_show(_build_page())
+		_sync_out()
 		_sync_battle()
 	if is_instance_valid(panel):
 		panel.show_all(client)
 
 
 func _show(page: Control) -> void:
+	_close_out()
 	_close_battle()
+	# 房间管理换阶段时不关，换到准备房间、名次表时没有用了
+	if is_instance_valid(panel) and not page is VersusBuild:
+		panel.queue_free()
 	page.leave_room.connect(ask_leave)
 	manager._switch(page)
 	_raise()
@@ -73,56 +85,66 @@ func _build_page() -> VersusBuild:
 	return page
 
 
-## 战斗阶段盖上所看的座位那一场，别的阶段收掉
+## 战斗阶段盖上战斗页，别的阶段收掉（"第几名"还开着时留着给它垫底）
 func _sync_battle() -> void:
 	var view := client.view()
 	if view.phase != VersusRun.BATTLE:
-		_close_battle()
+		if not is_instance_valid(out_box) or out_box.is_queued_for_deletion():
+			_close_battle()
 		return
-	if _fight == [view.turn, view.seat]:
+	if _battle_turn == view.turn or view.fights.is_empty():
 		return
 	_close_battle()
-	var shown := lineups_of(view)
-	if shown.is_empty():
-		return
-	_fight = [view.turn, view.seat]
+	_battle_turn = view.turn
 	manager.current_scene.close_layers()
-	manager._on_start_battle({"lineups": shown, "versus": {"clock": client.seconds, "menu": _battle_menu, "waiting": _others_fighting},
+	var head := VersusBattle.create(client)
+	head.shown = maxi(head.shown, 0)
+	manager._on_start_battle({"lineups": VersusBattle.lineups_of(view, head.shown), "sim": head.sim_of(head.shown),
+		"versus": {"clock": client.seconds, "menu": _battle_menu, "head": head, "waiting": func() -> bool: return _others_fighting(head)},
 		"ending": func(_winner: int) -> Dictionary: return {"buttons": []}})
 	_raise()
 
 
-## 所看的座位那一场双方的阵容 {1: 对手, 2: 自己}（自己在下面）；别人打他的镜像的那一场不算；没有是 {}
-static func lineups_of(view: Dictionary) -> Dictionary:
-	var fight := fight_of(view)
-	if fight.is_empty():
-		return {}
-	var first: bool = fight.a == view.seat
-	return {1: fight.lineups[1 if first else 0], 2: fight.lineups[0 if first else 1]}
-
-
-static func fight_of(view: Dictionary) -> Dictionary:
-	for fight in view.fights:
-		if fight.a == view.seat or fight.b == view.seat and not fight.mirror:
-			return fight
-	return {}
-
-
 ## 除了正在看的这一场，还有没打完的
-func _others_fighting() -> bool:
-	var view := client.view()
-	var mine := fight_of(view)
-	return view.fights.any(func(f): return f != mine and f.ends > client.seconds())
+func _others_fighting(head: VersusBattle) -> bool:
+	var fights: Array = client.view().fights
+	return range(fights.size()).any(func(k): return k != head.shown and fights[k].ends > client.seconds())
 
 
 func _close_battle() -> void:
-	if _fight.is_empty():
+	if _battle_turn == 0:
 		return
-	_fight = []
+	_battle_turn = 0
 	if manager.has_node("main"):
 		var battle := manager.get_node("main")
 		manager._on_back_to_last_scene()
 		battle.name = "closing"  # 到这一帧结束才删掉，先让出名字
+
+
+## 刚打完的这一回合自己出局了：告诉他第几名，观战还是退出。只在紧接着的这个回合说，说过的不再说；又接管了座位的不用说
+func _sync_out() -> void:
+	var view := client.view()
+	if view.me >= 0:
+		_close_out()
+		return
+	if view.phase == VersusRun.BATTLE:
+		return
+	for i in view.seats.size():
+		var info: Dictionary = view.seats[i]
+		if client.room.seats[i].get("no", 0) != client.no or info.alive or info.out_turn != view.turn - 1 or [i, info.out_turn] in _told:
+			continue
+		_told.append([i, info.out_turn])
+		_close_out()
+		Audio.music("calm")
+		out_box = VersusOut.open(manager, info.rank)
+		out_box.leave_room.connect(ask_leave)
+		_raise()
+
+
+func _close_out() -> void:
+	if is_instance_valid(out_box):
+		out_box.queue_free()
+	out_box = null
 
 
 ## 战斗里的齿轮菜单和备战页的一样
@@ -163,9 +185,8 @@ func _on_noticed(notice: Dictionary) -> void:
 			NetHint.toast(manager, "offline", who[0], who[1], tr("ui.versus.dropped"))
 		"claim":
 			NetHint.toast(manager, "host", "", -1, tr("ui.versus.wants_seat") % [notice.name, _who(notice.seat)[0]])
-		"out":
-			if client.room.seats[notice.seat].no == client.no:
-				NetHint.toast(manager, "out", "", -1, tr("ui.versus.you_are_out") % notice.rank)
+		"claim_refused":
+			NetHint.toast(manager, "host", "", -1, tr("ui.versus.claim_refused"))
 
 
 # ---------- 离开 ----------
@@ -197,6 +218,7 @@ func _on_left(reason: String) -> void:
 
 
 func _finish(note: String) -> void:
+	_close_out()
 	_close_battle()
 	if is_instance_valid(panel):
 		panel.queue_free()

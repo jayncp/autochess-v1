@@ -19,7 +19,7 @@ var gone := false:
 	set(value):
 		if value != gone:
 			gone = value
-			material = _gray() if gone else null
+			material = gray() if gone else null
 
 static var _backs := {}
 
@@ -98,7 +98,8 @@ static func _back(base: Color) -> GradientTexture2D:
 	return _backs[base]
 
 
-static func _gray() -> ShaderMaterial:
-	var gray := ShaderMaterial.new()
-	gray.shader = GRAY_SHADER
-	return gray
+## 整个变灰的材质
+static func gray() -> ShaderMaterial:
+	var look := ShaderMaterial.new()
+	look.shader = GRAY_SHADER
+	return look

@@ -465,6 +465,8 @@ ui.versus.add_bot,加人机
 ui.versus.to_bot,换成人机
 ui.versus.sit,坐下
 ui.versus.rank,第 %d 名
+ui.versus.out_rank,第 %d 回合出局 · 第 %d 名
+ui.versus.back_to_mine,回到自己
 ui.versus.watchers,观战
 ui.versus.go_watch,去观战
 ui.versus.start,开始
@@ -474,7 +476,14 @@ ui.versus.win_streak,胜%d
 ui.versus.loss_streak,败%d
 ui.versus.frozen,已冻结
 ui.versus.auction,拍卖
-ui.versus.auction_wait,拍卖中
+ui.versus.auction_done,拍卖结束
+ui.versus.auction_character,%d★ 角色
+ui.versus.auction_equipment,%d★ 装备
+ui.versus.bid,出价
+ui.versus.you_lead,你领先
+ui.versus.beaten,被 %s 顶掉
+ui.versus.free,免费
+ui.versus.random,随机
 ui.versus.pick_talent,选天赋
 ui.versus.about_to_fight,即将开战
 ui.versus.watching,正在观战
@@ -502,7 +511,14 @@ ui.versus.room_closed,房主关了房间。
 ui.versus.close_title,关掉房间？
 ui.versus.close_text,你是房主，退出就是关掉房间。以后可以从“继续上次的房间”接着打。
 ui.versus.close,关掉房间
-ui.versus.you_are_out,你出局了，第 %d 名
+ui.versus.against,对
+ui.versus.won,胜
+ui.versus.someone_wins,%s 胜
+ui.versus.claim,接管
+ui.versus.claim_wait,等房主同意
+ui.versus.claim_refused,房主没有同意接管
+ui.versus.to_room,回到房间
+ui.versus.wait_host,等房主
 ui.versus.ranking,名次
 ui.versus.out_at,第 %d 回合出局
 ui.versus.quit,退出

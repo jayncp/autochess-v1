@@ -54,7 +54,8 @@ const BUTTON_H := {false: 86.0, true: HitButton.PHONE_PRIMARY}
 ##   打开就直接播；结束时不再调 ending（闯关的通关、钻石、皮肤都在那里面，只算一次）、不再弹获得皮肤的提示；
 ## - versus：多人的战斗 {clock: Callable() -> 阶段的第几秒, menu: Callable(这一页) -> GameMenu（可以没有：齿轮菜单由开战的一方打开）}：
 ##   倍速和演到哪都由钟定，没有速度、跳过、回放（battle_manager 的"多人模式"）。waiting: Callable() -> 别的战斗还在打（可以没有）：
-##   演完时还在打，结果下面多一行"等其他战斗结束"，都打完了那一行收掉
+##   演完时还在打，结果下面多一行"等其他战斗结束"，都打完了那一行收掉。
+##   head: VersusBattle（可以没有）：双方的头像和名字（换掉"对方 / 我方"的旗帜）、右边这一轮的几场，换成看另一场也是它
 var options := {}
 var card_scale := 0.6
 ## 紧凑模式（GameSettings.compact，布局时读）
@@ -77,6 +78,8 @@ var _reward := TextureRect.new()
 var _gold := HBoxContainer.new()
 var _diamonds := HBoxContainer.new()
 var _buttons := HBoxContainer.new()
+## 多人：双方是谁、右边的几场（options.versus.head）；没有是 null
+var _head: VersusBattle
 ## 多人：结果下面的"等其他战斗结束"
 var _waiting := HBoxContainer.new()
 ## 结束时的那一块后面的暗底（整个宽度，上下边渐隐）；结束前不显示
@@ -95,6 +98,13 @@ func _ready() -> void:
 	$cards.peek = _peek
 	_build_ending()
 	_build_backing()
+	_head = options.get("versus", {}).get("head")
+	if _head:
+		for tag in [_enemy_tag, _ally_tag]:
+			tag.visible = false
+		add_child(_head)
+		%StatusBox.add_child(_head.damage)
+		%StatusBox.move_child(_head.damage, _waiting.get_index())
 	GameMenu.add_gear(self, open_menu)
 	resized.connect(_layout)
 	# 状态区的内容换了（开战前、战斗中、结束），按新的高度重新放在正中
@@ -104,6 +114,8 @@ func _ready() -> void:
 		_manager._on_start_battle_pressed_battle()
 	elif options.has("versus"):
 		$Controls.visible = false
+		if _head:
+			_head.start(self)
 		_manager.start_versus()
 	else:
 		show_ready()
@@ -141,7 +153,11 @@ func _layout() -> void:
 	var safe := SafeArea.margins(get_viewport())
 	compact = GameSettings.compact
 	var fit := (size.y - 2 * EDGE - _band_height()) / 2 / BoardLayout.card_height(1, compact)
-	_columns = BoardLayout.columns(safe.left + BoardLayout.TAG_COLUMN, size.x - safe.right - RIGHT_MARGIN - GameMenu.GEAR_SIZE - 10,
+	var names := 16.0 if _head else 0.0  # 多人的头像比旗帜宽
+	var strip := RIGHT_MARGIN + GameMenu.GEAR_SIZE + 10
+	if _head:  # 齿轮下面是玩家的一列
+		strip = maxf(strip, BuildPage.GEAR_STRIP[global_var.touch])
+	_columns = BoardLayout.columns(safe.left + BoardLayout.TAG_COLUMN + names, size.x - safe.right - strip,
 		minf(MAX_SCALE, fit))
 	card_scale = _columns.scale
 	var height := BoardLayout.card_height(card_scale, compact)
@@ -154,6 +170,8 @@ func _layout() -> void:
 	_ally_tag.position = Vector2(tag_x, _rows[2] - _ally_tag.size.y / 2)
 	_center($ClashMark, Vector2(_columns.center.call(0), middle))
 	_place_status()
+	if _head:
+		_head.layout(_columns, _rows, safe)
 	var controls: Control = $Controls
 	controls.size = controls.get_combined_minimum_size()
 	controls.position = Vector2(_columns.right - controls.size.x, middle - controls.size.y / 2)
@@ -164,7 +182,8 @@ func _layout() -> void:
 ## 结束时的那一块比它高，不为它缩小卡牌（盖在卡牌上面，后面垫一层暗底）
 func _band_height() -> float:
 	var phase: float = %Phase.get_combined_minimum_size().y + %StatusBox.get_theme_constant("separation") + %Sub.get_combined_minimum_size().y
-	return maxf(maxf(%StartButton.get_combined_minimum_size().y, phase), $ClashMark.get_combined_minimum_size().y)
+	var right := _head.height() if _head else 0.0
+	return maxf(maxf(%StartButton.get_combined_minimum_size().y, phase), maxf($ClashMark.get_combined_minimum_size().y, right))
 
 
 ## 状态区：按现在显示的内容的高度放在页面正中（内容比两排之间高时往上下伸）；结束时后面的暗底跟着它
@@ -197,6 +216,8 @@ func show_ready() -> void:
 
 ## 战斗中：阶段名（时机图标加名称）；下面一行是计数，空字符串表示没有
 func show_phase(timing: String, sub: String) -> void:
+	if _backing.visible:
+		_clear_result()
 	var color: Color = TIMING_COLORS[timing]
 	%PhaseIcon.texture = CardArt.cached_texture("res://assets/ui/icons/%s.png" % timing)
 	%PhaseIcon.modulate = color
@@ -204,6 +225,15 @@ func show_phase(timing: String, sub: String) -> void:
 	%PhaseLabel.add_theme_color_override("font_shadow_color", Color(color, 0.6))
 	show_note(sub)
 	_set_controls(true, true)
+
+
+## 收起结果（多人从打完的一场切到还在打的）
+func _clear_result() -> void:
+	_backing.visible = false
+	_backing.z_index = 0
+	$Status.z_index = 0
+	_waiting.modulate.a = 1.0
+	set_process(false)
 
 
 ## 只改下面一行（比如"双方僵持"）
@@ -216,6 +246,12 @@ func show_note(sub: String) -> void:
 func show_result(winner: int, sub: String) -> void:
 	%Result.text = tr({1: "ui.battle.lose", 2: "ui.battle.win", 3: "ui.battle.draw"}[winner])
 	var colors: Array = RESULT_COLORS[winner]
+	if _head:
+		var title := _head.show_result(winner)  # 别人的一场：谁赢了
+		if title:
+			%Result.text = title
+			colors = RESULT_COLORS[2]
+		%Result.add_theme_font_size_override("font_size", 64 if title else 92)
 	for i in 3:
 		%Result.material.set_shader_parameter(["top_color", "mid_color", "bottom_color"][i], colors[i])
 	%Sub.text = sub
@@ -226,7 +262,9 @@ func show_result(winner: int, sub: String) -> void:
 	elif options.get("ending") is Callable:
 		_ending = options.ending.call(winner)
 	var ending := _ending
-	var shown: Array = [%Result, %ResultRule, %Sub] if options.has("versus") else [%Result, %ResultRule, _replay, %Sub]
+	var shown: Array = [%Result, %ResultRule, _head.damage if _head else %Sub] if options.has("versus") else [%Result, %ResultRule, _replay, %Sub]
+	_waiting.modulate.a = 1.0
+	set_process(false)
 	if options.get("versus", {}).has("waiting") and options.versus.waiting.call():
 		shown.append(_waiting)
 		set_process(true)

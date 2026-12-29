@@ -92,6 +92,11 @@ func busy() -> bool:
 	return false
 
 
+## 齿轮下面那一竖条一直占着（多人的玩家的一列）：展开商店时队列也让开它
+func _strip_taken() -> bool:
+	return false
+
+
 ## 收起商店时，对方那一排上面比别的排多留的空
 func _strip_room() -> float:
 	return FoeStrip.TOP_ROOM
@@ -449,10 +454,10 @@ func _layout() -> void:
 	pending_panel.position = shop_frame.shop_rect.position
 	pending_panel.size = shop_frame.shop_rect.size
 
-	# 队列和手牌（收起时队列让开齿轮那一竖条）
+	# 队列和手牌（收起时、那一竖条一直占着时，队列让开它）
 	var queue_top := (shop_frame.bar.get_rect().end.y if collapsed else shop_frame.shop_rect.end.y) + GAP_ROW
 	var room_y := bottom - queue_top - GAP_AH
-	var queue_right: float = x1 - GEAR_STRIP[touch] if collapsed else x1 - edge
+	var queue_right: float = x1 - GEAR_STRIP[touch] if collapsed or _strip_taken() else x1 - edge
 	var full := BoardLayout.card_height(1, false)
 	var foe_on := collapsed and GameSettings.collapsed_view == "foe"
 	var strip_top := _strip_room()

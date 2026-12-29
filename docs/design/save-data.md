@@ -192,7 +192,8 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
     "seed": "123", "turn": 6, "talent_order": [3, 1, 3],
     "pool": {"counts": {"tiger": 12, ...}, "removed": {}, "seed": "...", "state": "..."},
     "people": [{"who": "a1b2", "name": "阿明", "avatar": "tiger"}, {"who": "", "name": "星尘", "avatar": "star_mage"}, ...],
-    "seats": [{"alive": true, "life": 88, "life_since": [5, 41.25], "streak": -2, "rank": 0, "out_turn": 0, "lineup": [["tiger", "lionheart", [], []], ...],
+    "seats": [{"alive": true, "life": 88, "life_since": [5, 41.25], "streak": -2, "rank": 0, "out_turn": 0,
+      "results": [{"turn": 1, "foe": 3, "mirror": false, "result": "win"}, ...], "lineup": [["tiger", "lionheart", [], []], ...],
       "state": {...}}, ...],
     "history": [{"pairs": [[0, 3], [1, 7], ...], "mirror": []}, ...],
     "rng": {"seed": "...", "state": "..."}
@@ -208,7 +209,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `run.talent_order` | 这一局抽到的几次天赋的品质 |
 | `run.pool` | 共用的牌库，只写这一份；读回来所有座位指着同一个 |
 | `run.people` | 每个座位是谁：`who` 真人的编号（人机是空的）、`name`、`avatar`（一张卡的 id） |
-| `run.seats` | 每个座位：`alive` 活着没有，`life` 生命（出局的可以是负数），`life_since` 什么时候变成这个数的 `[回合, 战斗阶段的第几秒]`（玩家列表的排序、名次用），`streak` 连胜（正）、连败（负），`rank`、`out_turn` 名次和第几回合出局（还没定是 0），`lineup` 最近一场的阵容，`state` 是 `RunStateCodec` 的那一份（字段同 `run.player`，没有 `pool`） |
+| `run.seats` | 每个座位：`alive` 活着没有，`life` 生命（出局的可以是负数），`life_since` 什么时候变成这个数的 `[回合, 战斗阶段的第几秒]`（玩家列表的排序、名次用），`streak` 连胜（正）、连败（负），`rank`、`out_turn` 名次和第几回合出局（还没定是 0），`results` 打过的每一回合 `{turn, foe（对手的座位）, mirror（打的是不是他的镜像）, result}`（以前的存档没有，当作空的），`lineup` 最近一场的阵容，`state` 是 `RunStateCodec` 的那一份（字段同 `run.player`，没有 `pool`） |
 | `run.history` | 每回合的配对：`pairs` 哪两个座位打、`mirror` `[打镜像的, 被抄的]`（没有是 `[]`）；最后一项是这一回合的 |
 | `run.rng` | 配对、分拍卖剩下的牌、到点替人选用的随机数 |
 
