@@ -920,6 +920,8 @@ func _check_reconnect() -> void:
 	for i in [2, 4]:
 		session.client.ask("to_bot", [i])
 	await _tick(0.1)
+	for seat in session.host.run.seats:  # 后面的测试里他们再来是观战的
+		seat.was = {}
 
 
 ## 观战的人申请接管：看人机、掉线的真人时有"接管"，等房主、拒绝、同意；看在线的真人时没有
@@ -968,6 +970,7 @@ func _check_claim() -> void:
 	await _tick(0.1)
 	session.client.ask("to_bot", [2])
 	await _tick(0.1)
+	session.host.run.seats[2].was = {}  # 后面的测试里他再来是观战的
 
 
 ## 自己出局：战斗都结束之后弹第几名，垫着战斗页；点观战收掉；看谁都行、能看战斗
@@ -1179,6 +1182,13 @@ func _check_manage() -> void:
 	_press(panel.find_child("Seat1", true, false), "ToBot")
 	await _tick(0.1)
 	_check(session.client.room.seats[1].bot, "掉线的换成人机")
+	_connect_guest(guest)
+	await _tick(0.1)
+	_same([session.client.room.seats[1].name, session.client.room.watchers.size()], ["阿橘", 0], "人机代打的座位：他回来就还给他")
+	for button in ["Kick", "ToBot"]:
+		_press(panel.find_child("Seat1", true, false), button)
+		await _tick(0.1)
+	session.host.run.seats[1].was = {}  # 当作给过别人了：回来是观战的
 	_connect_guest(guest)
 	await _tick(0.1)
 	_press(panel.find_child("Watchers", true, false), "Kick")

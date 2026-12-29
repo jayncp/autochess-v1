@@ -177,7 +177,7 @@ func run() -> Array[String]:
 
 func tests() -> Array:
 	return [_test_wire, _test_older, _test_address, _test_broadcast, _test_link, _test_gaps, _test_same_device, _test_hello, _test_room, _test_room_in_game, _test_beat, _test_predict, _test_predict_random, _test_late, _test_gap,
-		_test_secrets, _test_freeze_secrets, _test_reconnect, _test_delay, _test_resume, _test_to_room, _test_full_eight, _test_full_one]
+		_test_secrets, _test_freeze_secrets, _test_reconnect, _test_delay, _test_resume, _test_stand_in, _test_to_room, _test_full_eight, _test_full_one]
 
 
 # ---- 工具 ----
@@ -575,9 +575,36 @@ func _test_room_in_game() -> void:
 	one.client.leave()
 	table.tick(0)
 	_same([run.seats[1].online, table.ask(owner, "to_bot", [1]), run.seats[1].is_bot()], [false, "", true], "自己退出同掉线；房主换成人机")
+	table.act(owner, "set_locked", [true])
+	state = run.seats[1].state
+	table.connect_(one)
+	_same([one.client.view().me, one.client.room.watchers, is_same(run.seats[1].state, state), run.seats[1].was], [1, [], true, {}], "人机代打的座位：他回来就还给他，接着现在的状态打")
+	_in_sync(table, "人机还了座位", true)
+	_same(table.act(one, "set_locked", [not state.locked]), "", "能操作了")
+	# 代打的座位给了别的真人：进观战位，之后那个人走了也不再是他的
+	one.client.leave()
+	table.tick(0)
+	var late := table.add(4)
+	_same([table.ask(owner, "to_bot", [1]), table.ask(owner, "give", [late.client.no, 1])], ["", ""], "人机代打的交给别人")
 	table.connect_(one)
 	_same([one.client.view().me, one.client.room.watchers.map(func(w): return w.no)], [-1, [one.client.no]], "座位给了别人：进观战位")
+	late.client.leave()
+	table.tick(0)
+	table.players.erase(late)
+	table.ask(owner, "to_bot", [1])
+	table.restart(one)
+	_same(one.client.view().me, -1, "人机现在替的是后来那个人")
 	_same([table.ask(owner, "give", [one.client.no, 1]), one.client.view().me], ["", 1], "房主把人机的座位交给他")
+	# 代打的时候出局了：进观战位
+	one.client.leave()
+	table.tick(0)
+	table.ask(owner, "to_bot", [1])
+	run.seats[1].alive = false
+	table.connect_(one)
+	_same(one.client.view().me, -1, "代打的出局了：观战")
+	run.seats[1].alive = true
+	table.restart(one)
+	_same(one.client.view().me, 1, "还活着就还给他")
 	_same(table.ask(owner, "kick", [two.client.no]), "", "踢人")
 	_same([two.client.reason, run.seats[2].online], ["kicked", false], "对局中踢人只是断开")
 	table.connect_(two)
@@ -1116,6 +1143,48 @@ func _test_resume() -> void:
 	_same(VersusHost.resume(VersusMemoryHub.new().host, "x", Table.seconds) != null, true, "另一份存档还在")
 	VersusSave.clear()
 	_same(VersusHost.resume(VersusMemoryHub.new().host, "x", Table.seconds), null, "没有存档")
+
+
+## 换成人机代打之后房主关了房间再重开（用户试出来的）：原来的人回到自己的座位；重开后才换成人机的也一样；观战位满了也进得来；以前的存档没记着的照旧
+func _test_stand_in() -> void:
+	var table := Table.new()
+	table.host.persist = true
+	for i in 3:
+		table.add(i)
+	table.start()
+	table.pass_(1)
+	table.players[1].client.leave()
+	table.tick(0)
+	_same(table.ask(table.players[0], "to_bot", [1]), "", "对局中换成人机")
+	table.host.close()
+	table.hub.deliver(table.now)
+	var again := Table.new(true)
+	var owner := again.add(0)
+	_same([owner.client.room.seats[1].bot, again.ask(owner, "to_bot", [2])], [true, ""], "存档里是人机；重开后再把另一个换成人机")
+	for i in VersusHost.MAX_WATCHERS:
+		again.add(10 + i)
+	for i in [1, 2]:
+		var back := again.add(i)
+		var row: Dictionary = back.client.room.seats[i]
+		_same([back.client.inside, row.bot, row.name, row.no, row.ready], [true, false, "玩家%d" % i, back.client.no, false], "回到自己的座位，要点准备")
+	_same(again.ask(owner, "ready", [true]), "", "房主准备")
+	_same(again.ask(owner, "start"), "not_ready", "等回来的人准备")
+	for p in again.players.slice(-2):
+		again.ask(p, "ready", [true])
+	_same([again.ask(owner, "start"), again.players[-2].client.view().me, again.players[-1].client.view().me], ["", 1, 2], "接着打")
+	_in_sync(again, "代打的人都回来了", true)
+	_same(again.act(again.players[-2], "set_locked", [true]), "", "能操作")
+	for p in again.players:
+		_check_clean(again, p)
+	# 没有记着的（以前的存档）：进观战位
+	var data: Dictionary = VersusSave._read(VersusSave.path)
+	_check(data.run.people.all(func(p): return not p.has("was")), "都回来了就不再记着")
+	data.run.people[1] = {"who": "", "name": "星尘", "avatar": "tiger"}
+	VersusSave.write(data.run)
+	var old := Table.new(true)
+	old.add(0)
+	_same(old.add(1).client.room.watchers.size(), 1, "以前的存档：进观战位")
+	VersusSave.clear()
 
 
 ## 这一回合开头存的（不含谁坐哪）

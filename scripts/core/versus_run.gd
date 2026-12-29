@@ -90,6 +90,8 @@ class Seat:
 	var out_turn := 0
 	## 最近一场的阵容（BattleSim 的格式）
 	var lineup := []
+	## 人机代打时原来是谁 {who, name, avatar}：他回来、这里还是人机，就还给他（VersusHost）；一开始就是人机、换了别的真人是空的
+	var was := {}
 	## 人机：这一回合备战的机器人（做完了、不在备战是 null）、下一步什么时候做（没有是 INF）、间隔的随机数（_start_bot 重新播种，不用存）
 	var bot: RunBot
 	var bot_at := INF
@@ -311,14 +313,15 @@ func take_over(i: int, who: String, name: String, avatar: String) -> RunState.Ou
 	return _people_changed(i, "take_over", [who, name, avatar])
 
 
-## 掉线的座位换成人机：这一个阶段就开始替他打（最后几秒里换的一次做完）
+## 掉线的座位换成人机：这一个阶段就开始替他打（最后几秒里换的一次做完），记着原来是谁
 func to_bot(i: int) -> RunState.Outcome:
 	var why := _can_change(i)
 	if why == "" and (seats[i].is_bot() or seats[i].online):
 		why = "taken"
 	if why:
 		return RunState.Outcome.new(why)
-	_sit(seats[i], _bot_person())
+	var was := {"who": seats[i].who, "name": seats[i].name, "avatar": seats[i].avatar}
+	_sit(seats[i], _bot_person().merged({"was": was}))
 	_start_bot(seats[i])
 	return _people_changed(i, "to_bot", [])
 
@@ -405,6 +408,7 @@ func _sit(seat: Seat, person: Dictionary) -> void:
 	seat.name = person.name
 	seat.avatar = person.avatar
 	seat.online = person.get("online", true)
+	seat.was = person.get("was", {})
 	seat.ready = false
 	seat.bot = null
 	seat.bot_at = INF
@@ -424,7 +428,11 @@ func _bot_person() -> Dictionary:
 
 
 func _people() -> Array:
-	return seats.map(func(s): return {"who": s.who, "name": s.name, "avatar": s.avatar})
+	return seats.map(func(s):
+		var person := {"who": s.who, "name": s.name, "avatar": s.avatar}
+		if s.was:
+			person.was = s.was.duplicate()
+		return person)
 
 
 # ---- 阶段 ----

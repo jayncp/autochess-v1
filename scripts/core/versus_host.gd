@@ -234,9 +234,10 @@ func _hello(conn: int, m: Dictionary) -> void:
 	if old and old.conn >= 0:
 		_drop(old.conn, "replaced")
 	var seat := _seat_of(m.who)
+	var mine := _stood_in(m.who)
 	if seat < 0:
 		seat = _free_seat()
-	if seat < 0 and watchers().size() >= MAX_WATCHERS:
+	if seat < 0 and mine < 0 and watchers().size() >= MAX_WATCHERS:
 		_refuse(conn, "full")
 		return
 	var person := _find(m.who)
@@ -253,6 +254,8 @@ func _hello(conn: int, m: Dictionary) -> void:
 	elif run:
 		for s in _seats_of(person.who):
 			run.rejoin(s)
+		if mine >= 0:
+			run.take_over(mine, person.who, person.name, person.avatar)
 	_link.send(conn, {"type": "welcome", "no": person.no})
 	_dirty = true
 
@@ -595,6 +598,13 @@ func _seat_of(who: String) -> int:
 			if run.seats[i].alive:
 				return i
 	return mine[0] if mine else -1
+
+
+## 人机正在替他打的座位（房主把他掉线的座位换成了人机，还活着），他回来就还给他，不用谁同意；没有、或者他有别的活着的座位是 -1
+func _stood_in(who: String) -> int:
+	if run == null or run.phase == VersusRun.OVER or run.seats.any(func(s): return s.alive and s.who == who):
+		return -1
+	return run.seats.find_custom(func(s): return s.alive and s.is_bot() and s.was.get("who", "") == who)
 
 
 ## 他的全部座位（出局之后接管了别的座位的人有两个）
