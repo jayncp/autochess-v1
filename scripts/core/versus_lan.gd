@@ -73,8 +73,8 @@ static func join(address: String, port: int) -> String:
 	return ("[%s]:%d" if ":" in address else "%s:%d") % [address, port]
 
 
-## 别的设备能用来连这台的地址，IPv4 在前。interfaces 是 IP.get_local_interfaces()。不列：回环、IPv6 的链路本地地址，
-## 还有 198.18.*、198.19.*（代理软件的虚拟网卡用的，别的设备连不过来）
+## 别的设备能用来连这台的地址，IPv4 在前。interfaces 是 IP.get_local_interfaces()。不列：回环、链路本地地址（IPv6 的 fe80，
+## IPv4 的 169.254.*：没拿到地址时系统自己配的），还有 198.18.*、198.19.*（代理软件的虚拟网卡用的，别的设备连不过来）
 static func addresses(interfaces: Array) -> Array:
 	var four := []
 	var six := []
@@ -82,7 +82,7 @@ static func addresses(interfaces: Array) -> Array:
 		for address: String in interface.addresses:
 			var low := address.to_lower()
 			if address.begins_with("127.") or low in ["::1", "0:0:0:0:0:0:0:1"] or RegEx.create_from_string("^fe[89ab]").search(low) \
-					or address.begins_with("198.18.") or address.begins_with("198.19."):
+					or address.begins_with("169.254.") or address.begins_with("198.18.") or address.begins_with("198.19."):
 				continue
 			var list := six if ":" in address else four
 			if not address in list:

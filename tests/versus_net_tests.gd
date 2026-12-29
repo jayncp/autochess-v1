@@ -280,7 +280,7 @@ func _test_address() -> void:
 	for where in [at.call("10.0.0.2"), at.call("fd7a::1", 46011)]:
 		_same(VersusLan.parse(VersusLan.join(where.address, where.port)), where, "写出去再解回来")
 	var mine := VersusLan.addresses([{"addresses": ["127.0.0.1", "0:0:0:0:0:0:0:1", "fe80:0:0:0:0:0:0:1"]}, {"addresses": ["fe80:0:0:0:1:2:3:4", "240e:0:0:0:1:2:3:4", "192.168.1.94"]},
-		{"addresses": ["100.101.2.3", "fd7a:115c:0:0:0:0:0:1"]}, {"addresses": ["198.18.0.0"]}, {"addresses": ["192.168.1.94"]}])
+		{"addresses": ["100.101.2.3", "fd7a:115c:0:0:0:0:0:1"]}, {"addresses": ["198.18.0.0", "169.254.12.7"]}, {"addresses": ["192.168.1.94"]}])
 	_same(mine, ["192.168.1.94", "100.101.2.3", "240e:0:0:0:1:2:3:4", "fd7a:115c:0:0:0:0:0:1"], "回环、链路本地、代理的虚拟网卡不列，IPv4 在前")
 	_same(VersusLan.targets(mine), ["255.255.255.255", "192.168.1.255", "100.101.2.255"], "广播发到哪")
 
