@@ -155,7 +155,7 @@ func watch(k: int) -> void:
 		return
 	shown = k
 	_update(view)
-	battle.get_node("battle_manager").show_fight(lineups_of(view, k), sim_of(k))
+	VersusProbe.run(battle, "切换", func(): battle.get_node("battle_manager").show_fight(lineups_of(view, k), sim_of(k)))
 
 
 ## 点了一场：不是正在看的就切过去

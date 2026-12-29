@@ -21,9 +21,7 @@ class Player:
 	var replies := []
 	var notices := []
 	var left := []
-	var bot: RunBot
-	var bot_turn := 0
-	var next := 0.0
+	var hand: Versus.Hand
 	## 房主最近给过他的 view_for：[时刻, view]（_in_sync 看压着没发的）
 	var past := []
 
@@ -87,7 +85,7 @@ class Table:
 	func restart(p: Player) -> void:
 		hub.cut(p.conn)
 		p.client = VersusClient.new(p.client.who, p.client.name, p.client.avatar)
-		p.bot = null
+		p.hand = null
 		p.past = []
 		wire(p)
 		connect_(p)
@@ -147,36 +145,14 @@ class Table:
 		return steps
 
 	func _play_one(p: Player) -> bool:
-		var c := p.client
-		var v := c.view()
-		if v.is_empty() or v.me < 0 or now < p.next or c._pending.any(func(req): return req.after.is_empty() or req.stale) or now < p.next:
-			return false
-		p.next = now + pace
-		if v.phase == VersusRun.AUCTION:
-			if v.auction.any(func(a): return a.leader == v.me):
-				return false
-			var shown: Array = v.auction.map(func(a): return {"card": a.card, "price": 0 if a.leader < 0 else a.price + 1, "open": c.seconds() < a.ends})
-			var bid := RunBot.new(c.state).pick_bid(shown)
-			if bid:
-				act(p, "bid", bid)
-			return not bid.is_empty()
-		if v.phase != VersusRun.BUILD:
-			return false
-		if p.bot == null or p.bot_turn != v.turn:
-			p.bot = RunBot.new(c.state)
-			p.bot_turn = v.turn
+		if p.hand == null:
 			var ref: WeakRef = weakref(self)
 			var player: WeakRef = weakref(p)
-			p.bot.entry = func(op, args):
+			p.hand = Versus.Hand.new(p.client, func(op, args):
 				var why: String = ref.get_ref().act(player.get_ref(), op, args)
-				return RunState.Outcome.new("" if why == "没回" else why)
-			p.bot.begin(true)
-		p.bot.state = c.state
-		if not p.bot.next():
-			if v.frozen or v.seats[v.me].ready:
-				return false
-			act(p, "ready", [true])
-		return true
+				return "" if why == "没回" else why)
+		p.hand.pace = pace
+		return p.hand.step(now)
 
 	## 一次走多久：备战、拍卖细一点，战斗粗一点
 	func step() -> float:
@@ -200,8 +176,8 @@ func run() -> Array[String]:
 
 
 func tests() -> Array:
-	return [_test_wire, _test_link, _test_hello, _test_room, _test_room_in_game, _test_beat, _test_predict, _test_predict_random, _test_late, _test_gap,
-		_test_secrets, _test_freeze_secrets, _test_reconnect, _test_delay, _test_resume, _test_to_room, _test_full_eight, _test_full_one]
+	return [_test_wire, _test_older, _test_address, _test_broadcast, _test_link, _test_gaps, _test_same_device, _test_hello, _test_room, _test_room_in_game, _test_beat, _test_predict, _test_predict_random, _test_late, _test_gap,
+		_test_secrets, _test_freeze_secrets, _test_reconnect, _test_delay, _test_resume, _test_stand_in, _test_to_room, _test_full_eight, _test_full_one]
 
 
 # ---- 工具 ----
@@ -280,6 +256,114 @@ func _test_wire() -> void:
 	_same(VersusWire.check({"a": 1, "b": {"c": 2.0, "d": [1]}}), VersusWire.check({"b": {"d": [1.0], "c": 2}, "a": 1}), "校验值和键的先后、整数还是小数无关")
 	_check(VersusWire.check({"a": 1}) != VersusWire.check({"a": 2}), "内容变了校验值就变")
 	_same(VersusWire.differences(VersusWire.versions()), [], "版本一样")
+
+
+## 版本差在哪、哪一边旧
+func _test_older() -> void:
+	var older := func(host: Dictionary, client: Dictionary) -> String:
+		return VersusWire.older(host.keys().map(func(k): return {"what": k, "host": host[k], "client": client.get(k)}))
+	_same([older.call({"game": "0.4.0"}, {"game": "0.3.2"}), older.call({"game": "0.4.0-alpha"}, {"game": "0.4.0"}), older.call({"game": "0.10.0"}, {"game": "0.9.9"}),
+		older.call({"protocol": 4}, {"protocol": 5}), older.call({"battle": 9}, {"battle": 8}), older.call({"data": "a"}, {"data": "b"}),
+		older.call({"game": "0.4.0", "protocol": 4}, {"game": "0.5.0", "protocol": 3}), older.call({"game": "0.4.0"}, {})],
+		["client", "host", "client", "host", "client", "", "host", ""], "哪一边旧")
+
+
+## 手动填的地址怎么解、这台设备的地址列哪些、广播发到哪
+func _test_address() -> void:
+	var at := func(address: String, port := 46010) -> Dictionary: return {"address": address, "port": port}
+	for pair in [["192.168.1.23", at.call("192.168.1.23")], [" 192.168.1.23:46011 ", at.call("192.168.1.23", 46011)], ["192。168。1。23：7", at.call("192.168.1.23", 7)],
+			["my-mac.local", at.call("my-mac.local")], ["mac.tail1.ts.net:46012", at.call("mac.tail1.ts.net", 46012)], ["fd7a:115c::1", at.call("fd7a:115c::1")],
+			["[fd7a:115c::1]", at.call("fd7a:115c::1")], ["[fd7a:115c::1]:46011", at.call("fd7a:115c::1", 46011)],
+			["", {}], ["192.168.1", {}], ["192.168.1.999", {}], ["192.168.1.23:", {}], ["192.168.1.23:0", {}], ["192.168.1.23:70000", {}], ["192.168.1.23:4x", {}],
+			["a b", {}], ["房主", {}], ["http://a/b", {}], ["[fd7a::1", {}], ["[abc]:1", {}], ["1:2:3", {}]]:
+		_same(VersusLan.parse(pair[0]), pair[1], "地址 %s" % pair[0])
+	for where in [at.call("10.0.0.2"), at.call("fd7a::1", 46011)]:
+		_same(VersusLan.parse(VersusLan.join(where.address, where.port)), where, "写出去再解回来")
+	var mine := VersusLan.addresses([{"addresses": ["127.0.0.1", "0:0:0:0:0:0:0:1", "fe80:0:0:0:0:0:0:1"]}, {"addresses": ["fe80:0:0:0:1:2:3:4", "240e:0:0:0:1:2:3:4", "192.168.1.94"]},
+		{"addresses": ["100.101.2.3", "fd7a:115c:0:0:0:0:0:1"]}, {"addresses": ["198.18.0.0", "169.254.12.7"]}, {"addresses": ["192.168.1.94"]}])
+	_same(mine, ["192.168.1.94", "100.101.2.3", "240e:0:0:0:1:2:3:4", "fd7a:115c:0:0:0:0:0:1"], "回环、链路本地、代理的虚拟网卡不列，IPv4 在前")
+	_same(VersusLan.targets(mine), ["255.255.255.255", "192.168.1.255", "100.101.2.255"], "广播发到哪")
+
+
+## 广播：编、解，乱七八糟的不认，列表的过期和换地址，内容里没有编号
+func _test_broadcast() -> void:
+	GameSettings.player_id = Table.id(0)
+	GameSettings.player_name = "小满"
+	GameSettings.player_avatar = "tiger"
+	var session := VersusSession.create(8, "12")
+	session.manual = true
+	session.advance(0.1)
+	var info := session.room_info()
+	info.port = 46011
+	_same([info.name, info.owner, info.people, info.seats, info.password, info.turn], ["小满的房间", "小满", 1, 8, true, 0], "广播的内容")
+	var bytes := VersusLan.encode(info)
+	_check(not bytes.get_string_from_utf8().contains(Table.id(0)) and bytes.size() < 600, "没有编号，%d 字节" % bytes.size())
+	_same(VersusWire.differences(VersusLan.decode(bytes).versions), [], "解开之后版本照样对得上")
+	for bad in ["", "x", "{", "[]", "{}", JSON.stringify(info), JSON.stringify(info.merged({"magic": "别的游戏"})), JSON.stringify(info.merged({"magic": VersusLan.MAGIC, "port": 0}, true)),
+			JSON.stringify(info.merged({"magic": VersusLan.MAGIC, "people": "1"}, true)), JSON.stringify(info.merged({"magic": VersusLan.MAGIC, "name": "长".repeat(2000)}, true))]:
+		_same(VersusLan.decode(bad.to_utf8_buffer()), {}, "不认：%s" % bad.left(40))
+	var finder := VersusFinder.new()
+	finder.hear(bytes, "192.168.1.2", 10.0)
+	finder.hear(bytes, "10.0.0.2", 10.1)
+	_same(finder.rooms.map(func(r): return [r.address, r.port, r.differs]), [["192.168.1.2", 46011, []]], "同一个房间从两个地址收到只列一条")
+	finder.hear(bytes, "10.0.0.2", 12.5)
+	_same(finder.rooms[0].address, "10.0.0.2", "原来的地址没有声音了就换")
+	var other := info.duplicate(true)
+	other.id = "other"
+	other.versions.game = "0.1.0"
+	finder.hear(VersusLan.encode(other), "192.168.1.3", 14.0)
+	_same(finder.rooms.map(func(r): return VersusWire.older(r.differs)), ["", "host"], "版本对不上的也列着")
+	finder._tried = INF  # 不真的占端口
+	finder.advance(12.4 + VersusLan.EXPIRE)
+	_same(finder.rooms.size(), 2, "还没过期")
+	finder.advance(12.5 + VersusLan.EXPIRE)
+	_same(finder.rooms.map(func(r): return r.id), ["other"], "几秒没有声音的去掉")
+	session.free()
+	GameSettings.load()
+
+
+## 设备停过（手机切到后台）：客户端停得短、阶段没变就接着打；停着的时候阶段变了，要重新连；房主停的那一段不算，各端对回来
+func _test_gaps() -> void:
+	var table := _table(2)
+	var one := table.players[1]
+	table.pass_(3)
+	# 客户端停 4 秒：房主照走，消息在路上攒着
+	var sleep := func(seconds: float):
+		table.hub.delays[one.conn] = 0.0
+		for k in int(seconds / 0.5):
+			table.now += 0.5
+			table.host.advance(table.now)
+			table.players[0].client.advance(table.now)
+		one.client.advance(table.now)
+		table.hub.deliver(table.now)
+	sleep.call(4.0)
+	_check(one.client.inside and not one.client.stale, "停得短，阶段没变：接着打")
+	table.tick(0.3)
+	_in_sync(table, "停过之后")
+	table.host.run.deadline = table.host.run.time + 2.0
+	sleep.call(4.0)
+	_check(one.client.stale, "停着的时候阶段变了：钟不准，要重新连")
+	table.connect_(one)
+	_check(one.client.inside and not one.client.stale, "重新连上了")
+	_in_sync(table, "重新连上", true)
+	# 房主停了一会儿，它自己的钟不走，客户端的走到前面去了
+	one.client.advance(one.client._now + 1.5)
+	_check(absf(one.client.seconds() - table.host.run.view_for(one.who(), -1).elapsed) > 1.0, "钟差开了")
+	table.host.resync()
+	table.host.advance(table.now)
+	table.hub.deliver(table.now)
+	_check(absf(one.client.seconds() - table.host.run.view_for(one.who(), -1).elapsed) < 0.2, "房主回来发一次整份的，对回来了")
+
+
+## 房主那台设备上又开了一个游戏来连：不让进，房主自己的界面不受影响
+func _test_same_device() -> void:
+	var table := Table.new()
+	var owner := table.add(0)
+	var again := VersusClient.new(owner.who(), "又一个", "tiger")
+	again.advance(table.now)
+	again.connect_to(table.hub.join())
+	table.tick(0)
+	_same([again.inside, again.reason, owner.client.inside], [false, "invalid", true], "同一台设备")
 
 
 func _test_link() -> void:
@@ -491,9 +575,36 @@ func _test_room_in_game() -> void:
 	one.client.leave()
 	table.tick(0)
 	_same([run.seats[1].online, table.ask(owner, "to_bot", [1]), run.seats[1].is_bot()], [false, "", true], "自己退出同掉线；房主换成人机")
+	table.act(owner, "set_locked", [true])
+	state = run.seats[1].state
+	table.connect_(one)
+	_same([one.client.view().me, one.client.room.watchers, is_same(run.seats[1].state, state), run.seats[1].was], [1, [], true, {}], "人机代打的座位：他回来就还给他，接着现在的状态打")
+	_in_sync(table, "人机还了座位", true)
+	_same(table.act(one, "set_locked", [not state.locked]), "", "能操作了")
+	# 代打的座位给了别的真人：进观战位，之后那个人走了也不再是他的
+	one.client.leave()
+	table.tick(0)
+	var late := table.add(4)
+	_same([table.ask(owner, "to_bot", [1]), table.ask(owner, "give", [late.client.no, 1])], ["", ""], "人机代打的交给别人")
 	table.connect_(one)
 	_same([one.client.view().me, one.client.room.watchers.map(func(w): return w.no)], [-1, [one.client.no]], "座位给了别人：进观战位")
+	late.client.leave()
+	table.tick(0)
+	table.players.erase(late)
+	table.ask(owner, "to_bot", [1])
+	table.restart(one)
+	_same(one.client.view().me, -1, "人机现在替的是后来那个人")
 	_same([table.ask(owner, "give", [one.client.no, 1]), one.client.view().me], ["", 1], "房主把人机的座位交给他")
+	# 代打的时候出局了：进观战位
+	one.client.leave()
+	table.tick(0)
+	table.ask(owner, "to_bot", [1])
+	run.seats[1].alive = false
+	table.connect_(one)
+	_same(one.client.view().me, -1, "代打的出局了：观战")
+	run.seats[1].alive = true
+	table.restart(one)
+	_same(one.client.view().me, 1, "还活着就还给他")
 	_same(table.ask(owner, "kick", [two.client.no]), "", "踢人")
 	_same([two.client.reason, run.seats[2].online], ["kicked", false], "对局中踢人只是断开")
 	table.connect_(two)
@@ -1032,6 +1143,48 @@ func _test_resume() -> void:
 	_same(VersusHost.resume(VersusMemoryHub.new().host, "x", Table.seconds) != null, true, "另一份存档还在")
 	VersusSave.clear()
 	_same(VersusHost.resume(VersusMemoryHub.new().host, "x", Table.seconds), null, "没有存档")
+
+
+## 换成人机代打之后房主关了房间再重开（用户试出来的）：原来的人回到自己的座位；重开后才换成人机的也一样；观战位满了也进得来；以前的存档没记着的照旧
+func _test_stand_in() -> void:
+	var table := Table.new()
+	table.host.persist = true
+	for i in 3:
+		table.add(i)
+	table.start()
+	table.pass_(1)
+	table.players[1].client.leave()
+	table.tick(0)
+	_same(table.ask(table.players[0], "to_bot", [1]), "", "对局中换成人机")
+	table.host.close()
+	table.hub.deliver(table.now)
+	var again := Table.new(true)
+	var owner := again.add(0)
+	_same([owner.client.room.seats[1].bot, again.ask(owner, "to_bot", [2])], [true, ""], "存档里是人机；重开后再把另一个换成人机")
+	for i in VersusHost.MAX_WATCHERS:
+		again.add(10 + i)
+	for i in [1, 2]:
+		var back := again.add(i)
+		var row: Dictionary = back.client.room.seats[i]
+		_same([back.client.inside, row.bot, row.name, row.no, row.ready], [true, false, "玩家%d" % i, back.client.no, false], "回到自己的座位，要点准备")
+	_same(again.ask(owner, "ready", [true]), "", "房主准备")
+	_same(again.ask(owner, "start"), "not_ready", "等回来的人准备")
+	for p in again.players.slice(-2):
+		again.ask(p, "ready", [true])
+	_same([again.ask(owner, "start"), again.players[-2].client.view().me, again.players[-1].client.view().me], ["", 1, 2], "接着打")
+	_in_sync(again, "代打的人都回来了", true)
+	_same(again.act(again.players[-2], "set_locked", [true]), "", "能操作")
+	for p in again.players:
+		_check_clean(again, p)
+	# 没有记着的（以前的存档）：进观战位
+	var data: Dictionary = VersusSave._read(VersusSave.path)
+	_check(data.run.people.all(func(p): return not p.has("was")), "都回来了就不再记着")
+	data.run.people[1] = {"who": "", "name": "星尘", "avatar": "tiger"}
+	VersusSave.write(data.run)
+	var old := Table.new(true)
+	old.add(0)
+	_same(old.add(1).client.room.watchers.size(), 1, "以前的存档：进观战位")
+	VersusSave.clear()
 
 
 ## 这一回合开头存的（不含谁坐哪）

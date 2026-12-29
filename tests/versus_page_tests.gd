@@ -117,7 +117,10 @@ func _check_lobby() -> void:
 	_same(box.find_child("Name", true, false).text, "abc小满", "选择框里的名片跟着变")
 	_click_tile(box.find_child("Join", true, false))
 	var join: JoinRoom = box.find_children("*", "JoinRoom", true, false)[0]
-	_check(join.ok.disabled and join.port.text == "7777", "加入房间：这一期“加入”灰着")
+	await _check_join(join)
+	_click_tile(box.find_child("Join", true, false))
+	join = box.find_children("*", "JoinRoom", true, false)[0]
+	_same(join.address.text, "192.168.1.23:46011", "记着上次填的地址")
 	join.free()
 	_click_tile(box.find_child("Create", true, false))
 	var create: CreateRoom = box.find_children("*", "CreateRoom", true, false)[0]
@@ -132,9 +135,117 @@ func _check_lobby() -> void:
 	_same([session.client.room.seats.size(), session.client.room.password, _room().my_seat()], [6, true, 0], "6 人、有密码、自己坐第一个")
 
 
+## 加入房间的页面：找到的房间一列（空的、有密码的、版本对不上的、去掉的）、地址看不懂；连接用内存里的假连接：要密码、密码错、满了、取消、进去
+func _check_join(join: JoinRoom) -> void:
+	join.listening = false
+	join.finder.stop()
+	var nowhere := VersusMemoryHub.new()  # 没人送消息，一直在连
+	join.dial = func(_where, password): return _far_session(nowhere, password)
+	await _frames(1)
+	_check(join._empty.is_visible_in_tree() and join._list.get_child_count() == 0 and join.ok.disabled, "没有房间：提示一句，没填地址“加入”灰着")
+	for info in ROOMS:
+		join.finder.hear(VersusLan.encode(info.merged({"versions": VersusWire.versions().merged(info.versions, true)}, true)), "10.0.0.%d" % info.people, 100.0)
+	await _frames(2)
+	var rows := join._list.get_children()
+	_same(rows.map(func(r): return [r.find_child("Title", true, false).text, tr(r.find_child("State", true, false).text), r.clickable, r.find_child("Lock", true, false).modulate.a > 0]),
+		[["阿橘的房间", "等待中", true, false], ["北风吹的房间", "等待中", true, true], ["豆包的房间", "第 4 回合", true, false],
+			["夜猫子的房间", "房主的版本旧", false, false], ["青柠的房间", "你的版本旧", false, false], ["糯米团子的房间", "数据不一样", false, false]], "找到的房间")
+	_check(not join._empty.visible, "有房间就不提示")
+	_click_tile(rows[3])
+	_check(join.session == null, "版本对不上的点不了")
+	_click_tile(rows[1])
+	_same([join.session != null, join._where], [true, {"address": "10.0.0.3", "port": 46010}], "点一条就连")
+	join.cancel()
+	_check(join.session == null, "取消")
+	join.finder.rooms = []
+	await _frames(1)
+	_check(join._empty.visible and join._list.get_child_count() == 0, "没有了就去掉")
+	join.address.text = "192.168.1"
+	join.address.text_changed.emit(join.address.text)
+	_press(join, "Ok")
+	await _frames(1)
+	_check(join.session == null and GameSettings.join_address == "", "地址看不懂：不连、不记")
+	await _answer(true)
+	join.address.text = "192.168.1.23:46011"
+	_press(join, "Ok")
+	_same([join._where, GameSettings.join_address], [{"address": "192.168.1.23", "port": 46011}, "192.168.1.23:46011"], "填了端口的地址")
+	_check(join.find_child("Reconnecting", true, false) != null, "正在连的时候盖一层")
+	join.session.client._gone(VersusClient.LOST)
+	await _frames(1)
+	_check(join.session == null and _notice().contains("连不上"), "连不上：说一句，留在这一页")
+	await _answer(true)
+	# 假的房间：有密码
+	var hub := VersusMemoryHub.new()
+	var far := VersusHost.new(hub.host, "far", func(_sim): return 5.0)
+	far.password = "12"
+	var deliver := func():
+		hub.deliver(0)
+		await _frames(1)
+	_dial(join, hub)
+	await deliver.call()
+	var dialog: PasswordDialog = join.find_children("*", "PasswordDialog", true, false)[0]
+	_check(join.session == null and join.find_children("*", "Dialog", true, false).is_empty(), "要密码：第一次只弹密码框")
+	dialog.free()
+	_dial(join, hub, "3")
+	await deliver.call()
+	_check(_notice().contains("密码不对"), "密码不对说一句")
+	await _answer(true)
+	join.find_children("*", "PasswordDialog", true, false)[0].free()
+	far.password = ""
+	far.stage = VersusHost.GAME
+	far.run = VersusRun.new(RunConfig.for_versus(1), func(_sim): return 5.0)
+	for i in VersusHost.MAX_WATCHERS:
+		var link := hub.join()
+		var watcher := VersusClient.new("w%d" % i, "观众", "tiger")
+		watcher.connect_to(link)
+		hub.set_meta("w%d" % i, [link, watcher])
+	hub.deliver(0)
+	_dial(join, hub)
+	await deliver.call()
+	_check(_notice().contains("满了"), "满了：%s" % _notice())
+	await _answer(true)
+	far.run = null
+	far.stage = VersusHost.PREP
+	var got := []
+	join.joined.connect(func(s): got.append(s))
+	for c in join.joined.get_connections():  # 不真的交给场景管理器
+		if c.callable.get_object() is VersusLobby:
+			join.joined.disconnect(c.callable)
+	_dial(join, hub)
+	await deliver.call()
+	_check(got.size() == 1 and join.session == null and got[0].get_parent() == null and got[0].client.inside, "进去了：把连接交出去")
+	for s in got:
+		s.free()
+	join.close()
+	await _frames(1)
+
+
+## 换成内存里的假连接
+func _dial(join: JoinRoom, hub: VersusMemoryHub, password := "") -> void:
+	join.take(_far_session(hub, password))
+
+
+func _far_session(hub: VersusMemoryHub, password: String) -> VersusSession:
+	var made := VersusSession.new()
+	made.manual = true
+	made._setup()
+	made.client.password = password
+	made.client.connect_to(hub.join())
+	return made
+
+
+## 最上面的对话框里写的
+func _notice() -> String:
+	var dialogs := manager.find_children("*", "Dialog", true, false).filter(func(d): return not d.is_queued_for_deletion())
+	return "" if dialogs.is_empty() else "".join(dialogs[-1].find_children("*", "Label", true, false).map(func(l): return tr(l.text)))
+
+
 func _check_room() -> void:
 	var client := session.client
 	var page := _room()
+	page.addresses = func(): return ["192.168.1.23:46010", "100.64.0.7:46010"]
+	page.show_room()
+	_same(page._foot.find_children("*", "Label", true, false).slice(1).map(func(l): return l.text), ["192.168.1.23:46010", "100.64.0.7:46010"], "房主的地址都列出来")
 	_check(page.start_button.disabled, "没坐满不能开始")
 	page.find_child("Players", true, false).chose.emit(0)
 	await _tick(0.1)
@@ -766,6 +877,15 @@ func _check_reconnect() -> void:
 	await _open_battle(LONG, [LONG, LONG, LONG, ["tiger", "soldier"], ["soldier", "fairy"], LONG, LONG])
 	watcher.client.ask("watch", [5])
 	await _tick(6.0)
+	# 自己重连上了：还是那几场就留着战斗页，阵容换过了（房主重开、这一回合重打）就重来
+	var shown := manager.get_node("main")
+	flow._back = true
+	await _tick(0.1)
+	_check(manager.get_node("main") == shown, "重连回来还是那几场：战斗页不动")
+	flow._battle_key += 1
+	flow._back = true
+	await _tick(0.1)
+	_check(manager.get_node("main") != shown, "重连回来阵容不一样了：战斗页重来")
 	_drop_guest(guest)
 	await _tick(0.2)
 	guest.client = VersusClient.new(guest.client.who, guest.client.name, guest.client.avatar)
@@ -800,6 +920,8 @@ func _check_reconnect() -> void:
 	for i in [2, 4]:
 		session.client.ask("to_bot", [i])
 	await _tick(0.1)
+	for seat in session.host.run.seats:  # 后面的测试里他们再来是观战的
+		seat.was = {}
 
 
 ## 观战的人申请接管：看人机、掉线的真人时有"接管"，等房主、拒绝、同意；看在线的真人时没有
@@ -848,6 +970,7 @@ func _check_claim() -> void:
 	await _tick(0.1)
 	session.client.ask("to_bot", [2])
 	await _tick(0.1)
+	session.host.run.seats[2].was = {}  # 后面的测试里他再来是观战的
 
 
 ## 自己出局：战斗都结束之后弹第几名，垫着战斗页；点观战收掉；看谁都行、能看战斗
@@ -1061,6 +1184,13 @@ func _check_manage() -> void:
 	_check(session.client.room.seats[1].bot, "掉线的换成人机")
 	_connect_guest(guest)
 	await _tick(0.1)
+	_same([session.client.room.seats[1].name, session.client.room.watchers.size()], ["阿橘", 0], "人机代打的座位：他回来就还给他")
+	for button in ["Kick", "ToBot"]:
+		_press(panel.find_child("Seat1", true, false), button)
+		await _tick(0.1)
+	session.host.run.seats[1].was = {}  # 当作给过别人了：回来是观战的
+	_connect_guest(guest)
+	await _tick(0.1)
 	_press(panel.find_child("Watchers", true, false), "Kick")
 	await _tick(0.1)
 	_same(guest.client.reason, "kicked", "踢出观战的人")
@@ -1163,10 +1293,27 @@ func _check_kicked() -> void:
 	await _frames(1)
 	await _answer(false)
 	_check(_room() != null, "取消就不退出")
-	flow._on_left(VersusClient.LOST)
-	await _frames(1)
-	await _answer(true)
-	_check(flow.find_child("Reconnecting", true, false) != null, "等待：显示重连中")
+	# 断开的几层（按 session 的样子盖）：先是重连中，连了一次没连上是房主已断开，点等待接着转，连上了收掉
+	var layers := func() -> Array:
+		return [manager.find_children("Reconnecting*", "", false, false), manager.find_children("*", "Dialog", false, false)].map(func(list):
+			return list.filter(func(l): return not l.is_queued_for_deletion()).size())
+	session.lost = true
+	session.lost_at = session.now
+	await _tick(0.2)
+	_same(layers.call(), [0, 0], "刚断的一下不闪")
+	await _tick(0.5)
+	_same(layers.call(), [1, 0], "重连中")
+	session.failed = 1
+	await _tick(0.2)
+	var online: bool = not VersusLan.addresses(IP.get_local_interfaces()).is_empty()
+	_same(layers.call(), [0, 1] if online else [1, 0], "没连上：房主已断开（自己没有网时还是重连中）")
+	if online:
+		await _answer(true)
+		await _tick(0.2)
+	_same(layers.call(), [1, 0], "等待：接着重连")
+	session.lost = false
+	await _tick(0.2)
+	_same(layers.call(), [0, 0], "连上了收掉")
 	flow._on_left("room_closed")
 	await _frames(3)
 	var notices := manager.find_children("*", "Dialog", true, false)

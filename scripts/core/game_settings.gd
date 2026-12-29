@@ -14,6 +14,7 @@ class_name GameSettings
 ## notes_seen：看过的更新公告里最新的一版（UpdateNotes，打开面板就记下）；旧的设置文件没有这一项，当作没看过。
 ## player_id、player_name、player_avatar：多人里自己是谁（docs/plans/multiplayer.md 2.9）：设备的编号（只发给房主，不显示、不能改）、名字、头像
 ## （角色卡的 id，或者自己有的皮肤的 id）。第一次进多人时由 ensure_player 补上，之前是空的；改了用 set_player。
+## join_address：加入房间时上次手动填的地址，照玩家填的写法。
 
 ## 战斗速度：战斗中的速度按钮按这个顺序循环，设置里的默认速度也从这里选
 const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 5.0, 20.0]
@@ -40,6 +41,7 @@ static var notes_seen := ""
 static var player_id := ""
 static var player_name := ""
 static var player_avatar := ""
+static var join_address := ""
 
 
 ## 这个包有没有开发者选项：编辑器里运行（含测试、截图），或者导出的开发版（特性标签 dev）
@@ -60,6 +62,7 @@ static func load() -> void:
 	player_id = ""
 	player_name = ""
 	player_avatar = ""
+	join_address = ""
 	var file := ConfigFile.new()
 	if file.load(path) != OK:
 		return
@@ -100,6 +103,9 @@ static func load() -> void:
 	var saved_avatar = file.get_value("player", "avatar", player_avatar)
 	if saved_avatar is String:  # 是不是自己有的由 ensure_player 看：这时进度存档还没读
 		player_avatar = saved_avatar
+	var saved_address = file.get_value("player", "join_address", join_address)
+	if saved_address is String:
+		join_address = saved_address
 
 
 static func save() -> void:
@@ -117,6 +123,7 @@ static func save() -> void:
 	file.set_value("player", "id", player_id)
 	file.set_value("player", "name", player_name)
 	file.set_value("player", "avatar", player_avatar)
+	file.set_value("player", "join_address", join_address)
 	if file.save(path) != OK:
 		push_warning("设置保存失败：%s" % path)
 

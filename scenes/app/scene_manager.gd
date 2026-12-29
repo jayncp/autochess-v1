@@ -89,11 +89,12 @@ func _open_solo() -> SoloSelect:
 	return box
 
 
-## 多人的入口（盖在主菜单上）：创建房间、继续上次的房间
+## 多人的入口（盖在主菜单上）：创建房间、加入房间（连上了才交过来）、继续上次的房间
 func _open_multi() -> VersusLobby:
 	var box := VersusLobby.open(get_node("MenuScene"))
 	box.create_room.connect(func(players: int, password: String): start_versus(VersusSession.create(players, password)))
 	box.resume_room.connect(func(): start_versus(VersusSession.resume()))
+	box.join_room.connect(start_versus)
 	return box
 
 
@@ -107,7 +108,7 @@ func start_versus(session: VersusSession) -> VersusFlow:
 		load_menu_scene()
 		_open_multi()
 		if note:
-			Dialog.notice(get_node("MenuScene"), tr("ui.dialog.hint"), tr(note)))
+			Dialog.notice(get_node("MenuScene"), tr("ui.dialog.hint"), note))
 	return flow
 
 

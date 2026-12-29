@@ -41,8 +41,21 @@ static func toast(parent: Node, state: String, name: String, seat: int, text: St
 	return pill
 
 
-## 重连中：压暗，中间一块转着圈的牌子；挡住点击，连上了由打开的人去掉
-static func reconnecting(parent: Node) -> Control:
+## 进不去、断开了告诉玩家的一句。reason 是 VersusClient.left 的（refused、bye 的 reason，或者 LOST）；reached 是握过手没有；differs 是版本差在哪
+static func why(reason: String, differs: Array = [], reached := false) -> String:
+	match reason:
+		"version":
+			return UiLabel.translate("ui.versus.version_" + {"host": "host", "client": "mine", "": "data"}[VersusWire.older(differs)])
+		"password", "full", "invalid", "kicked", "replaced", "room_closed":
+			return UiLabel.translate("ui.versus." + {"password": "wrong_password", "full": "room_full", "invalid": "refused"}.get(reason, reason))
+		VersusClient.LOST:
+			return UiLabel.translate("ui.versus.timeout" if reached else "ui.versus.unreachable")
+	return ""
+
+
+## 重连中（text 换成"连接中"就是第一次连）：压暗，中间一块转着圈的牌子；挡住点击，连上了由打开的人去掉。
+## 给了 on_quit 时下面有一个按钮（quit 是写什么）
+static func reconnecting(parent: Node, text := "ui.versus.reconnecting", on_quit := Callable(), quit := "ui.versus.leave") -> Control:
 	var layer := Control.new()
 	layer.name = "Reconnecting"
 	layer.z_as_relative = false
@@ -52,8 +65,19 @@ static func reconnecting(parent: Node) -> Control:
 	layer.add_child(VersusLook.dim())
 	var pill := PanelContainer.new()
 	pill.name = "Pill"
-	style_pill(pill, UiLabel.make("ui.versus.reconnecting", UiStyle.SERIF_HEAVY, 40, Color("fff3d0")), Spinner.new())
+	style_pill(pill, UiLabel.make(text, UiStyle.SERIF_HEAVY, 40, Color("fff3d0")), Spinner.new())
 	layer.add_child(pill)
+	if on_quit.is_valid():
+		var button := UiButton.make(quit, &"", Vector2(200, 74), 30)
+		button.name = "Quit"
+		button.touch_hit = true
+		button.z_index = 60
+		button.pressed.connect(on_quit)
+		layer.add_child(button)
+		button.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		button.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		button.offset_top = 90
+		button.offset_bottom = 164
 	return layer
 
 

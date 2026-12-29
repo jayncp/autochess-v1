@@ -37,6 +37,7 @@ func _initialize() -> void:
 	RunSave.path = TestFiles.path("run.json", "capture")
 	RunRecord.dir = TestFiles.path("records/adventure", "capture")
 	VersusSave.path = TestFiles.path("versus.json", "capture")
+	VersusSession.online = false  # 不占本机的端口
 	# 首次打开的对话框不在启动时弹（主菜单那一步自己打开它截图），免得挡住从主菜单进各页面
 	GameSettings.hide_welcome = true
 	GameSettings.save()

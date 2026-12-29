@@ -15,6 +15,10 @@ extends RefCounted
 const WAIT := "wait"
 ## 断开了，这个请求作废（不重发，以房主之后发来的状态为准）
 const LOST := "lost"
+## 隔了这么久才走一次钟：是这台设备自己停过（手机切到后台、卡住了），不是房主没有声音
+const GAP := VersusWire.BEAT
+## 停过之后这么久之内收到的，当作停着的时候就到了、一直没看的
+const CATCH_UP := 0.2
 
 ## 状态变了（view、room 都看这个）
 signal changed
@@ -86,12 +90,16 @@ var last_seq := 0
 var round_trip := 0.0
 ## 对不上、被校正了几次
 var mismatches := 0
+## 停着的时候阶段的时间变过：不知道那条消息是多久以前的，钟会慢。重新连一次、拿整份的状态就对了（VersusSession）
+var stale := false
 
 var _link: VersusLink
 var _now := 0.0
 var _heard := 0.0
 var _beat := 0.0
 var _hello_at := 0.0
+## 上次停过之后醒来的时刻
+var _woke := -INF
 ## 房主确认过的状态
 var _base := {}
 ## 收到阶段的时间的时刻、那时是第几秒
@@ -109,6 +117,8 @@ func _init(my_id: String, my_name: String, my_avatar: String) -> void:
 ## 用一个新的连接进房间（第一次、断了之后重连都是它）；原来的连接还开着就先断开
 func connect_to(link: VersusLink) -> void:
 	_gone(LOST)
+	stale = false
+	_woke = -INF
 	_link = link
 	_heard = _now
 	link.opened = _on_opened
@@ -118,6 +128,9 @@ func connect_to(link: VersusLink) -> void:
 
 ## 现在是第 now 秒：发心跳，查房主断了没有
 func advance(now: float) -> void:
+	if _link and now - _now > GAP:
+		_woke = now
+		_heard = now
 	_now = now
 	if _link == null:
 		return
@@ -147,6 +160,11 @@ func seconds() -> float:
 	if _base.is_empty():
 		return 0.0
 	return _clock[1] if _base.paused else minf(_clock[1] + _now - _clock[0], maxf(_base.total, _clock[1]))
+
+
+## 有连接（连上了，或者正在连）
+func linked() -> bool:
+	return _link != null
 
 
 ## 还有没回的请求
@@ -258,7 +276,7 @@ func _on_received(_conn: int, m: Dictionary) -> void:
 		"bye":
 			_gone(m.reason)
 		"beat":
-			if m.echo > 0:
+			if m.echo > 0 and not _catching_up():
 				round_trip = maxf(_now - m.echo - m.held, 0.0)
 		"room":
 			room = m.room
@@ -302,12 +320,17 @@ func _absorb(m: Dictionary) -> bool:
 		if state:
 			state.pool.counts = _base.stock
 	if m.has("view") or m.has("elapsed"):
+		stale = stale or _catching_up()
 		_clock = [_now, (m.elapsed if m.has("elapsed") else _base.elapsed) + (0.0 if _base.paused else round_trip / 2)]
 	if mine:
 		for request in _pending:
 			request.stale = true
 		state = _load_state(_base.state)
 	return mine
+
+
+func _catching_up() -> bool:
+	return _now - _woke < CATCH_UP
 
 
 ## 回到准备房间了：上一局的状态丢掉。还没回的请求照样等结果，只是预演的那些不再算数

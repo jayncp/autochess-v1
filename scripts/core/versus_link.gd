@@ -1,7 +1,7 @@
 class_name VersusLink
 extends RefCounted
 ## 多人的连接的接口（docs/plans/multiplayer.md 3.3）：发给某个连接一条消息，收到一条消息、连上了、断开了。房主（VersusHost）、
-## 客户端（VersusClient）只认它，不知道底下是内存（VersusMemoryHub）、WebSocket 还是中转。
+## 客户端（VersusClient）只认它，不知道底下是内存（VersusMemoryHub）、WebSocket（VersusWsHost、VersusWsClient）还是中转。
 ## 连接用一个整数认；客户端那一头只有一个连接，就是房主，写成 HOST。
 ## 实现的写 _send、close，收到字节调 _got，连上、断开调 opened、closed。消息可靠、按发的先后到。
 ##
@@ -14,6 +14,8 @@ const MAX_BYTES := 64 * 1024
 ## 开发时的开关：把收发的每条消息打印出来
 static var trace := false
 
+## 发过的最大的一条多少字节（just versus-lan 打印它）
+var largest := 0
 ## 收到一条消息：received.call(连接, 消息)
 var received := Callable()
 ## 连上了：opened.call(连接)
@@ -28,6 +30,7 @@ func send(conn: int, message: Dictionary) -> bool:
 	if not fits(bytes):
 		push_error("消息太大：%s 有 %d 字节" % [message.type, bytes.size()])
 		return false
+	largest = maxi(largest, bytes.size())
 	if trace:
 		print("发 → %d  %s  %d 字节" % [conn, message.type, bytes.size()])
 	_send(conn, bytes)

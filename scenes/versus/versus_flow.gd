@@ -5,12 +5,14 @@ extends Node
 ## VersusBattle 管）→ 备战 → … → 名次表（VersusResult）→ 房主点了回到房间又是准备房间。只看状态、不看通知，所以中途进来、重连、
 ## 继续上次的房间都是同一条路。自己出局的那一回合，战斗页留着，上面盖"第几名"（VersusOut），选了观战才收。
 ## 房间管理（HostPanel）、连接的提示（NetHint）也从这里开，盖在哪一页上都行。
-## 离开（退出、被踢、房间关了）发 done：note 是要告诉玩家的一句（翻译 key，没有是 ""）。
+## 加入别人的房间断了时，VersusSession 自己一直重连，这里按它的样子盖一层：先是"重连中"，连了一次没连上是"房主已断开"
+## （这台设备自己没有网时还是"重连中"），点了等待接着转；连上了收掉，页面照状态走。
+## 离开（退出、被踢、房间关了）发 done：note 是要告诉玩家的一句（翻译好的，没有是 ""）。
 
 signal done(note: String)
 
-## 断开的原因（VersusClient.left）→ 告诉玩家什么
-const NOTES := {"kicked": "ui.versus.kicked", "replaced": "ui.versus.replaced", "room_closed": "ui.versus.room_closed"}
+## 断了这么久才转圈：手机切回来重新连一次只要零点几秒，不闪一下
+const LOST_DELAY := 0.4
 
 var session: VersusSession
 var client: VersusClient
@@ -19,9 +21,17 @@ var manager: Node
 var panel: HostPanel
 ## 战斗页是第几回合的；没有是 0
 var _battle_turn := 0
+## 战斗页的几场是哪几场（_fights_key）
+var _battle_key := 0
 ## 开着的"第几名"；已经告诉过的出局 [座位, 第几回合]
 var out_box: VersusOut
 var _told := []
+## 重连的一层、"房主已断开"的框，没有断开时是 null；这一次断开已经弹过那个框了
+var _waiting: Control
+var _host_lost: Dialog
+var _asked := false
+## 重连上了：战斗页演的可能是断开之前的，要核对
+var _back := false
 ## 已经在离开了
 var _leaving := false
 
@@ -37,19 +47,23 @@ static func open(manager_: Node, session_: VersusSession) -> VersusFlow:
 	session_.advanced.connect(flow._route)
 	flow.client.noticed.connect(flow._on_noticed)
 	flow.client.left.connect(flow._on_left)
+	flow.client.entered.connect(func(): flow._back = true)
 	return flow
 
 
 # ---------- 该在哪一页 ----------
 
 func _route() -> void:
+	_sync_lost()
 	if not client.inside or client.room.is_empty():
 		return
 	var page = manager.current_scene
 	if client.room.stage in [VersusHost.PREP, VersusHost.RESUME]:
 		_told = []
 		if not page is VersusRoom:
-			_show(VersusRoom.create(client, session.hosting()))
+			var room := VersusRoom.create(client, session.hosting())
+			room.addresses = session.addresses
+			_show(room)
 	elif client.state == null:
 		return
 	elif client.view().phase == VersusRun.OVER:
@@ -88,6 +102,11 @@ func _build_page() -> VersusBuild:
 ## 战斗阶段盖上战斗页，别的阶段收掉（"第几名"还开着时留着给它垫底）
 func _sync_battle() -> void:
 	var view := client.view()
+	if _back:
+		_back = false
+		# 断开的时候这一回合可能重打了（房主重开）：同一回合、别的阵容，战斗页要重来
+		if _battle_turn and view.fights and _fights_key(view) != _battle_key:
+			_close_battle()
 	if view.phase != VersusRun.BATTLE:
 		if not is_instance_valid(out_box) or out_box.is_queued_for_deletion():
 			_close_battle()
@@ -96,13 +115,22 @@ func _sync_battle() -> void:
 		return
 	_close_battle()
 	_battle_turn = view.turn
+	_battle_key = _fights_key(view)
 	manager.current_scene.close_layers()
+	VersusProbe.run(manager, "开战", _open_battle.bind(view))
+	_raise()
+
+
+func _open_battle(view: Dictionary) -> void:
 	var head := VersusBattle.create(client)
 	head.shown = maxi(head.shown, 0)
 	manager._on_start_battle({"lineups": VersusBattle.lineups_of(view, head.shown), "sim": head.sim_of(head.shown),
 		"versus": {"clock": client.seconds, "menu": _battle_menu, "head": head, "waiting": func() -> bool: return _others_fighting(head)},
 		"ending": func(_winner: int) -> Dictionary: return {"buttons": []}})
-	_raise()
+
+
+static func _fights_key(view: Dictionary) -> int:
+	return hash(view.fights.map(func(f): return [f.a, f.b, f.mirror, f.lineups]))
 
 
 ## 除了正在看的这一场，还有没打完的
@@ -204,20 +232,44 @@ func ask_leave() -> void:
 	_finish("")
 
 
-## 房主断开、被踢、房间关了。房主断了时等他重开（真的重连第 5 期接上）
+## 被踢、房间关了，重连时进不去了（版本变了、观战位满了）。只是断了的不在这里：session 自己重连，提示见 _sync_lost
 func _on_left(reason: String) -> void:
-	if _leaving or reason == "":
+	if _leaving or reason in ["", VersusClient.LOST]:
 		return
-	if reason == VersusClient.LOST:
-		var dialog := NetHint.host_lost(manager)
-		if await dialog.closed:
-			NetHint.reconnecting(self)
-			return
 	_leaving = true
-	_finish(NOTES.get(reason, ""))
+	_finish(NetHint.why(reason, client.differs))
+
+
+## 断开的时候盖着的一层
+func _sync_lost() -> void:
+	if not session.lost or _leaving:
+		_asked = false
+		_close_lost()
+		return
+	if session.now - session.lost_at < LOST_DELAY:
+		return
+	if session.failed > 0 and not _asked and VersusLan.addresses(IP.get_local_interfaces()):
+		_asked = true
+		_close_lost()
+		_host_lost = NetHint.host_lost(manager)
+		_host_lost.closed.connect(func(wait: bool):
+			_host_lost = null
+			if not wait:
+				ask_leave())
+	elif not is_instance_valid(_waiting) and _host_lost == null:
+		_waiting = NetHint.reconnecting(manager, "ui.versus.reconnecting", ask_leave)
+
+
+func _close_lost() -> void:
+	for layer in [_waiting, _host_lost]:
+		if is_instance_valid(layer):
+			layer.queue_free()
+	_waiting = null
+	_host_lost = null
 
 
 func _finish(note: String) -> void:
+	_close_lost()
 	_close_out()
 	_close_battle()
 	if is_instance_valid(panel):

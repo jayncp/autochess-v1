@@ -453,7 +453,25 @@ ui.versus.players,%d 人
 ui.versus.password,密码
 ui.versus.no_password,不设密码
 ui.versus.scanning,正在找局域网里的房间
-ui.versus.address,房主的地址
+ui.versus.address,房主的地址，如 192.168.1.23
+ui.versus.no_rooms,没有找到房间。可以在下面填房主的地址，或者用一台手机开热点、大家连上再试。
+ui.versus.in_prep,等待中
+ui.versus.connecting,连接中
+ui.versus.bad_address,地址看不懂。写成 192.168.1.23，或者带端口 192.168.1.23:46011。
+ui.versus.unreachable,连不上这个地址。看看地址对不对、房间是不是开着、两台设备是不是连着同一个网。
+ui.versus.timeout,连接超时，房主那边没有回应。
+ui.versus.wrong_password,密码不对。
+ui.versus.room_full,房间满了，观战位也没有空的。
+ui.versus.refused,进不去这个房间：这台设备上已经开着它了。
+ui.versus.version_host,版本不一样：房主的游戏旧，请房主更新。
+ui.versus.version_mine,版本不一样：你的游戏旧，更新之后才能进。
+ui.versus.version_data,版本号一样，但是游戏的数据不一样：两边要装同一个包。
+ui.versus.old_host,房主的版本旧
+ui.versus.old_mine,你的版本旧
+ui.versus.old_data,数据不一样
+ui.versus.my_address,找不到房间的人填
+ui.versus.no_port,别的设备进不来：没有网，或者端口都被占了
+ui.versus.keep_open,切到后台对局会停
 ui.versus.room_of,%s的房间
 ui.versus.turn,第 %d 回合
 ui.versus.ready,准备

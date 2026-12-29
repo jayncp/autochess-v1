@@ -50,6 +50,7 @@ func _initialize() -> void:
 	SaveData.path = TestFiles.path("save.json")
 	RunRecord.dir = TestFiles.path("records/adventure")
 	VersusSave.path = TestFiles.path("versus.json")
+	VersusSession.online = false  # 不占本机的端口；真的连接在 just versus-lan 里测
 	TestFiles.reset()
 	await process_frame
 	if _wanted("logic"):

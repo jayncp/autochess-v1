@@ -1,4 +1,5 @@
-## 多人的两个命令（versus_demo、versus_stats）和测试共用的（preload 进来用，不是一个命令）：假的战斗时长、全桌的牌一张不多一张不少
+## 多人的两个命令（versus_demo、versus_stats）和测试共用的（preload 进来用，不是一个命令）：假的战斗时长、全桌的牌一张不多一张不少、
+## 替一个客户端出操作（Hand）
 
 ## 假的时长：1 倍速下一个事件平均多少秒（战斗场景的测量模式量过人机打的 15 局、约 970 场：各个回合段都在 0.79–0.84，只求大致对）
 const SECONDS_PER_EVENT := 0.82
@@ -38,3 +39,50 @@ static func count_problem(run: VersusRun) -> String:
 		if count.get(id, 0) != full.get(id, 0):
 			return "第 %d 回合 %s：%s 一共 %d 张，应为 %d" % [run.turn, run.phase, id, count.get(id, 0), full.get(id, 0)]
 	return ""
+
+
+## 按人机的打法（RunBot）替一个客户端出操作，走的是真人的那条路：先预演、要等房主的等结果。每隔 pace 秒 step 一次做一步
+class Hand:
+	var client: VersusClient
+	var pace := 0.7
+	## 怎么做一步：do.call(操作, 参数) -> 原因（"" 是做成了，或者在等房主）；不给就是 client.act
+	var do := Callable()
+	var _bot: RunBot
+	var _turn := 0
+	var _next := 0.0
+
+	func _init(client_: VersusClient, do_ := Callable()) -> void:
+		client = client_
+		do = do_
+
+	## 做到点的一步；没到点、没有可做的、还在等房主时返回假
+	func step(now: float) -> bool:
+		var v := client.view()
+		if not client.inside or v.is_empty() or v.me < 0 or now < _next or client._pending.any(func(req): return req.after.is_empty() or req.stale):
+			return false
+		_next = now + pace
+		if v.phase == VersusRun.AUCTION:
+			if v.auction.any(func(a): return a.leader == v.me):
+				return false
+			var shown: Array = v.auction.map(func(a): return {"card": a.card, "price": 0 if a.leader < 0 else a.price + 1, "open": client.seconds() < a.ends})
+			var bid := RunBot.new(client.state).pick_bid(shown)
+			if bid:
+				_do("bid", bid)
+			return not bid.is_empty()
+		if v.phase != VersusRun.BUILD:
+			return false
+		if _bot == null or _turn != v.turn:
+			_bot = RunBot.new(client.state)
+			_turn = v.turn
+			_bot.entry = _do
+			_bot.begin(true)
+		_bot.state = client.state
+		if not _bot.next():
+			if v.frozen or v.seats[v.me].ready:
+				return false
+			_do("ready", [true])
+		return true
+
+	func _do(op: String, args: Array) -> RunState.Outcome:
+		var why: String = do.call(op, args) if do.is_valid() else client.act(op, args).reason
+		return RunState.Outcome.new("" if why == VersusClient.WAIT else why)

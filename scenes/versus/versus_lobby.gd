@@ -6,6 +6,8 @@ extends Modal
 
 signal create_room(players: int, password: String)
 signal resume_room
+## 连上了一个房间
+signal join_room(session: VersusSession)
 
 const TILE := {false: Vector2(270, 250), true: Vector2(300, 260)}
 const RESUME_W := {false: 500.0, true: 530.0}
@@ -43,7 +45,9 @@ func _build() -> void:
 	create.pressed.connect(_on_create)
 	row.add_child(create)
 	var join := _tile("Join", "chain", "ui.versus.join_room", TILE[touch])
-	join.pressed.connect(func(): JoinRoom.open(self))
+	join.pressed.connect(func(): JoinRoom.open(self).joined.connect(func(session: VersusSession):
+		close()
+		join_room.emit(session)))
 	row.add_child(join)
 	if saved != "none":
 		row.add_child(_resume(saved, Vector2(RESUME_W[touch], TILE[touch].y)))

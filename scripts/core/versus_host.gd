@@ -16,7 +16,7 @@ extends RefCounted
 ##
 ## 原因（reply 的 reason；座位的操作是 VersusRun 的那些）：late 这时候不能做；not_owner 只有房主能做；unknown、invalid 没有这个操作、参数不对；
 ## taken 座位有人；empty_seat 没坐满；not_ready 有真人没准备（或者掉线了）；full 观战位满了；same 已经是这样；seated 已经坐着活着的座位。
-## 进不来（refused 的 reason）：version（differs 说差在哪）、password、full、invalid。
+## 进不来（refused 的 reason）：version（differs 说差在哪）、password、full、invalid（参数不对，或者就是房主那台设备）。
 ## 断开（bye 的 reason）：kicked 被踢、replaced 同一个编号又连上来一个、room_closed 房间关了。
 
 const PREP := "prep"
@@ -156,6 +156,13 @@ func advance(now: float) -> void:
 	_flush()
 
 
+## 房主的设备停过一会儿（切到后台又回来）：停着的那一段不算在阶段里，但是各端的钟自己走到前面去了，给每个人发一次整份的状态对上
+func resync() -> void:
+	for person in _people:
+		person.sent = {}
+	_dirty = true
+
+
 ## 关房间（房主退出）：告诉所有人，断开。存档留着，以后能重开
 func close() -> void:
 	for conn in _conns.keys():
@@ -221,12 +228,16 @@ func _hello(conn: int, m: Dictionary) -> void:
 		_refuse(conn, "password")
 		return
 	var old := _find(m.who)
+	if old and old.conn >= 0 and m.who == _owner:  # 同一台设备上又开了一个游戏：顶掉房主自己的界面，房间就没人管了
+		_refuse(conn, "invalid")
+		return
 	if old and old.conn >= 0:
 		_drop(old.conn, "replaced")
 	var seat := _seat_of(m.who)
+	var mine := _stood_in(m.who)
 	if seat < 0:
 		seat = _free_seat()
-	if seat < 0 and watchers().size() >= MAX_WATCHERS:
+	if seat < 0 and mine < 0 and watchers().size() >= MAX_WATCHERS:
 		_refuse(conn, "full")
 		return
 	var person := _find(m.who)
@@ -243,6 +254,8 @@ func _hello(conn: int, m: Dictionary) -> void:
 	elif run:
 		for s in _seats_of(person.who):
 			run.rejoin(s)
+		if mine >= 0:
+			run.take_over(mine, person.who, person.name, person.avatar)
 	_link.send(conn, {"type": "welcome", "no": person.no})
 	_dirty = true
 
@@ -585,6 +598,13 @@ func _seat_of(who: String) -> int:
 			if run.seats[i].alive:
 				return i
 	return mine[0] if mine else -1
+
+
+## 人机正在替他打的座位（房主把他掉线的座位换成了人机，还活着），他回来就还给他，不用谁同意；没有、或者他有别的活着的座位是 -1
+func _stood_in(who: String) -> int:
+	if run == null or run.phase == VersusRun.OVER or run.seats.any(func(s): return s.alive and s.who == who):
+		return -1
+	return run.seats.find_custom(func(s): return s.alive and s.is_bot() and s.was.get("who", "") == who)
 
 
 ## 他的全部座位（出局之后接管了别的座位的人有两个）
