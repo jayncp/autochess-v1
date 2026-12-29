@@ -1,7 +1,7 @@
 class_name CreateRoom
 extends Modal
 ## 创建房间（样稿 mockups/versus/lobby_create）：几人场（8 / 6）、密码（可以不填），"创建"。
-## 样稿里的房间名、端口还没有：房间名现在用"某某的房间"，端口第 5 期接上真的连接时加。
+## 样稿里的房间名、端口不放：房间名是"某某的房间"，端口自己找空着的（VersusWsHost）。
 
 signal submitted(players: int, password: String)
 

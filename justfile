@@ -88,19 +88,14 @@ versus-demo *args:
 versus-stats *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/versus_stats.gd -- {{args}}
 
-# 多人的 WebSocket 连通测试：起两个无头进程，一个监听本机的端口当房主，另一个连上：进房间的握手、开一局做几步、互发接近 64 KB 的消息、断开；
-# 会占用端口，所以不在 just test 里；参数：[端口]
-versus-ws port="18765":
+# 多人真的走网络：本机起无头的房主和客户端（真的 WebSocket），先测连接本身，再同时打两局：一局打到出名次，一局中途杀掉客户端、房主再起来；
+# 每个进程用自己的设置和存档目录。会占用端口（46000、46010 起），所以不在 just test 里；参数：[真人数，默认 4] [人数（8 或 6）] [种子]
+versus-lan *args:
     #!/usr/bin/env bash
     set -uo pipefail
-    script="res://tests/tools/versus_ws.gd"  # 走完了的退出码是 7（脚本出错时 Godot 也是 0）
-    timeout 20 {{godot}} --headless --path . --script "$script" -- host {{port}} &
-    host=$!
-    timeout 20 {{godot}} --headless --path . --script "$script" -- client {{port}}
-    client=$?
-    wait $host
-    host=$?
-    if [ $client -eq 7 ] && [ $host -eq 7 ]; then echo "连通测试通过"; else echo "连通测试没过：房主 ${host}，客户端 ${client}" >&2; exit 1; fi
+    timeout 300 {{godot}} --headless --path . --script res://tests/tools/versus_lan.gd -- {{args}}
+    code=$?  # 走完了、都对的退出码是 7（脚本出错时 Godot 也是 0）
+    [ $code -eq 7 ] || { echo "没过（退出码 ${code}）" >&2; exit 1; }
 
 # 冒险模式的对局记录（.json.gz 或正在打的 current.json）：打印概要；版本和数据指纹都和现在一样时重演一遍，每回合核对，对不上报是第几回合
 run-record file:

@@ -2,7 +2,8 @@ extends "res://tests/versus_page_harness.gd"
 ## 截图（capture.gd 调用）：多人的页面，名字前面加 vs_，后面和样稿 mockups/versus/ 的截图对应：入口和加入 vs_lobby_*、准备房间 vs_room_*、
 ## 备战页 vs_build_*、观战 vs_watch_*、房间管理 vs_host_panel*、连接的提示 vs_net_*、拍卖 vs_auction_*、战斗、出局、名次表 vs_battle_*。
 ## 人、牌、数摆成样稿的那一局（_deal）。没有样稿的：这一局的概况 vs_build_status、暂停 vs_paused、等房主时转的圈 vs_waiting、有存档时创建房间的确认 vs_lobby_create_over、
-## 出了价在等 vs_auction_wait、别人的一场打完了 vs_battle_other_done、观战的看拍卖 vs_auction_watch、接管和等房主同意 vs_watch_claim*、
+## 加入房间没有房间的 vs_lobby_join_empty、滚到底版本对不上的 vs_lobby_join_old、连接中 vs_lobby_connecting、连不上 vs_lobby_unreachable，
+## 准备房间里地址很多 vs_room_many_addresses、没有网 vs_room_no_port，出了价在等 vs_auction_wait、别人的一场打完了 vs_battle_other_done、观战的看拍卖 vs_auction_watch、接管和等房主同意 vs_watch_claim*、
 ## 观战时收起商店 vs_watch_collapsed、名次表在别人眼里 vs_battle_rank_guest。
 
 
@@ -23,8 +24,22 @@ func lobby(manager_: Node) -> void:
 	var create := CreateRoom.open(box)
 	await _shot("lobby_create")
 	create.free()
+	GameSettings.join_address = "192.168.1.23"
 	var join := JoinRoom.open(box)
+	join.listening = false
+	join.finder.stop()
+	await _shot("lobby_join_empty")
+	for info in ROOMS:
+		join.finder.hear(VersusLan.encode(info.merged({"versions": VersusWire.versions().merged(info.versions, true)}, true)), "192.168.1.%d" % info.people, 100.0)
 	await _shot("lobby_join")
+	join._list.get_parent().scroll_vertical = 1000
+	await _shot("lobby_join_old")
+	var connecting := NetHint.reconnecting(join, "ui.versus.connecting", func(): pass, "ui.dialog.cancel")
+	await _shot("lobby_connecting")
+	connecting.free()
+	join._tell(NetHint.why(VersusClient.LOST))
+	await _shot("lobby_unreachable")
+	join.get_child(-1).free()
 	var password := PasswordDialog.open(join, "北风吹的房间")
 	password.edit.text = "1234"
 	password.ok.disabled = false
@@ -42,12 +57,18 @@ func lobby(manager_: Node) -> void:
 	guests[0].client.ask("ready", [true])
 	guests[2].client.ask("ready", [true])
 	await _tick(0.2)
+	_room_addresses(["192.168.1.94:46010", "100.101.23.45:46010"])
 	await _shot("room_host")
 	guests[1].client.ask("ready", [true])
 	for k in [5, 6, 7]:
 		session.client.ask("add_bot", [k])
 	await _tick(0.2)
 	await _shot("room_host_ready")
+	_room_addresses(["192.168.1.94:46010", "100.101.23.45:46010", "[240e:305:1be2:4f00:185f:12a3:e061:a7bd]:46010", "[240e:305:1be2:4f00:a50a:36cc:2988:aa9d]:46010", "[fd7a:115c:a1e0:0:0:0:1234:5678]:46010"])
+	await _shot("room_many_addresses")
+	_room_addresses([])
+	await _shot("room_no_port")
+	_room_addresses(["192.168.1.94:46010", "100.101.23.45:46010"])
 	if global_var.touch:
 		await runner.safe_shot(manager.current_scene, "vs_room_safe")
 	# 别人眼里的：第 3 个座位的人、观战的人
@@ -60,6 +81,11 @@ func lobby(manager_: Node) -> void:
 		await _shot(pair[0])
 		page.free()
 	await _leave()
+
+
+func _room_addresses(list: Array) -> void:
+	manager.current_scene.addresses = func(): return list
+	manager.current_scene.show_room()
 
 
 func build(manager_: Node) -> void:
@@ -181,7 +207,7 @@ func others(manager_: Node) -> void:
 	session.client.ask("unpause")
 	await _tick(0.1)
 	# 连接的提示
-	var again := NetHint.reconnecting(manager)
+	var again := NetHint.reconnecting(manager, "ui.versus.reconnecting", func(): pass)
 	await _shot("net_reconnect")
 	again.free()
 	var lost := NetHint.host_lost(manager)

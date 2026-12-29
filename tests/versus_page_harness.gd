@@ -26,6 +26,16 @@ const PEOPLE := [
 const SHOP := ["soldier", "half_elf", "tiger", "holy_lion", "lionheart", "spiked_gauntlet"]
 const HAND := ["tiger", "holy_water", "porcupine", "wooden_sword"]
 
+## 广播里收到的房间（加入房间的页面）：等着的、有密码的、打到第 4 回合的、房主旧、自己旧、只有数据不一样；versions 只写和这里不同的
+const ROOMS := [
+	{"id": "a", "name": "阿橘的房间", "owner": "阿橘", "avatar": "tiger", "people": 5, "seats": 8, "password": false, "turn": 0, "port": 46010, "versions": {}},
+	{"id": "b", "name": "北风吹的房间", "owner": "北风吹", "avatar": "fairy", "people": 3, "seats": 6, "password": true, "turn": 0, "port": 46010, "versions": {}},
+	{"id": "c", "name": "豆包的房间", "owner": "豆包", "avatar": "monkey_king", "people": 8, "seats": 8, "password": false, "turn": 4, "port": 46011, "versions": {}},
+	{"id": "d", "name": "夜猫子的房间", "owner": "夜猫子", "avatar": "medusa", "people": 2, "seats": 8, "password": false, "turn": 0, "port": 46010, "versions": {"game": "0.1.0", "protocol": 1}},
+	{"id": "e", "name": "青柠的房间", "owner": "青柠", "avatar": "以后的卡", "people": 1, "seats": 8, "password": false, "turn": 0, "port": 46010, "versions": {"game": "99.0.0"}},
+	{"id": "f", "name": "糯米团子的房间", "owner": "糯米团子", "avatar": "minotaur", "people": 4, "seats": 8, "password": false, "turn": 0, "port": 46010, "versions": {"data": "0123456789abcdef"}},
+]
+
 var manager: Node
 var flow: VersusFlow
 var session: VersusSession

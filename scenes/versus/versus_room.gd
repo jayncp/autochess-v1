@@ -5,6 +5,7 @@ extends Control
 ## 切人数、改密码、开始。空位上有"坐下"，点整条也行：观战的人坐下，坐着的人换过去（准备取消）。
 ## 继续上次的房间（RESUME）也是这一页：座位按存档列着，没回来的灰着、房主可以换成人机，出局的写第几名；不能换座位、切人数，"开始"写"继续"。
 ## 都从 client.room 画（show_room），变了才重画；能不能做由房主那边查，这里只管按钮灰不灰。
+## 面板下面是房主的地址（自己是房主时）：收不到广播的人照着手动填。
 
 signal leave_room
 
@@ -18,12 +19,16 @@ const WAIT_TONE := [Color(0.016, 0.024, 0.063, 0.8), Color("ff9a4a"), Color("ffb
 var client: VersusClient
 ## 自己是房主
 var hosting := false
+## 房主的：别的设备填哪些地址能连进来（VersusSession.addresses），换了网会变
+var addresses := Callable()
 var start_button: UiButton
 ## 每个座位的一条
 var bars: Array = []
 var _key := ""
 var _plate := Panel.new()
 var _head := HBoxContainer.new()
+## 面板下面：房主的地址、手机当房主的提示
+var _foot := VBoxContainer.new()
 var _back: HitButton
 
 
@@ -54,6 +59,17 @@ func _ready() -> void:
 	add_child(_head)
 	_plate.add_theme_stylebox_override("panel", VersusLook.panel_box(Color(UiStyle.GOLD, 0.6)))
 	add_child(_plate)
+	_foot.name = "Foot"
+	_foot.mouse_filter = MOUSE_FILTER_IGNORE
+	_foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	_foot.add_theme_constant_override("separation", 12)
+	add_child(_foot)
+	if addresses.is_valid():
+		var look := Timer.new()
+		look.wait_time = 1.0
+		look.autostart = true
+		look.timeout.connect(show_room)
+		add_child(look)
 	GameMenu.add_gear(self, open_menu)
 	client.changed.connect(show_room)
 	resized.connect(func():
@@ -76,7 +92,8 @@ func my_seat() -> int:
 ## 按房间现在的样子重画；没变就不动
 func show_room() -> void:
 	var room := client.room
-	var key := var_to_str(room)
+	var mine: Array = addresses.call() if addresses.is_valid() else []
+	var key := var_to_str([room, mine])
 	if key == _key or room.is_empty() or not room.stage in [VersusHost.PREP, VersusHost.RESUME]:
 		return
 	_key = key
@@ -85,7 +102,7 @@ func show_room() -> void:
 	var top: float = HitButton.top_inset() + safe.top
 	_back.position = Vector2(safe.left + GameMenu.GEAR_INSET.x, top)
 	_back.size = Vector2.ONE * GameMenu.GEAR_SIZE
-	for box in [_head, _plate]:
+	for box in [_head, _plate, _foot]:
 		for child in box.get_children():
 			box.remove_child(child)
 			child.queue_free()
@@ -102,6 +119,11 @@ func show_room() -> void:
 	_plate.position = Vector2(safe.left + (size.x - safe.left - safe.right - width) / 2, (size.y - height) / 2 + 30)
 	_build_seats(Rect2(22, 22, roundf(width * 0.6), height - 44))
 	_build_side(Rect2(44 + roundf(width * 0.6), 22, width - 66 - roundf(width * 0.6), height - 44))
+	var under := _plate.position.y + height
+	_foot.position = Vector2(_plate.position.x, under)
+	_foot.size = Vector2(width, size.y - safe.bottom - under)
+	if addresses.is_valid():
+		_build_foot(mine)
 
 
 func _owner_name() -> String:
@@ -348,6 +370,33 @@ func _build_side(area: Rect2) -> void:
 ## 能不能开始（VersusHost 的 start 的条件）：坐满、真人都准备了；继续上次的房间时没回来的不等
 static func can_start(room: Dictionary) -> bool:
 	return room.seats.all(func(s): return s and (s.bot or s.ready or s.get("rank", 0) > 0 or room.stage == VersusHost.RESUME and not s.online))
+
+
+## 房主才有：找不到房间的人填哪个地址（Wi-Fi、Tailscale 的都列出来，IPv4 在前）；手机当房主时提醒一句不要切走
+func _build_foot(mine: Array) -> void:
+	var line := HFlowContainer.new()
+	line.name = "Addresses"
+	line.mouse_filter = MOUSE_FILTER_IGNORE
+	line.alignment = FlowContainer.ALIGNMENT_CENTER
+	line.add_theme_constant_override("h_separation", 12)
+	line.add_theme_constant_override("v_separation", 8)
+	var says := UiLabel.make("ui.versus.my_address" if mine else "ui.versus.no_port", UiStyle.SANS_MEDIUM, 24, Color(1, 1, 1, 0.75) if mine else Color("ffb070"))
+	says.custom_minimum_size.y = 44
+	says.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	line.add_child(says)
+	for address: String in mine:
+		var long := address.begins_with("[")
+		var chip := VersusLook.chip("", "", VersusLook.CHIP, 24, 44)
+		var label := UiLabel.make(address, UiStyle.SANS_BOLD, 18 if long else 26, Color(1, 1, 1, 0.7) if long else Color("ffe7a8"))
+		label.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
+		chip.get_child(0).add_child(label)
+		line.add_child(chip)
+	_foot.add_child(line)
+	if global_var.touch:
+		var tip := UiLabel.make("ui.versus.keep_open", UiStyle.SANS_MEDIUM, 24, Color("ffb070"))
+		tip.name = "KeepOpen"
+		tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_foot.add_child(tip)
 
 
 ## 观战的区域：带头像的小条，两列，放得下 6 个人；空着的是虚线的条
