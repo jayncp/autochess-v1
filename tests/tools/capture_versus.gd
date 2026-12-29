@@ -4,6 +4,7 @@ extends "res://tests/versus_page_harness.gd"
 ## 人、牌、数摆成样稿的那一局（_deal）。没有样稿的：这一局的概况 vs_build_status、暂停 vs_paused、等房主时转的圈 vs_waiting、有存档时创建房间的确认 vs_lobby_create_over、
 ## 加入房间没有房间的 vs_lobby_join_empty、滚到底版本对不上的 vs_lobby_join_old、连接中 vs_lobby_connecting、连不上 vs_lobby_unreachable，
 ## 准备房间里地址很多 vs_room_many_addresses、没有网 vs_room_no_port，出了价在等 vs_auction_wait、别人的一场打完了 vs_battle_other_done、观战的看拍卖 vs_auction_watch、接管和等房主同意 vs_watch_claim*、
+## 对局记录的列表 vs_records、空的 vs_records_empty、从记录打开的名次表 vs_record_over、没打完的 vs_record_abandon，
 ## 观战时收起商店 vs_watch_collapsed、名次表在别人眼里 vs_battle_rank_guest。
 
 
@@ -18,6 +19,8 @@ func lobby(manager_: Node) -> void:
 	VersusSave.clear()
 	var box: VersusLobby = manager._open_multi()
 	await _shot("lobby_menu0")
+	if global_var.touch:
+		await runner.safe_shot(box, "vs_lobby_safe")
 	var card := PlayerCard.open(box)
 	await _shot("lobby_who")
 	card.free()
@@ -419,6 +422,7 @@ func battle(manager_: Node) -> void:
 		run.seats[i].out_turn = [0, 21, 19, 17, 16, 14, 12, 9][ranks[i] - 1]
 	run.turn = 22
 	run.phase = VersusRun.OVER
+	session.host.record.path = "摆出来的"  # 有记录才有"分享"
 	session.host._dirty = true
 	await _tick(0.1)
 	await _shot("battle_rank")
@@ -429,6 +433,28 @@ func battle(manager_: Node) -> void:
 	await _shot("battle_rank_guest")
 	theirs.free()
 	await _leave()
+
+
+## 对局记录：空的列表、有记录的（含没打完的、别的格式的）、从记录打开的名次表
+func records(manager_: Node) -> void:
+	manager = manager_
+	manager._show_versus_records()
+	await _shot("records_empty")
+	_write_records()
+	RecordFiles.set_kept(VersusRecord.dir.path_join(VersusRecord.files()[1]), true)
+	manager._show_versus_records()
+	await _shot("records")
+	if global_var.touch:
+		await runner.safe_shot(manager.current_scene, "vs_records_safe")
+	for pair in [["record_over", 1], ["record_abandon", 0]]:
+		manager.current_scene._rows.get_child(pair[1]).pressed.emit()
+		await _shot(pair[0])
+		if global_var.touch:
+			await runner.safe_shot(manager.current_scene, "vs_%s_safe" % pair[0])
+		manager.current_scene.back.emit()
+		await _frames(4)
+	manager.load_menu_scene()
+	await _frames(1)
 
 
 ## 离开房间，关掉多人的入口，回到主菜单

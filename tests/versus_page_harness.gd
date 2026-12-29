@@ -180,6 +180,25 @@ func _deal_results(run: VersusRun, turn: int) -> void:
 			seat.results.append({"turn": t, "foe": foe, "mirror": seat.index == 0 and t == 6, "result": result})
 
 
+## 几份样子固定的对局记录（样稿的那几个人）：没打完的（第 9 回合）、自己第 3 名、第 1 名、从头到尾在观战、别的格式的（新的在前）。
+## 只有文件头是完整的：列表、名次表只看它
+func _write_records() -> void:
+	var seats := range(8).map(func(i):
+		var info: Array = PEOPLE[i]
+		return {"who": "p%d" % (i + 1) if i != 4 else "", "name": info[0] if i != 4 else "星尘", "avatar": info[1] if i != 4 else "holy_lion", "life": info[2],
+			"rank": 0 if info[2] > 0 else 8, "out_turn": 0 if info[2] > 0 else 8, "lineup": RecordFiles.units(info[8])})
+	var over := func(ranks: Array) -> Array:
+		return range(8).map(func(i): return seats[i].merged({"rank": ranks[i], "life": 34 if ranks[i] == 1 else 1 - ranks[i],
+			"out_turn": [0, 21, 19, 17, 16, 14, 12, 9][ranks[i] - 1]}, true))
+	var base := {"format": VersusRecord.FORMAT, "mode": "versus", "players": 8, "people": 7, "turn": 22, "end": VersusRecord.OVER, "mine": [0]}
+	for more in [{"format": VersusRecord.FORMAT + 1, "ended": "2026-12-25T20:10:00"},
+			{"ended": "2026-12-26T21:35:00", "mine": [], "seats": over.call([3, 1, 2, 6, 5, 4, 7, 8])},
+			{"ended": "2026-12-27T22:04:00", "seats": over.call([1, 3, 2, 6, 5, 4, 7, 8])},
+			{"ended": "2026-12-28T20:48:00", "seats": over.call([3, 1, 2, 6, 5, 4, 7, 8])},
+			{"ended": "2026-12-29T19:20:00", "end": VersusRecord.ABANDON, "turn": 9, "seats": seats}]:
+		RecordFiles.store(VersusRecord.dir, {"header": base.merged(more, true), "rounds": [{"turn": 1}]})
+
+
 ## 备战页（现在的页面）
 func _build() -> VersusBuild:
 	return manager.current_scene as VersusBuild

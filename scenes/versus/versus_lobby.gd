@@ -2,12 +2,14 @@ class_name VersusLobby
 extends Modal
 ## 多人的入口（样稿 mockups/versus/lobby_menu）：主菜单点"多人模式"弹出的选择框，样子同单人模式的。上面是自己的名片（头像、名字、"改"），
 ## 下面三块：创建房间、加入房间、继续上次的房间（有存档才有：第几回合、几个人、头像；存档接不上时灰着、写为什么）。
+## 最下面一个小按钮"对局记录"（自己当房主打过的局，VersusRecordList）。
 ## 有能继续的存档时点"创建房间"先确认一次（开了新的一局，存档就换掉了）。创建、加入、名片都是再盖一层；建好了、继续交给 SceneManager（信号），这一层先关掉。
 
 signal create_room(players: int, password: String)
 signal resume_room
 ## 连上了一个房间
 signal join_room(session: VersusSession)
+signal open_records
 
 const TILE := {false: Vector2(270, 250), true: Vector2(300, 260)}
 const RESUME_W := {false: 500.0, true: 530.0}
@@ -17,6 +19,7 @@ var _me := HBoxContainer.new()
 
 static func open(parent: Node) -> VersusLobby:
 	GameSettings.ensure_player()
+	VersusRecord.sweep()
 	var box := VersusLobby.new()
 	box.close_on_outside = true
 	box._build()
@@ -51,6 +54,19 @@ func _build() -> void:
 	row.add_child(join)
 	if saved != "none":
 		row.add_child(_resume(saved, Vector2(RESUME_W[touch], TILE[touch].y)))
+	column.add_child(Dialog.gap(28))  # 手机上"对局记录"的点击范围往上伸 27，不盖住上面的块
+	var records := UiButton.make("ui.records.title", &"", Vector2(210, 56), 26)
+	records.name = "Records"
+	records.touch_hit = true
+	records.focus_mode = FOCUS_NONE
+	records.icon = VersusLook.icon("record")
+	records.add_theme_constant_override("icon_max_width", 24)
+	records.add_theme_constant_override("h_separation", 8)
+	records.size_flags_horizontal = SIZE_SHRINK_CENTER
+	records.pressed.connect(func():
+		close()
+		open_records.emit())
+	column.add_child(records)
 
 
 func _on_create() -> void:

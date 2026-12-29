@@ -16,6 +16,10 @@ extends RefCounted
 ##
 ## 每做成一个操作调一次 on_op(座位, 操作名, 参数, 发生了什么, 是不是自动的)：OPS 里的、到点替人选的（choose_talent、choose_card，自动）、
 ## 拍卖分的（auction_award [第几张, 付了多少]，自动）、座位和流程的（take_over、to_bot、leave、rejoin、pause、unpause、finish；没有座位的是 -1）。
+## 走到一个回合的几个地方时调一次 on_point(哪里)：round 回合开始的事做完、存过了，battle 阵容锁定、每一场算出来了，settle 结算、名次都定了
+## （还没进下一回合；这一局结束时 phase 已经是 OVER）。对局记录（VersusRecord）接这两个。
+##
+## 重演（by_hand，VersusRecord.replay）：人机自己不动，也不喂时间，操作照记录里的做，skip 直接换到下一个阶段。
 ##
 ## 原因（除了 RunState 的那些）：late 这个阶段不能做（过了，或者还没到）；paused 暂停了；out 这个座位出局了；over 这一局结束了；
 ## unknown 没有这个操作；invalid 参数不对；frozen 最后几秒里准备不能再变；taken 座位有人（在线的真人）；humans 还有在座的真人活着，不能提前结束；pending_talent、pending_cards 还有没选的，不能准备；
@@ -132,6 +136,9 @@ var rng := RandomNumberGenerator.new()
 ## 一场的结果 → 回放 1 倍速多少秒
 var seconds: Callable
 var on_op := Callable()
+var on_point := Callable()
+## 重演：人机的步子也由外面照记录给
+var by_hand := false
 ## 回合开始时要不要写存档文件（VersusSave）
 var persist := false
 ## 最近一次存的（to_dict）：这一回合开始的事做完之后
@@ -185,6 +192,12 @@ func advance(now: float) -> Array:
 	if not paused and not phase in [START, OVER]:
 		_run_to(time + gap)
 	return _take_log()
+
+
+## 重演用：不看钟，直接换到下一个阶段（到点收尾的事照做）
+func skip() -> void:
+	_next_phase()
+	_log = []
 
 
 ## 下一件到点的事在这一局的钟的什么时候（换阶段、冻结、人机的下一步）；不走的时候是 INF
@@ -495,6 +508,7 @@ func _begin_round() -> void:
 	snapshot = to_dict()
 	if persist:
 		VersusSave.write(snapshot)
+	_reached("round")
 	_open_round()
 
 
@@ -548,6 +562,8 @@ func _start_bots() -> void:
 
 ## 人机在这个阶段开始动：备战过一会儿做第一步，拍卖过一会儿出价。间隔的随机数由种子、座位、回合、阶段定
 func _start_bot(seat: Seat) -> void:
+	if by_hand:
+		return
 	seat.pace.seed = hash([config.rng_seed, "bot", seat.index, turn, phase])
 	match phase:
 		AUCTION:
@@ -620,6 +636,7 @@ func _start_battle() -> void:
 	if history[-1].mirror:
 		fights.append(_fight(seats[history[-1].mirror[0]], seats[history[-1].mirror[1]], true))
 	_enter(BATTLE, fights.map(func(f): return f.ends).max() + rules.battle.result)
+	_reached("battle")
 
 
 func _fight(a: Seat, b: Seat, mirror: bool) -> Dictionary:
@@ -693,6 +710,7 @@ func _settle() -> void:
 	_rank(dead)
 	var left := alive()
 	if left.size() > 1:
+		_reached("settle")
 		_begin_round()
 		return
 	for seat in left:
@@ -703,6 +721,7 @@ func _settle() -> void:
 	_log.append({"type": "over"})
 	if persist:
 		VersusSave.clear()
+	_reached("settle")
 
 
 ## 一个座位：财富和战斗结束时的天赋（RunState.after_battle）→ 扣生命 → 赢一场的金币、连胜连败的金币
@@ -824,6 +843,11 @@ func _tell(i: int, op: String, args: Array, events: Array) -> RunState.Outcome:
 	if on_op.is_valid():
 		on_op.call(i, op, args, events, _auto)
 	return RunState.Outcome.new("", events)
+
+
+func _reached(point: String) -> void:
+	if on_point.is_valid():
+		on_point.call(point)
 
 
 func _take_log() -> Array:

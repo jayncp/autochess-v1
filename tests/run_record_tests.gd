@@ -36,7 +36,7 @@ func run() -> Array[String]:
 
 ## 记录目录里打完的记录（文件名排好序）
 func _finished() -> Array:
-	var names := Array(DirAccess.get_files_at(records_dir)).filter(func(name: String): return name.ends_with(RunRecord.SUFFIX))
+	var names := Array(DirAccess.get_files_at(records_dir)).filter(func(name: String): return name.ends_with(RecordFiles.SUFFIX))
 	names.sort()
 	return names
 
@@ -445,7 +445,7 @@ func _test_tagged_record() -> void:
 	_check(fights.all(func(f): return f.mine.all(func(u): return team in u.tags)), "开战时的单位记着全队的加成")
 	_same(RunRecord.replay(record).ok, true, "带标签的一局能重演")
 	var watched: Array = record.rounds.filter(func(r): return r.battles).map(func(r): return [RunRecord.watchable(record, r),
-		RunRecord.same_fight(r.battles[-1], BattleSim.simulate(RunRecord.lineup_of(r.battles[-1].enemy), RunRecord.lineup_of(r.battles[-1].mine)))])
+		RunRecord.same_fight(r.battles[-1], BattleSim.simulate(RecordFiles.lineup_of(r.battles[-1].enemy), RecordFiles.lineup_of(r.battles[-1].mine)))])
 	_check(watched.size() == 3 and watched.all(func(w): return w == ["", true]), "看战斗按标签重算，和记的一样：%s" % [watched])
 	AdventureRun.current = null
 	_clean()
@@ -507,23 +507,23 @@ func _test_insert_split_ops() -> void:
 func _test_limit() -> void:
 	_groups += 1
 	_clean()
-	var count := RunRecord.LIMIT + 4
-	var kept := [0, 50, RunRecord.LIMIT - 1]  # 都在超过 100 局之前标记
+	var count := RecordFiles.LIMIT + 4
+	var kept := [0, 50, RecordFiles.LIMIT - 1]  # 都在超过 100 局之前标记
 	for i in count:
 		var ended := "2026-01-01T%02d:%02d:00" % [i / 60, i % 60]
 		var path := RunRecord._store({"header": {"format": RunRecord.FORMAT, "end": "out", "ended": ended}, "rounds": [{"turn": 1, "ops": []}]})
 		if i in kept:
-			RunRecord.set_kept(path, true)
+			RecordFiles.set_kept(path, true)
 	var names := _finished()
-	_same(names.size(), RunRecord.LIMIT + kept.size(), "留 100 局加上留着的")
+	_same(names.size(), RecordFiles.LIMIT + kept.size(), "留 100 局加上留着的")
 	_check("20260101-0000-out-keep.json.gz" in names, "最早的一局留着：不删")
 	_check(not "20260101-0001-out.json.gz" in names and "20260101-0002-out.json.gz" in names, "没留着的最早一局删掉了")
 	var path := records_dir.path_join("20260101-0002-out.json.gz")
-	var marked := RunRecord.set_kept(path, true)
-	_same([marked.get_file(), RunRecord.kept(marked), RunRecord.set_kept(marked, true), RunRecord.read(marked).is_empty()],
+	var marked := RecordFiles.set_kept(path, true)
+	_same([marked.get_file(), RecordFiles.kept(marked), RecordFiles.set_kept(marked, true), RunRecord.read(marked).is_empty()],
 		["20260101-0002-out-keep.json.gz", true, marked, false], "标记留着：改名，文件照样读得出")
-	var unmarked := RunRecord.set_kept(marked, false)
-	_same([unmarked, RunRecord.kept(unmarked), FileAccess.file_exists(marked)], [path, false, false], "取消留着：改回来")
+	var unmarked := RecordFiles.set_kept(marked, false)
+	_same([unmarked, RecordFiles.kept(unmarked), FileAccess.file_exists(marked)], [path, false, false], "取消留着：改回来")
 	# 同一分钟结束的另一局：不和留着的那个重名
 	var again := RunRecord._store({"header": {"end": "out", "ended": "2026-01-01T00:00:30"}, "rounds": [{"turn": 1, "ops": []}]})
 	_same(again.get_file(), "20260101-0000-out-2.json.gz", "和留着的同名时加 -2")

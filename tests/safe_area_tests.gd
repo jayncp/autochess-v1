@@ -413,6 +413,51 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2) -> vo
 		_inside("一局的页面的 " + control.name, _hit(control), safe)
 	record_page.free()
 	RunRecord.dir = records
+	await _check_versus_records_safe(view, safe)
+
+
+## 多人的入口（有存档时最挤）、对局记录的列表、从记录打开的名次表
+func _check_versus_records_safe(view: SubViewport, safe: Rect2) -> void:
+	var dir := VersusRecord.dir
+	VersusRecord.dir = TestFiles.path("records/versus_safe")
+	TestFiles.write(VersusSave.path, "{")
+	var lobby := VersusLobby.open(view)
+	await _frames(2)
+	var tiles: Array = ["Create", "Join", "Resume"].map(func(n): return lobby.find_child(n, true, false))
+	var small: Array = ["Close", "Edit", "Records"].map(func(n): return lobby.find_child(n, true, false))
+	_check_hits("多人的入口", small)
+	for control in small:
+		_inside("多人的入口的 " + control.name, _hit(control), safe)
+		for tile in tiles:
+			if _hit(control).grow(-0.5).intersects(tile.get_global_rect()):
+				_fail("多人的入口：%s 的点击范围盖住了 %s" % [control.name, tile.name])
+	lobby.free()
+	VersusSave.clear()
+	var seats := range(8).map(func(i): return {"who": "", "name": "人机%d" % i, "avatar": "tiger", "life": 40, "rank": i + 1, "out_turn": 0, "lineup": []})
+	var path := RecordFiles.store(VersusRecord.dir, {"header": {"format": VersusRecord.FORMAT, "mode": "versus", "players": 8, "people": 0, "turn": 9, "end": "over",
+		"ended": "2026-01-01T00:00:00", "mine": [], "seats": seats}, "rounds": [{"turn": 1}]})
+	var list := VersusRecordList.new()
+	view.add_child(list)
+	while list.loading():
+		await _frames(1)
+	await _frames(1)
+	var controls: Array = ["Back", "Gear", "Keep", "Delete"].map(func(n): return list.find_child(n, true, false))
+	_check_hits("多人的对局记录的列表", controls)
+	for control in controls:
+		_inside("多人的对局记录的列表的 " + control.name, _hit(control), safe)
+	list.free()
+	var page := VersusResult.from_record(path)
+	view.add_child(page)
+	await _frames(2)
+	controls = ["Back", "Gear", "Share"].map(func(n): return page.find_child(n, true, false))
+	_check_hits("从记录打开的名次表", controls)
+	for control in controls:
+		# 最下面一排按钮贴着安全区的下边，点击范围可以伸到外面（同刚打完的那张）
+		_inside("从记录打开的名次表的 " + control.name, control.get_global_rect() if control.name == "Share" else _hit(control), safe)
+	for row in page.rows:
+		_inside("从记录打开的名次表的 " + row.name, row.get_global_rect(), safe)
+	page.free()
+	VersusRecord.dir = dir
 
 
 ## 更新公告（手机）：主菜单右上角的按钮，面板的叉和目录里的每一项点击范围不小于 110、不重叠，都在安全区里面；右边的内容和正文的字号

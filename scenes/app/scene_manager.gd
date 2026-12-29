@@ -89,13 +89,27 @@ func _open_solo() -> SoloSelect:
 	return box
 
 
-## 多人的入口（盖在主菜单上）：创建房间、加入房间（连上了才交过来）、继续上次的房间
+## 多人的入口（盖在主菜单上）：创建房间、加入房间（连上了才交过来）、继续上次的房间、对局记录
 func _open_multi() -> VersusLobby:
 	var box := VersusLobby.open(get_node("MenuScene"))
 	box.create_room.connect(func(players: int, password: String): start_versus(VersusSession.create(players, password)))
 	box.resume_room.connect(func(): start_versus(VersusSession.resume()))
 	box.join_room.connect(start_versus)
+	box.open_records.connect(_show_versus_records)
 	return box
+
+
+## 多人的对局记录的列表；返回回到主菜单的多人的入口。点一局是它的名次表，返回回到列表
+func _show_versus_records() -> void:
+	var page := VersusRecordList.new()
+	page.back.connect(func():
+		load_menu_scene()
+		_open_multi())
+	page.open_record.connect(func(path: String):
+		var result := VersusResult.from_record(path)
+		result.back.connect(_show_versus_records)
+		_switch(result))
+	_switch(page)
 
 
 ## 进多人的房间；离开时（退出、被踢、房间关了）回主菜单，再打开多人的入口，有话要告诉玩家时弹出来

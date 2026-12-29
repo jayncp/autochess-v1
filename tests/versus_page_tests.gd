@@ -39,6 +39,7 @@ func run_all(manager_: Node) -> void:
 	await _check_watch()
 	await _check_kicked()
 	await _check_resume()
+	await _check_records()
 
 
 ## 另一组（versus_game）：手机、耗时、一整局打两遍
@@ -1281,6 +1282,70 @@ func _check_quit_room() -> void:
 	VersusSave.clear()
 
 
+## 多人的对局记录：入口的按钮、空的列表、一行写什么、留着和删除、别的格式的；从记录打开的名次表（打完的、没打完的）、返回和 Esc
+func _check_records() -> void:
+	var dir := VersusRecord.dir
+	VersusRecord.dir = TestFiles.path("records/versus_page")
+	var box: VersusLobby = manager._open_multi()
+	_press(box, "Records")
+	await _frames(3)
+	var list := manager.current_scene as VersusRecordList
+	_check(list != null and list._empty.visible and list._empty.text == tr("ui.versus.no_records"), "空的列表：写一句自己当房主打的局才有")
+	list.back.emit()
+	await _frames(1)
+	_same(manager.find_children("*", "VersusLobby", true, false).size(), 1, "返回：回到多人的入口")
+	_close_lobby()
+	_write_records()
+	manager._show_versus_records()
+	list = manager.current_scene
+	while list.loading():
+		await _frames(1)
+	var rows := list._rows.get_children()
+	_same(rows.map(func(row): return ["Result", "Turn", "Players", "People"].map(func(n): return row.find_child(n, true, false).text if row.find_child(n, true, false) else "")),
+		[["未完成", "第 9 回合", "8 人", "7"], ["第 3 名", "第 22 回合", "8 人", "7"], ["第 1 名", "第 22 回合", "8 人", "7"], ["观战", "第 22 回合", "8 人", "7"], ["", "", "", ""]], "每一行写什么")
+	_check(rows[4].find_child("Outdated", true, false) != null and not rows[4].clickable, "别的格式的点不开")
+	list.toggle_keep(rows[1])
+	_check(RecordFiles.kept(rows[1].get_meta("path")) and FileAccess.file_exists(rows[1].get_meta("path")), "留着：改文件名")
+	list.delete(rows[4])
+	await _frames(1)
+	await _answer(true)
+	_same(VersusRecord.files().size(), 4, "删除一局")
+	# 打完的
+	var path: String = rows[1].get_meta("path")
+	rows[1].pressed.emit()
+	await _frames(2)
+	var page := manager.current_scene as VersusResult
+	_check(page != null and page.header.end == "over", "点一行打开名次表")
+	_same(page.rows.map(func(row): return row.find_child("Number", true, false).text), range(1, 9).map(func(i): return str(i)), "名次从上到下")
+	_same([page.rows[2]].map(func(row): return row.find_child("Me", true, false) != null) + ["Unfinished", "ToRoom", "Leave"].map(func(n): return page.find_child(n, true, false) != null),
+		[true, false, false, false], "自己的白框；没有回到房间、退出")
+	_check(page.find_child("Share", true, false) != null and page.record_path == path, "分享的是这个文件")
+	manager.back()
+	await _frames(1)
+	var menus := page.find_children("*", "GameMenu", true, false)
+	_same(menus.size(), 1, "Esc 打开菜单")
+	menus[0].back_pressed.emit()
+	await _frames(1)
+	list = manager.current_scene as VersusRecordList
+	_check(list != null, "菜单里返回：回到列表")
+	while list.loading():
+		await _frames(1)
+	# 没打完的：活着的按生命在前面、写生命不写名次，出局的写第几名
+	list._rows.get_child(0).pressed.emit()
+	await _frames(2)
+	page = manager.current_scene
+	_check(page.find_child("Unfinished", true, false) != null, "标题那里写未完成")
+	_same(page.rows.map(func(row): return row.get_meta("seat")), [1, 2, 0, 3, 4, 5, 6, 7], "活着的按生命排在前面")
+	_same(page.rows.map(func(row): return row.find_child("Number", true, false).text), ["", "", "", "", "", "", "", "8"], "活着的不写名次")
+	_same([page.rows[0].find_child("Life", true, false).text, page.rows[7].find_child("Life", true, false) == null], ["87", true], "活着的写生命")
+	page.find_child("Back", true, false).pressed.emit()
+	await _frames(1)
+	_check(manager.current_scene is VersusRecordList, "左上角返回：回到列表")
+	manager.load_menu_scene()
+	await _frames(2)
+	VersusRecord.dir = dir
+
+
 func _close_lobby() -> void:
 	for box in manager.find_children("*", "VersusLobby", true, false):
 		box.free()
@@ -1613,6 +1678,14 @@ func _check_whole_game() -> void:
 		if not manager.current_scene is VersusResult:
 			return
 		_check(not VersusSave.exists(), "打完了存档删掉")
+		var result: VersusResult = manager.current_scene
+		_check(result.find_child("Share", true, false) != null and result.record_path == VersusRecord.dir.path_join(VersusRecord.files()[0]), "刚打完的名次表能分享这一局的记录")
+		var replayed: Array = VersusCommon.check_record(result.record_path)
+		_check(replayed[0], "在页面上打的一局也能重演：" + replayed[1])
+		var guest := VersusResult.create(session.client.view(), session.client.room, session.client.no, false)
+		manager.add_child(guest)
+		_check(guest.find_child("Share", true, false) == null, "客户端没有分享")
+		guest.free()
 		if round == 0:
 			_press(manager.current_scene, "ToRoom")
 			await _tick(0.2)

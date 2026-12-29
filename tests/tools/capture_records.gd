@@ -35,7 +35,7 @@ func run(manager: Node) -> void:
 	AdventureRun.start(25, "easy", true)
 	AdventureRun.current = null
 	RunSave.clear()
-	RunRecord.set_kept(RunRecord.dir.path_join(RunRecord.files()[2]), true)
+	RecordFiles.set_kept(RunRecord.dir.path_join(RunRecord.files()[2]), true)
 	manager._show_records()
 	while manager.current_scene.loading():
 		await _frames(1)
