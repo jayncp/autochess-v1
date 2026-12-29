@@ -3,7 +3,7 @@ class_name VersusWire
 ## 座位状态的校验值、"只发变化"怎么写怎么合。都是纯函数，房主和客户端共用。
 ## 改了消息的种类、字段或者意思，PROTOCOL 加一。
 
-const PROTOCOL := 3
+const PROTOCOL := 4
 ## 心跳：隔几秒发一次、几秒没收到算断了
 const BEAT := 2.0
 const LOST := 6.0

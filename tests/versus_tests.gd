@@ -18,7 +18,7 @@ func _init() -> void:
 
 func run() -> Array[String]:
 	for test in [_test_data, _test_pairings, _test_pick, _test_seats, _test_phases, _test_steps_of_time, _test_freeze, _test_ready, _test_rest,
-			_test_pace, _test_pace_ready, _test_pace_freeze, _test_pace_people, _test_owed, _test_settle, _test_streaks, _test_out, _test_ranks, _test_mirror, _test_auction_bids, _test_auction_time, _test_auction_award,
+			_test_pace, _test_pace_ready, _test_pace_freeze, _test_pace_people, _test_owed, _test_settle, _test_streaks, _test_out, _test_ranks, _test_mirror, _test_results, _test_auction_bids, _test_auction_time, _test_auction_award,
 			_test_auction_draw, _test_auction_bots, _test_ops, _test_people, _test_pause_finish, _test_save, _test_view, _test_view_spectator, _test_full_games]:
 		_groups += 1
 		length = 10.0
@@ -600,6 +600,57 @@ func _test_mirror() -> void:
 	_same([run.fights[3].lineups[1][0][2].map(func(t): return t.source), run.fights[3].result], [["t139"], "loss"], "镜像带着天赋的加成，同样的牌打不过")
 	_same(run.fights[3].lineups[1], run.fights[0].lineups[0], "和他自己上场的一样")
 	_same([settled[0].result, settled[0].gold, settled[1].result, settled[1].loss], ["win", 1, "draw", 4], "打镜像的照常算输赢，被抄的只算自己的那一场")
+	_same(run.seats[0].results[0], {"turn": 2, "foe": 1, "mirror": true, "result": "win"}, "历史：打镜像的记的是被抄的人、mirror")
+	_same(run.seats[1].results[0], {"turn": 2, "foe": 2, "mirror": false, "result": "draw"}, "历史：被抄的人记自己的那一场")
+
+
+## 每个座位打过的回合（results）：人机打完一局，逐回合对得上配对和结算；经过 JSON 存读一样；以前存的没有这一项，读成空的；只给看的那个座位的
+func _test_results() -> void:
+	var run := VersusRun.new(RunConfig.for_versus(11, 8), Versus.fake_seconds)
+	var log := run.begin()
+	run.advance(0)
+	var expected := range(8).map(func(_i): return [])
+	var pairing := {}
+	var turn := 0
+	var mirrors := 0
+	var checked := false
+	while run.phase != VersusRun.OVER and run.turn < 60:
+		log.append_array(Versus.step(run))
+		for e in log:
+			match e.type:
+				"round":
+					turn = e.turn
+				"pairing":
+					pairing = e
+				"settle":
+					var foe := -1
+					var mirror: bool = pairing.mirror != [] and pairing.mirror[0] == e.seat
+					if mirror:
+						foe = pairing.mirror[1]
+						mirrors += 1
+					for pair in pairing.pairs:
+						if e.seat in pair and not mirror:
+							foe = pair[1] if pair[0] == e.seat else pair[0]
+					expected[e.seat].append({"turn": turn, "foe": foe, "mirror": mirror, "result": e.result})
+		log = []
+		if run.turn == 7 and not checked:
+			checked = true
+			_same(run.seats.map(func(s): return s.results), expected, "几回合之后的历史")
+			_same(run.seats[0].results.size(), 6, "六个回合")
+			var data := _json_data(run)
+			var copy := VersusRun.from_dict(data, Versus.fake_seconds)
+			_same(copy.seats.map(func(s): return s.results), expected, "存读之后历史一样")
+			for seat in data.seats:
+				seat.erase("results")
+			_same(VersusRun.from_dict(data, Versus.fake_seconds).seats.map(func(s): return s.results), range(8).map(func(_i): return []), "以前存的没有历史，读成空的")
+			_same([run.view_for("", 3).results, run.view_for("", 5).results], [expected[3], expected[5]], "只给看的那个座位的")
+			_check(run.view_for("", 3).seats.all(func(s): return not s.has("results")), "座位那一栏没有历史")
+	_same(run.seats.map(func(s): return s.results), expected, "打完一局的历史")
+	_check(checked and mirrors > 0, "这一局有镜像")
+
+
+func _json_data(run: VersusRun) -> Dictionary:
+	return JSON.parse_string(JSON.stringify(run.snapshot))
 
 
 # ---- 拍卖 ----

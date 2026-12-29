@@ -1,7 +1,7 @@
 class_name VersusBuild
 extends BuildPage
 ## 多人的备战页面（docs/design/ui.md 6.12，样稿 mockups/versus/build_*、watch_*）：三条横带、商店、拖放这些在 BuildPage，
-## 这里是多人自己的：右下一列（VersusColumn：这一回合的对手、玩家列表、倒计时、准备；观战时是切换看谁），左下角的牌子（VersusPlaque），
+## 这里是多人自己的：右下一列（VersusColumn：这一回合的对手、玩家列表、倒计时、准备；观战时是切换看谁），左下角的牌子（VersusPlaque，点它是这一局的概况 VersusStatus），
 ## 收起商店后的对方一排（VersusStrip），齿轮下面的玩家的一列（VersusRail，点一格是他的细看），玩家列表（PlayerList），选天赋的层（带着倒计时），拍卖（AuctionLayer），暂停的牌子。
 ## 只认 VersusClient：别人的信息、倒计时、牌库还剩几张都从 client.view()、seconds() 读，自己的状态是 client.state。
 ##
@@ -32,8 +32,10 @@ var column := VersusColumn.new()
 var foe_strip := VersusStrip.new()
 var talent_layer: TalentLayer
 var players: PlayerList
-## 从这一页直接打开的细看（点对手、玩家的一列、左下角自己的牌子）
+## 从这一页直接打开的细看（点对手、玩家的一列）
 var detail: PlayerDetail
+## 这一局的概况（点左下角的牌子）
+var status: VersusStatus
 ## 齿轮下面的玩家的一列
 var rail := VersusRail.new()
 ## 选天赋的层上的倒计时（页面的那个被压暗了）
@@ -94,7 +96,7 @@ func _ready() -> void:
 	column.main_button.pressed.connect(_on_main_pressed)
 	column.watch.connect(func(i: int): client.ask("watch", [i]))
 	column.claim.connect(_on_claim)
-	plaque.pressed.connect(func(): open_detail(view.seat))
+	plaque.pressed.connect(open_status)
 	rail.pressed.connect(open_detail)
 	_build()
 	add_child(rail)
@@ -157,6 +159,16 @@ func open_detail(i: int) -> PlayerDetail:
 	var foe := foe_of(view)
 	detail = PlayerDetail.open(self, view, i, foe[0], foe[1])
 	return detail
+
+
+## 这一局的概况：挂在左下角的牌子上面（牌子亮着，关掉时恢复）
+func open_status() -> VersusStatus:
+	status = VersusStatus.open(self, view, state, plaque.get_global_rect())
+	plaque.open = true
+	status.tree_exited.connect(func():
+		if is_instance_valid(plaque):
+			plaque.open = false)
+	return status
 
 
 func set_dragging(on: bool) -> void:
@@ -374,6 +386,8 @@ func _show_others() -> void:
 	for panel in [players, detail]:
 		if is_instance_valid(panel) and not panel.is_queued_for_deletion():
 			panel.show_view(view, foe[0], foe[1])
+	if is_instance_valid(status) and not status.is_queued_for_deletion():
+		status.show_view(view, state, plaque.get_global_rect())
 	_paused.visible = view.paused
 	_frame.visible = readonly()
 	if readonly():
@@ -387,17 +401,11 @@ func _show_others() -> void:
 func _plaque_info() -> Dictionary:
 	var info: Dictionary = view.seats[view.seat]
 	var rules: Dictionary = state.config.versus
-	var turns: Array = rules.talent_turns
+	var talents := VersusStatus.talents_of(state)
+	var turns: Array = talents.rounds
 	var auctions: Array = rules.auctions.map(func(a): return a.turn)
-	var seats := turns.map(func(_t): return "")
-	var extras := []
-	for entry in state.talents:
-		var stage := int(entry.stage)
-		if RunState.picked_talent(entry) and stage >= 1 and stage <= seats.size():
-			seats[stage - 1] = entry.id
-		else:
-			extras.append(entry.id)
-	return {"turn": view.turn, "seat": view.seat, "avatar": info.avatar, "life": info.life, "talent_rounds": turns, "seats": seats, "extras": extras,
+	return {"turn": view.turn, "seat": view.seat, "avatar": info.avatar, "life": info.life, "talent_rounds": turns, "seats": talents.seats,
+		"extras": talents.extras.map(func(e): return e.id),
 		"marks": range(view.turn, view.turn + RunPlaque.AHEAD).map(func(r): return ["talent" if r in turns else ("auction" if r in auctions else ""), false])}
 
 

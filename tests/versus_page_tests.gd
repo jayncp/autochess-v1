@@ -954,11 +954,75 @@ func _check_rail() -> void:
 		var out := page.detail.find_child("OutNote", true, false)
 		_same(out.text if out else "", tr("ui.versus.out_rank") % [3, 8] if i == 2 else "", "出局的写第几回合出局、第几名")
 		page.detail.free()
+	await _check_status()
 	page.board.start_drag(page.board.slots[0].card_in_slot)
 	page.board.drag_to(page.board.slots[4].position)
 	_check(page.rail.cells.all(func(c): return c.mouse_filter == Control.MOUSE_FILTER_IGNORE), "拖着牌时不接鼠标")
 	page.board.let_go()
 	_check(page.rail.cells.all(func(c): return c.mouse_filter == Control.MOUSE_FILTER_STOP), "放开之后又能点")
+
+
+## 点左下角的牌子：这一局的概况。回合进度的格数、对手的头像、天赋的座；开着的时候跟着变；一行放不下换行；点框外、叉都能关
+func _check_status() -> void:
+	var page := _build()
+	var run := session.host.run
+	var seat := run.seats[0]
+	page.plaque.pressed.emit()
+	await _frames(2)
+	var status := page.status
+	_check(is_instance_valid(status) and page.plaque.open and page.find_children("*", "Modal", true, false).size() == 1, "点牌子：只弹概况，牌子亮着")
+	var turn: int = page.view.turn
+	_same([status.track.rounds, status.track.current, status.track.faces.size()], [15, turn, turn - 1], "回合进度画到第 15 回合")
+	_same(range(1, 16).filter(func(r): return status.track.marks[r - 1] == "talent"), [3, 7, 11], "天赋的回合")
+	_same(range(1, 16).filter(func(r): return status.track.marks[r - 1] == "auction"), [5, 9, 13, 15], "拍卖的回合")
+	# 开着的时候来了新的状态：第 9 回合，拿了两条天赋，另有一条额外的
+	run.turn = 9
+	seat.state.turn = 9
+	seat.state.talents = []
+	TalentEngine.take(seat.state, "t001", 1)
+	TalentEngine.take(seat.state, "t020", 2)
+	TalentEngine.take(seat.state, "t030", 2, {"kind": "talent", "id": "t001"})
+	_deal_results(run, 9)
+	session.host._dirty = true
+	await _tick(1.2)
+	var track: VersusTrack = status.track
+	_same(track.results, seat.results.map(func(r): return r.result), "打过的回合是赢、平、输")
+	_same(range(1, 9).map(func(r): return [track.faces[r].avatar, track.faces[r].mirror, track.faces[r].gone]),
+		seat.results.map(func(r): return [page.view.seats[r.foe].avatar, r.mirror, false]), "每一回合对手的头像：镜像是紫圈，出局的不变灰")
+	_check(run.seats[2].alive == false and seat.results.any(func(r): return r.foe == 2), "里面有出局的")
+	var badges := status.find_children("*", "TalentBadge", true, false).filter(func(b): return not b.is_queued_for_deletion())
+	_same(badges.map(func(b): return b.talent), ["t001", "t020", "", "t030", "t001"], "天赋：两条拿到的、一个座，下面额外的一条和它的来源")
+	_check(status.find_child("Extras", true, false) != null, "有额外的天赋")
+	# 不变的不重建
+	run.seats[4].state.gold += 1
+	session.host._dirty = true
+	await _tick(1.2)
+	_check(status.track == track, "和概况无关的变化不重建")
+	# 回合多了：现在 + 4，放不下就换行，都在面板里
+	for at in [11, 12, 30]:
+		run.turn = at
+		_deal_results(run, at)
+		session.host._dirty = true
+		await _tick(0.2)
+		await _frames(2)
+		track = status.track
+		_same(track.rounds, maxi(15, at + 4), "第 %d 回合画到第几回合" % at)
+		var per := track.columns(track.size.x)
+		_same(per < track.rounds, at == 30, "第 %d 回合换不换行" % at)
+		_same(range(1, at).filter(func(r): return not Rect2(Vector2.ZERO, track.size).grow(1).encloses(Rect2(track.faces[r].position, track.faces[r].size))), [], "第 %d 回合：头像都在回合进度里" % at)
+		_check(status._panel.position.y >= 0 and status._panel.get_rect().encloses(Rect2(track.global_position, track.size)), "第 %d 回合：面板不出屏幕" % at)
+	status.close()
+	await _frames(2)
+	_check(not page.plaque.open, "关掉之后牌子不亮了")
+	run.turn = turn
+	seat.state.turn = turn
+	seat.state.talents = []
+	_deal_results(run, turn)
+	session.host._dirty = true
+	await _tick(1.2)
+	page.rail.cells[0].pressed.emit()
+	_check(page.detail.seat == 0 and not is_instance_valid(page.status), "点自己那一格是细看")
+	page.detail.free()
 
 
 # ---------- 房间管理、观战、离开 ----------
@@ -1028,6 +1092,16 @@ func _check_watch() -> void:
 	page.column.cells[5].pressed.emit()
 	await _tick(0.2)
 	_same([page.view.seat, page.plaque.info.seat], [5, 5], "切换看谁")
+	# 概况是所看的那个人的，换了看谁跟着变
+	_deal_results(session.host.run, _state().turn)
+	var status := page.open_status()
+	for i in [5, 3]:
+		session.client.ask("watch", [i])
+		await _tick(0.2)
+		_same([status.info.seat, status.info.results], [i, session.host.run.seats[i].results], "观战：概况是第 %d 个人的" % i)
+	status.free()
+	session.client.ask("watch", [5])
+	await _tick(0.2)
 	_same(range(8).filter(func(i): return page.rail.cells[i].look.me or page.rail.cells[i].look.foe), [5], "观战时金底是正在看的座位，没有交战的记号")
 	await _check_nodes("观战换人")
 	var panel := flow.open_manage()
@@ -1190,6 +1264,19 @@ func _check_touch() -> void:
 	for slot in page.slots:
 		for a in [0, 4, 11]:
 			_check(not hits[a].intersects(Rect2(slot.global_position - slot.size / 2, slot.size)), "%s 的点击范围不伸进卡位" % controls[a].name)
+	var status := page.open_status()
+	await _frames(2)
+	_check(safe.encloses(status._panel.get_global_rect()), "概况在安全区里 %s" % status._panel.get_global_rect())
+	# 最高的样子：换了行，又有两排额外的天赋
+	var tall: Dictionary = page.view.duplicate(true)
+	tall.turn = 26
+	var busy := RunStateCodec.from_dict(RunStateCodec.to_dict(page.state, true), page.state.config, 0)
+	for id in ["t030", "t040", "t050", "t060"]:
+		TalentEngine.take(busy, id, 2, {"kind": "talent", "id": "t001"})
+	status.show_view(tall, busy, page.plaque.get_global_rect())
+	await _frames(3)
+	_check(status.track.columns(status.track.size.x) < status.track.rounds and safe.encloses(status._panel.get_global_rect()), "最高的概况也在安全区里 %s" % status._panel.get_global_rect())
+	status.free()
 	var list := page.open_players()
 	await _frames(2)
 	_check(safe.encloses(list._panel.get_global_rect()), "玩家列表在安全区里 %s" % list._panel.get_global_rect())

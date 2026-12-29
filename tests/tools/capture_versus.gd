@@ -1,7 +1,7 @@
 extends "res://tests/versus_page_harness.gd"
 ## 截图（capture.gd 调用）：多人的页面，名字前面加 vs_，后面和样稿 mockups/versus/ 的截图对应：入口和加入 vs_lobby_*、准备房间 vs_room_*、
 ## 备战页 vs_build_*、观战 vs_watch_*、房间管理 vs_host_panel*、连接的提示 vs_net_*、拍卖 vs_auction_*、战斗、出局、名次表 vs_battle_*。
-## 人、牌、数摆成样稿的那一局（_deal）。没有样稿的：暂停 vs_paused、等房主时转的圈 vs_waiting、有存档时创建房间的确认 vs_lobby_create_over、
+## 人、牌、数摆成样稿的那一局（_deal）。没有样稿的：这一局的概况 vs_build_status、暂停 vs_paused、等房主时转的圈 vs_waiting、有存档时创建房间的确认 vs_lobby_create_over、
 ## 出了价在等 vs_auction_wait、别人的一场打完了 vs_battle_other_done、观战的看拍卖 vs_auction_watch、接管和等房主同意 vs_watch_claim*、
 ## 观战时收起商店 vs_watch_collapsed、名次表在别人眼里 vs_battle_rank_guest。
 
@@ -76,6 +76,11 @@ func build(manager_: Node) -> void:
 	await _shot("build_default")
 	if global_var.touch:
 		await runner.safe_shot(page, "vs_build_safe")
+	page.open_status()
+	await _shot("build_status")
+	if global_var.touch:
+		await runner.safe_shot(page, "vs_build_status_safe")
+	page.status.free()
 	var list := page.open_players()
 	await _shot("build_list")
 	var badge: Control = list.rows[2].find_child("Talent1", true, false)

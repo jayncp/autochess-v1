@@ -461,6 +461,16 @@ func _test_room_in_game() -> void:
 	_same([nine.client.view().me, nine.client.room.watchers.size()], [-1, 1], "对局中新来的进观战位")
 	_same([table.ask(nine, "watch", [2]), nine.client.view().seat, table.ask(nine, "watch", [99]), table.ask(one, "watch", [2])], ["", 2, "invalid", "seated"], "观战看谁")
 	_in_sync(table, "换了看谁", true)
+	# 打过的回合：只有所看的座位的，换人之后是那个人的
+	for i in run.seats.size():
+		run.seats[i].results = [{"turn": 1, "foe": i ^ 1, "mirror": false, "result": "win" if i % 2 else "loss"}]
+	table.host._dirty = true
+	table.tick(0.1)
+	_same([nine.client.view().results, one.client.view().results], [run.seats[2].results, run.seats[1].results], "只有所看的座位打过的回合")
+	table.ask(nine, "watch", [5])
+	_same(nine.client.view().results, run.seats[5].results, "观战换人之后是那个人的")
+	table.ask(nine, "watch", [2])
+	_in_sync(table, "换回来", true)
 	_same([nine.client.state.shop, nine.client.act("refresh").reason], [run.seats[2].state.shop, "out"], "看得到他的商店，不能替他操作")
 	_same([table.ask(one, "sit", [4]), table.ask(owner, "start"), table.ask(owner, "add_bot", [4])], ["late", "late", "late"], "准备房间的操作不能做了")
 	# 接管：要房主同意

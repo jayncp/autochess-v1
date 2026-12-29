@@ -83,6 +83,8 @@ class Seat:
 	var life_since := [0, 0.0]
 	## 连胜是正数，连败是负数
 	var streak := 0
+	## 打过的每一回合 {turn, foe: 对手的座位, mirror: 打的是不是他的镜像, result}（结算时记；这一局的概况用）
+	var results := []
 	## 名次，还没定是 0
 	var rank := 0
 	var out_turn := 0
@@ -701,6 +703,7 @@ func _settle_seat(seat: Seat) -> void:
 	var side := 0 if fight.a == seat.index else 1
 	var result: String = fight.result if side == 0 else {"win": "loss", "loss": "win", "draw": "draw"}[fight.result]
 	var loss: int = fight.losses[side]
+	seat.results.append({"turn": turn, "foe": fight.b if side == 0 else fight.a, "mirror": fight.mirror, "result": result})
 	var events := seat.state.after_battle(result, int(fight.sim.wealth[side])).events
 	seat.life = seat.state.life - loss  # 出局的可以是负数，RunState 的不低于 0
 	events.append_array(seat.state.setback(loss, 0))
@@ -750,7 +753,7 @@ func to_dict() -> Dictionary:
 		"pool": pool.to_dict(),
 		"people": _people(),
 		"seats": seats.map(func(s): return {"alive": s.alive, "life": s.life, "life_since": s.life_since.duplicate(), "streak": s.streak,
-			"rank": s.rank, "out_turn": s.out_turn, "lineup": s.lineup.duplicate(true), "state": RunStateCodec.to_dict(s.state, false)}),
+			"rank": s.rank, "out_turn": s.out_turn, "results": s.results.duplicate(true), "lineup": s.lineup.duplicate(true), "state": RunStateCodec.to_dict(s.state, false)}),
 		"history": history.duplicate(true),
 		"rng": JsonIO.save_rng(rng),
 	}
@@ -773,6 +776,7 @@ static func from_dict(data: Dictionary, battle_seconds: Callable) -> VersusRun:
 		seat.streak = saved.streak
 		seat.rank = saved.rank
 		seat.out_turn = saved.out_turn
+		seat.results = saved.get("results", [])  # 以前存的没有
 		seat.lineup = saved.lineup
 		seat.state = run._wire(RunStateCodec.from_dict(data.seats[i].state, run_config, i, run.pool), i)
 	run.history = JsonIO.ints(data.history)
