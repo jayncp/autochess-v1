@@ -20,6 +20,7 @@ const PEAKS := {
 	"clash": 33, "assist": 108, "backlash": 40, "sturdy": 19, "shelter_break": 23, "lethal": 20, "death": 106, "extra_damage": 31,
 	"rage": 89, "rally": 19, "support": 185, "inspire": 66, "corrode": 67,
 	"awaken": 12, "wealth": 14, "bless": 188, "grant": 89, "copy": 20, "clear": 49, "raise": 92,
+	"countdown": 2,
 	"victory": 0, "defeat": 0,
 }
 const THROTTLE := 100

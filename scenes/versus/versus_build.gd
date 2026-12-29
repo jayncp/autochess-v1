@@ -398,7 +398,7 @@ func _plaque_info() -> Dictionary:
 		else:
 			extras.append(entry.id)
 	return {"turn": view.turn, "seat": view.seat, "avatar": info.avatar, "life": info.life, "talent_rounds": turns, "seats": seats, "extras": extras,
-		"marks": range(view.turn, view.turn + RunPlaque.AHEAD).map(func(r): return ["talent" if r in turns else ("event" if r in auctions else ""), false])}
+		"marks": range(view.turn, view.turn + RunPlaque.AHEAD).map(func(r): return ["talent" if r in turns else ("auction" if r in auctions else ""), false])}
 
 
 func _set_fold(on: bool) -> void:
@@ -417,7 +417,7 @@ func _layout() -> void:
 
 # ---------- 倒计时 ----------
 
-## 倒计时每帧走；备战的最后几秒每秒响一下（音高不变）
+## 倒计时每帧走；备战的最后几秒每秒响一下
 func _tick() -> void:
 	var left: float = view.total - client.seconds()
 	var hot: bool = view.phase == VersusRun.BUILD and left <= float(state.config.versus.freeze) + 0.001
@@ -431,7 +431,8 @@ func _tick() -> void:
 		return
 	_last_second = second
 	if hot and not view.paused and second > 0 and second <= DING_FROM:
-		Audio.play(SoundRules.COUNTDOWN)
+		var sound := SoundRules.countdown(second)
+		Audio.play(sound[0], sound[1], sound[2])
 
 
 # ---------- 选天赋 ----------

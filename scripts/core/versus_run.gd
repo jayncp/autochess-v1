@@ -590,7 +590,7 @@ func _finish_bot(seat: Seat) -> void:
 func _bot_bid(seat: Seat) -> void:
 	var shown := range(auction.cards.size()).map(func(i): return {"card": auction.cards[i].card, "price": auction.next_price(i),
 		"open": time < auction.cards[i].ends})
-	var bid := RunBot.new(seat.state).pick_bid(shown)
+	var bid := RunBot.new(seat.state).pick_bid(shown, hash([config.rng_seed, "taste", seat.index, turn]))
 	if bid:
 		act(seat.index, "bid", bid)
 

@@ -724,27 +724,54 @@ func _test_auction_bots() -> void:
 	run.advance(0)
 	_pass(run, 1.99)
 	_check(run.auction.cards.all(func(c): return c.leader < 0), "前 2 秒人机不出价")
+	var bidders := {}
+	run.on_op = func(seat: int, op: String, _args, _events, _auto): if op == "bid": bidders[seat] = true
 	_pass(run, 4.02)
-	_same(range(1, 8).filter(func(i): return run.auction.leading(i) < 0), [], "6 秒之内场上空着的人机各领先一张")
-	# 真人抢一张：价没到卡价时，被顶掉的人机去拿没人领先的那张
+	_same(bidders.size(), 7, "6 秒之内场上空着的人机都出过价")
+	run.on_op = Callable()
+	# 真人抢一张，价抢到卡价：被顶掉的人机去拿别的
 	for seat in run.seats:
 		seat.state.gold = 10
-	var target := run.auction.leading(1)
-	run.act(0, "bid", [target, 1])
+	var target: int = range(8).filter(func(i): return run.auction.cards[i].leader > 0)[0]
+	var beaten: int = run.auction.cards[target].leader
+	var star: int = CardDB.card(run.auction.cards[target].card).star
+	run.auction.cards[target].price = star - 1
+	run.act(0, "bid", [target, star])
 	run.leave(0)
-	_same([run.auction.leading(0), run.auction.leading(1)], [target, -1], "被顶掉的人机不马上出")
+	_same([run.auction.leading(0), run.auction.leading(beaten)], [target, -1], "被顶掉的人机不马上出")
 	_pass(run, 0.98)
-	_same(run.auction.leading(1), -1, "不到 1 秒还没出")
-	_same(run.auction.ends(), 20.0, "还有一个没领先：不提前结束")
+	_same(run.auction.leading(beaten), -1, "不到 1 秒还没出")
+	var auction := run.auction
 	_pass(run, 1.04)
-	_check(run.auction == null or run.auction.leading(1) >= 0, "2 秒之内换一张没人要的")
-	_same(run.phase, VersusRun.RESULT, "所有活着的座位都领先着一张：马上结束")
-	_check(run.time < 9, "提前结束的时刻 %s" % run.time)
+	_check(auction.leading(beaten) >= 0 or auction.next_price(target) > star, "2 秒之内换一张")
+	var settled := 0.0
+	while run.phase == VersusRun.AUCTION and run.time < 60:
+		settled = run.time
+		_pass(run, 0.1)
+	_same([run.phase, auction.leading(0), range(8).filter(func(i): return auction.leading(i) < 0)], [VersusRun.RESULT, target, []], "人机抢完，每人一张")
+	_check(auction.cards.all(func(c): return c.price <= CardDB.card(c.card).star), "人机都没出过卡价")
+	_check(settled < 20.0, "都领先着一张就马上结束，不等到点：%s" % settled)
 	run = _auction()
 	var bot := RunBot.new(run.seats[1].state)
 	var card := {"card": run.auction.cards[0].card, "price": 3, "open": true}
 	_same([bot.pick_bid([card]), bot.pick_bid([card.merged({"price": 4}, true)])], [[0, 3], []], "人机出到卡价为止")
 	_same(bot.pick_bid([card.merged({"open": false}, true)]), [], "定下来的不出")
+	# 先抢自己最想要的，不看便宜：由 taste 定，同一个 taste 两次一样；超过卡价换下一张；同一种牌取便宜的；能凑合成的优先
+	var threes: Array = CardDB.ids("character").filter(func(id): return CardDB.card(id).star == 3 and bot.state.owned(id) == 0).slice(0, 4)
+	var shown := threes.map(func(id): return {"card": id, "price": 1, "open": true})
+	bot.state.gold = 10
+	var firsts := range(20).map(func(taste): return bot.pick_bid(shown, taste)[0])
+	_same(firsts, range(20).map(func(taste): return bot.pick_bid(shown, taste)[0]), "想要哪张是定的")
+	_check(range(4).all(func(i): return i in firsts), "人机想要的不一样 %s" % [firsts])
+	shown[firsts[0]].price = 3
+	_same(bot.pick_bid(shown, 0), [firsts[0], 3], "贵了也先抢最想要的")
+	shown[firsts[0]].price = 4
+	_check(bot.pick_bid(shown, 0)[0] != firsts[0], "超过卡价换下一张")
+	_same(bot.pick_bid([shown[firsts[0]].merged({"price": 2}, true), shown[firsts[0]].merged({"price": 1}, true)], 0), [1, 1], "同一种牌取便宜的")
+	var other: int = (firsts[0] + 1) % 4
+	bot.state.gain(threes[other])
+	shown[firsts[0]].price = 0
+	_check(range(20).all(func(taste): return bot.pick_bid(shown, taste)[0] == other), "能凑合成的优先")
 	_same(bot.pick_bid([{"card": "lionheart", "price": 0, "open": true}]), [], "没有角色能带的装备用不上")
 	# 装备：都带着的时候，比最低星的那件高才用得上；拿到之后换下它、卖掉它，不来回换
 	run = _raw(0)

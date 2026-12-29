@@ -21,7 +21,7 @@ extends RefCounted
 ## strong 打得过（开战前先算一遍）就选强的。不重来：平了、输了都是"继续"。
 ## 多人：和真人走同一个入口（entry：VersusRun.act）。先把手牌里的角色上场、换下比它弱的（FIELD，拍卖拿到的），再同上运营；
 ## 手牌里的装备没有空着的角色能带时，换到带着最低星装备的角色身上，换下来的那件卖掉；
-## 拍卖（pick_bid）：用得上的牌（useful）出到它的卡价为止，别的不出。
+## 拍卖（pick_bid）：用得上的牌（useful）里先抢自己最想要的一张（能凑合成的优先，别的由种子定），出到它的卡价为止，超过了再换下一张。
 
 ## 刷新时手里至少要有这么多金币
 const REFRESH_GOLD := 8
@@ -185,15 +185,19 @@ func _field_card(i: int) -> bool:
 		_op("drop", [[RunState.HAND, i], [RunState.LINEUP, weakest]]))
 
 
-## 拍卖里出哪张：cards 是摆出来的牌（{card, price: 现在再出要多少, open: 还能不能出}）。用得上、价不超过卡价、付得起的里面最便宜的
-## （一样的取前面的）；返回 [第几张, 价]，不出是 []
-func pick_bid(cards: Array) -> Array:
+## 拍卖里出哪张：cards 是摆出来的牌（{card, price: 现在再出要多少, open: 还能不能出}）。用得上、价不超过卡价、付得起的里面最想要的：
+## 能凑合成的角色优先，别的按 taste（由种子定，每个人机不一样）排，同一种牌有几张时取便宜的；返回 [第几张, 价]，不出是 []
+func pick_bid(cards: Array, taste := 0) -> Array:
 	var best := []
+	var top := []
 	for i in cards.size():
 		var c: Dictionary = cards[i]
-		if c.open and c.price <= CardDB.card(c.card).star and (c.price == 0 or c.price <= state.gold) and useful(c.card) \
-				and (best.is_empty() or c.price < best[1]):
-			best = [i, c.price]
+		if c.open and c.price <= CardDB.card(c.card).star and (c.price == 0 or c.price <= state.gold) and useful(c.card):
+			var merges: bool = CardDB.card(c.card).type != "equipment" and state.owned(c.card) in [1, 2]
+			var want := [int(merges), hash([taste, c.card]), -c.price]
+			if best.is_empty() or want > top:
+				best = [i, c.price]
+				top = want
 	return best
 
 

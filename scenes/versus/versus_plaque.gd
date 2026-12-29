@@ -1,7 +1,7 @@
 class_name VersusPlaque
 extends RunPlaque
 ## 多人备战页左下角的牌子（样稿 mockups/versus/build_default）：和冒险的一样，回合写"第 N 回合"（没有固定的回合数），
-## 拍卖的回合记号是"拍卖"（图标先借特殊事件的），生命换成头像圈（弧长是生命）和 100 制的数。观战时是所看的那个人的。
+## 拍卖的回合记号是"拍卖"（紫圈的拍卖槌 round_auction），生命换成头像圈（弧长是生命）和 100 制的数。观战时是所看的那个人的。
 ## info 里另有：seat（第几个座位）、avatar、life（0–100）。
 
 const FACE := {false: 62.0, true: 70.0}
@@ -46,7 +46,7 @@ func _draw_number(y: float) -> void:
 
 
 func _tag_text(mark: String) -> String:
-	return "ui.versus.auction" if mark == "event" else super(mark)
+	return "ui.versus.auction" if mark == "auction" else super(mark)
 
 
 func _draw_life(top: float) -> void:

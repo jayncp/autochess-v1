@@ -9,8 +9,10 @@ const CLASH_ORDER := ["lethal", "shelter_break", "sturdy"]
 ## 多一次：每一下比前一下升几个半音，最多升多少
 const AGAIN_STEP := 2
 const AGAIN_MAX := 12
-## 多人备战的倒计时最后几秒每秒一下，音高不变。素材还没做，先用财富的那一声代替（占位）
-const COUNTDOWN := "wealth"
+## 多人备战的倒计时最后几秒每秒一下，音高不变；最后一下升几个半音、加多少 dB
+const COUNTDOWN := "countdown"
+const COUNTDOWN_LAST_PITCH := 5
+const COUNTDOWN_LAST_GAIN := 2.0
 
 
 # ---------- 备战 ----------
@@ -43,6 +45,11 @@ static func run(events: Array) -> Array[String]:
 	if events.any(func(e): return e.type == "level_up"):
 		ids.append("upgrade")
 	return ids
+
+
+## 倒计时还剩 second 秒的那一下：[id, 升降几个半音, 增减多少 dB]
+static func countdown(second: int) -> Array:
+	return [COUNTDOWN, COUNTDOWN_LAST_PITCH, COUNTDOWN_LAST_GAIN] if second == 1 else [COUNTDOWN, 0, 0.0]
 
 
 # ---------- 战斗 ----------
