@@ -376,14 +376,68 @@ func _check_waiting() -> void:
 	var gold := _state().gold
 	page.econ.refresh_pressed.emit()
 	_check(page.econ.refresh_button.has_node("WaitMark") and page.busy(), "等房主时刷新按钮上应转圈")
+	var dimmed := func() -> bool: return page.board.shop_cards.any(func(c): return c and c.modulate != Color.WHITE)
+	page._process(0.05)
+	_check(not dimmed.call(), "刚点的一小段不压暗")
+	page._process(0.1)
+	_check(page.board.shop_cards.all(func(c): return c == null or c.modulate == ShopOffer.DIM), "还没到：商店压暗")
 	page.board.tap_card(page.board.shop_cards[0])
 	_same([_hand().size(), _state().gold], [2, gold], "等着的时候不收别的操作")
 	_check(not page.board.can_pick(page.board.hand_node.player_hand[0]), "等着的时候牌拿不起来")
 	await _tick(1.0)
 	_check(not page.busy() and not page.econ.refresh_button.has_node("WaitMark"), "结果到了不再转圈")
+	_check(not dimmed.call(), "到了恢复")
 	_check(_state().gold < gold and _state().shop == _truth().shop and _state().shop != shop, "刷新的结果和房主一样")
 	await _check_nodes("刷新")
+	# 等着的时候再点刷新、买经验：排着，前一个到了接着做；买牌不排
+	_truth().gold = 100
+	session.host.resync()
+	await _tick(1.0)
+	var before := _truth().gold
+	var refreshes := []
+	var listening := session.host.run.on_op
+	session.host.run.on_op = func(seat, op, args, events, auto):
+		if seat == session.client.view().me:
+			refreshes.append(op)
+		listening.call(seat, op, args, events, auto)
+	page.econ.refresh_pressed.emit()
+	page.econ.refresh_pressed.emit()
+	page.econ.buy_level_pressed.emit()
+	page.board.tap_card(page.board.shop_cards[0])
+	_same([page._queue.size(), _hand().size()], [2, 2], "排着两个，买牌没有排")
+	await _tick(4.0)
+	_same(refreshes, ["refresh", "refresh", "buy_level"], "都做了，按先后")
+	_check(_state().gold < before and _state().gold == _truth().gold and _state().shop == _truth().shop and not page.busy() and not dimmed.call(), "做完和房主一样")
+	# 排着的那一步钱不够：不做
+	await _tick(0.1)
+	_truth().gold = _truth().refresh_cost()
+	session.host.resync()
+	await _tick(1.0)
+	refreshes.clear()
+	page.econ.refresh_pressed.emit()
+	page.econ.refresh_pressed.emit()
+	await _tick(2.0)
+	_same([refreshes, _state().gold, page._queue.size(), page.busy()], [["refresh"], 0, 0, false], "钱不够：第二次没做")
+	# 等着的时候暂停了：排着的不做了
+	_truth().gold = 20
+	session.host.resync()
+	await _tick(1.0)
+	refreshes.clear()
+	page.econ.refresh_pressed.emit()
+	page.econ.refresh_pressed.emit()
+	session.client.ask("pause")
+	await _tick(1.0)
+	_same([refreshes.count("refresh"), page._queue.size()], [1, 0], "暂停了：排着的丢掉")
+	session.client.ask("unpause")
+	await _tick(1.0)
+	session.host.run.on_op = listening
 	session.hub.delay = 0.0
+	# 很快就到的：一次都没有暗过
+	page.econ.refresh_pressed.emit()
+	page._process(0.03)
+	_check(page.busy() and not dimmed.call(), "一瞬间就到的不压暗")
+	await _tick(0.1)
+	_check(not page.busy() and not dimmed.call(), "到了")
 	await _tick(1.0)
 
 

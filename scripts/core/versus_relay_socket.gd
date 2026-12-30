@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## 收不到心跳也要发现断了：Godot 的 WebSocketPeer 收到服务的 ping 自己回了、不告诉外面，所以反过来让它自己发 ping（HEARTBEAT 秒一次），
 ## 下一次该发的时候还没有收到回的 pong 它就断开，最慢两个间隔。
-## 要等握手的答复到了才开（watch）：服务在握手那一步不回 pong，Godot 又常常一连上就发第一个 ping，先开着的话 HEARTBEAT 秒后必定误断。
+## 要等握手的答复到了才开（watch）：老版本的服务在握手那一步不回 pong，Godot 又常常一连上就发第一个 ping，先开着的话 HEARTBEAT 秒后必定误断。
 
 const HEARTBEAT := 5.0
 ## 多久没握完手就不等了（毫秒，真实时间）。自己关的时候等多久同 VersusSocket

@@ -154,7 +154,7 @@ func _whole_game(humans: int, players: int, seed_value: int, done: Array) -> voi
 			if VersusWire.check(got) != VersusWire.check(expected):
 				_fail("整局：%s 最后的状态和房主的不一样：%s" % [who, str(VersusWire.diff(got, expected)).left(300)])
 			_compare("game", who, host.turn)
-		print("整局：%d 回合，各端最后的状态和房主的%s；%s；最大的一条消息 %d 字节，缓冲区两个方向各 %d 字节" % [host.turn,
+		print("整局：%d 回合，各端最后的状态和房主的%s；%s；最大的一条消息 %d 字节（压之前），缓冲区两个方向各 %d 字节" % [host.turn,
 			"一致" if failures.is_empty() else "不一致", _status("game", "p1").found, host.largest, VersusSocket.BUFFER])
 		_check_record("game", 0)
 	done.append("整局")

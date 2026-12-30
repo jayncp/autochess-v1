@@ -60,6 +60,13 @@ func setup(page_: BuildPage, board_: BuildBoard, econ_: EconPanel) -> void:
 		minis.append(mini)
 
 
+## 商店的牌、收起后的简写压暗，或者恢复（多人在等新的商店）
+func set_waiting(on: bool) -> void:
+	for item in board.shop_cards + minis:
+		if is_instance_valid(item):
+			item.modulate = ShopOffer.DIM if on else Color.WHITE
+
+
 ## 按状态重画：底板（锁定、买走的格子），收起时细栏里的简写
 func show_state() -> void:
 	queue_redraw()

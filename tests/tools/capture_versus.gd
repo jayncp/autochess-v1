@@ -1,7 +1,7 @@
 extends "res://tests/versus_page_harness.gd"
 ## 截图（capture.gd 调用）：多人的页面，名字前面加 vs_，后面和样稿 mockups/versus/ 的截图对应：入口和加入 vs_lobby_*、准备房间 vs_room_*、
 ## 备战页 vs_build_*、观战 vs_watch_*、房间管理 vs_host_panel*、连接的提示 vs_net_*、拍卖 vs_auction_*、战斗、出局、名次表 vs_battle_*。
-## 人、牌、数摆成样稿的那一局（_deal）。没有样稿的：这一局的概况 vs_build_status、暂停 vs_paused、等房主时转的圈 vs_waiting、有存档时创建房间的确认 vs_lobby_create_over、
+## 人、牌、数摆成样稿的那一局（_deal）。没有样稿的：这一局的概况 vs_build_status、暂停 vs_paused、等房主时转的圈和压暗的商店 vs_waiting、收起时的 vs_waiting_collapsed、有存档时创建房间的确认 vs_lobby_create_over、
 ## 加入房间没有房间的 vs_lobby_join_empty、滚到底版本对不上的 vs_lobby_join_old、连接中 vs_lobby_connecting、连不上 vs_lobby_unreachable，
 ## 准备房间里地址很多 vs_room_many_addresses、没有网 vs_room_no_port，出了价在等 vs_auction_wait、别人的一场打完了 vs_battle_other_done、观战的看拍卖 vs_auction_watch、接管和等房主同意 vs_watch_claim*、
 ## 对局记录的列表 vs_records、空的 vs_records_empty、从记录打开的名次表 vs_record_over、没打完的 vs_record_abandon，
@@ -301,6 +301,9 @@ func others(manager_: Node) -> void:
 	page.econ.refresh_pressed.emit()
 	await runner.create_timer(0.3).timeout
 	await _shot("waiting")
+	page.set_collapsed(true)
+	await _shot("waiting_collapsed")
+	page.set_collapsed(false)
 	session.hub.delay = 0.0
 	await _tick(2.2)
 	# 房主的菜单、房间管理

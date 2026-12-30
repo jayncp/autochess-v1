@@ -176,7 +176,7 @@ func run() -> Array[String]:
 
 
 func tests() -> Array:
-	return [_test_wire, _test_older, _test_address, _test_broadcast, _test_link, _test_gaps, _test_same_device, _test_hello, _test_room, _test_room_in_game, _test_beat, _test_predict, _test_predict_random, _test_late, _test_gap,
+	return [_test_wire, _test_older, _test_address, _test_broadcast, _test_link, _test_pack, _test_gaps, _test_same_device, _test_hello, _test_room, _test_room_in_game, _test_beat, _test_predict, _test_predict_random, _test_late, _test_gap,
 		_test_secrets, _test_freeze_secrets, _test_reconnect, _test_delay, _test_resume, _test_stand_in, _test_to_room, _test_full_eight, _test_full_one]
 
 
@@ -416,6 +416,58 @@ func _test_link() -> void:
 	_check(VersusLink.fits(bytes), "64 KB 可以")
 	bytes.append(0)
 	_check(not VersusLink.fits(bytes), "超过 64 KB 不行")
+
+
+## 编出来正好 size 个字节的一条消息
+func _sized(size: int) -> Dictionary:
+	var message := {"type": "x", "data": PackedByteArray()}
+	message.data.resize(size - var_to_bytes(message).size())
+	for i in message.data.size():
+		message.data[i] = i % 7
+	return message
+
+
+## 大的消息压缩
+func _test_pack() -> void:
+	var packed := func(size: int) -> PackedByteArray: return VersusLink.pack(var_to_bytes(_sized(size)))
+	for size in [100, VersusLink.PACK_OVER, VersusLink.PACK_OVER + 4, 20000, VersusLink.MAX_BYTES]:
+		var bytes: PackedByteArray = packed.call(size)
+		_same([bytes[0] == VersusLink.PACKED, bytes.size() < size], [size > VersusLink.PACK_OVER, size > VersusLink.PACK_OVER], "%d 字节压不压" % size)
+		_check(VersusLink.unpack(bytes) == _sized(size), "%d 字节收得回来" % size)
+	_check(VersusLink.unpack(var_to_bytes(_sized(5000))) == _sized(5000), "大的没压也收")
+	# 解出来太大的：写着多大的、写小了骗人的
+	var huge := PackedByteArray([VersusLink.PACKED, 0, 0, 0, 0])
+	var zeros := PackedByteArray()
+	zeros.resize(8 * 1024 * 1024)
+	huge.append_array(zeros.compress(FileAccess.COMPRESSION_ZSTD))
+	_check(huge.size() < VersusLink.MAX_BYTES, "压过的本身不大")
+	for size in [zeros.size(), VersusLink.MAX_BYTES + 1, VersusLink.MAX_BYTES, 10, 0, 0xffffffff]:
+		huge.encode_u32(1, size)
+		_same(VersusLink.unpack(huge), {}, "解出来太大的，写着 %d" % size)
+	# 坏的
+	var good: PackedByteArray = packed.call(5000)
+	var torn := good.slice(0, good.size() / 2)
+	var wrong := good.duplicate()
+	wrong.encode_u32(1, 5004)
+	for bytes in [PackedByteArray(), PackedByteArray([VersusLink.PACKED]), good.slice(0, 5), torn, wrong, PackedByteArray([VersusLink.PACKED, 9, 0, 0, 0, 1, 2, 3, 4]),
+			VersusLink.pack(var_to_bytes(range(2000))), var_to_bytes(range(3)), var_to_bytes({"type": 3})]:
+		_same(VersusLink.unpack(bytes), {}, "坏的 %d 字节" % bytes.size())
+	# 走一遍内存里的连接：坏的不理，后面的照收；进房间的几条不压，别的版本也看得懂
+	var hub := VersusMemoryHub.new()
+	var got := []
+	hub.host.received = func(_c, m): got.append(m)
+	var end := hub.join()
+	end.send(VersusLink.HOST, _sized(20000))
+	end._send(VersusLink.HOST, torn)
+	end.send(VersusLink.HOST, _sized(100))
+	hub.deliver(0)
+	_check(got == [_sized(20000), _sized(100)], "内存里的连接")
+	var table := Table.new()
+	var first := []
+	table.hub.on_bytes = func(_c, _to_host, bytes): first.append(bytes)
+	table.host.password = "12"
+	table.add(1, "3")
+	_same(first.map(func(b): return [VersusLink.unpack(b).type, b[0] == VersusLink.PACKED]), [["beat", false], ["hello", false], ["refused", false]], "进房间的几条不压")
 
 
 # ---- 房间 ----
@@ -813,7 +865,7 @@ func _test_gap() -> void:
 		table.tick(0.1)
 		_same(table.act(one, "refresh"), "", "一直在刷新")
 		for bytes in zero.got.slice(from):
-			for change in bytes_to_var(bytes).get("changes", []):
+			for change in VersusLink.unpack(bytes).get("changes", []):
 				if change[0].slice(0, 2) == ["seats", 1] and change[0][2] == "gold":
 					sent.gold.append(table.now)
 				elif change[0][0] == "stock" and (sent.stock.is_empty() or sent.stock[-1] != table.now):
@@ -834,11 +886,11 @@ func _hex(text: String) -> String:
 	return text.to_utf8_buffer().hex_encode()
 
 
-## 一个客户端第 from 条之后收到的字节连起来（十六进制）
+## 一个客户端第 from 条之后收到的字节连起来（十六进制）；压过的解开再连，不然里面有什么都搜不到
 func _heard_bytes(p: Player, from := 0) -> String:
 	var all := PackedByteArray()
 	for bytes in p.got.slice(from):
-		all.append_array(bytes)
+		all.append_array(var_to_bytes(VersusLink.unpack(bytes)))
 	return all.hex_encode()
 
 
@@ -858,7 +910,7 @@ func _check_clean(table: Table, p: Player) -> void:
 	var keys := {}
 	var rows := {}
 	for bytes in p.got:
-		var m: Dictionary = bytes_to_var(bytes)
+		var m: Dictionary = VersusLink.unpack(bytes)
 		_keys(m, keys)
 		_check(m.get("changes", []).all(func(c): return c[0].all(func(k): return k is String or k is int)), "变化的路径里只有文字和下标")
 		if m.has("view"):
@@ -1079,7 +1131,7 @@ func _test_delay() -> void:
 
 ## 路上只有心跳，房主也没有压着没发的
 func _quiet(table: Table) -> bool:
-	return table.hub._queue.all(func(item): return item.what is PackedByteArray and bytes_to_var(item.what).type == "beat") \
+	return table.hub._queue.all(func(item): return item.what is PackedByteArray and VersusLink.unpack(item.what).type == "beat") \
 		and table.host._people.all(func(p): return p.due == INF)
 
 
@@ -1311,7 +1363,7 @@ func _measure(p: Player) -> String:
 	var kinds := {}
 	var total := 0
 	for bytes in p.got:
-		var kind: String = bytes_to_var(bytes).type
+		var kind: String = VersusLink.unpack(bytes).type
 		var k: Array = kinds.get_or_add(kind, [0, 0, 0])
 		k[0] += 1
 		k[1] += bytes.size()
@@ -1320,7 +1372,7 @@ func _measure(p: Player) -> String:
 	# 每回合开战时多出来的：fights（每一场双方的阵容、结果、扣血、结束时刻；客户端自己算、自己演，不发事件日志）
 	var fights := []
 	for bytes in p.got:
-		for change in bytes_to_var(bytes).get("changes", []):
+		for change in VersusLink.unpack(bytes).get("changes", []):
 			if change[0] == ["fights"] and change[1]:
 				fights.append(var_to_bytes(change[1]).size())
 	fights.sort()
