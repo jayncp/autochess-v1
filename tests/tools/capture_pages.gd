@@ -372,6 +372,7 @@ func _tutorial_win(manager: Node, lineups: Array, setup_shot: String, end_shot: 
 ## 设置：第 1 关已通关；从设置里再看首次打开的对话框
 func settings(manager: Node) -> void:
 	SaveData.mark_cleared(LevelDB.all().keys()[0])
+	GameSettings.collapsed_view = "full"  # 默认的样子
 	manager.get_node("MenuScene")._on_settings_pressed()
 	await _frames(5)
 	await runner.shot("settings")

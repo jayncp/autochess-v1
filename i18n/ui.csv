@@ -184,8 +184,9 @@ ui.settings.compact_hint,闯关、科研模式、战斗里，队列用矮的卡
 ui.settings.split_equip,下场时拆开装备
 ui.settings.split_equip_hint,从场上拿回手牌时，角色和装备拆成两张；关掉就整张回手牌
 ui.settings.collapsed,收起商店后显示
-ui.settings.collapsed_hint,冒险里收起商店后，空出来的地方显示对手的阵容，还是把自己的牌放大
-ui.settings.collapsed_foe,对手
+ui.settings.collapsed_hint,看对手的牌（完整对手不留商店），或者把自己的牌放大
+ui.settings.collapsed_full,完整对手
+ui.settings.collapsed_foe,商店和对手
 ui.settings.collapsed_cards,更大的牌
 ui.settings.welcome,新手指引
 ui.settings.welcome_hint,打开游戏时弹出的那段说明，选过“不再弹出”也能在这里再看
@@ -215,6 +216,7 @@ ui.shop.owned,已有
 ui.shop.pool,牌库
 ui.shop.interest,利息
 ui.shop.level,级
+ui.shop.level_n,%d 级
 ui.shop.max_level,满级
 ui.shop.free,免费
 ui.shop.unlock_at,%d 级解锁
@@ -425,6 +427,7 @@ ui.keys.original,原版
 ui.keys.refresh,刷新
 ui.keys.level,升级
 ui.keys.lock,锁定
+ui.keys.fold,收起 / 展开
 ui.keys.left,左键
 ui.keys.right,右键
 ui.keys.double,双击

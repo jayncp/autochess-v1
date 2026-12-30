@@ -29,14 +29,20 @@ func run() -> Array[String]:
 	GameSettings.load()
 	_check_sound({"music": 60.0, "sfx": 80.0}, {"music": true, "sfx": true}, "不合法的值用默认的")
 	loaded = [GameSettings.speed, GameSettings.compact, GameSettings.split_equip, GameSettings.dev_mode, GameSettings.hide_welcome, GameSettings.collapsed_view]
-	if loaded != [1.0, false, true, false, false, "foe"]:
+	if loaded != [1.0, false, true, false, false, "full"]:
 		fail.call("settings", "不合法的值应该用默认值，实际 %s" % [loaded])
-	# 旧的设置文件没有首次打开的对话框、下场时拆开装备、收起商店后显示那几项：当作没选过"不再弹出"、拆开、对手
+	# 旧的设置文件没有首次打开的对话框、下场时拆开装备、收起商店后显示那几项：当作没选过"不再弹出"、拆开、完整对手
 	TestFiles.write(GameSettings.path, "[battle]\nspeed=2.0\n[board]\ncompact=true\n[dev]\ndev_mode=true\n")
 	GameSettings.load()
 	loaded = [GameSettings.speed, GameSettings.compact, GameSettings.split_equip, GameSettings.dev_mode, GameSettings.hide_welcome, GameSettings.collapsed_view]
-	if loaded != [2.0, true, true, true, false, "foe"]:
-		fail.call("settings", "旧的设置文件应照常读、拆开装备、没选过不再弹出、收起后显示对手，实际 %s" % [loaded])
+	if loaded != [2.0, true, true, true, false, "full"]:
+		fail.call("settings", "旧的设置文件应照常读、拆开装备、没选过不再弹出、收起后是完整对手，实际 %s" % [loaded])
+	# 已经存了的"收起商店后显示"照旧
+	for view in ["foe", "cards", "full"]:
+		TestFiles.write(GameSettings.path, "[board]\ncollapsed_view=\"%s\"\n" % view)
+		GameSettings.load()
+		if GameSettings.collapsed_view != view:
+			fail.call("settings", "存着的收起商店后显示 %s 应不变，实际 %s" % [view, GameSettings.collapsed_view])
 
 	var path := SaveData.path
 	SaveData.load()

@@ -26,7 +26,7 @@ var run: AdventureRun
 var battle := BattleColumn.new()
 ## 选天赋、特殊事件的两个弹窗和它们的流程
 var flow: TalentEventFlow
-## 收起商店后细栏下面的对方一排（设置"收起商店后显示"是"对手"时）
+## 收起商店后的对方一排（设置"收起商店后显示"是"完整对手""商店和对手"时）
 var foe_strip := FoeStrip.new()
 ## 收起下面的"调试"（开发模式开着时才有，打开调试控制台）
 var debug_button: HitButton

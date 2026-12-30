@@ -62,16 +62,16 @@ func run_all(parts := PARTS) -> void:
 		if GameSettings.split_equip:
 			failures.append("[smoke-settings] 关掉下场时拆开装备应立刻保存")
 		settings.set_split_equip(true)
-	# 收起商店后显示：默认是对手，点另一块立刻保存
+	# 收起商店后显示：默认是完整对手，点另一块立刻保存
 	var views: Dictionary = settings._view_buttons
-	if views.keys() != ["foe", "cards"] or not views.foe.button_pressed or views.cards.button_pressed:
-		failures.append("[smoke-settings] 应有收起商店后显示的两个单选块，默认是对手")
+	if views.keys() != ["full", "foe", "cards"] or not views.full.button_pressed or views.foe.button_pressed or views.cards.button_pressed:
+		failures.append("[smoke-settings] 应有收起商店后显示的三个单选块，默认是完整对手")
 	else:
-		views.cards.pressed.emit()
-		GameSettings.load()
-		if GameSettings.collapsed_view != "cards" or views.foe.button_pressed:
-			failures.append("[smoke-settings] 收起商店后显示改成更大的牌应立刻保存")
-		settings.set_collapsed_view("foe")
+		for view in ["foe", "cards", "full"]:
+			views[view].pressed.emit()
+			GameSettings.load()
+			if GameSettings.collapsed_view != view or views.values().filter(func(b): return b.button_pressed) != [views[view]]:
+				failures.append("[smoke-settings] 收起商店后显示改成 %s 应立刻保存" % view)
 	# 声音：喇叭静音、恢复，拖滑块，改了立刻生效、立刻保存；音效恢复、松开滑块时放一下点击
 	for which in ["music", "sfx"]:
 		var bus := AudioServer.get_bus_index({"music": "Music", "sfx": "SFX"}[which])

@@ -1,12 +1,12 @@
 class_name KeyHints
 extends Control
 ## 按住 Tab 显示的快捷键（PC，docs/design/ui.md 6.8，样稿 mockups/shop/keys_pc.png、keys_collapsed_pc.png）：
-## 画面压暗；有快捷键的按钮（刷新、升级、锁定）留在暗层上面，右上角贴键帽；悬停的牌上写它能用的键；
+## 画面压暗；有快捷键的按钮（刷新、升级、锁定、收起商店；没显示的不贴）留在暗层上面，右上角贴键帽；悬停的牌上写它能用的键；
 ## 队列中间一张总表（悬停在牌上、按钮、鼠标三列）。松开就收起（由页面管）。不接收输入。
 ## 键在 KEYS 里（以后可以在设置里改）。
 
 ## 快捷键：功能 -> 键
-const KEYS := {"buy": KEY_F, "sell": KEY_E, "refresh": KEY_D, "level": KEY_R, "lock": KEY_Q}
+const KEYS := {"buy": KEY_F, "sell": KEY_E, "refresh": KEY_D, "level": KEY_R, "lock": KEY_Q, "fold": KEY_W}
 const KEY_COLOR := Color("f4f1e8")
 const MOUSE_COLOR := Color("cfe6ff")
 const KEY_TEXT := Color("1a1206")
@@ -46,6 +46,11 @@ func set_shown(on: bool) -> void:
 		button.z_as_relative = not on
 		button.z_index = Z + 1 if on else 0
 	set_card(card if on else null, place)
+	redraw()
+
+
+## 按钮、总表挪了之后重画
+func redraw() -> void:
 	queue_redraw()
 	_over.queue_redraw()
 
@@ -145,13 +150,14 @@ func _table() -> void:
 		[tr("ui.keys.hover"), [[OS.get_keycode_string(KEYS.buy), "ui.keys.buy", "ui.keys.shop_card", KEY_COLOR],
 			[OS.get_keycode_string(KEYS.sell), "ui.keys.sell", "ui.keys.own_card", KEY_COLOR], ["Shift", "ui.keys.shift", "", KEY_COLOR]]],
 		[tr("ui.keys.buttons"), [[OS.get_keycode_string(KEYS.refresh), "ui.keys.refresh", "", KEY_COLOR],
-			[OS.get_keycode_string(KEYS.level), "ui.keys.level", "", KEY_COLOR], [OS.get_keycode_string(KEYS.lock), "ui.keys.lock", "", KEY_COLOR]]],
+			[OS.get_keycode_string(KEYS.level), "ui.keys.level", "", KEY_COLOR], [OS.get_keycode_string(KEYS.lock), "ui.keys.lock", "", KEY_COLOR],
+			[OS.get_keycode_string(KEYS.fold), "ui.keys.fold", "", KEY_COLOR]]],
 		[tr("ui.keys.mouse"), [[tr("ui.keys.left"), "ui.keys.buy", "ui.keys.shop_card", MOUSE_COLOR],
 			[tr("ui.keys.right"), "ui.keys.detail", "ui.keys.shop_card", MOUSE_COLOR], [tr("ui.keys.double"), "ui.keys.deploy", "ui.keys.hand_char", MOUSE_COLOR]]],
 	]
-	var widths := [340.0, 150.0, 260.0]
+	var widths := [340.0, 210.0, 260.0]
 	var gap := 40.0
-	var size_ := Vector2(widths.reduce(func(a, b): return a + b) + gap * 2 + 60, 330)
+	var size_ := Vector2(widths.reduce(func(a, b): return a + b) + gap * 2 + 60, 382)
 	var panel := Rect2(table_center - size_ / 2, size_)
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.05, 0.065, 0.16, 0.96)

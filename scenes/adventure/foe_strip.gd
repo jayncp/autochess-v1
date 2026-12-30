@@ -1,12 +1,13 @@
 class_name FoeStrip
 extends Control
-## 备战页面收起商店后，细栏下面的对方一排（docs/design/ui.md 6.8，样稿 design-workspace/mockups/foe/）。
-## 设置"收起商店后显示"（GameSettings.collapsed_view）是"对手"时才有；这一排的位置、高、缩放由页面给（layout），
+## 备战页面收起商店后的对方一排（docs/design/ui.md 6.8，样稿 design-workspace/mockups/foe/）。
+## 设置"收起商店后显示"（GameSettings.collapsed_view）是"完整对手""商店和对手"时才有；这一排的位置、高、缩放由页面给（layout），
 ## 没选、选了对手高度一样，选定的那一下我方的牌不动。
 ## - 没选：两个对手各一个框，各占一半（只有一个对手时一个框居中，宽度一样）：第一行强弱的牌子、奖励（FoeRow.offer）、
 ##   最右边"选对手"（直接选定这一个：chose，灰不灰问 AdventureRun.can_pick）；第二行阵容的圆形头像，都按 7 个人放得下的大小画、从左排起，
 ##   点一下是细看。框里别处不响应点击。
-## - 选了：一排紧凑卡（不看设置里的紧凑模式），和我方队列的列对齐；左上角是强弱的牌子和"对方交战位"。点牌细看，悬停快看。
+##   "完整对手"时这一排高，框只包住牌子和头像、上下居中。
+## - 选了：一排紧凑卡，"完整对手"时是完整的卡（都不看设置里的紧凑模式），和我方队列的列对齐；左上角是强弱的牌子和"对方交战位"。点牌细看，悬停快看。
 ## - 阵容按对手的看法画（FoeRow.seen）。顺序未知另外标明显：没选时框的底是琥珀色的斜纹、奖励后面压一块"顺序未知"的牌子；
 ##   选了之后整排套琥珀色的虚线框和斜纹底，上边正中压同样的牌子，不写"对方交战位"。
 ## 不是拖放的目标。数都问 AdventureRun，这里只排。
@@ -17,6 +18,8 @@ signal chose(i: int, button: UiButton)
 ## 紧凑卡的高（缩放 1）；这一排上面比别的排多留的空：选了之后牌子压在这一排的上边，不顶到细栏
 const CARD_HEIGHT := 300.0
 const TOP_ROOM := 8.0
+## "完整对手"时上面没有细栏：留一行牌子、金币和等级的高
+const FULL_ROOM := 40.0
 ## 没选时的框：之间的空、圆角、左右的边距、第一行的高、第一行和头像之间、头像之间的空（PC、手机）
 const GROUP_GAP := 22.0
 const RADIUS := 18.0
@@ -26,6 +29,7 @@ const HEAD_GAP := {false: 20.0, true: 18.0}
 const UNIT_GAP := {false: 16.0, true: 20.0}
 ## 框的上下至少各留多少；头像离框的边距再往里多少（装备的小圆往左伸出来）
 const PAD_Y := 22.0
+const FULL_PAD_Y := {false: 16.0, true: 14.0}
 const UNITS_INSET := 10.0
 ## 头像的外圈比头像大多少（"选对手"的点击范围到这里为止）
 const RING := 4.0
@@ -47,6 +51,7 @@ var order_tag: Control
 var _columns := {}
 var _top := 0.0
 var _height := 0.0
+var _full := false
 var _key := ""
 
 
@@ -66,11 +71,12 @@ func setup(run_: AdventureRun, page_: Control, peek_: CardPeek) -> void:
 	visible = false
 
 
-## 摆在哪：columns 是我方队列的列（BoardLayout.columns），top、height 是这一排的上边和高
-func layout(columns: Dictionary, top: float, height: float) -> void:
+## 摆在哪：columns 是我方队列的列（BoardLayout.columns），top、height 是这一排的上边和高，full 是画成完整的卡
+func layout(columns: Dictionary, top: float, height: float, full: bool) -> void:
 	_columns = columns
 	_top = top
 	_height = height
+	_full = full
 	show_run()
 
 
@@ -78,7 +84,7 @@ func layout(columns: Dictionary, top: float, height: float) -> void:
 func show_run() -> void:
 	if not visible or _columns.is_empty():
 		return
-	var key := var_to_str([run.player.turn, run.picked, run.foes, _columns.left, _columns.scale, _top, _height])
+	var key := var_to_str([run.player.turn, run.picked, run.foes, _columns.left, _columns.scale, _top, _height, _full])
 	if key != _key:
 		_key = key
 		_rebuild()
@@ -141,7 +147,13 @@ func _build_group(i: int, rect: Rect2) -> Dictionary:
 	var head_h: float = HEAD[touch]
 	var gap: float = UNIT_GAP[touch]
 	var most := RunState.LINEUP_SIZE
-	var portrait: float = minf(rect.size.y - head_h - HEAD_GAP[touch] - 2 * PAD_Y, (rect.size.x - 2 * PAD_X - (most - 1) * gap) / most)
+	var pad_y: float = FULL_PAD_Y[touch] if _full else PAD_Y
+	var portrait: float = minf(rect.size.y - head_h - HEAD_GAP[touch] - 2 * pad_y, (rect.size.x - 2 * PAD_X - (most - 1) * gap) / most)
+	if _full:
+		var fit: float = head_h + HEAD_GAP[touch] + portrait + 2 * pad_y
+		rect = Rect2(rect.position.x, rect.position.y + (rect.size.y - fit) / 2, rect.size.x, fit)
+		panel.position = rect.position
+		panel.size = rect.size
 	var y: float = (rect.size.y - head_h - HEAD_GAP[touch] - portrait) / 2
 
 	var head := HBoxContainer.new()
@@ -211,7 +223,7 @@ func _build_cards(foe: Dictionary) -> void:
 		var holder := PickLayer.foe_card(lineup[k], peek, page)
 		add_child(holder)
 		var face: CardFace = holder.get_meta("face")
-		face.compact = true
+		face.compact = not _full
 		face.display_scale = _columns.scale
 		holder.position = Vector2(_columns.x.call(k), _top)
 		holder.size = Vector2(_columns.width, _height)

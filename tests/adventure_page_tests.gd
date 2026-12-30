@@ -193,7 +193,7 @@ func _check_masked() -> void:
 	run._save()
 
 
-## 收起商店后细栏下面的对方一排（FoeStrip）：没选时每个对手一个框（牌子、奖励、"选对手"、头像），精英的回合一个框居中，按看法遮挡、
+## 收起商店后细栏下面的对方一排（FoeStrip，设置是"商店和对手"）：没选时每个对手一个框（牌子、奖励、"选对手"、头像），精英的回合一个框居中，按看法遮挡、
 ## 顺序未知的牌子；点"选对手"就是选定，换成一排紧凑卡、和我方的列对齐，我方的牌不动；设置改成"更大的牌"就没有这一排、牌更大
 func _check_foe_strip() -> void:
 	var five := "tiger+wooden_sword / soldier / pixie+halo / sludge / butterfly+halo"
@@ -202,6 +202,7 @@ func _check_foe_strip() -> void:
 	var strip: FoeStrip = page.foe_strip
 	if strip.visible:
 		_fail("商店展开时不应有对方一排")
+	GameSettings.collapsed_view = "foe"
 	page.set_collapsed(true)
 	await _frames(1)
 	var badges := func(node: Node) -> Array:
@@ -253,8 +254,8 @@ func _check_foe_strip() -> void:
 	if strip.cards.map(func(c): return c.get_meta("face").is_unknown()) != [false, false, false, true, true] \
 			or strip.order_box != null or strip.mark.get_child_count() != 2:
 		_fail("选了前一半的对手：后 2 张是未知的牌，写“对方交战位”")
-	# 设置改成"更大的牌"（从齿轮菜单打开设置，关掉时重新布局）：没有对方一排，牌更大
-	for view in ["cards", "foe"]:
+	# 改设置（从齿轮菜单打开设置，关掉时重新布局）："更大的牌"没有对方一排，牌更大；"完整对手"没有细栏，改回来细栏又有了
+	for view in ["cards", "full", "foe"]:
 		var menu: GameMenu = page.open_menu()
 		var settings := menu.open_settings()
 		settings.find_children("*", "SettingsScene", true, false)[0].set_collapsed_view(view)
@@ -266,7 +267,10 @@ func _check_foe_strip() -> void:
 			run.picked = picked
 			page.refresh()
 			var bigger: bool = page.board.lineup_scale > before[2] or page.hand.row_rect().size.y > before[1].size.y
-			if strip.visible != (view == "foe") or bigger != (view == "cards"):
+			if page.shop_frame.bar.visible != (view != "full") or page.shop_frame.minis.any(func(m): return m.visible != (view != "full")) \
+					or page.econ.visible != (view != "full") or page.econ_tag.visible != (view == "full"):
+				_fail("收起商店后显示 %s：细栏、简写、经济区%s" % [view, "应没有，换成金币和等级" if view == "full" else "应都在"])
+			if strip.visible != (view != "cards") or view != "full" and bigger != (view == "cards"):
 				_fail("收起商店后显示 %s、选了 %d：对方一排 %s，牌%s变大" % [view, picked, strip.visible, "" if bigger else "没有"])
 	# 精英的回合：一个框，和平时一样宽，居中
 	var width: float = strip.groups[0].panel.size.x
@@ -278,7 +282,59 @@ func _check_foe_strip() -> void:
 			or not is_equal_approx(strip.groups[0].panel.size.x, width) or not is_equal_approx(strip.groups[0].panel.get_rect().get_center().x, middle):
 		_fail("精英的回合应是一个框、和平时一样宽、居中")
 	page.set_collapsed(false)
+	GameSettings.collapsed_view = "full"
+	await _check_full_strip()
 	_set_foes()
+
+
+## 收起商店后显示"完整对手"：没有细栏，对方是和我方队列一样大的完整的卡、列对齐（不看紧凑模式），上面右边是金币和等级；
+## 没选时框只包住牌子和头像、在这一排里上下居中；待选的牌来了照样自动展开
+func _check_full_strip() -> void:
+	var strip: FoeStrip = page.foe_strip
+	var tag: EconTag = page.econ_tag
+	var seven := " / ".join(range(7).map(func(_i): return "soldier+iron_sword"))
+	run.foes = [WEAK.duplicate(), STRONG.merged({"code": seven, "view": "half"}, true)]
+	run.picked = -1
+	page.refresh()
+	if tag.visible:
+		_fail("商店展开时不应有那一小块金币和等级")
+	var compact := GameSettings.compact
+	GameSettings.compact = true
+	page.set_collapsed(true)
+	await _frames(1)
+	var card_h: float = page.slots[0].size.y
+	var places := func() -> Array:
+		return [page.slots.map(func(s): return [s.position, s.size]), page.hand.row_rect(), page.board.lineup_scale, tag.position]
+	var before: Array = places.call()
+	if page.shop_frame.bar.visible or not tag.visible or strip.groups.size() != 2:
+		_fail("完整对手、没选：没有细栏，有金币和等级，两个框")
+	for group in strip.groups:
+		var box: Rect2 = group.panel.get_rect()
+		var last: Rect2 = group.units[0].get_rect()
+		if box.size.y >= card_h - 1 or not is_equal_approx(box.get_center().y, strip._top + card_h / 2) or box.size.y - last.end.y > 30:
+			_fail("框应只包住牌子和头像、在对方那一排里上下居中，实际 %s（这一排 %s 高 %s）" % [box, strip._top, card_h])
+	strip.groups[1].button.pressed.emit()
+	await _frames(1)
+	if run.picked != 1 or strip.cards.size() != 7 or places.call() != before:
+		_fail("完整对手：点“选对手”换成一排完整的卡，我方的牌不动")
+	for k in strip.cards.size():
+		var card: Control = strip.cards[k]
+		var face: CardFace = card.get_meta("face")
+		if face.compact or not is_equal_approx(face.display_scale, page.board.lineup_scale) or not card.size.is_equal_approx(page.slots[k].size) \
+				or not is_equal_approx(card.get_rect().get_center().x, page.slots[k].position.x) or face.is_unknown() != (k >= 4):
+			_fail("完整对手：第 %d 张应是完整的卡、和我方的卡位一样大、对齐，前一半以外是未知的牌" % [k + 1])
+	if not is_equal_approx(tag.get_rect().end.x, strip.cards[6].get_rect().end.x) or tag.get_rect().end.y > strip.cards[6].position.y \
+			or tag.get_rect().intersects(strip.mark.get_rect()) or tag.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		_fail("金币和等级应在对方那一排上面的右边、不能点，实际 %s" % tag.get_rect())
+	var gold := state.gold
+	state.gold += 7
+	page.refresh()
+	if state.gold != gold + 7 or tag.gold != str(state.gold) or tag.level != tr("ui.shop.level_n") % state.level:
+		_fail("金币和等级应跟着变：%s %s，实际 %s %s" % [state.gold, state.level, tag.gold, tag.level])
+	state.gold = gold
+	GameSettings.compact = compact
+	run.picked = -1
+	page.set_collapsed(false)
 
 
 ## 这个回合的两个对手换成数得清的（存进存档点，重来、读档都是它们）

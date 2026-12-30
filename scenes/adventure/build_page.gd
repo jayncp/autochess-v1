@@ -3,7 +3,8 @@ extends Control
 ## 备战页面共用的一半（冒险的 AdventureBuild、多人的 VersusBuild 各继承一份；docs/design/ui.md 6.8、6.12）：三条横带的布局、商店和经济区、
 ## 队列和手牌、待选的牌、开卡包、拖放接到 BuildBoard、快捷键、收起商店、概率表、一句提示。
 ## 上排商店（4 张角色、2 件装备）和右边的经济区，中间我方队列（7 格，按等级解锁），下排左下角的牌子（plaque）、手牌和右下的一列（side）。
-## 齿轮在右上角（统一交互的约定），下面是收起商店，经济区让开这一竖条。收起商店后细栏下面可以多一排对方的牌（strip）。
+## 齿轮在右上角（统一交互的约定），下面是收起商店，经济区让开这一竖条。收起商店后可以多一排对方的牌（strip）：
+## 在细栏下面，或者细栏也没有、画成完整的卡（shop_frame.bare，这时买、刷新、升级、锁定都不行，右上一小块只读的金币和等级 econ_tag）。
 ##
 ## 子类给的：
 ## - 状态在哪（_get_state）：这里和共用的部件每次用到都现取，不拿着，因为多人的状态对象会整个换掉；
@@ -50,8 +51,10 @@ var shop_frame := ShopFrame.new()
 var side: Control
 ## 左下角的牌子：回合、生命、天赋的座
 var plaque: RunPlaque
-## 收起商店后细栏下面的对方一排；要有 layout(列, 上边, 高)
+## 收起商店后的对方一排；要有 layout(列, 上边, 高, 是不是完整的卡)
 var strip: Control
+## 细栏也没有时，对方那一排上面右边的金币和等级（只看，不能点）
+var econ_tag := EconTag.new()
 ## 待选的牌（打开的卡包、天赋给的几张里选 1 张）占着商店的位置
 var pending_panel := PendingPanel.new()
 var front_mark := UiLabel.front_mark("ui.board.front")
@@ -97,9 +100,19 @@ func _strip_taken() -> bool:
 	return false
 
 
-## 收起商店时，对方那一排上面比别的排多留的空
-func _strip_room() -> float:
-	return FoeStrip.TOP_ROOM
+## 收起商店时，对方那一排上面比别的排多留的空；full 是细栏也没有
+func _strip_room(full: bool) -> float:
+	return FoeStrip.FULL_ROOM if full else FoeStrip.TOP_ROOM
+
+
+## 对方那一排和队列之间
+func _strip_gap(_full: bool) -> float:
+	return GAP_ROW
+
+
+## 盖着一层不是 Modal 的（多人的拍卖）：收起商店的快捷键不响应
+func _covered() -> bool:
+	return false
 
 
 # ---------- 搭起来 ----------
@@ -114,6 +127,8 @@ func _build() -> void:
 	move_child(strip, shop_frame.get_index() + 1)
 	add_child(econ)
 	move_child(econ, strip.get_index() + 1)
+	add_child(econ_tag)
+	move_child(econ_tag, strip.get_index() + 1)
 	add_child(pending_panel)
 	move_child(pending_panel, econ.get_index())
 	econ.buy_level_pressed.connect(func(): act("buy_level", [], econ.upgrade))
@@ -136,7 +151,7 @@ func _build() -> void:
 	GameMenu.add_gear(self, open_menu)
 	_build_bar()
 	keys.buttons = [[econ.refresh_button, OS.get_keycode_string(KeyHints.KEYS.refresh)], [econ.upgrade, OS.get_keycode_string(KeyHints.KEYS.level)],
-		[econ.lock_button, OS.get_keycode_string(KeyHints.KEYS.lock)]]
+		[econ.lock_button, OS.get_keycode_string(KeyHints.KEYS.lock)], [fold_button, OS.get_keycode_string(KeyHints.KEYS.fold)]]
 	add_child(keys)
 	resized.connect(_layout)
 
@@ -210,6 +225,7 @@ func _show_board(events: Array) -> void:
 	board.sync(events)
 	board.play_effects(events)
 	econ.show_state(state)
+	econ_tag.show_state(state)
 	shop_frame.show_state()
 
 
@@ -251,12 +267,18 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	if event.echo:
 		return
-	keys.table_center = Vector2(size.x / 2, slots[0].position.y)
+	_place_keys()
 	keys.set_shown(event.pressed and Modal.top(get_tree()) == null)
 	keys.set_card(board.hovered, board.place_of(board.hovered) if board.hovered else [])
 
 
-## F 买悬停的商店牌，E 卖悬停的牌，D 刷新，R 升级，Q 锁定；有盖着的一层、拖动中不响应
+## 快捷键的总表放在队列中间
+func _place_keys() -> void:
+	keys.table_center = Vector2(size.x / 2, slots[0].position.y)
+
+
+## F 买悬停的商店牌，E 卖悬停的牌，D 刷新，R 升级，Q 锁定，W 收起 / 展开商店；有盖着的一层、拖动中不响应。
+## 完全收起时（shop_frame.bare）没有经济区，刷新、升级、锁定也不响应（商店的牌没有，本来就买不了）
 func _unhandled_key_input(event: InputEvent) -> void:
 	if global_var.touch or not (event is InputEventKey and event.pressed and not event.echo):
 		return
@@ -264,6 +286,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	var card = board.hovered if board.hovered and is_instance_valid(board.hovered) else null
 	var at: Array = board.place_of(card) if card else []
+	if shop_frame.bare and event.keycode in [KeyHints.KEYS.refresh, KeyHints.KEYS.level, KeyHints.KEYS.lock]:
+		return
 	match event.keycode:
 		KeyHints.KEYS.buy:
 			if at and at[0] == RunState.SHOP:
@@ -280,6 +304,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			act("buy_level", [], econ.upgrade)
 		KeyHints.KEYS.lock:
 			act("set_locked", [not state.locked], econ.lock_button)
+		KeyHints.KEYS.fold:
+			if fold_button.disabled or _covered():
+				return
+			Audio.play("click")
+			set_collapsed(not shop_frame.collapsed)
+			if keys.visible:  # 按住 Tab 时按的：按钮和队列挪了，键帽、总表跟着
+				_place_keys()
+				keys.redraw()
 		_:
 			return
 	get_viewport().set_input_as_handled()
@@ -301,7 +333,7 @@ func open_odds() -> OddsTable:
 
 # ---------- 收起商店 ----------
 
-## 商店收起成细栏 / 展开：队列和手牌跟着变大 / 变小
+## 收起商店 / 展开：队列和手牌跟着变大 / 变小
 func set_collapsed(on: bool) -> void:
 	_set_fold(on)
 	refresh()
@@ -428,7 +460,8 @@ func set_dragging(on: bool) -> void:
 
 ## 三条横带（样稿 shop.js 的 renderShopPage）：商店和经济区同高；队列和手牌在剩下的高度里，队列最大 1 倍，
 ## 多出来的给手牌（最大 1 倍），再多的上下分成三份。都在安全区里面。
-## 商店收着、设置里"收起商店后显示"是"对手"时细栏下面多一排对方（strip，紧凑卡的高），三排同一个缩放、列对齐，多的高度分成四份
+## 商店收着、设置里"收起商店后显示"不是"更大的牌"时多一排对方（strip），三排同一个缩放、列对齐，多的高度分成四份：
+## "商店和对手"在细栏下面、紧凑卡的高；"完整对手"没有细栏、和队列一样高（样稿 build_foe.html、versus/build.html 的 full）
 func _layout() -> void:
 	var touch: bool = global_var.touch
 	var safe := SafeArea.margins(get_viewport())
@@ -443,6 +476,7 @@ func _layout() -> void:
 	fold_button.position = Vector2(x1 - GameMenu.GEAR_INSET.x - GameMenu.GEAR_SIZE, gear_top + GameMenu.GEAR_SIZE + FOLD_GAP[touch])
 	fold_button.size = Vector2.ONE * GameMenu.GEAR_SIZE
 	var collapsed := shop_frame.collapsed
+	var bare := shop_frame.bare
 	shop_frame.show_frame()
 	board.show_shop = not collapsed and state.card_offer().is_empty()
 	econ.bar = collapsed
@@ -455,17 +489,19 @@ func _layout() -> void:
 	pending_panel.size = shop_frame.shop_rect.size
 
 	# 队列和手牌（收起时、那一竖条一直占着时，队列让开它）
-	var queue_top := (shop_frame.bar.get_rect().end.y if collapsed else shop_frame.shop_rect.end.y) + GAP_ROW
+	var queue_top := MARGIN + float(safe.top) if bare else (shop_frame.bar.get_rect().end.y if collapsed else shop_frame.shop_rect.end.y) + GAP_ROW
 	var room_y := bottom - queue_top - GAP_AH
 	var queue_right: float = x1 - GEAR_STRIP[touch] if collapsed or _strip_taken() else x1 - edge
 	var full := BoardLayout.card_height(1, false)
-	var foe_on := collapsed and GameSettings.collapsed_view == "foe"
-	var strip_top := _strip_room()
-	var max_scale := (room_y - strip_top - GAP_ROW) / (2 * full + FoeStrip.CARD_HEIGHT) if foe_on else room_y / 2 / full
+	var foe_on := collapsed and GameSettings.collapsed_view != "cards"
+	var strip_top := _strip_room(bare)
+	var strip_gap := _strip_gap(bare)
+	var foe_full := full if bare else FoeStrip.CARD_HEIGHT
+	var max_scale := (room_y - strip_top - strip_gap) / (2 * full + foe_full) if foe_on else room_y / 2 / full
 	var columns := BoardLayout.columns(x0 + edge, queue_right, minf(1.0, max_scale))
 	var row_h := BoardLayout.card_height(columns.scale, false)
-	var foe_h: float = FoeStrip.CARD_HEIGHT * columns.scale
-	var foe_room := strip_top + foe_h + GAP_ROW if foe_on else 0.0
+	var foe_h: float = foe_full * columns.scale
+	var foe_room := strip_top + foe_h + strip_gap if foe_on else 0.0
 	var hand_scale: float = columns.scale if foe_on else minf(1.0, (room_y - row_h) / full)
 	var hand_h := BoardLayout.card_height(hand_scale, false)
 	var extra := bottom - (queue_top + foe_room + row_h + GAP_AH + hand_h)
@@ -474,7 +510,9 @@ func _layout() -> void:
 	var queue_y := queue_top + foe_room + share * (2 if foe_on else 1)
 	var hand_y := queue_y + row_h + GAP_AH + share
 	strip.visible = foe_on
-	strip.layout(columns, foe_y, foe_h)
+	strip.layout(columns, foe_y, foe_h, bare)
+	econ_tag.visible = bare
+	econ_tag.place(columns.right, foe_y)
 	for i in slots.size():
 		slots[i].size = Vector2(columns.width, row_h)
 		slots[i].position = Vector2(columns.center.call(i), queue_y + row_h / 2)

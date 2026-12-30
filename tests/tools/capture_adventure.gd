@@ -14,7 +14,8 @@ const BOSS := {"code": "minotaur+iron_sword / shield_guard+holy_shield / half_el
 
 
 ## 收起商店后细栏下面的对方一排（adv_foe_*，和样稿 mockups/foe/ 对应）：没选、没选时一个顺序未知一个前一半、精英、选了、
-## 选了前一半、装备未知、顺序未知（7 个人）、有东西没选完时"选对手"灰着、拖牌；设置里选"更大的牌"（adv_foe_off）
+## 选了前一半、装备未知、顺序未知（7 个人）、有东西没选完时"选对手"灰着、拖牌；设置里选"更大的牌"（adv_foe_off）；
+## 设置里选"完整对手"（adv_full_*，和样稿 mockups/foe/full_* 对应）：选了、7 个人、没选、精英、前一半，另有没选和选了顺序未知的、拖牌、按住 Tab
 func foe_strip(manager: Node) -> void:
 	const LONG := "minotaur+iron_sword / shield_guard+holy_shield / half_elf+butterfly_wings / fairy+halo / dryad+venom_sac / tiger_man+war_horn / naga+thorns"
 	var run := await mockup_run(manager)
@@ -47,6 +48,37 @@ func foe_strip(manager: Node) -> void:
 	GameSettings.collapsed_view = "cards"
 	page._layout()
 	await show.call("off", [FOES[0], strong], 1)
+	GameSettings.collapsed_view = "full"
+	page.set_collapsed(true)
+	var full := func(name: String, foes: Array, picked: int) -> void:
+		run.foes = foes
+		run.picked = picked
+		page.refresh()
+		await _frames(4)
+		await runner.shot("adv_full_" + name)
+	await full.call("chosen", FOES.duplicate(true), 1)
+	if global_var.touch:
+		await runner.safe_shot(page, "adv_full_safe")
+	await full.call("long", [FOES[0], strong], 1)
+	page.board.start_drag(page.board.hand_node.player_hand[0])
+	page.board.drag_to(page.board.slots[4].position)
+	await _frames(4)
+	await runner.shot("adv_full_drag")
+	page.board.cancel_drag()
+	if not global_var.touch:
+		var tab := InputEventKey.new()
+		tab.keycode = KEY_TAB
+		tab.pressed = true
+		page._input(tab)
+		await _frames(4)
+		await runner.shot("adv_full_keys")
+		tab.pressed = false
+		page._input(tab)
+	await full.call("none", FOES.duplicate(true), -1)
+	await full.call("none_elite", [FOES[1].merged({"tier": "elite", "pack": "", "gold": 10, "elite": "elite"}, true)], -1)
+	await full.call("half", [FOES[0], half], 1)
+	await full.call("none_order", [FOES[0], order], -1)
+	await full.call("order", [FOES[0], order], 1)
 	GameSettings.collapsed_view = "foe"
 
 

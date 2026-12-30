@@ -3,7 +3,7 @@ extends Control
 ## 备战页面的商店那一块（docs/design/ui.md 6.8，样稿 design-workspace/mockups/shop/）：
 ## - 自己是商店的底板：金边（锁定后蓝边），买走的格子只留虚线框（不写字，到下次刷新），角色和装备之间一道竖的分隔线；
 ## - 收起成细栏（collapsed，样稿 collapsed_*.png）时是 bar：同样的底板画成一行，左边这批牌的简写 minis（点一下就买，角色和装备之间
-##   一道分隔），右边经济区排成一行。
+##   一道分隔），右边经济区排成一行；设置"收起商店后显示"是"完整对手"时（bare）细栏也没有，简写和经济区都藏起来。
 ## 布局按页面给的范围算：商店每一格的中心、牌的缩放交给 BuildBoard，经济区摆在旁边（收起时排进细栏）。
 ## 细栏 bar 和简写 minis 由页面加进场景树（细栏在待选的那一块和经济区之间，简写在最上面），点简写做什么也由页面接。
 
@@ -29,6 +29,10 @@ var board: BuildBoard
 var econ: EconPanel
 ## 商店收起成细栏（这一页里记着，不存档）
 var collapsed := false
+## 收着的时候细栏也不显示
+var bare: bool:
+	get:
+		return collapsed and GameSettings.collapsed_view == "full"
 ## 收起后的细栏、这批牌的简写（页面加进场景树）
 var bar := Control.new()
 var minis: Array[ShopMini] = []
@@ -59,16 +63,18 @@ func setup(page_: BuildPage, board_: BuildBoard, econ_: EconPanel) -> void:
 ## 按状态重画：底板（锁定、买走的格子），收起时细栏里的简写
 func show_state() -> void:
 	queue_redraw()
-	for i in minis.size():
-		minis[i].visible = collapsed and i < state.shop.size()
-		if minis[i].visible:
+	if collapsed:
+		for i in minis.size():
 			minis[i].show_offer(state, i)
 
 
-## 底板在展开、没有待选的牌时露出来；细栏在收起时
+## 底板在展开、没有待选的牌时露出来；细栏和里面的简写在收起时，经济区一直在（完全收起时都没有）
 func show_frame() -> void:
 	visible = not collapsed and state.card_offer().is_empty()
-	bar.visible = collapsed
+	bar.visible = collapsed and not bare
+	econ.visible = not bare
+	for mini in minis:
+		mini.visible = bar.visible
 
 
 ## 商店那一块：从安全区左边 x0 往右到经济区（econ_rect，高由这里定）之前；算出每一格的中心和牌的缩放交给 BuildBoard，

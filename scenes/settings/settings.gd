@@ -96,7 +96,7 @@ func set_split_equip(on: bool) -> void:
 	_split.set_pressed_no_signal(on)
 
 
-## 收起商店后显示：冒险的备战页面收起商店后显示对手还是更大的牌（GameSettings.collapsed_view）
+## 收起商店后显示：备战页面收起商店后显示完整对手、商店和对手，还是更大的牌（GameSettings.collapsed_view）
 func set_collapsed_view(view: String) -> void:
 	GameSettings.collapsed_view = view
 	GameSettings.save()

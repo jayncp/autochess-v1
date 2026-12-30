@@ -91,6 +91,17 @@ func _room_addresses(list: Array) -> void:
 	manager.current_scene.show_room()
 
 
+## 收起商店后显示"完整对手"的一张
+func _full(page: VersusBuild, name: String) -> void:
+	GameSettings.collapsed_view = "full"
+	page._layout()
+	await _shot(name)
+	if global_var.touch:
+		await runner.safe_shot(page, "vs_%s_safe" % name)
+	GameSettings.collapsed_view = "foe"
+	page._layout()
+
+
 func build(manager_: Node) -> void:
 	manager = manager_
 	await _open_mockup()
@@ -132,6 +143,7 @@ func build(manager_: Node) -> void:
 	await _shot("build_collapsed")
 	if global_var.touch:
 		await runner.safe_shot(page, "vs_build_collapsed_safe")
+	await _full(page, "build_full")
 	page.set_collapsed(false)
 	run.seats[0].ready = true
 	session.host._dirty = true
@@ -166,6 +178,10 @@ func build(manager_: Node) -> void:
 	page.open_foe()
 	await _shot("build_foe_open_mirror")
 	page.detail.free()
+	await _tick(run.deadline - run.time - 4.0, 1.0)
+	page.set_collapsed(true)
+	await _full(page, "build_full_freeze")
+	page.set_collapsed(false)
 	# 选天赋
 	_deal(7)
 	run.seats[0].state.talents.resize(1)
