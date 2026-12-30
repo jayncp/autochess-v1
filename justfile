@@ -80,7 +80,7 @@ run-demo *args:
 adventure-stats games="200":
     {{limit}} {{godot}} --headless --path . --script res://cli/adventure_stats.gd -- {{games}}
 
-# 多人一局的演示：几个人机打完一局，打印每回合的配对、拍卖、每场的结果、生命、出局和最后的名次，中途存读一次并逐回合核对；参数：[种子] [人数（8 或 6）]
+# 多人一局的演示：几个人机打完一局，打印每回合的配对、拍卖、每场的结果、生命、出局和最后的名次，中途存读一次并逐回合核对，最后把对局记录读回来重演核对；参数：[种子] [人数（8 或 6）]
 versus-demo *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/versus_demo.gd -- {{args}}
 
@@ -88,7 +88,7 @@ versus-demo *args:
 versus-stats *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/versus_stats.gd -- {{args}}
 
-# 多人真的走网络：本机起无头的房主和客户端（真的 WebSocket），先测连接本身，再同时打两局：一局打到出名次，一局中途杀掉客户端、房主再起来；
+# 多人真的走网络：本机起无头的房主和客户端（真的 WebSocket），先测连接本身，再同时打两局：一局打到出名次，一局中途杀掉客户端、房主再起来；两局的对局记录都读回来重演核对；
 # 每个进程用自己的设置和存档目录。会占用端口（46000、46010 起），所以不在 just test 里；参数：[真人数，默认 4] [人数（8 或 6）] [种子]
 versus-lan *args:
     #!/usr/bin/env bash
@@ -100,6 +100,11 @@ versus-lan *args:
 # 冒险模式的对局记录（.json.gz 或正在打的 current.json）：打印概要；版本和数据指纹都和现在一样时重演一遍，每回合核对，对不上报是第几回合
 run-record file:
     {{limit}} {{godot}} --headless --path . --script res://cli/run_record.gd -- "{{invocation_directory()}}" "{{file}}"
+
+# 多人的对局记录（.json.gz 或正在打的 current.json）：打印概要（每回合的配对、拍卖、结果、生命、名次、各座位几步）；版本和数据指纹都和现在一样时
+# 重演一遍，每回合核对，对不上报是第几回合、哪个座位
+versus-record file:
+    {{limit}} {{godot}} --headless --path . --script res://cli/versus_record.gd -- "{{invocation_directory()}}" "{{file}}"
 
 # 构造对局（调试）：按脚本（写法见 scripts/core/run_build.gd 的开头，tests/builds/ 有几份）跑一局，写成一份对局记录放进玩家的对局记录目录、
 # 标上"留着"，打印文件的位置和每个回合的概要；哪一步没做成就停下，报是第几步、为什么

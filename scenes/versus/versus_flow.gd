@@ -68,7 +68,7 @@ func _route() -> void:
 		return
 	elif client.view().phase == VersusRun.OVER:
 		if not page is VersusResult:
-			var result := VersusResult.create(client.view(), client.room, client.no, session.hosting())
+			var result := VersusResult.create(client.view(), client.room, client.no, session.hosting(), session.host.record.path if session.hosting() else "")
 			result.to_room.connect(func(): client.ask("to_room"))
 			_show(result)
 	else:

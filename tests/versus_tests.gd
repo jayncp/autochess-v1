@@ -18,7 +18,7 @@ func _init() -> void:
 
 func run() -> Array[String]:
 	for test in [_test_data, _test_pairings, _test_pick, _test_seats, _test_phases, _test_steps_of_time, _test_freeze, _test_ready, _test_rest,
-			_test_pace, _test_pace_ready, _test_pace_freeze, _test_pace_people, _test_owed, _test_settle, _test_streaks, _test_out, _test_ranks, _test_mirror, _test_results, _test_auction_bids, _test_auction_time, _test_auction_award,
+			_test_pace, _test_pace_ready, _test_pace_freeze, _test_pace_people, _test_owed, _test_settle, _test_streaks, _test_out, _test_ranks, _test_mirror, _test_results, _test_earned, _test_earned_sell, _test_value, _test_final_info, _test_countdown, _test_auction_bids, _test_auction_time, _test_auction_award,
 			_test_auction_draw, _test_auction_bots, _test_ops, _test_people, _test_pause_finish, _test_save, _test_view, _test_view_spectator, _test_full_games]:
 		_groups += 1
 		length = 10.0
@@ -647,6 +647,110 @@ func _test_results() -> void:
 			_check(run.view_for("", 3).seats.all(func(s): return not s.has("results")), "座位那一栏没有历史")
 	_same(run.seats.map(func(s): return s.results), expected, "打完一局的历史")
 	_check(checked and mirrors > 0, "这一局有镜像")
+
+
+## 总金币：人机打完一局，和另外按"发生了什么"数出来的一样（开局的、利息、收入、财富、别的金币都有）；第 9 回合存读之后接着累计也一样
+func _test_earned() -> void:
+	var run := VersusRun.new(RunConfig.for_versus(4, 8), Versus.fake_seconds)
+	var got := {"counted": range(8).map(func(_i): return 0), "types": {}}
+	var count := func(seat: int, events: Array) -> void:
+		for e in events:
+			if e.get("gold", 0) > 0:
+				got.counted[seat] += e.gold
+				got.types[e.type] = true
+	run.on_op = func(seat, _op, _args, events, _auto): count.call(seat, events)
+	_same(run.seats.map(func(s): return s.earned), range(8).map(func(_i): return 4), "开局的金币算在内")
+	var log := run.begin()
+	run.advance(0)
+	var copy: VersusRun
+	while run.phase != VersusRun.OVER and run.turn < 60:
+		for e in log:
+			if e.type in ["round_start", "settle"]:
+				count.call(e.seat, e.events)
+		if run.turn == 9 and copy == null:
+			_check(run.snapshot.seats.all(func(s): return s.earned > 80), "存档里有总金币")
+			copy = VersusRun.from_dict(_json_data(run), Versus.fake_seconds)
+		log = Versus.step(run)
+	for e in log:
+		if e.type == "settle":
+			count.call(e.seat, e.events)
+	_same(run.seats.map(func(s): return s.earned), got.counted.map(func(n): return n + 4), "每个座位（全是人机）的总金币")
+	_check(got.types.has_all(["interest", "income", "fortune", "gold"]), "这一局各种来源都有 %s" % [got.types.keys()])
+	copy.begin()
+	copy.advance(0)
+	while copy.phase != VersusRun.OVER and copy.turn < 60:
+		Versus.step(copy)
+	_same(copy.seats.map(func(s): return s.earned), run.seats.map(func(s): return s.earned), "存读之后接着累计")
+	var data := _json_data(run)
+	data.seats[0].erase("earned")
+	_same(VersusRun.from_dict(data, Versus.fake_seconds).seats[0].earned, 0, "以前存的没有总金币，从 0 起")
+
+
+## 卖牌不算、花钱不减；赢一场、连胜、天赋给的算
+func _test_earned_sell() -> void:
+	var run := _game()
+	var seat := run.seats[0]
+	seat.state.gold = 50
+	seat.earned = 0
+	for k in 3:
+		_same(run.act(0, "buy", [k]).reason, "", "买一张")
+		_same(run.act(0, "sell", [[RunState.HAND, 0]]).reason, "", "卖掉")
+	run.act(0, "refresh")
+	_same(seat.earned, 0, "买了再卖、刷新：总金币不变")
+	seat.state.talent_pool.take("t132")
+	seat.state.run_effects([{"do": "gold", "amount": 4}], "t132")
+	_same(seat.earned, 4, "天赋给的")
+	seat.state.run_effects([{"do": "gold", "amount": -3}], "")
+	_same(seat.earned, 4, "拿走的不减")
+	# 存进天赋的翻倍取回（最多 40）：只算多出来的；取回的比存的少就一点不算
+	var bank: Array = seat.state.config.talents.t042.effects
+	for pair in [[15, 30, 15], [30, 40, 10], [50, 40, 0]]:
+		seat.state.gold = pair[0]
+		seat.earned = 0
+		var ctx := RunEffects.Context.new("talent", "t042", 1, {}, {"stored": 0})
+		RunEffects.run(seat.state, bank[0], ctx)
+		RunEffects.run(seat.state, bank[1], ctx)
+		_same([seat.state.gold, seat.earned], [pair[1], pair[2]], "存 %d" % pair[0])
+	seat.streak = 2
+	_pair(run, [[0, 1], [2, 3], [4, 5], [6, 7]])
+	_units(run, 0, 1)
+	_units(run, 1, 0)
+	_goto(run, 1, VersusRun.BATTLE)
+	run.fights[0].sim.wealth[0] = 5
+	seat.state.gold = 0
+	seat.earned = 0
+	_end_phase(run)
+	# 财富 5，赢一场 1，三连胜 2；下一回合利息 0、收入 10
+	_same(seat.earned, 18, "财富、赢一场、连胜、下一回合的收入")
+
+
+## 阵容总价值：原价加起来，装备也算，觉醒的按三张
+func _test_value() -> void:
+	var star := func(id: String) -> int: return CardDB.card(id).star
+	_same(VersusRun.lineup_value([]), 0, "空的")
+	_same(VersusRun.lineup_value([["tiger", ""], ["minotaur", "iron_sword", [], []]]), star.call("tiger") + star.call("minotaur") + star.call("iron_sword"), "角色和装备")
+	_same(VersusRun.lineup_value([[CardDB.awakened_id("minotaur"), "iron_sword"]]), 3 * star.call("minotaur") + star.call("iron_sword"), "觉醒的按三张原卡")
+
+
+## 名次表的三样：一局结束才发给所有人，对局中没有；战绩含平局，镜像的一场只算打镜像的
+func _test_final_info() -> void:
+	var run := _game()
+	_units(run, 1, 2)
+	run.seats[0].results = [{"turn": 1, "foe": 1, "mirror": true, "result": "win"}, {"turn": 2, "foe": 2, "mirror": false, "result": "draw"},
+		{"turn": 3, "foe": 2, "mirror": false, "result": "loss"}, {"turn": 4, "foe": 2, "mirror": false, "result": "win"}]
+	_check(run.view_for("p0").seats.all(func(s): return not (s.has("earned") or s.has("value") or s.has("tally"))), "对局中不给")
+	run.phase = VersusRun.OVER
+	var seats: Array = run.view_for("p5").seats
+	_same([seats[0].tally, seats[1].tally], [{"win": 2, "loss": 1, "draw": 1}, {"win": 0, "loss": 0, "draw": 0}], "几胜几负几平；被抄的不算")
+	_same([seats[1].earned, seats[1].value], [run.seats[1].earned, 2 * CardDB.card("tiger").star], "总金币、活着的按场上的")
+	_check(seats.all(func(s): return not s.has("results")), "不发每回合的结果")
+
+
+## 最后几秒的倒数只看阶段的秒数和各场的 ends
+func _test_countdown() -> void:
+	var ends := [12.0, 20.5, 3.0]
+	_same(VersusClock.RESULT, float(RunConfig.load_versus().battle.result), "几秒从规则里读")
+	_same([0.0, 12.5, 20.4, 20.5, 21.4, 21.6, 22.6, 23.5, 25.0].map(func(at): return VersusClock.countdown(at, ends)), [0, 0, 0, 3, 3, 2, 1, 1, 1], "倒数")
 
 
 func _json_data(run: VersusRun) -> Dictionary:

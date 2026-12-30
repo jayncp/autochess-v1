@@ -84,10 +84,12 @@ class Conn:
 
 var stage := PREP
 var run: VersusRun
+## 这一局的对局记录（VersusRecord）；persist 为假时只在内存里记。打完了还在，回到准备房间才丢掉
+var record: VersusRecord
 var password := ""
 ## 这一局的种子；不改是随机的
 var seed_value := randi()
-## 要不要写存档（VersusSave）
+## 要不要写存档（VersusSave）、对局记录的文件
 var persist := false
 ## 等房主同意的申请 [{no, seat}]，一个人最多一个
 var asks: Array = []
@@ -132,6 +134,7 @@ static func resume(link: VersusLink, owner: String, battle_seconds: Callable) ->
 	host.stage = RESUME
 	host.persist = true
 	host._take_run(saved)
+	host.record = VersusRecord.resume(saved, owner)
 	for seat in saved.seats:
 		if not seat.is_bot() and host._find(seat.who) == null:
 			host._add_person(seat.who, seat.name, seat.avatar)
@@ -443,6 +446,7 @@ func _do_start(_person: Person) -> String:
 	if stage == PREP:
 		_take_run(VersusRun.new(RunConfig.for_versus(seed_value, _seats.size()), _seconds, _seats))
 		run.persist = persist
+		record = VersusRecord.begin(run, _owner, persist)
 	stage = GAME
 	for person in _people:
 		person.ready = false
@@ -530,6 +534,7 @@ func _do_to_room(_person: Person) -> String:
 		return "late"
 	_seats = _seats_after()
 	run = null
+	record = null
 	stage = PREP
 	seed_value = randi()
 	asks = []

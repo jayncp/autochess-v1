@@ -109,11 +109,11 @@ func _check_copy(page: RecordPage, record: Dictionary) -> void:
 	var tier: Control = row.find_child("Foe", true, false).get_child(0)
 	var ally: Control = row.find_child("Ally", true, false)
 	_tap(tier)
-	var enemy := LineupCode.write(RunRecord.lineup_of(round.battles[-1].enemy))
+	var enemy := LineupCode.write(RecordFiles.lineup_of(round.battles[-1].enemy))
 	if page.copied != enemy or page.get_node_or_null("Copied") == null:
 		_fail("点对手的牌子应复制对手的阵容码 %s、飘一句“已复制阵容码”，实际 %s" % [enemy, page.copied])
 	_tap(ally)
-	var mine := LineupCode.write(RunRecord.lineup_of(round.lineup))
+	var mine := LineupCode.write(RecordFiles.lineup_of(round.lineup))
 	if page.copied != mine or page.get_node("Copied").get_child(0).text != tr("ui.records.copied"):
 		_fail("点“我方”应复制我方的阵容码 %s，实际 %s" % [mine, page.copied])
 	page.copied = ""
@@ -461,7 +461,7 @@ func _check_list() -> void:
 	var row: TilePanel = rows[1]
 	var path: String = row.get_meta("path")
 	row.find_child("Keep", true, false).pressed.emit()
-	if not RunRecord.kept(row.get_meta("path")) or FileAccess.file_exists(path) or not FileAccess.file_exists(row.get_meta("path")):
+	if not RecordFiles.kept(row.get_meta("path")) or FileAccess.file_exists(path) or not FileAccess.file_exists(row.get_meta("path")):
 		_fail("点书签应标记留着（改文件名）")
 	row.find_child("Keep", true, false).pressed.emit()
 	if row.get_meta("path") != path or not FileAccess.file_exists(path):

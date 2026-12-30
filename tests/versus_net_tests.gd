@@ -871,6 +871,8 @@ func _check_clean(table: Table, p: Player) -> void:
 	for key in ["who", "rng", "seed", "pool", "removed", "talent_pool", "talent_order", "next_event", "next_talent", "history"]:
 		_check(not keys.has(key), "%s 收到的消息里有 %s" % [p.who(), key])
 	var public := VersusView.PUBLIC + ["name", "avatar", "bot", "online", "ready", "alive", "rank", "out_turn"]
+	if table.host.run.phase == VersusRun.OVER:  # 名次表的三样只在结束时发
+		public += ["earned", "value", "tally"]
 	_same(rows.keys().filter(func(k): return not k in public), [], "座位那一栏只有公开的")
 	var heard := _heard_bytes(p)
 	_check(not _hex("device-secret") in heard, "%s 收到了编号" % p.who())
@@ -1288,6 +1290,8 @@ func _full_game(humans: int) -> void:
 	_in_sync(table, "打完", true)
 	_same(table.players.map(func(p): return p.client.mismatches), range(humans).map(func(_i): return 0), "预演都对得上")
 	_same(table.players[0].client.view().seats.map(func(s): return s.rank), run.seats.map(func(s): return s.rank), "名次")
+	_same(table.players[-1].client.view().seats.map(func(s): return [s.earned, s.value, s.tally]),
+		run.seats.map(func(s): return [s.earned, VersusRun.lineup_value(s.state.lineup() if s.alive else s.lineup), s.tally()]), "名次表的几样每个客户端都收到")
 	for p in table.players:
 		_check_clean(table, p)
 	print("  %d 个客户端：%d 回合，%d 步；%s" % [humans, run.turn, steps, _measure(table.players[-1])])

@@ -1,4 +1,4 @@
-## 多人的两个命令（versus_demo、versus_stats）和测试共用的（preload 进来用，不是一个命令）：假的战斗时长、全桌的牌一张不多一张不少、
+## 多人的几个命令（versus_demo、versus_stats、versus_record、versus-lan）和测试共用的（preload 进来用，不是一个命令）：假的战斗时长、全桌的牌一张不多一张不少、读回记录重演核对、
 ## 替一个客户端出操作（Hand）
 
 ## 假的时长：1 倍速下一个事件平均多少秒（战斗场景的测量模式量过人机打的 15 局、约 970 场：各个回合段都在 0.79–0.84，只求大致对）
@@ -39,6 +39,31 @@ static func count_problem(run: VersusRun) -> String:
 		if count.get(id, 0) != full.get(id, 0):
 			return "第 %d 回合 %s：%s 一共 %d 张，应为 %d" % [run.turn, run.phase, id, count.get(id, 0), full.get(id, 0)]
 	return ""
+
+
+## 从文件读回一份对局记录、重演核对：[对不对, 说明的一句]
+static func check_record(path: String) -> Array:
+	var record := VersusRecord.read(path)
+	if record.is_empty():
+		return [false, "对局记录：读不了 %s" % path]
+	var size := FileAccess.get_file_as_bytes(path).size() / 1024.0
+	var started := Time.get_ticks_msec()
+	var result := VersusRecord.replay(record)
+	if not result.ok:
+		return [false, "对局记录：%.0f KB，重演%s" % [size, replay_problem(record, result)]]
+	return [true, "对局记录：%.0f KB，重演 %d 个回合、%d 场战斗都对上了（%.1f 秒）" % [size, result.rounds, result.fights, (Time.get_ticks_msec() - started) / 1000.0]]
+
+
+## 名次表上的几样写成一句：等级、天赋几条、总金币、阵容总价值、战绩（info 同 VersusView 的 seats、记录的文件头）
+static func final_line(info: Dictionary) -> String:
+	return "%d 级  天赋 %s  总金币 %d  阵容值 %d  %d 胜 %d 负 %d 平" % [info.level, "、".join(info.talents) if info.talents else "—", info.earned, info.value,
+		info.tally.win, info.tally.loss, info.tally.draw]
+
+
+## 重演（VersusRecord.replay）哪里对不上
+static func replay_problem(record: Dictionary, result: Dictionary) -> String:
+	var who := "，%d 号座位（%s）" % [result.seat + 1, record.header.seats[result.seat].name] if result.seat >= 0 else ""
+	return "第 %d 回合%s对不上：%s" % [result.turn, who, result.reason]
 
 
 ## 按人机的打法（RunBot）替一个客户端出操作，走的是真人的那条路：先预演、要等房主的等结果。每隔 pace 秒 step 一次做一步

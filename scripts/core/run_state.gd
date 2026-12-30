@@ -177,7 +177,12 @@ class Outcome:
 var config: RunConfig
 ## 回合，从 1 起（0 是还没开局）
 var turn := 0
-var gold := 0
+var gold := 0:
+	set(value):
+		var more := value - gold
+		gold = value
+		if more > 0 and on_gold.is_valid():
+			on_gold.call(more)
 var xp := 0
 var level := 1
 ## 下面三项由天赋现算（TalentEngine.rebuild），不存档：
@@ -231,6 +236,8 @@ var talent_order: Array = []
 var rng := RandomNumberGenerator.new()
 ## 玩家的操作做成之后调用一次：on_op.call(操作名, 参数, 发生了什么)，操作名是方法名，参数照调用时的原样。不存档
 var on_op := Callable()
+## 新拿到金币时调用一次：on_gold.call(多了多少)，不管从哪来的；拿回自己的钱（take_back）不调。多人累计总金币用。不存档
+var on_gold := Callable()
 
 
 ## seat、shared_pool 只有多人给：第几个座位（玩家、天赋池的随机数带上它，几个座位抽的才不一样）、全桌共用的牌库；
@@ -626,6 +633,14 @@ func _tags_of(item: Dictionary, team_tags: Array) -> Dictionary:
 	return {"card": [], "equip": []}
 
 
+## 拿回自己的金币（卖牌、存进天赋的本金）：金币变多，但不算新拿到的
+func take_back(amount: int) -> void:
+	var told := on_gold
+	on_gold = Callable()
+	gold += amount
+	on_gold = told
+
+
 # ---- 操作 ----
 
 ## 进入下一个回合。第 1 回合（开局）：商店刷一批。
@@ -717,7 +732,7 @@ func sell(at: Array) -> Outcome:
 		return Outcome.new(why)
 	var id: String = item_at(at).card
 	var price := sell_price(id)
-	gold += price
+	take_back(price)
 	var events: Array = [{"type": "sell", "card": id, "from": at, "price": price}]
 	events.append_array(_lose(at, CardPool.RETURN))
 	return _done("sell", [at], _finish(events))

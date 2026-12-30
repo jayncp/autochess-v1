@@ -40,7 +40,6 @@ const EVENT_CARD := 360.0
 ## 复制了阵容码之后那一句停多久（最后一段淡掉）
 const COPIED_TIME := 1.2
 const BACK_ICON := preload("res://assets/ui/icons/back.png")
-const SHARE := preload("res://assets/ui/icons/share.png")
 const REWIND := preload("res://assets/ui/icons/back.png")
 const RETRY := preload("res://assets/ui/icons/refresh.png")
 const REMATCH := preload("res://assets/ui/icons/tier_elite.png")
@@ -113,8 +112,8 @@ func open_menu() -> GameMenu:
 ## 看一个回合最后一次开战的那一场：按记录里的双方阵容重算（对手是第 1 方），交给战斗页面
 func watch(round: Dictionary) -> void:
 	var fight: Dictionary = round.battles[-1]
-	var enemy := RunRecord.lineup_of(fight.enemy)
-	var mine := RunRecord.lineup_of(fight.mine)
+	var enemy := RecordFiles.lineup_of(fight.enemy)
+	var mine := RecordFiles.lineup_of(fight.mine)
 	var sim := BattleSim.simulate(enemy, mine)
 	if not RunRecord.same_fight(fight, sim):
 		Dialog.notice(self, tr("ui.dialog.hint"), tr("ui.records.changed"))
@@ -133,38 +132,6 @@ func start_from(index: int, redo := false) -> void:
 		if not ok:
 			return
 	play_from.emit(index, redo)
-
-
-## 分享这个文件：Android 调系统的分享，别的平台打开文件夹并选中它；分享不了时说一句
-func share() -> void:
-	if OS.get_name() == "Android":
-		if not _share_android(ProjectSettings.globalize_path(path)):
-			Dialog.notice(self, tr("ui.dialog.hint"), tr("ui.records.share_failed"))
-		return
-	OS.shell_show_in_file_manager(ProjectSettings.globalize_path(path))
-
-
-## Android：用系统的分享发这个文件（经过 FileProvider 给一个 content:// 地址）。Godot 没有现成的接口，用 JavaClassWrapper 调；
-## 哪一步拿不到（没有 AndroidRuntime、FileProvider 没配）就返回 false。还没在真机上试过
-static func _share_android(file_path: String) -> bool:
-	if not Engine.has_singleton("AndroidRuntime"):
-		return false
-	var activity = Engine.get_singleton("AndroidRuntime").getActivity()
-	var provider = JavaClassWrapper.wrap("androidx.core.content.FileProvider")
-	var intent_class = JavaClassWrapper.wrap("android.content.Intent")
-	if activity == null or provider == null or intent_class == null:
-		return false
-	var file = JavaClassWrapper.wrap("java.io.File").File(file_path)
-	var uri = provider.getUriForFile(activity, activity.getPackageName() + ".fileprovider", file)
-	if uri == null:
-		return false
-	var intent = intent_class.Intent()
-	intent.setAction(intent_class.ACTION_SEND)
-	intent.setType("application/gzip")
-	intent.putExtra(intent_class.EXTRA_STREAM, uri)
-	intent.addFlags(intent_class.FLAG_GRANT_READ_URI_PERMISSION)
-	activity.startActivity(intent_class.createChooser(intent, UiLabel.translate("ui.records.share")))
-	return true
 
 
 # ---- 内部 ----
@@ -230,13 +197,8 @@ func _build_summary() -> TilePanel:
 	track.size_flags_horizontal = SIZE_EXPAND_FILL
 	track.size_flags_vertical = SIZE_SHRINK_CENTER
 	top.add_child(track)
-	var share_button := UiButton.make("ui.records.share", &"", Vector2(170, SHARE_H[global_var.touch]), 26)
-	share_button.name = "Share"
-	share_button.icon = SHARE
-	share_button.touch_hit = true
-	share_button.focus_mode = FOCUS_NONE
+	var share_button := RecordShare.button(self, func(): return path, Vector2(170, SHARE_H[global_var.touch]), 26)
 	share_button.size_flags_vertical = SIZE_SHRINK_CENTER
-	share_button.pressed.connect(share)
 	top.add_child(share_button)
 	column.add_child(top)
 	var talents := HFlowContainer.new()
@@ -297,7 +259,7 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 	foe_box.add_theme_constant_override("separation", 10)
 	foe_box.custom_minimum_size.x = 120 + 7 * (PORTRAIT[touch] + 4)
 	if foe:
-		var enemy: Array = RunRecord.lineup_of(battles[-1].enemy) if battles else AdventureRun.lineup_of(foe.code)
+		var enemy: Array = RecordFiles.lineup_of(battles[-1].enemy) if battles else AdventureRun.lineup_of(foe.code)
 		var tier := _tier(foe)
 		_copy_on_tap(tier, enemy)
 		foe_box.add_child(tier)
@@ -330,7 +292,7 @@ func _row(round: Dictionary, index: int) -> TilePanel:
 		var ally := CenterContainer.new()
 		ally.name = "Ally"
 		ally.add_child(tag)
-		var units := RunRecord.lineup_of(round.lineup)
+		var units := RecordFiles.lineup_of(round.lineup)
 		_copy_on_tap(ally, units)
 		mine.add_child(ally)
 		mine.add_child(_units(units))

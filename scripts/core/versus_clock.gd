@@ -1,11 +1,20 @@
 class_name VersusClock
 ## 多人战斗阶段的时钟（docs/plans/multiplayer.md 2.5）：阶段的第几秒 ↔ 回放演到第几秒（1 倍速的秒数）。都是纯函数。
-## 数在 data/versus.json（speeds、cap），第一次用时读（只能写成 static var，当常量用，不要改）。
+## 数在 data/versus.json（speeds、cap、battle），第一次用时读（只能写成 static var，当常量用，不要改）。
 
 ## 从阶段的第几秒起用几倍速
 static var SPEEDS: Array = RunConfig.load_versus().speeds
 ## 封顶：到这一秒还没演完的直接显示结果
 static var CAP: float = RunConfig.load_versus().cap
+
+## 每一场都演完之后，过几秒换阶段
+static var RESULT: float = RunConfig.load_versus().battle.result
+
+
+## 每一场都演完了（ends 是各场在阶段的第几秒演完）之后的倒数：还有几秒换阶段，不到一秒也算一秒；还有没演完的是 0
+static func countdown(phase: float, ends: Array) -> int:
+	var last: float = ends.max()
+	return maxi(ceili(last + RESULT - phase - 0.001), 1) if phase >= last else 0
 
 
 ## 阶段的第 phase 秒是几倍速

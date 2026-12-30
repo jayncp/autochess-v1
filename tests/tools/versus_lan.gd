@@ -5,6 +5,7 @@ extends SceneTree
 ## - 连接：一个进程里两头都是真的 WebSocket：接近 64 KB 的消息、一口气发很多、关之前的最后一条、端口被占、没人在听；
 ## - 整局：打到出名次，打印每回合的概要；
 ## - 掉线：第 KILL_CLIENT 回合杀掉一个客户端再起来，要回到原来的座位；第 KILL_HOST 回合杀掉房主再重开，客户端要自己连回来，接着打到第 STOP_AT 回合。
+## 两局的对局记录都读回来重演核对（掉线的那一局接过房主重开，拿停下时的 current.json）。
 ## 核对：每回合开战后各端手里的状态（VersusClient.view）和房主给他的 view_for 的校验值，整局的最后再逐项比一次，预演都对得上。
 ## 每个进程用自己的设置和存档目录（user://lan_<进程号>/ 下面），不碰玩家的，跑完删掉。钟比真的快 SPEED 倍（心跳、掉线的判定跟着快）。
 ## 子进程的用法（自己起的）：… -- host 目录 真人数 人数 种子 第一个端口 重开 | client 目录 第几个 端口（0 是从广播里找）
@@ -150,6 +151,7 @@ func _whole_game(humans: int, players: int, seed_value: int, done: Array) -> voi
 			_compare("game", who, host.turn)
 		print("整局：%d 回合，各端最后的状态和房主的%s；%s；最大的一条消息 %d 字节，缓冲区两个方向各 %d 字节" % [host.turn,
 			"一致" if failures.is_empty() else "不一致", _status("game", "p1").found, host.largest, VersusSocket.BUFFER])
+		_check_record("game", 0)
 	done.append("整局")
 
 
@@ -174,7 +176,24 @@ func _drop_game(seed_value: int, done: Array) -> void:
 	for who in ["host", "p1", "p2"]:
 		if children.has("drop" + who) and OS.is_process_running(children["drop" + who]):
 			_kill("drop", who)
+	_check_record("drop", 1)
 	done.append("掉线")
+
+
+## 房主那边的对局记录：打完的那一局是正式文件，中途停的是 current.json；resumes 是房主重开过几次
+func _check_record(game: String, resumes: int) -> void:
+	var folder := TestFiles.path(game.path_join("host/versus_records"), "lan")
+	var files := RecordFiles.files(folder)
+	var path: String = folder.path_join(files[0]) if files else RecordFiles.current_path(folder)
+	var checked := Versus.check_record(path)
+	print("%s的%s" % [{"game": "整局", "drop": "掉线的那一局"}[game], checked[1]])
+	if not checked[0]:
+		_fail(checked[1])
+		return
+	var got := 0
+	for round in VersusRecord.read(path).rounds:
+		got += round.ops.filter(func(e): return e.op == "resume").size()
+	_expect(got, resumes, "%s的对局记录里房主重开的次数" % game)
 
 
 func _in_build(turn: int) -> Callable:
@@ -303,6 +322,7 @@ func _child() -> void:
 	GameSettings.path = dir.path_join("settings.cfg")
 	SaveData.path = dir.path_join("save.json")
 	RunRecord.dir = dir.path_join("records")
+	VersusRecord.dir = dir.path_join("versus_records")
 	VersusSave.path = dir.path_join("versus.json")
 	VersusClient.mismatch_dir = dir.path_join("mismatch")
 	GameSettings.load()  # 重开的进程读回原来的编号

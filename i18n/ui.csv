@@ -540,3 +540,4 @@ ui.versus.wait_host,等房主
 ui.versus.ranking,名次
 ui.versus.out_at,第 %d 回合出局
 ui.versus.quit,退出
+ui.versus.no_records,还没有对局记录。自己当房主打的局才有。

@@ -1,10 +1,13 @@
-## 命令行脚本共用的小工具（preload 进来用，不是一个命令）：胜平负和结束方式的中文、读文件的参数、对手是哪一种、对手的看法、
+## 命令行脚本共用的小工具（preload 进来用，不是一个命令）：胜平负和结束方式的中文、为什么不能重演、读文件的参数、对手是哪一种、对手的看法、
 ## 效果牌或卡牌的名字
 
 ## 一个回合的结果（"" 是还没打完）
 const RESULTS := {"win": "胜", "draw": "平", "loss": "负", "": "（没打完）"}
 ## 一局怎么结束的（"" 是还在打）
-const ENDS := {"out": "出局", "clear": "通关", "stop": "止步", "abandon": "放弃（没打完）", "": "正在打"}
+const ENDS := {"out": "出局", "clear": "通关", "stop": "止步", "over": "打完了", "abandon": "放弃（没打完）", "": "正在打"}
+## 为什么不能重演（RunRecord、VersusRecord 的 replayable）
+const NO_REPLAY := {"battle": "战斗规则的版本不一样", "state": "对局状态的版本不一样",
+	"content": "有现在没有的内容来源", "empty": "一个回合都没有", "mixed": "中途换过数据", "data": "数据和现在的不一样"}
 ## 对手的两类
 const KINDS := {"meta": "均衡的", "built": "凑出来的"}
 ## 对手是哪一种（AdventureRun.foe_kind）
@@ -16,6 +19,12 @@ static func path_arg(args: PackedStringArray) -> String:
 	if args.size() < 2 or args[1] == "":
 		return ""
 	return args[1] if args[1].is_absolute_path() else args[0].path_join(args[1])
+
+
+## 不能重演的一句；版本不一样时写出记录的和现在的
+static func no_replay(why: String, header: Dictionary) -> String:
+	return "不能重演：%s%s" % [NO_REPLAY.get(why, why), "（记录：战斗规则 %s、对局状态 %s；现在：%d、%d）" % [header.battle_version, header.state_version,
+		BattleSim.VERSION, RunState.VERSION] if why in ["battle", "state"] else ""]
 
 
 ## 对手是首领、精英、强的还是弱的（AdventureRun.foe_kind）

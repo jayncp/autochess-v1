@@ -29,6 +29,7 @@
 | `versus.json` | 多人正在打的一局（只有房主那边有） | `VersusSave`（`scripts/core/versus_save.gd`） |
 | `versus_mismatch/` | 多人里预演和房主对不上时两边的状态（只有开发模式写，查问题用，可以删） | `VersusClient`（`scripts/core/versus_client.gd`） |
 | `records/adventure/` | 冒险模式的对局记录（第 5 节） | `RunRecord`（`scripts/core/run_record.gd`） |
+| `records/versus/` | 多人的对局记录（第 5 节最后"多人的记录"），只有房主那边有 | `VersusRecord`（`scripts/core/versus_record.gd`） |
 
 都是静态类（对局记录的一局是一个对象，读写文件的是静态函数）。设置和进度启动时（场景管理器）读一次，改了立刻写；`run.json` 在每个存档点写，进冒险时读。文件路径是静态变量，测试和截图的文件放在带进程号的临时目录里（`test_<进程号>/`、`capture_<进程号>/`），跑完删掉：两个进程同时跑不会互相覆盖，也不读写玩家的存档。
 
@@ -194,7 +195,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
     "pool": {"counts": {"tiger": 12, ...}, "removed": {}, "seed": "...", "state": "..."},
     "people": [{"who": "a1b2", "name": "阿明", "avatar": "tiger"}, {"who": "", "name": "星尘", "avatar": "star_mage"}, ...],
     "seats": [{"alive": true, "life": 88, "life_since": [5, 41.25], "streak": -2, "rank": 0, "out_turn": 0,
-      "results": [{"turn": 1, "foe": 3, "mirror": false, "result": "win"}, ...], "lineup": [["tiger", "lionheart", [], []], ...],
+      "results": [{"turn": 1, "foe": 3, "mirror": false, "result": "win"}, ...], "earned": 96, "lineup": [["tiger", "lionheart", [], []], ...],
       "state": {...}}, ...],
     "history": [{"pairs": [[0, 3], [1, 7], ...], "mirror": []}, ...],
     "rng": {"seed": "...", "state": "..."}
@@ -210,7 +211,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `run.talent_order` | 这一局抽到的几次天赋的品质 |
 | `run.pool` | 共用的牌库，只写这一份；读回来所有座位指着同一个 |
 | `run.people` | 每个座位是谁：`who` 真人的编号（人机是空的）、`name`、`avatar`（一张卡的 id）；人机代打的另有 `was`：原来的真人 `{who, name, avatar}`，他回来就还给他（以前的存档没有，当作一开始就是人机） |
-| `run.seats` | 每个座位：`alive` 活着没有，`life` 生命（出局的可以是负数），`life_since` 什么时候变成这个数的 `[回合, 战斗阶段的第几秒]`（玩家列表的排序、名次用），`streak` 连胜（正）、连败（负），`rank`、`out_turn` 名次和第几回合出局（还没定是 0），`results` 打过的每一回合 `{turn, foe（对手的座位）, mirror（打的是不是他的镜像）, result}`（以前的存档没有，当作空的），`lineup` 最近一场的阵容，`state` 是 `RunStateCodec` 的那一份（字段同 `run.player`，没有 `pool`） |
+| `run.seats` | 每个座位：`alive` 活着没有，`life` 生命（出局的可以是负数），`life_since` 什么时候变成这个数的 `[回合, 战斗阶段的第几秒]`（玩家列表的排序、名次用），`streak` 连胜（正）、连败（负），`rank`、`out_turn` 名次和第几回合出局（还没定是 0），`results` 打过的每一回合 `{turn, foe（对手的座位）, mirror（打的是不是他的镜像）, result}`（以前的存档没有，当作空的），`earned` 这一局一共拿到的金币，卖牌、取回存进天赋的本金不算（以前的存档没有，从 0 起），`lineup` 最近一场的阵容，`state` 是 `RunStateCodec` 的那一份（字段同 `run.player`，没有 `pool`） |
 | `run.history` | 每回合的配对：`pairs` 哪两个座位打、`mirror` `[打镜像的, 被抄的]`（没有是 `[]`）；最后一项是这一回合的 |
 | `run.rng` | 配对、分拍卖剩下的牌、到点替人选用的随机数 |
 
@@ -238,7 +239,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 
 ## 5. 对局记录
 
-冒险模式每打一局自动存一个记录（规则见 [adventure.md](adventure.md) 第 10 节，代码 `RunRecord`）：调难度时看每回合的节奏，玩家回看、重看战斗，发给别人，以后的回放和训练 AI。文件里不带玩家和设备的名字。
+冒险模式每打一局自动存一个记录（规则见 [adventure.md](adventure.md) 第 10 节，代码 `RunRecord`）：调难度时看每回合的节奏，玩家回看、重看战斗，发给别人，以后的回放和训练 AI。文件里不带玩家和设备的名字。多人的是另一种格式，见本节最后"多人的记录"；文件的规矩（起名、清理、留着、压缩读写）两种共用 `RecordFiles`。
 
 ### 位置
 
@@ -343,3 +344,57 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 - **中途换过数据**（`RunRecord.fingerprints` 不止一个）：回合开始、读档时的指纹不止一种（数据变了之后接着打的一局），不能重演，分析难度时单独放。
 - **从记录接着打**（`RunRecord.can_continue`，玩家版也有）：同读档的规则（这个回合的 `start` 里对局状态的版本、战斗规则的版本一样，没有认不得的东西），读那个回合的 `start`；"接着打"从 `start` 把那个回合的操作（`RunRecord.redo_ops`：开战、两种重来、再战、读档都在里面，只去掉最后那一笔开战）照原样重做一遍，做不下去时停在回合开始；用掉的重来次数、再战扣的生命和给的金币都是重做出来的，一步一步记进新的记录。
 - **重演**（`RunRecord.replay`，命令 `just run-record <文件>`）：从记录的第一个回合打起，每一步照原样调同一个操作（`resume` 和读档一样读回最近的存档点），每回合核对开始时的状态、每次开战核对双方的阵容、结果和财富，最后核对怎么结束的和结算之后的状态（`at_end`）；对不上就停下来报是第几回合。
+
+### 多人的记录
+
+多人的一局，房主那边自动存一个（代码 `VersusRecord`，做法见 [../plans/multiplayer.md](../plans/multiplayer.md) 3.6），客户端不存。目录是 `records/versus/`，和冒险的分开；`current.json`、起名、留最近 100 局、`-keep`、别人的文件放进来就是一局记录，都和冒险的一样。不同的：
+
+- **什么时候写**：每个回合开始、谁坐哪变了（同 `versus.json`），另外开战时。房主退出再"继续上次的房间"接着同一份记，先记一笔 `resume`；`current.json` 不是这一局的（没有、种子、人数或回合对不上）就把它记成没打完，从这一回合重新记。
+- **结果**两种：`over` 打完了；`abandon` 没打完：房主开了新的一局，或者存档接不上了（没有、坏了、版本变了，打开多人的入口时查）。
+- **不记编号**：真人的编号换成这份记录里的代号 `p1`、`p2`……（按第一次坐下的先后，人机是 `""`）；密码、地址也不记。名字和头像是记的。
+- 一局压缩后约 80 KB（8 人、20 回合上下；解开约 750 KB）。列表和名次表只读文件头（`RecordFiles.read_header`）。
+
+```json
+{
+  "header": {
+    "format": 1, "mode": "versus", "game_version": "0.4.0", "battle_version": 15, "state_version": 8, "fingerprint": "e6a5764eeb7e90ea", "protocol": 5,
+    "platform": "pc", "seed": "123", "players": 8, "people": 2, "started": "2026-12-30T21:02:11", "ended": "2026-12-30T21:35:40", "end": "over", "turn": 19, "mine": [0],
+    "seats": [{"who": "p1", "name": "小满", "avatar": "star_mage", "life": -4, "rank": 3, "out_turn": 17, "level": 6, "talents": ["t053", "t046", "t112"],
+      "earned": 246, "value": 52, "tally": {"win": 9, "loss": 7, "draw": 1}, "lineup": [{"card": "tiger", "equip": "", "tags": [], "equip_tags": []}]}, {"...": "..."}]
+  },
+  "rounds": [
+    {
+      "turn": 5, "fingerprint": "e6a5764eeb7e90ea", "pairing": {"pairs": [[0, 1], [2, 5], [3, 4]], "mirror": [6, 0]},
+      "start": {"seed": "123", "turn": 5, "talent_order": [1, 2, 3], "pool": {}, "people": [{"who": "p1", "name": "小满", "avatar": "star_mage"}], "seats": ["..."], "history": ["..."], "rng": {}},
+      "ops": [
+        {"seat": 0, "op": "bid", "args": [2, 0]},
+        {"seat": 0, "op": "auction_award", "args": [2, 0], "card": "tiger_man", "random": false, "auto": true},
+        {"seat": 1, "op": "drop", "args": [["shop", 0], ["lineup", 0]], "card": "tiger"}
+      ],
+      "lineups": [[{"card": "tiger", "equip": "", "tags": [], "equip_tags": []}], ["..."]],
+      "fights": [{"a": 0, "b": 1, "mirror": false, "result": "win", "losses": [0, 9], "ends": 37.25}],
+      "after": [{"life": 88, "gold": 12, "streak": 2, "rank": 0}, {"...": "..."}],
+      "outs": [{"seat": 7, "rank": 8}]
+    }
+  ]
+}
+```
+
+| 文件头 | 说明 |
+|---|---|
+| `format` | 多人记录的格式（`VersusRecord.FORMAT`），现在是 1，和冒险的各算各的；只读当前格式的 |
+| `game_version`、`battle_version`、`state_version`、`fingerprint`、`protocol` | 开始记的时候的游戏版本、战斗规则、对局状态、数据的指纹（多人的那个）、联机协议 |
+| `players`、`people` | 几人场、一共几个真人坐过（中途接管的也算） |
+| `end`、`turn` | `over`、`abandon`，正在打的是 `""`；打到第几回合 |
+| `mine` | 哪几个座位是房主自己的（出局后又接管了别的座位的有两个，一直在观战是 `[]`） |
+| `seats` | 每个座位最后是谁（人机代打时 `was` 是原来的人）、生命、名次（没定是 0）、第几回合出局、`level` 等级、`talents` 天赋、`earned` 一共拿到的金币（同 `versus.json`）、`value` 最后的阵容值多少金币（原价，觉醒的按三张）、`tally` 几胜几负几平（镜像的一场只算打镜像的那一方）、最后的阵容；出局的是出局时的，没打完的是当时的 |
+
+| 回合 | 说明 |
+|---|---|
+| `pairing` | 配对，同 `versus.json` 的 `history` 的一项：`mirror` 是 [打镜像的, 被抄的] |
+| `start` | 回合开始的事做完时的完整状态，同 `versus.json` 的 `run`，编号换成代号 |
+| `ops` | 按先后的每一步：`seat`（没有座位的是 -1）、`op`、`args`，牌和天赋的 id 同冒险的；`auto` 是到点替人选的、拍卖分的。操作是 `VersusRun.OPS` 里的，加上 `auction_award`（第几张、付了多少，`random` 是没领先随机分到的）、`take_over`、`to_bot`（`name` 是人机的名字）、`leave`、`rejoin`、`pause`、`unpause`、`finish`、`resume`（房主重开，回到这一回合的开头，前面的几步不算数；`people` 是那时谁坐哪，`fingerprint` 是那时的指纹） |
+| `lineups`、`fights` | 开战时每个座位的阵容（出局的是 `[]`）；每一场是哪两个座位、`a` 的结果、各扣几点生命、战斗阶段的第几秒演完 |
+| `after`、`outs` | 结算之后每个座位的生命、金币、连胜连败、名次；这一回合谁出局、第几名。没打到的是 `[]` |
+
+**重演**（`VersusRecord.replay`，命令 `just versus-record <文件>`）：战斗规则、对局状态的版本和每回合的指纹都和现在一样时（`VersusRecord.replayable`），照记录里的先后重做每一步（人机的也照记录），每回合核对开始时每个座位的状态和牌库、自动的那几笔、开战的阵容、每场的结果、打完之后每个座位的样子、谁出局；对不上报是第几回合、哪个座位。

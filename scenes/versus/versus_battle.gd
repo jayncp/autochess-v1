@@ -3,7 +3,7 @@ extends Control
 ## 多人的战斗页上多出来的（样稿 mockups/versus/battle_fight、mirror、other、wait），战斗页（battle.gd）按 options.versus.head 放它：
 ## - 右上角齿轮下面的玩家的一列（VersusRail，位置同备战页）：正在看的那一场的两个人亮框，打完的赢了带"胜"、输了压暗；点一格切到他那一场；
 ## - 左边双方的头像圈、名字、等级和生命（打镜像时紫圈、名字后面"镜像"），换掉单人的旗帜；
-## - 中间一带右边：现在的倍速、阶段过了多久，下面这一轮的几场各一块"甲 对 乙"：打完的赢家头像上有"胜"、输的变灰，正在看的亮着；
+## - 中间一带右边：现在的倍速、阶段过了多久（每一场都演完了换成红色的 3、2、1，数完换阶段），下面这一轮的几场各一块"甲 对 乙"：打完的赢家头像上有"胜"、输的变灰，正在看的亮着；
 ##   点一块切过去看，就是换一份结算、定位到现在这一秒（battle_manager.show_fight）。自己那一场排在第一个；
 ##   再下面一行是玩家列表的按钮，看着别人的一场时左边多一个"回到自己"（观战的没有）；
 ## - 结果下面谁扣了多少生命（damage，放进战斗页的状态区）；不是自己的一场，结果写"某某 胜"；
@@ -45,6 +45,7 @@ var _sims := {}
 var _key := ""
 ## 收到了新的状态，开着的玩家列表要跟着变
 var _stale := false
+## 那一条现在写的：[几倍速, 阶段的第几秒, 倒数几]，不在倒数时最后一项是 0
 var _pill_key := []
 var _place := []
 ## 上一次是阶段的第几秒
@@ -303,7 +304,8 @@ func _order() -> Array:
 
 func _update(view: Dictionary) -> void:
 	var speed := VersusClock.speed_at(view.elapsed)
-	var line := [roundi(speed), floori(view.elapsed)]
+	var left := VersusClock.countdown(view.elapsed, view.fights.map(func(f): return f.ends))
+	var line := [roundi(speed), floori(view.elapsed), 0] if left == 0 else [0, 0, left]
 	if line != _pill_key:
 		_pill_key = line
 		pill.queue_redraw()
@@ -409,17 +411,25 @@ func _chip(view: Dictionary, k: int, ended: bool) -> VersusButton:
 	return button
 
 
-## 倍速（×1、×2、×5 和亮到第几格）、阶段过了几分几秒
+## 倍速（×1、×2、×5 和亮到第几格）、阶段过了几分几秒；每一场都演完了只有红色的倒数（颜色同备战倒计时的最后几秒）
 func _draw_pill() -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.016, 0.024, 0.063, 0.86)
 	box.border_color = Color(UiStyle.GOLD, 0.5)
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(27)
+	var left: int = _pill_key[2] if _pill_key else 0
+	if left:
+		box.border_color = VersusTimer.HOT_LINE
+		box.shadow_color = VersusTimer.HOT_GLOW
+		box.shadow_size = 12
 	pill.draw_style_box(box, Rect2(Vector2.ZERO, pill.size))
 	if _pill_key.is_empty():
 		return
 	var middle := pill.size.y / 2
+	if left:
+		UiDraw.centered(pill, UiStyle.SANS_BOLD, str(left), Vector2(pill.size.x / 2, middle), 40, VersusTimer.HOT)
+		return
 	UiDraw.centered(pill, UiStyle.SANS_BOLD, "×%d" % _pill_key[0], Vector2(44, middle), 32, UiStyle.GOLD)
 	for n in VersusClock.SPEEDS.size():
 		var lit: bool = _pill_key[0] >= VersusClock.SPEEDS[n][1]

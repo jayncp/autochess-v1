@@ -8,8 +8,6 @@ extends SceneTree
 const Common := preload("res://cli/common.gd")
 ## 重打的三种（RunRecord.redos）
 const REDOS := {"rewind": "调整阵容", "retry": "重来这回合", "rematch": "再战"}
-const WHY := {"battle": "战斗规则的版本不一样", "state": "对局状态的版本不一样",
-	"content": "有现在没有的内容来源", "empty": "一个回合都没有", "mixed": "中途换过数据", "data": "数据和现在的不一样"}
 
 
 func _initialize() -> void:
@@ -28,13 +26,13 @@ func _initialize() -> void:
 		quit(2)
 		return
 	print("对局记录：%s\n" % path)
-	_print_header(record, RunRecord.kept(path))
+	_print_header(record, RecordFiles.kept(path))
 	for round in record.rounds:
 		_print_round(round)
 	print("")
 	var why := RunRecord.replayable(record)
 	if why:
-		print("不能重演：%s%s" % [WHY.get(why, why), _versions(record.header) if why in ["battle", "state"] else ""])
+		print(Common.no_replay(why, record.header))
 		quit(0)
 		return
 	var replayed := RunRecord.replay(record)
@@ -98,10 +96,5 @@ func _print_round(round: Dictionary) -> void:
 	if round.packs:
 		print("  卡包：%s" % "、".join(round.packs.map(func(p): return "%s 选了 %s" % [Common.name_of(p.item), Common.name_of(p.card)])))
 	if round.lineup:
-		print("  阵容：%s" % LineupCode.write(RunRecord.lineup_of(round.lineup)))
+		print("  阵容：%s" % LineupCode.write(RecordFiles.lineup_of(round.lineup)))
 	print("  操作 %d 步，开战 %d 次，数据 %s" % [round.ops.size(), round.battles.size(), round.fingerprint])
-
-
-func _versions(h: Dictionary) -> String:
-	return "（记录：格式 %s、战斗规则 %s、对局状态 %s；现在：%d、%d、%d）" % [h.format, h.battle_version, h.state_version,
-		RunRecord.FORMAT, BattleSim.VERSION, RunState.VERSION]

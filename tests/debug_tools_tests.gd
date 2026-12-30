@@ -238,7 +238,7 @@ func _abandoned(seed_value: int) -> Array:
 static func _norm_state(state: Dictionary) -> String:
 	var copy := state.duplicate(true)
 	copy.erase("from")
-	return RunRecord._norm(copy)
+	return RecordFiles.norm(copy)
 
 
 ## 从记录的某一回合接着打：接出来的状态和那一回合的 start 除了 from 逐项相同，from 是原记录和那一回合，写了存档；
@@ -255,9 +255,9 @@ func _test_continue() -> void:
 	_same([record.header.end, record.rounds.size()], ["abandon", 6], "放弃的记录记到第 6 回合")
 	_same(record.rounds.map(func(r): return RunRecord.can_continue(record, r)), ["", "", "", "", "", ""], "每个回合都能接")
 	var run := AdventureRun.start_from(record, record.rounds[3], path.get_file())
-	_same(_norm_state(run.to_dict()), RunRecord._norm(record.rounds[3].start), "接出来的和第 4 回合的 start 一样（除了 from）")
+	_same(_norm_state(run.to_dict()), RecordFiles.norm(record.rounds[3].start), "接出来的和第 4 回合的 start 一样（除了 from）")
 	_same(run.from, {"file": path.get_file(), "turn": 4}, "接出来的一局记着 from：原记录和第 4 回合")
-	_check(AdventureRun.current == run and RunSave.check() == "" and RunRecord._norm(RunSave.load_run().to_dict()) == RunRecord._norm(run.to_dict()),
+	_check(AdventureRun.current == run and RunSave.check() == "" and RecordFiles.norm(RunSave.load_run().to_dict()) == RecordFiles.norm(run.to_dict()),
 		"放进 current、写了存档")
 	var current := RunRecord.read(RunRecord.current_path())
 	_same([current.header.from, current.rounds[0].turn, current.rounds.size()], [{"file": path.get_file(), "turn": 4}, 4, 1],
@@ -383,7 +383,7 @@ func _test_continue_rules() -> void:
 	broken.rounds[-1].ops.push_front({"op": "buy", "args": [99]})
 	_check(not RunRecord.redoable(broken, broken.rounds[-1]), "重做不下去")
 	var run := AdventureRun.start_from(broken, broken.rounds[-1], path.get_file())
-	_same(_norm_state(run.to_dict()), RunRecord._norm(broken.rounds[-1].start), "做不下去时停在回合开始")
+	_same(_norm_state(run.to_dict()), RecordFiles.norm(broken.rounds[-1].start), "做不下去时停在回合开始")
 	var fought := record.duplicate(true)
 	fought.rounds[-1].ops.append({"op": "battle", "args": []})
 	_same(RunRecord.redo_ops(fought.rounds[-1]).size(), RunRecord.redo_ops(record.rounds[-1]).size(), "最后那一笔开战不重做")
@@ -414,14 +414,14 @@ func _test_builds() -> void:
 	var mid := RunBuild.run(JSON.parse_string(FileAccess.get_file_as_string("res://tests/builds/supply_mid.json")))
 	var stopped := _norm_state(mid.run.to_dict())
 	var filler := []
-	for i in RunRecord.LIMIT:
+	for i in RecordFiles.LIMIT:
 		var ended := "2026-01-01T%02d:%02d:00" % [i / 60, i % 60]
 		filler.append(RunRecord._store({"header": {"end": "out", "ended": ended}, "rounds": [{"turn": 1, "ops": []}]}).get_file())
 	FileAccess.open(RunRecord.current_path(), FileAccess.WRITE).store_string("{}")
 	var path := RunRecord.store_kept(mid.record.data)
-	_check(RunRecord.kept(path) and FileAccess.file_exists(path) and FileAccess.file_exists(RunRecord.current_path()), "写成正式文件、标着留着，current.json 还在")
+	_check(RecordFiles.kept(path) and FileAccess.file_exists(path) and FileAccess.file_exists(RunRecord.current_path()), "写成正式文件、标着留着，current.json 还在")
 	var files := RunRecord.files()
-	_same([files.size(), filler.filter(func(name): return not name in files)], [RunRecord.LIMIT + 1, []],
+	_same([files.size(), filler.filter(func(name): return not name in files)], [RecordFiles.LIMIT + 1, []],
 		"目录里已经有 LIMIT 局普通的记录：写进去之后一份都不少")
 	DirAccess.remove_absolute(RunRecord.current_path())
 	var record := RunRecord.read(path)
