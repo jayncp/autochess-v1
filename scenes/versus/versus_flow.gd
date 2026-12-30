@@ -7,6 +7,8 @@ extends Node
 ## 房间管理（HostPanel）、连接的提示（NetHint）也从这里开，盖在哪一页上都行。
 ## 加入别人的房间断了时，VersusSession 自己一直重连，这里按它的样子盖一层：先是"重连中"，连了一次没连上是"房主已断开"
 ## （这台设备自己没有网时还是"重连中"），点了等待接着转；连上了收掉，页面照状态走。
+## 线上的房间：成员只在服务说房主暂时不在时才问，连不上服务的一直是"重连中"；自己是房主时断了只在上方挂一条，不挡着接着打，
+## 回不去原来的房间了问一次：退出还是自己接着打。
 ## 离开（退出、被踢、房间关了）发 done：note 是要告诉玩家的一句（翻译好的，没有是 ""）。
 
 signal done(note: String)
@@ -30,6 +32,8 @@ var _told := []
 var _waiting: Control
 var _host_lost: Dialog
 var _asked := false
+## 线上的房主和服务断着时上方挂着的一条
+var _hint: Control
 ## 重连上了：战斗页演的可能是断开之前的，要核对
 var _back := false
 ## 已经在离开了
@@ -47,6 +51,7 @@ static func open(manager_: Node, session_: VersusSession) -> VersusFlow:
 	session_.advanced.connect(flow._route)
 	flow.client.noticed.connect(flow._on_noticed)
 	flow.client.left.connect(flow._on_left)
+	session_.gave_up.connect(flow._on_gave_up)
 	flow.client.entered.connect(func(): flow._back = true)
 	return flow
 
@@ -62,7 +67,10 @@ func _route() -> void:
 		_told = []
 		if not page is VersusRoom:
 			var room := VersusRoom.create(client, session.hosting())
-			room.addresses = session.addresses
+			if session.online_room():
+				room.invite = session.room_invite
+			else:
+				room.addresses = session.addresses
 			_show(room)
 	elif client.state == null:
 		return
@@ -225,6 +233,10 @@ func ask_leave() -> void:
 		var dialog := Dialog.confirm(manager, tr("ui.versus.close_title"), tr("ui.versus.close_text"), "ui.versus.close", true)
 		if not await dialog.closed:
 			return
+	_leave()
+
+
+func _leave() -> void:
 	if _leaving:
 		return
 	_leaving = true
@@ -240,15 +252,44 @@ func _on_left(reason: String) -> void:
 	_finish(NetHint.why(reason, client.differs))
 
 
+## 线上的不用再试了：成员回到入口，说一句为什么；房主那边一局还在，问他退不退
+func _on_gave_up(error: String) -> void:
+	if _leaving:
+		return
+	if not session.hosting():
+		_leaving = true
+		_finish(NetHint.relay_why(error, true))
+		return
+	_sync_hint()
+	var dialog := NetHint.room_gone(manager, client.room.get("stage", "") != VersusHost.PREP)
+	dialog.closed.connect(func(stay: bool):
+		if not stay:
+			_leave())
+
+
+## 自己是线上的房主：断着的时候上方挂一条
+func _sync_hint() -> void:
+	var on := session.lost and session.now - session.lost_at >= LOST_DELAY and not _leaving
+	if on and not is_instance_valid(_hint):
+		_hint = NetHint.toast(manager, "offline", "", -1, tr("ui.versus.relay_back"), true)
+	elif not on and is_instance_valid(_hint):
+		_hint.queue_free()
+		_hint = null
+
+
 ## 断开的时候盖着的一层
 func _sync_lost() -> void:
+	if session.hosting():
+		_sync_hint()
+		return
 	if not session.lost or _leaving:
 		_asked = false
 		_close_lost()
 		return
 	if session.now - session.lost_at < LOST_DELAY:
 		return
-	if session.failed > 0 and not _asked and VersusLan.addresses(IP.get_local_interfaces()):
+	var host_away := session.relay_error() == "no_host" if session.online_room() else true
+	if session.failed > 0 and not _asked and host_away and VersusLan.addresses(IP.get_local_interfaces()):
 		_asked = true
 		_close_lost()
 		_host_lost = NetHint.host_lost(manager)
@@ -261,9 +302,10 @@ func _sync_lost() -> void:
 
 
 func _close_lost() -> void:
-	for layer in [_waiting, _host_lost]:
+	for layer in [_waiting, _host_lost, _hint]:
 		if is_instance_valid(layer):
 			layer.queue_free()
+	_hint = null
 	_waiting = null
 	_host_lost = null
 

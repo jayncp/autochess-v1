@@ -43,6 +43,7 @@ var last_ticks := 0
 var wrote := 0
 var ended_at := -1.0
 var found_by := ""
+var speed := SPEED
 
 
 func _initialize() -> void:
@@ -90,10 +91,14 @@ func _run() -> void:
 	quit(1 if failures else 7)  # 走完了的退出码是 7：脚本自己出错时 Godot 的退出码也是 0
 
 
+func _script() -> String:
+	return "res://tests/tools/versus_lan.gd"
+
+
 func _spawn(game: String, who: String, more: Array) -> void:
 	var folder := TestFiles.path(game.path_join(who), "lan")
 	DirAccess.make_dir_recursive_absolute(folder)
-	var line := ["--headless", "--no-header", "--path", ProjectSettings.globalize_path("res://"), "--script", "res://tests/tools/versus_lan.gd", "--",
+	var line := ["--headless", "--no-header", "--path", ProjectSettings.globalize_path("res://"), "--script", _script(), "--",
 		"host" if who == "host" else "client", folder] + more.map(str)
 	children[game + who] = OS.create_process(OS.get_executable_path(), line)
 
@@ -186,14 +191,14 @@ func _check_record(game: String, resumes: int) -> void:
 	var files := RecordFiles.files(folder)
 	var path: String = folder.path_join(files[0]) if files else RecordFiles.current_path(folder)
 	var checked := Versus.check_record(path)
-	print("%s的%s" % [{"game": "整局", "drop": "掉线的那一局"}[game], checked[1]])
+	print("%s：%s" % [_title(game), checked[1]])
 	if not checked[0]:
 		_fail(checked[1])
 		return
 	var got := 0
 	for round in VersusRecord.read(path).rounds:
 		got += round.ops.filter(func(e): return e.op == "resume").size()
-	_expect(got, resumes, "%s的对局记录里房主重开的次数" % game)
+	_expect(got, resumes, "%s的对局记录里房主重开的次数" % _title(game))
 
 
 func _in_build(turn: int) -> Callable:
@@ -332,11 +337,16 @@ func _child() -> void:
 		_take(_open_room())
 	else:
 		GameSettings.set_player("客户端%s" % args[2], GameSettings.player_avatar)
-		if int(args[3]):
-			_take(VersusSession.join({"address": "127.0.0.1", "port": int(args[3])}))
-		else:
-			finder = VersusFinder.new()
+		_enter()
 	last_ticks = Time.get_ticks_usec()
+
+
+## 客户端进房间：直接填地址，或者从广播里找
+func _enter() -> void:
+	if int(args[3]):
+		_take(VersusSession.join({"address": "127.0.0.1", "port": int(args[3])}))
+	else:
+		finder = VersusFinder.new()
 
 
 func _open_room() -> VersusSession:
@@ -360,7 +370,7 @@ func _process(_delta: float) -> bool:
 	if role == "" or last_ticks == 0:
 		return false
 	var ticks := Time.get_ticks_usec()
-	var passed := minf((ticks - last_ticks) / 1e6 * SPEED, 0.5)
+	var passed := minf((ticks - last_ticks) / 1e6 * speed, 0.5)
 	last_ticks = ticks
 	if _real() > LIMIT or not DirAccess.dir_exists_absolute(dir):  # 起它的那个进程不在了
 		quit(1)
@@ -417,6 +427,10 @@ func _in_room() -> void:
 			client.ask("start")
 
 
+func _title(game: String) -> String:
+	return {"game": "整局", "drop": "掉线"}[game]
+
+
 ## 开战之后记一次校验值：客户端记自己手里的，房主记该给每个人的
 func _check_turn() -> void:
 	var view := session.client.view()
@@ -444,7 +458,7 @@ func _print_turn() -> void:
 		return
 	printed = run.turn if run.phase == VersusRun.OVER else run.turn - 1
 	var lives := run.seats.map(func(s): return "%s %d%s" % [s.name, s.life, "" if s.alive else "（第 %d 名）" % s.rank])
-	print("  [%s] 第 %2d 回合完：%s；最大的一条 %d 字节" % [{"game": "整局", "drop": "掉线"}[dir.get_base_dir().get_file()], printed, "，".join(lives), session.net.largest])
+	print("  [%s] 第 %2d 回合完：%s；最大的一条 %d 字节" % [_title(dir.get_base_dir().get_file()), printed, "，".join(lives), session.net.largest])
 
 
 func _write() -> void:
@@ -454,7 +468,8 @@ func _write() -> void:
 		"turn": view.get("turn", 0), "phase": view.get("phase", ""), "me": view.get("me", -1), "mismatches": client.mismatches, "checks": checks,
 		"found": found_by, "final": false}
 	if role == "host":
-		status.merge({"port": session.net.port, "largest": session.net.largest,
+		status.merge(_host_status())
+		status.merge({"largest": session.net.largest,
 			"online": client.room.get("seats", []).map(func(s): return s.get("online", false))})
 	if status.phase == VersusRun.OVER:
 		if ended_at < 0:
@@ -469,6 +484,10 @@ func _write() -> void:
 					all[person.who] = _still(session.host.run.view_for(person.who, person.watching))
 				_save("final", all)
 	_save("status", status)
+
+
+func _host_status() -> Dictionary:
+	return {"port": session.net.port}
 
 
 func _save(file: String, data: Dictionary) -> void:

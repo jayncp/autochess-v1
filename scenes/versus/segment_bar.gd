@@ -34,6 +34,8 @@ static func make(keys: Array, on: int, height := 56.0) -> SegmentBar:
 			button.add_theme_stylebox_override(state, box)
 		for font in ["font_color", "font_hover_color"]:
 			button.add_theme_color_override(font, Color(0.95, 0.9, 0.77, 0.55))
+		button.add_theme_stylebox_override("disabled", button.get_theme_stylebox("normal"))
+		button.add_theme_color_override("font_disabled_color", Color(0.95, 0.9, 0.77, 0.25))
 		for font in ["font_pressed_color", "font_hover_pressed_color"]:
 			button.add_theme_color_override(font, Color("fff3d0"))
 		button.pressed.connect(func(): bar.chose.emit(k))

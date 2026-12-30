@@ -544,3 +544,47 @@ ui.versus.ranking,名次
 ui.versus.out_at,第 %d 回合出局
 ui.versus.quit,退出
 ui.versus.no_records,还没有对局记录。自己当房主打的局才有。
+ui.versus.online,线上
+ui.versus.lan,局域网
+ui.versus.net_mode,联机
+ui.versus.online_unset,线上要先设置线上服务
+ui.versus.online_unset_long,线上要先设置线上服务：服务器的地址、端口和你的体验码
+ui.versus.service,线上服务
+ui.versus.service_none,未设置
+ui.versus.service_expired,过期了
+ui.versus.service_days,还有 %d 天
+ui.versus.service_address,地址
+ui.versus.service_address_hint,服务器的地址
+ui.versus.service_port,端口
+ui.versus.service_code,体验码
+ui.versus.service_hint,填好之后点确定，会连过去试一下
+ui.versus.service_checking,正在试
+ui.versus.service_ok,能用，%s 到期（还有 %d 天）
+ui.versus.service_unreachable,连不上这个地址
+ui.versus.service_no_code,粘贴的内容里没有体验码
+ui.versus.paste,粘贴
+ui.versus.room_code,房间码
+ui.versus.online_tip,朋友发来的加入信息，复制之后点粘贴
+ui.versus.pasted,填好了：%s，房间 %s
+ui.versus.no_invite,粘贴的内容里没有加入信息
+ui.versus.copy_invite,复制加入信息
+ui.versus.invite,魔法队列的线上房间，复制这一条，在加入房间里点粘贴：%s
+ui.versus.invite_copied,复制了，发给朋友：在加入房间里点粘贴
+ui.versus.relay_bad_request,这台服务器和游戏的版本对不上
+ui.versus.relay_bad_code,体验码不对
+ui.versus.relay_expired,体验码过期了
+ui.versus.relay_code_full,这个体验码同时用的人满了
+ui.versus.relay_bad_room,没有这个房间
+ui.versus.relay_no_host,房主暂时断开了，过一会儿再试
+ui.versus.relay_full,房间满了，或者服务器满了
+ui.versus.relay_busy,试错太多次了，过几分钟再试
+ui.versus.relay_unreachable,连不上服务器
+ui.versus.relay_lost,和服务器的连接断了
+ui.versus.relay_gone,房主断开太久，这个房间没有了。等他重新开了，要用新的房间码进。
+ui.versus.relay_back,和服务器断开了，正在连回去
+ui.versus.use_lan,用局域网
+ui.versus.use_lan_text,%s。先在局域网里接着打吗？
+ui.versus.room_gone,线上的房间没有了
+ui.versus.room_gone_saved,断开太久，回不到原来的房间。这一局存着：退出之后从“继续上次的房间”接着打，会是新的房间码。
+ui.versus.room_gone_new,断开太久，回不到原来的房间。退出之后重新创建一个。
+ui.versus.stay,自己接着打

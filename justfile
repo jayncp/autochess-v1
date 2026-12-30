@@ -97,6 +97,22 @@ versus-lan *args:
     code=$?  # 走完了、都对的退出码是 7（脚本出错时 Godot 也是 0）
     [ $code -eq 7 ] || { echo "没过（退出码 ${code}）" >&2; exit 1; }
 
+# 多人的线上联机：本机起中转服务 game-bridge，自己发体验码，无头的房主和客户端经过它打完两局（直连、每一帧晚 150 毫秒，同时打），中途杀掉一个客户端、
+# 一个客户端换网络（带 old 回来）、房主换网络（resume）各一次，对局记录读回来重演核对。会占用端口 46190、46191，不在 just test 里；
+# 参数：[真人数，默认 4] [人数（8 或 6），默认 6] [种子]；game-bridge 的可执行文件用环境变量 GAME_BRIDGE 给，默认找 ../game-bridge/target/release/game-bridge
+versus-relay *args:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    export GAME_BRIDGE="${GAME_BRIDGE:-$PWD/../game-bridge/target/release/game-bridge}"
+    if [ ! -x "$GAME_BRIDGE" ]; then
+        echo "没有 game-bridge：$GAME_BRIDGE" >&2
+        echo "到它的仓库里编一个（要有 Rust）：cd ../game-bridge && cargo build --release；放在别处的用环境变量 GAME_BRIDGE 给路径" >&2
+        exit 1
+    fi
+    timeout 300 {{godot}} --headless --path . --script res://tests/tools/versus_relay.gd -- {{args}}
+    code=$?  # 走完了、都对的退出码是 7（脚本出错时 Godot 也是 0）
+    [ $code -eq 7 ] || { echo "没过（退出码 ${code}）" >&2; exit 1; }
+
 # 冒险模式的对局记录（.json.gz 或正在打的 current.json）：打印概要；版本和数据指纹都和现在一样时重演一遍，每回合核对，对不上报是第几回合
 run-record file:
     {{limit}} {{godot}} --headless --path . --script res://cli/run_record.gd -- "{{invocation_directory()}}" "{{file}}"

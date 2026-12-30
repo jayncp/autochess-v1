@@ -8,6 +8,9 @@ extends "res://tests/versus_page_harness.gd"
 ## 观战时收起商店 vs_watch_collapsed、名次表在别人眼里 vs_battle_rank_guest、最挤的 vs_battle_rank_full、点开天赋 vs_battle_rank_tip，最后 3 秒的倒数 vs_battle_countdown。
 
 
+const FakeRelay := preload("res://tests/fake_relay.gd")
+
+
 func _shot(name: String) -> void:
 	await _frames(4)
 	await runner.shot("vs_" + name)
@@ -84,6 +87,100 @@ func lobby(manager_: Node) -> void:
 		await _shot(pair[0])
 		page.free()
 	await _leave()
+
+
+## 线上联机的（样稿 online_*，走假中转）；没有样稿的：体验码显示着 vs_online_service_shown、正在试的一行不截，
+## 和服务断了上方的一条 vs_online_host_lost、回不去了 vs_online_room_gone、继续上次的房间没连上 vs_online_resume_lan
+func online(manager_: Node) -> void:
+	manager = manager_
+	_name_card()
+	VersusSave.clear()
+	var relay := FakeRelay.new()
+	relay.install()
+	var later: int = relay.codes.K7M2QD4X8WPN.expires
+	var unset := {"address": "", "port": VersusRelay.PORT, "code": ""}
+	for case in [["", FakeRelay.SERVER, later], ["_unset", unset, 0], ["_expired", FakeRelay.SERVER, 5]]:
+		GameSettings.set_relay(case[1], case[2])
+		var box: VersusLobby = manager._open_multi()
+		await _shot("online_menu" + case[0])
+		if case[0] == "" and global_var.touch:
+			await runner.safe_shot(box, "vs_online_menu_safe")
+		var service := OnlineService.open(box)
+		await _shot("online_service" + {"": "", "_unset": "_empty", "_expired": "_expired"}[case[0]])
+		if case[0] == "":
+			service.code.secret = false
+			await _shot("online_service_shown")
+			if global_var.touch:
+				await runner.safe_shot(service, "vs_online_service_safe")
+			service._refuse("unreachable")
+			await _shot("online_service_unreachable")
+		service.free()
+		if case[0] != "_expired":
+			GameSettings.create_mode = "online"
+			var create := CreateRoom.open(box)
+			await _shot("online_create" + case[0])
+			create.free()
+			GameSettings.join_mode = "online"
+			var join := JoinRoom.open(box)
+			join.listening = false
+			await _shot("online_join" + case[0])
+			if case[0] == "":
+				join.paste_from = func(): return "gb://203.0.113.5:46100/K7M2QD"
+				join._on_paste()
+				await _shot("online_join_pasted")
+				if global_var.touch:
+					await runner.safe_shot(join, "vs_online_join_safe")
+				join.find_child("NetNote", true, false).free()
+				join._tell(NetHint.relay_why("bad_room"))
+				await _shot("online_join_bad")
+				join.choose("lan")
+				join.finder.stop()
+				for info in ROOMS.slice(0, 3):
+					join.finder.hear(VersusLan.encode(info.merged({"versions": VersusWire.versions().merged(info.versions, true)}, true)), "192.168.1.%d" % info.people, 100.0)
+				await _shot("online_join_lan")
+			join.free()
+		box.free()
+	GameSettings.set_relay(FakeRelay.SERVER, later)
+	_take(manager.start_versus(VersusSession.create(8, "", GameSettings.relay_server())))
+	guests = []
+	await _tick(0.3)
+	for i in [1, 2]:
+		await _join(i)
+	session.client.ask("add_bot", [3])
+	await _join(5)
+	session.client.ask("ready", [true])
+	guests[0].client.ask("ready", [true])
+	await _tick(0.2)
+	await _shot("online_room_host")
+	if global_var.touch:
+		await runner.safe_shot(manager.current_scene, "vs_online_room_safe")
+	manager.current_scene.find_child("Copy", true, false).pressed.emit()
+	await _shot("online_room_copied")
+	manager.find_child("NetNote", true, false).free()
+	var page := VersusRoom.create(guests[1].client, false)
+	page.invite = session.room_invite
+	manager.add_child(page)
+	await _shot("online_room_guest")
+	page.free()
+	relay.down = true
+	relay.cut(session.net._socket._pipe)
+	await _tick(2.0)
+	await _shot("online_host_lost")
+	relay.drop_rooms()
+	relay.down = false
+	await _tick(2.0)
+	await _shot("online_room_gone")
+	for dialog in manager.find_children("*", "Dialog", false, false):
+		dialog.free()
+	await _leave()
+	var last: VersusLobby = manager._open_multi()
+	Dialog.confirm(last, tr("ui.dialog.hint"), tr("ui.versus.use_lan_text") % NetHint.relay_why("unreachable"), "ui.versus.use_lan")
+	await _shot("online_resume_lan")
+	last.free()
+	FakeRelay.remove()
+	GameSettings.set_relay(unset, 0)
+	GameSettings.create_mode = "lan"
+	GameSettings.join_mode = "lan"
 
 
 func _room_addresses(list: Array) -> void:

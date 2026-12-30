@@ -236,6 +236,31 @@ static func frozen_tag(small := false) -> PanelContainer:
 	return tag
 
 
+## 线上服务能不能用的点（GameSettings.relay_state）：[颜色, 字的颜色]
+const SERVICE := {
+	"ok": [Color("6fe08a"), Color("8ff0a4")],
+	"expired": [Color("ff6f5e"), Color("ff9a8a")],
+	"none": [Color("7d8496"), Color(1, 1, 1, 0.6)],
+}
+
+
+## 房间码的字：粗体，字和字隔开 spacing
+static func code_font(spacing: int) -> Font:
+	var font: FontVariation = UiStyle.SANS_BOLD.duplicate()
+	font.spacing_glyph = spacing
+	return font
+
+
+static func service_dot(state: String) -> Control:
+	var dot := _canvas("Dot", Vector2(16, 16))
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot.draw.connect(func():
+		if state != "none":
+			dot.draw_circle(dot.size / 2, 12, Color(SERVICE[state][0], 0.25), true, -1, true)
+		dot.draw_circle(dot.size / 2, 7, SERVICE[state][0], true, -1, true))
+	return dot
+
+
 ## 一颗小牌子（房间页的"8 人""第 9 回合"、座位上的"人机""没准备"）：图标可以没有；tone 是 [底, 边, 字]
 static func chip(text: String, icon_name := "", tone: Array = CHIP, font_size := 22, height := 42.0) -> PanelContainer:
 	var tag := PanelContainer.new()
