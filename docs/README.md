@@ -51,7 +51,7 @@
 |---|---|
 | [roadmap.md](roadmap.md) | 路线图：接下来的安排、各阶段的细节、功能待办 |
 | [../PROCESS.md](../PROCESS.md) | 进度：做完的（每一件的计划和 issue）、进行中、留着的问题 |
-| [plans/](plans/) | 进行中和没做的计划，每个阶段开工前写一份，用户确认后开 issue。现在进行中的：[多人模式（局域网联机）](plans/multiplayer.md) |
+| [plans/](plans/) | 进行中和没做的计划，每个阶段开工前写一份，用户确认后开 issue。现在进行中的：[多人模式（局域网联机）](plans/multiplayer.md)、[多人的线上联机](plans/relay.md) |
 
 ## 存档（不再更新）
 
