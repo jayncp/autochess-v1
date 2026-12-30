@@ -78,6 +78,8 @@ class Seat:
 	var avatar := ""
 	## 真人连着没有（人机一直是真）
 	var online := true
+	## 掉线之后，"都准备了就提前开战"等他到什么时候（这一局的钟，_awaited）；不用存：读回来的真人早就掉线了
+	var away_until := -INF
 	var ready := false
 	var state: RunState
 	var alive := true
@@ -210,12 +212,12 @@ func skip() -> void:
 	_log = []
 
 
-## 下一件到点的事在这一局的钟的什么时候（换阶段、冻结、人机的下一步）；不走的时候是 INF
+## 下一件到点的事在这一局的钟的什么时候（换阶段、冻结、不再等刚掉线的人、人机的下一步）；不走的时候是 INF
 func next_at() -> float:
 	if phase in [START, OVER]:
 		return INF
 	var bot := _next_bot()
-	return minf(_phase_at(), bot.bot_at if bot else INF)
+	return minf(minf(_phase_at(), _away_at()), bot.bot_at if bot else INF)
 
 
 # ---- 查询 ----
@@ -413,6 +415,8 @@ func _set_online(i: int, op: String, on: bool) -> RunState.Outcome:
 		return RunState.Outcome.new("same")
 	seat.online = on
 	seat.ready = false
+	if not on:
+		seat.away_until = time + float(rules.away)
 	var out := _tell(i, op, [], [{"type": op}])
 	_check_ready()
 	return out
@@ -470,16 +474,20 @@ func _people() -> Array:
 
 # ---- 阶段 ----
 
-## 走到这一局的钟的 target：路上到点的按各自的时刻一件一件做；同一刻先换阶段（冻结），再按座位号
+## 走到这一局的钟的 target：路上到点的按各自的时刻一件一件做；同一刻先换阶段（冻结），再是不等刚掉线的人了，再按座位号
 func _run_to(target: float) -> void:
 	while phase != OVER:
 		var at := next_at()
 		if at > target:
 			time = target
 			return
+		var waited := _away_at() <= at
 		time = maxf(time, at)
 		if _phase_at() > at:
-			_bot_step(_next_bot())
+			if waited:
+				_check_ready()
+			else:
+				_bot_step(_next_bot())
 		elif phase == BUILD and frozen.is_empty():
 			_freeze()
 		else:
@@ -562,11 +570,26 @@ func _freeze() -> void:
 	frozen = seats.map(func(s): return VersusView.public_info(self, s))
 
 
-## 活着的在座真人和人机都准备了（掉线的不算；一个都没有时不跳）、剩下的时间多于最后几秒：跳到最后几秒
+## 刚掉线、还在等他回来的：算没准备（网络闪一下的人马上就回来，房主的网络断一下时所有人一起掉线）
+func _awaited(seat: Seat) -> bool:
+	return not seat.online and time < seat.away_until
+
+
+## 备战里下一次有谁等够了、不再等他是什么时候，没有是 INF
+func _away_at() -> float:
+	var at := INF
+	if phase == BUILD and frozen.is_empty():
+		for seat in alive():
+			if _awaited(seat):
+				at = minf(at, seat.away_until)
+	return at
+
+
+## 活着的在座真人和人机都准备了（刚掉线的算没准备，掉线久了的不算；一个都没有时不跳）、剩下的时间多于最后几秒：跳到最后几秒
 func _check_ready() -> void:
 	if phase != BUILD or frozen or _closing:
 		return
-	var needed := alive().filter(func(s): return s.is_bot() or s.online)
+	var needed := alive().filter(func(s): return s.is_bot() or s.online or _awaited(s))
 	if needed and needed.all(func(s): return s.ready):
 		deadline = time + float(rules.freeze)
 		_freeze()

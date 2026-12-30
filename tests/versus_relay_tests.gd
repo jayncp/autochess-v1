@@ -360,6 +360,13 @@ func _test_resume() -> void:
 	var run := host.host.run
 	_same([run != null, far.client.view().get("turn")], [true, 1], "开始了")
 	var room: String = host.net.room
+	# 别人都准备了，只差成员：断的那一下所有成员都算掉线，备战不能因此被砍短
+	for seat in run.seats:
+		if seat.index != 1:
+			seat.bot = null
+			seat.bot_at = INF
+			seat.ready = true
+	var deadline := run.deadline
 	relay.down = true
 	relay.cut(host.net._socket._pipe)
 	var before := run.time
@@ -369,6 +376,7 @@ func _test_resume() -> void:
 	relay.down = false
 	_run([host, far], 4.0)
 	_same([host.lost, host.net.room, far.lost, far.client.inside, run.seats[1].manned()], [false, room, false, true, true], "都回来了，房间码不变")
+	_same([run.deadline, run.frozen.is_empty()], [deadline, true], "备战没有被砍短")
 	_same(VersusWire.check(_still(far.client.view())), VersusWire.check(_still(run.view_for("device-far", -1))), "成员手里的和房主的一样")
 	_free([host, far])
 
