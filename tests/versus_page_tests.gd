@@ -1047,9 +1047,54 @@ func _check_players() -> void:
 	_check(not is_instance_valid(page.players) and page.detail.seat == foe, "点对方一排：也只弹细看")
 	page.detail.free()
 	_check(page.strip.visible and not page.column.foe.visible, "收起商店：下面是对方一排，右下不重复")
+	_check_views(page)
 	page.set_collapsed(false)
 	await _frames(1)
 	_check(page.column.foe.visible, "展开商店：对手回到右下")
+
+
+## 收起后的三种样子："完整对手"没有细栏，对方是和我方一样大的完整的卡、列对齐，上面右边是金币和等级；冻结、镜像照样；W 能收起、展开
+func _check_views(page: VersusBuild) -> void:
+	var shows := GameSettings.collapsed_view
+	for view in GameSettings.COLLAPSED_VIEWS:
+		GameSettings.collapsed_view = view
+		page._layout()
+		_same([page.strip.visible, page.shop_frame.bar.visible, page.econ.visible, page.econ_tag.visible, page.column.foe.visible],
+			[view != "cards", view != "full", view != "full", view == "full", view == "cards"], "收起后 %s：对方一排、细栏、经济区、金币和等级、右下的对手" % view)
+		for k in page.foe_strip.cards.size() if page.strip.visible else 0:
+			var card: Control = page.foe_strip.cards[k]
+			var face: CardFace = card.get_meta("face")
+			_check(face.compact == (view == "foe") and is_equal_approx(face.display_scale, page.board.lineup_scale)
+				and is_equal_approx(card.get_rect().get_center().x, page.slots[k].position.x), "%s：对方第 %d 张的样子、对齐" % [view, k + 1])
+			_check(view != "full" or card.size.is_equal_approx(page.slots[k].size), "完整对手：第 %d 张和卡位一样大" % [k + 1])
+	GameSettings.collapsed_view = "full"
+	page._layout()
+	_same([page.econ_tag.gold, page.econ_tag.level], [str(_state().gold), tr("ui.shop.level_n") % _state().level], "那一小块写金币和等级")
+	_check(not page.econ_tag.get_rect().intersects(page.foe_strip.mark.get_rect()), "金币和等级不碰对手的牌子")
+	var foe := VersusBuild.foe_of(page.view)
+	page.foe_strip.show_foe(foe[0], page.view.seats[foe[0]], true, true)
+	_check(page.foe_strip.tag != null and not page.foe_strip.cards.is_empty()
+		and page.foe_strip.cards.all(func(c): return not c.get_meta("face").compact and c.get_meta("face").modulate != Color.WHITE), "完整对手冻结：牌子、发蓝的完整的卡")
+	_check(not page.foe_strip.tag.get_rect().intersects(page.econ_tag.get_rect()), "已冻结的牌子不碰金币和等级")
+	var before := [_state().gold, _state().level, _state().locked]
+	var key := func(code: int) -> void:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.pressed = true
+		page._unhandled_key_input(event)
+	for code in [KEY_D, KEY_R, KEY_Q]:
+		key.call(code)
+	_same([[_state().gold, _state().level, _state().locked], page.busy()], [before, false], "完整对手收着时刷新、升级、锁定的键不起作用")
+	key.call(KEY_W)
+	_check(not page.shop_frame.collapsed and page.econ.visible, "W 展开商店")
+	page.auction.visible = true
+	key.call(KEY_W)
+	_check(not page.shop_frame.collapsed, "拍卖盖着时 W 不响应")
+	page.auction.visible = false
+	key.call(KEY_W)
+	_check(page.shop_frame.collapsed, "W 收起商店")
+	GameSettings.collapsed_view = shows
+	page._layout()
 
 
 ## 玩家的一列（备战页）：先后跟着生命变、出局的沉底，点一格只弹细看，状态对象换了照样对，拖着牌时不接鼠标
@@ -1547,11 +1592,17 @@ func _check_touch() -> void:
 	var compact := GameSettings.compact
 	GameSettings.compact = true
 	page.set_collapsed(true)
-	await _frames(2)
-	_check(page.strip.visible and safe.encloses(page.foe_strip.mark.get_global_rect()), "收起商店的对方一排在安全区里")
+	for mode in ["foe", "full"]:
+		GameSettings.collapsed_view = mode
+		page._layout()
+		await _frames(2)
+		_check(page.strip.visible and safe.encloses(page.foe_strip.mark.get_global_rect()), "收起商店的对方一排在安全区里 %s" % mode)
+		for card in page.foe_strip.cards:
+			_check(safe.encloses(card.get_global_rect()), "对方的牌在安全区里 %s %s" % [mode, card.get_global_rect()])
+	_check(safe.encloses(page.econ_tag.get_global_rect()) and page.econ_tag.get_global_rect().end.x < page.fold_button.global_position.x, "金币和等级在安全区里、不碰齿轮那一竖条")
 	GameSettings.compact = compact
 	page.free()
-	# 自己打、观战，商店展开、收起后显示对手、收起后放大牌：玩家的一列都不碰右下那一列
+	# 自己打、观战，商店展开、收起后的三种样子：玩家的一列都不碰右下那一列
 	guests[5].client.ask("watch", [4])
 	await _tick(0.1)
 	var shows := GameSettings.collapsed_view
@@ -1559,7 +1610,7 @@ func _check_touch() -> void:
 		page = load("res://scenes/versus/build.tscn").instantiate()
 		page.client = client
 		view.add_child(page)
-		for mode in ["", "foe", "cards"]:
+		for mode in ["", "full", "foe", "cards"]:
 			if mode:
 				GameSettings.collapsed_view = mode
 				page.set_collapsed(true)

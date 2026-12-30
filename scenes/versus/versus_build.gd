@@ -79,8 +79,16 @@ func _strip_taken() -> bool:
 	return true
 
 
-func _strip_room() -> float:
+func _strip_room(_full: bool) -> float:
 	return VersusStrip.TOP_ROOM
+
+
+func _strip_gap(full: bool) -> float:
+	return VersusStrip.FULL_GAP if full else GAP_ROW
+
+
+func _covered() -> bool:
+	return auction.visible
 
 
 func _ready() -> void:
@@ -415,7 +423,7 @@ func _set_fold(on: bool) -> void:
 
 
 func _layout() -> void:
-	column.hide_foe = shop_frame.collapsed and GameSettings.collapsed_view == "foe"
+	column.hide_foe = shop_frame.collapsed and GameSettings.collapsed_view != "cards"
 	rail.place(size, SafeArea.margins(get_viewport()))
 	column.clear = rail.bottom(view.seats.size()) if view else 0.0
 	super()

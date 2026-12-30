@@ -1,6 +1,6 @@
 class_name GameSettings
 ## 玩家设置：默认速度、紧凑模式、下场时拆不拆装备、开发模式、首次打开的对话框选没选"不再弹出"。存在 user://settings.cfg（ConfigFile 文本），改了立刻保存。
-## collapsed_view：冒险的备战页面收起商店后显示什么（COLLAPSED_VIEWS：foe 对手、cards 更大的牌）；旧的设置文件没有这一项，当作对手。
+## collapsed_view：备战页面（冒险、多人）收起商店后显示什么（COLLAPSED_VIEWS：full 完整对手、foe 商店和对手、cards 更大的牌）；设置文件里没有这一项，当作完整对手。
 ## volumes（0–100）、sound_on：音乐（music）、音效（sfx）的音量和开关，改了之后调 Audio.apply_settings；旧的设置文件没有这几项，用默认值。
 ## 静态类，启动时 load() 一次。缺的项用默认值，不认识的项和不合法的值忽略。
 ## 速度是默认值，每场开战时读，战斗中临时切的不写回；紧凑模式只有一个值（设置里切），闯关布阵、科研模式、战斗共用。
@@ -19,7 +19,7 @@ class_name GameSettings
 ## 战斗速度：战斗中的速度按钮按这个顺序循环，设置里的默认速度也从这里选
 const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 5.0, 20.0]
 ## 收起商店后显示什么，设置里按这个顺序排
-const COLLAPSED_VIEWS: Array[String] = ["foe", "cards"]
+const COLLAPSED_VIEWS: Array[String] = ["full", "foe", "cards"]
 
 ## 音乐、音效默认的音量
 const DEFAULT_VOLUMES := {"music": 60.0, "sfx": 80.0}
@@ -32,7 +32,7 @@ static var path := "user://settings.cfg"
 static var speed := 1.0
 static var compact := false
 static var split_equip := true
-static var collapsed_view := "foe"
+static var collapsed_view := "full"
 static var volumes := DEFAULT_VOLUMES.duplicate()
 static var sound_on := {"music": true, "sfx": true}
 static var dev_mode := false
@@ -53,7 +53,7 @@ static func load() -> void:
 	speed = 1.0
 	compact = false
 	split_equip = true
-	collapsed_view = "foe"
+	collapsed_view = "full"
 	volumes = DEFAULT_VOLUMES.duplicate()
 	sound_on = {"music": true, "sfx": true}
 	dev_mode = false

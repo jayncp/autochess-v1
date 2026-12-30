@@ -1,6 +1,7 @@
 class_name VersusStrip
 extends Control
-## 多人备战页收起商店后，细栏下面的对方一排（样稿 mockups/versus/build_collapsed、build_collapsed_freeze）：这一回合对手场上的牌，紧凑卡，
+## 多人备战页收起商店后的对方一排（样稿 mockups/versus/build_collapsed、build_collapsed_freeze、build_full_*）：这一回合对手场上的牌，
+## 紧凑卡，设置"收起商店后显示"是"完整对手"时是完整的卡；
 ## 真实的站位，和我方队列的列对齐；左上角一块牌子是头像圈、名字、生命（点了是他的细看）。最后几秒外面一个冰蓝的框，上边正中压"已冻结"。
 ## 位置、高、缩放由页面给（layout）。点牌细看，悬停快看；不是拖放的目标。
 
@@ -8,6 +9,8 @@ signal pressed
 
 ## 这一排上面比别的排多留的空：牌子压在这一排的上边
 const TOP_ROOM := 46.0
+## "完整对手"时这一排和我方队列之间
+const FULL_GAP := 54.0
 const BOX := 12.0
 
 var page: Control
@@ -19,6 +22,7 @@ var tag: Control
 var _columns := {}
 var _top := 0.0
 var _height := 0.0
+var _full := false
 var _foe := [-1, {}, false, false]
 var _key := ""
 
@@ -27,10 +31,11 @@ func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 
-func layout(columns: Dictionary, top: float, height: float) -> void:
+func layout(columns: Dictionary, top: float, height: float, full: bool) -> void:
 	_columns = columns
 	_top = top
 	_height = height
+	_full = full
 	_show()
 
 
@@ -45,7 +50,7 @@ func _show() -> void:
 		return
 	var info: Dictionary = _foe[1]
 	var key := var_to_str([_foe[0], _foe[2], _foe[3], info.get("name"), info.get("avatar"), info.get("life"), info.get("lineup"),
-		_columns.left, _columns.scale, _top, _height])
+		_columns.left, _columns.scale, _top, _height, _full])
 	if key == _key:
 		return
 	_key = key
@@ -67,7 +72,7 @@ func _build(seat: int, info: Dictionary, mirror: bool, frozen: bool) -> void:
 		var holder := PickLayer.foe_card(info.lineup[k], peek, page)
 		add_child(holder)
 		var face: CardFace = holder.get_meta("face")
-		face.compact = true
+		face.compact = not _full
 		face.display_scale = _columns.scale
 		holder.position = Vector2(_columns.x.call(k), _top)
 		holder.size = Vector2(_columns.width, _height)

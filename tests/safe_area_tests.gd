@@ -183,6 +183,7 @@ func run_all() -> void:
 		_fail("卖出的底色应铺到屏幕边")
 	await _check_edge_drops(build, view)
 	# 收起成细栏：细栏里的简写和经济区的按钮、齿轮、收起按钮，点击范围不小于 110、不重叠，都在安全区里面；队列让开齿轮那一竖条
+	GameSettings.collapsed_view = "foe"
 	build.set_collapsed(true)
 	await _frames(2)
 	var bar_buttons: Array = build.shop_frame.minis + [econ.refresh_button, econ.lock_button, econ.level_block, econ.upgrade, build.get_node("Gear"), build.fold_button,
@@ -217,7 +218,7 @@ func run_all() -> void:
 
 
 ## 收起商店后的对方一排（手机）："选对手"的点击范围不小于 110、在安全区里面，不和细栏的按钮重叠、不压住头像（7 个人）；
-## 没选、选了，两种设置下卡位和手牌都在安全区里面，对手那一行的点击范围不碰卡位和图标按钮
+## 没选、选了，三种设置下卡位和手牌都在安全区里面，对手那一行的点击范围不碰卡位和图标按钮
 func _check_foe_strip_safe(build: Control, bar_buttons: Array, safe: Rect2) -> void:
 	var strip: FoeStrip = build.foe_strip
 	var foes: Array = build.run.foes
@@ -243,9 +244,11 @@ func _check_foe_strip_safe(build: Control, bar_buttons: Array, safe: Rect2) -> v
 				_fail("头像应在框里面：%s" % unit.get_global_rect())
 		if strip.groups[i].tag.get_global_rect().intersects(strip.groups[i].button.get_global_rect()):
 			_fail("“顺序未知”的牌子不应碰到“选对手”")
-	for view in ["cards", "foe"]:
+	for view in ["cards", "foe", "full"]:
 		GameSettings.collapsed_view = view
 		build._layout()
+		if view == "full":
+			_check_full_picks(build, safe)
 		for picked in [-1, 1]:
 			build.run.picked = picked
 			build.refresh()
@@ -266,6 +269,27 @@ func _check_foe_strip_safe(build: Control, bar_buttons: Array, safe: Rect2) -> v
 	build.run.foes = foes
 	build.run.picked = -1
 	build.refresh()
+
+
+## 完整对手（手机）：没有细栏，"选对手"的点击范围照样 110、在安全区里面、不压住头像、不碰齿轮和收起；金币和等级在安全区里面
+func _check_full_picks(build: Control, safe: Rect2) -> void:
+	build.run.picked = -1
+	build.refresh()
+	_inside("金币和等级", build.econ_tag.get_global_rect(), safe)
+	for control in [build.get_node("Gear"), build.fold_button, build.debug_button]:
+		if build.econ_tag.get_global_rect().intersects(_hit(control)):
+			_fail("金币和等级不应碰到 %s" % control.name)
+	for group in build.foe_strip.groups:
+		var hit := Rect2(group.button.global_position + group.button.hit.position, group.button.hit.size)
+		_inside("完整对手的“选对手”", hit, safe)
+		if hit.size.x < HitButton.HIT - 0.5 or hit.size.y < HitButton.HIT - 0.5:
+			_fail("完整对手的“选对手”点击范围应不小于 110，实际 %s" % hit)
+		for unit in group.units:
+			if hit.intersection(unit.get_global_rect()).has_area() or not group.panel.get_global_rect().encloses(unit.get_global_rect()):
+				_fail("完整对手的头像应在框里面、不被“选对手”压住")
+		for control in [build.get_node("Gear"), build.fold_button, build.debug_button]:
+			if hit.intersection(_hit(control)).has_area():
+				_fail("完整对手的“选对手”不应碰到 %s" % control.name)
 
 
 ## 调试工具（手机）：调试控制台、选的面板（拿一张牌：筛选、开关、搜索框、第一排牌）：点击范围不小于 110、不重叠，都在安全区里面

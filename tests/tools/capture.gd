@@ -41,6 +41,8 @@ func _initialize() -> void:
 	VersusSession.online = false  # 不占本机的端口
 	# 首次打开的对话框不在启动时弹（主菜单那一步自己打开它截图），免得挡住从主菜单进各页面
 	GameSettings.hide_welcome = true
+	# 收起商店后显示用"商店和对手"（*_collapsed、adv_foe_* 那些），别的两种由截它们的那一步自己换
+	GameSettings.collapsed_view = "foe"
 	GameSettings.save()
 	# 手机宽度（2376）按手机的样子画：细看面板、菜单项更大，按钮的点击范围扩到 110
 	global_var.touch = width > 2100

@@ -39,6 +39,7 @@ func run_all(manager: Node) -> void:
 	await _check_collapsed()
 	await _check_odds()
 	await _check_keys()
+	await _check_fold_key()
 	await _check_sell_streak()
 	await _check_target_items()
 	await _check_stacked_targets()
@@ -941,6 +942,7 @@ func _check_empty_battle(_manager: Node) -> void:
 func _check_collapsed() -> void:
 	_stock_shop(state, ["tiger", "soldier", "", "pixie", "lionheart", "venom_sac"])
 	page.refresh()
+	GameSettings.collapsed_view = "foe"
 	page.fold_button.pressed.emit()
 	await _frames(1)
 	if not page.shop_frame.collapsed or board.shop_cards.any(func(c): return c != null and is_instance_valid(c) and not c.is_queued_for_deletion()):
@@ -956,13 +958,13 @@ func _check_collapsed() -> void:
 	await _frames(1)
 	if page.shop_frame.minis.any(func(m): return m.id == "") and state.shop.all(func(id): return id != ""):
 		_fail("细栏里刷新后简写应跟着换")
-	# 收起时拖动的大图会压到手牌区和卖出那一条（选"更大的牌"时手牌那一排更高）：两种设置下指针在左半边（大图在右边）、右半边各拖一次，不报错
+	# 收起时拖动的大图会压到手牌区和卖出那一条（选"更大的牌"时手牌那一排更高）：三种设置下指针在左半边（大图在右边）、右半边各拖一次，不报错
 	_give(["pixie"])
-	for view in ["cards", "foe"]:
+	for view in ["cards", "foe", "full"]:
 		GameSettings.collapsed_view = view
 		page._layout()
-		if page.foe_strip.visible != (view == "foe"):
-			_fail("收起商店后显示是 %s 时，对方一排应%s" % [view, "出现" if view == "foe" else "没有"])
+		if page.foe_strip.visible != (view != "cards"):
+			_fail("收起商店后显示是 %s 时，对方一排应%s" % [view, "没有" if view == "cards" else "出现"])
 		var card = board.hand_node.player_hand[-1]
 		board.start_drag(card)
 		board.drag_to(Vector2(page.size.x * 0.1, board.hand_zone.get_center().y))
@@ -1055,6 +1057,71 @@ func _check_keys() -> void:
 	if state.locked != locked:  # 刷新会解锁；后面开战要检查锁着的商店不换
 		state.set_locked(locked)
 		page.refresh()
+
+
+## W 展开、收起商店，三种样子都能用；"完整对手"收着时 D、R、Q、F 不起作用，E 照常，展开后恢复；
+## 有弹窗、拖着牌、点选目标、待选的牌占着商店时 W 不响应；按住 Tab 时收起的按钮提到暗层上面
+func _check_fold_key() -> void:
+	_give(["pixie", "angel"])
+	var free := state.free_refreshes
+	var locked := state.locked
+	state.free_refreshes = 0
+	for view in GameSettings.COLLAPSED_VIEWS:
+		GameSettings.collapsed_view = view
+		state.gold = 40
+		state.level = 3
+		page.refresh()
+		page._unhandled_key_input(_key(KEY_W))
+		await _frames(1)
+		if not page.shop_frame.collapsed:
+			_fail("W 应收起商店（%s）" % view)
+		var works: bool = view != "full"
+		if page.econ.refresh_button.is_visible_in_tree() != works or page.econ.upgrade.is_visible_in_tree() != works:
+			_fail("收起后 %s：刷新、升级的按钮应%s" % [view, "在" if works else "没有"])
+		for pair in [[KEY_D, "刷新"], [KEY_R, "升级"], [KEY_Q, "锁定"], [KEY_F, "买"]]:
+			var before := var_to_str([state.gold, state.level, state.locked, state.shop, state.hand])
+			page._unhandled_key_input(_key(pair[0]))
+			if (var_to_str([state.gold, state.level, state.locked, state.shop, state.hand]) != before) != (works and pair[0] != KEY_F):
+				_fail("收起后 %s：%s的键应%s" % [view, pair[1], "照常" if works else "不起作用"])
+		page._input(_key(KEY_TAB))
+		if page.fold_button.z_index <= KeyHints.Z or not page.keys.buttons.any(func(b): return b == [page.fold_button, "W"]):
+			_fail("按住 Tab 时收起的按钮应在暗层上面、贴着 W")
+		page._input(_key(KEY_TAB, false))
+		page._unhandled_key_input(_key(KEY_W))
+		await _frames(1)
+		var lock := state.locked
+		page._unhandled_key_input(_key(KEY_Q))
+		if page.shop_frame.collapsed or not page.econ.visible or state.locked == lock:
+			_fail("再按 W 应展开商店、锁定的键恢复（%s）" % view)
+	# 完整对手收着时 E 照常卖
+	page.set_collapsed(true)
+	var count := state.hand.size()
+	board.hovered = board.hand_node.player_hand[-1]
+	page._unhandled_key_input(_key(KEY_E))
+	await _frames(1)
+	if state.hand.size() != count - 1:
+		_fail("完整对手收着时 E 应照常卖牌")
+	board.hovered = null
+	page.set_collapsed(false)
+	# 不该响应的时候
+	var menu: GameMenu = page.open_menu()
+	page._unhandled_key_input(_key(KEY_W))
+	var in_menu: bool = page.shop_frame.collapsed
+	menu.free()
+	board.start_drag(board.hand_node.player_hand[0])
+	page._unhandled_key_input(_key(KEY_W))
+	var dragging: bool = page.shop_frame.collapsed
+	board.cancel_drag()
+	page.fold_button.disabled = true
+	page._unhandled_key_input(_key(KEY_W))
+	var pending: bool = page.shop_frame.collapsed
+	page.fold_button.disabled = false
+	if in_menu or dragging or pending:
+		_fail("有弹窗、拖着牌、收起的按钮灰着时 W 不应响应：%s" % [[in_menu, dragging, pending]])
+	state.free_refreshes = free
+	if state.locked != locked:
+		state.set_locked(locked)
+	page.refresh()
 
 
 ## 指针移到画布上的 p（无头运行时窗口和画布的大小不同：按屏幕变换换算成 Input 的坐标），等一个物理帧
