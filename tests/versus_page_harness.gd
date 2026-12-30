@@ -149,6 +149,7 @@ func _deal(turn := 9, mirror := false) -> void:
 		seat.life = info[2]
 		seat.life_since = [turn - 1, 10.0]
 		seat.streak = info[6]
+		seat.earned = 90 + info[2]
 		seat.alive = info[2] > 0
 		seat.rank = 0 if seat.alive else 8
 		seat.out_turn = 0 if seat.alive else turn - 1
@@ -186,7 +187,8 @@ func _write_records() -> void:
 	var seats := range(8).map(func(i):
 		var info: Array = PEOPLE[i]
 		return {"who": "p%d" % (i + 1) if i != 4 else "", "name": info[0] if i != 4 else "星尘", "avatar": info[1] if i != 4 else "holy_lion", "life": info[2],
-			"rank": 0 if info[2] > 0 else 8, "out_turn": 0 if info[2] > 0 else 8, "lineup": RecordFiles.units(info[8])})
+			"rank": 0 if info[2] > 0 else 8, "out_turn": 0 if info[2] > 0 else 8, "lineup": RecordFiles.units(info[8]),
+			"level": info[3], "talents": info[7], "earned": 190 + info[2], "value": VersusRun.lineup_value(info[8]), "tally": {"win": 12 - i, "loss": 4 + i, "draw": i % 3}})
 	var over := func(ranks: Array) -> Array:
 		return range(8).map(func(i): return seats[i].merged({"rank": ranks[i], "life": 34 if ranks[i] == 1 else 1 - ranks[i],
 			"out_turn": [0, 21, 19, 17, 16, 14, 12, 9][ranks[i] - 1]}, true))
@@ -197,6 +199,16 @@ func _write_records() -> void:
 			{"ended": "2026-12-28T20:48:00", "seats": over.call([3, 1, 2, 6, 5, 4, 7, 8])},
 			{"ended": "2026-12-29T19:20:00", "end": VersusRecord.ABANDON, "turn": 9, "seats": seats}]:
 		RecordFiles.store(VersusRecord.dir, {"header": base.merged(more, true), "rounds": [{"turn": 1}]})
+
+
+## 名次表最挤的样子：八个人，名字六个汉字，都带人机的记号，七个带装备的觉醒牌，天赋 count 条，数都是最宽的
+func _crowded(count: int) -> VersusResult:
+	var ids := TalentDB.all().keys().slice(0, count)
+	var lineup := range(RunState.LINEUP_SIZE).map(func(k): return [CardDB.awakened_id(PEOPLE[1][8][k % 6][0]), "holy_shield"])
+	var view := {"turn": 28, "phase": VersusRun.OVER, "seats": range(8).map(func(i): return {"name": "魔法队列玩家", "avatar": PEOPLE[i][1] if PEOPLE[i][1] else "holy_lion", "bot": true, "life": -10,
+		"rank": i + 1, "out_turn": 28 - i if i else 0, "level": 7, "talents": ids.map(func(id): return {"id": id}), "earned": 1234, "value": VersusRun.lineup_value(lineup),
+		"tally": {"win": 14, "loss": 13, "draw": 10}, "lineup": lineup})}
+	return VersusResult.create(view, {"seats": range(8).map(func(i): return {"no": i})}, 3, true, "摆出来的")
 
 
 ## 备战页（现在的页面）

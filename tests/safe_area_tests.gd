@@ -433,7 +433,8 @@ func _check_versus_records_safe(view: SubViewport, safe: Rect2) -> void:
 				_fail("多人的入口：%s 的点击范围盖住了 %s" % [control.name, tile.name])
 	lobby.free()
 	VersusSave.clear()
-	var seats := range(8).map(func(i): return {"who": "", "name": "人机%d" % i, "avatar": "tiger", "life": 40, "rank": i + 1, "out_turn": 0, "lineup": []})
+	var seats := range(8).map(func(i): return {"who": "", "name": "人机%d" % i, "avatar": "tiger", "life": 40, "rank": i + 1, "out_turn": 0, "level": 7, "talents": ["t001", "t020"],
+		"earned": 300, "value": 60, "tally": {"win": 5, "loss": 3, "draw": 1}, "lineup": []})
 	var path := RecordFiles.store(VersusRecord.dir, {"header": {"format": VersusRecord.FORMAT, "mode": "versus", "players": 8, "people": 0, "turn": 9, "end": "over",
 		"ended": "2026-01-01T00:00:00", "mine": [], "seats": seats}, "rounds": [{"turn": 1}]})
 	var list := VersusRecordList.new()

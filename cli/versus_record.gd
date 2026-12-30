@@ -118,3 +118,4 @@ func _print_ranks(h: Dictionary) -> void:
 		var s: Dictionary = h.seats[i]
 		print("  %s  %s  生命 %d%s  %s" % ["第 %d 名" % s.rank if s.rank else "没出局", s.name, s.life, "，第 %d 回合出局" % s.out_turn if s.out_turn else "",
 			LineupCode.write(RecordFiles.lineup_of(s.lineup))])
+		print("        %s" % Versus.final_line(s))

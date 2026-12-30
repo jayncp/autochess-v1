@@ -101,6 +101,11 @@ func _test_plain() -> void:
 	_check(h.started != "" and h.ended >= h.started, "开始和结束的时间")
 	_same(h.seats.map(func(s): return [s.who, s.name, s.rank, s.life, s.out_turn]),
 		run.seats.map(func(s): return ["p%d" % (s.index + 1) if s.index < 2 else "", s.name, s.rank, s.life, s.out_turn]), "每个座位是谁、第几名")
+	_same(h.seats.map(func(s): return [s.level, s.talents, s.earned, s.value, s.tally]), run.seats.map(func(s):
+		return [s.state.level, s.state.talents.map(func(t): return t.id), s.earned, VersusRun.lineup_value(s.state.lineup() if s.alive else s.lineup), s.tally()]),
+		"名次表的几样，出局的座位也有")
+	_check(h.seats.all(func(s): return s.talents.size() > 0 and s.value > 0 and s.earned > 50), "都不是空的")
+	_same(h.seats.map(func(s): return s.tally.win + s.tally.loss + s.tally.draw), h.seats.map(func(s): return s.out_turn if s.out_turn else h.turn), "战绩：活着的每回合一场")
 	_same(VersusRecord.read_header(path), h, "只读文件头和整个读的一样")
 	_same(record.rounds.map(func(r): return r.turn), range(1, run.turn + 1), "每回合一项")
 	_same(record.rounds.map(func(r): return [r.pairing.pairs, r.pairing.mirror]), run.history.map(func(p): return [p.pairs, p.mirror]), "配对")
@@ -275,6 +280,7 @@ func _test_abandon() -> void:
 	_same([VersusRecord.files().size(), FileAccess.file_exists(RecordFiles.current_path(_dir))], [1, false], "存档没有了：写成没打完的")
 	var record := VersusRecord.read(_dir.path_join(VersusRecord.files()[0]))
 	_check("-abandon" in VersusRecord.files()[0] and record.header.ended != "", "文件名带着没打完")
+	_same(record.header.seats.map(func(s): return s.tally.win + s.tally.loss + s.tally.draw), range(6).map(func(_i): return 1), "战绩写到当时为止")
 	_same([record.header.end, record.header.turn, VersusRecord.my_rank(record.header), record.rounds[-1].after], ["abandon", 2, 0, []], "停在第 2 回合的战斗里，没有名次")
 	_replays(record, "没打完的一局")
 	_written(1)

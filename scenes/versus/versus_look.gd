@@ -112,6 +112,50 @@ static func gold_mark(gold: int, font_size: int, width: float) -> Control:
 	return mark
 
 
+## 这一局一共拿到多少金币（名次表）：金币加"+523"；同 value_mark、tally_mark 一起占固定的宽，几行才对得齐
+static func earned_mark(gold: int, font_size: int, width: float) -> Control:
+	var r := font_size * 0.54
+	var mark := _canvas("Earned", Vector2(width, 2 * r + 4))
+	mark.set_meta("text", "+%d" % gold)
+	mark.draw.connect(func(): Coin.draw_amount(mark, Vector2(0, mark.size.y / 2), r, mark.get_meta("text"), font_size, Color.WHITE))
+	return mark
+
+
+## 阵容值多少金币（名次表）：一颗小牌子里双剑、金币、数，和 earned_mark 分得开
+static func value_mark(value: int, font_size: int, width: float) -> Control:
+	var r := font_size * 0.5
+	var mark := _canvas("Value", Vector2(width, font_size * 1.6))
+	mark.set_meta("text", str(value))
+	mark.draw.connect(func():
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(0.016, 0.024, 0.063, 0.7)
+		box.border_color = Color(UiStyle.GOLD, 0.45)
+		box.set_border_width_all(1)
+		box.set_corner_radius_all(roundi(mark.size.y / 2))
+		var side := font_size * 0.95
+		var middle := mark.size.y / 2
+		var used := 8 + side + 5 + Coin.amount_width(r, mark.get_meta("text"), font_size) + 10
+		mark.draw_style_box(box, Rect2(0, 0, used, mark.size.y))
+		mark.draw_texture_rect(icon("tier_normal"), Rect2(8, middle - side / 2, side, side), false, Color("ffd9c8"))
+		Coin.draw_amount(mark, Vector2(8 + side + 5, middle), r, mark.get_meta("text"), font_size, Color.WHITE))
+	return mark
+
+
+## 几胜几负几平（名次表）：回合进度上赢、输、平的菱形，后面是数
+static func tally_mark(tally: Dictionary, font_size: int, width: float) -> Control:
+	var mark := _canvas("Tally", Vector2(width, font_size * 1.6))
+	mark.set_meta("text", "%d-%d-%d" % [tally.win, tally.loss, tally.draw])
+	mark.draw.connect(func():
+		var side := font_size * 1.8  # 图四周留了空
+		var baseline := mark.size.y / 2 + (UiStyle.SANS_BOLD.get_ascent(font_size) - UiStyle.SANS_BOLD.get_descent(font_size)) / 2
+		var kinds := ["win", "loss", "draw"]
+		for k in 3:
+			var x: float = k * width / 3
+			mark.draw_texture_rect(RunLook.icon_of("round_" + kinds[k]), Rect2(x - side * 0.16, mark.size.y / 2 - side / 2, side, side), false)
+			mark.draw_string(UiStyle.SANS_BOLD, Vector2(x + side * 0.72, baseline), str(tally[kinds[k]]), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE))
+	return mark
+
+
 ## 手牌的张数：一叠牌的图标加数
 static func hand_mark(count: int, font_size: int, width: float) -> Control:
 	var side := font_size * 1.1

@@ -5,7 +5,7 @@ extends "res://tests/versus_page_harness.gd"
 ## 加入房间没有房间的 vs_lobby_join_empty、滚到底版本对不上的 vs_lobby_join_old、连接中 vs_lobby_connecting、连不上 vs_lobby_unreachable，
 ## 准备房间里地址很多 vs_room_many_addresses、没有网 vs_room_no_port，出了价在等 vs_auction_wait、别人的一场打完了 vs_battle_other_done、观战的看拍卖 vs_auction_watch、接管和等房主同意 vs_watch_claim*、
 ## 对局记录的列表 vs_records、空的 vs_records_empty、从记录打开的名次表 vs_record_over、没打完的 vs_record_abandon，
-## 观战时收起商店 vs_watch_collapsed、名次表在别人眼里 vs_battle_rank_guest。
+## 观战时收起商店 vs_watch_collapsed、名次表在别人眼里 vs_battle_rank_guest、最挤的 vs_battle_rank_full、点开天赋 vs_battle_rank_tip，最后 3 秒的倒数 vs_battle_countdown。
 
 
 func _shot(name: String) -> void:
@@ -113,9 +113,9 @@ func build(manager_: Node) -> void:
 	var list := page.open_players()
 	await _shot("build_list")
 	var badge: Control = list.rows[2].find_child("Talent1", true, false)
-	list.show_tip("t040", badge)
+	list.tips.toggle("t040", badge)
 	await _shot("build_list_tip")
-	list.hide_tip()
+	list.tips.hide_tip()
 	list.open_detail(2)
 	await _shot("build_list_open")
 	list.detail.free()
@@ -400,6 +400,10 @@ func battle(manager_: Node) -> void:
 	await _tick(0.1)
 	await _fight([], 18)
 	await _shot("battle_mirror")
+	# 每一场都演完了：最后 3 秒的倒数
+	run.deadline = run.time + 90
+	await _tick(run.fights.map(func(f): return f.ends).max() + 0.5 - session.client.seconds(), 1.0)
+	await _shot("battle_countdown")
 	# 出局
 	run.fights = []
 	_deal()
@@ -432,6 +436,12 @@ func battle(manager_: Node) -> void:
 	manager.add_child(theirs)
 	await _shot("battle_rank_guest")
 	theirs.free()
+	var crowded := _crowded(7)
+	manager.add_child(crowded)
+	await _shot("battle_rank_full")
+	crowded.tips.toggle(crowded.view.seats[0].talents[6].id, crowded.rows[0].find_child("Talent6", true, false))
+	await _shot("battle_rank_tip")
+	crowded.free()
 	await _leave()
 
 

@@ -16,7 +16,7 @@ const PUBLIC := ["life", "level", "gold", "hand", "streak", "talents", "lineup"]
 ## - me：自己的座位（观战是 -1）；seat：看的是哪个座位；state：那个座位的状态（private_state）；
 ##   results：那个座位打过的每一回合 [{turn, foe, mirror, result}]（别人的不给）
 ## - seats：每个座位 {name, avatar, bot, online, ready, alive, rank, out_turn, life, level, gold, hand, streak, talents, lineup}；
-##   order：玩家列表从上到下的座位号
+##   这一局结束时（phase 是 over）每个座位另有名次表要的 earned、value、tally（final_info）；order：玩家列表从上到下的座位号
 ## - stock：每种牌牌库里还剩几张（不冻结）
 ## - pairing：这一回合的配对 {pairs, mirror}（还没开始是 {}）
 ## - auction：拍卖的牌 [{card, leader, price, random（结束时随机分到的）, ends（拍卖的第几秒）}]（看结果时 leader 是拿到的人）；不在拍卖是 []
@@ -61,7 +61,7 @@ static func common_of(run: VersusRun) -> Dictionary:
 			"fights": run.fights.map(func(f): return {"a": f.a, "b": f.b, "mirror": f.mirror, "lineups": f.lineups.duplicate(true),
 				"result": f.result, "losses": f.losses.duplicate(), "ends": f.ends}),
 		},
-		"seats": run.seats.map(func(s): return _seat_info(s, public_info(run, s))),
+		"seats": run.seats.map(func(s): return _seat_info(s, public_info(run, s)).merged(final_info(s) if run.phase == VersusRun.OVER else {})),
 		"frozen": run.seats.map(func(s): return _seat_info(s, run.frozen[s.index].duplicate(true))) if run.frozen else [],
 	}
 
@@ -77,6 +77,12 @@ static func public_info(run: VersusRun, seat: VersusRun.Seat) -> Dictionary:
 		"talents": seat.state.talents.map(func(t): return {"id": t.id, "stage": t.stage, "source": t.source.duplicate()}),
 		"lineup": seat.state.lineup() if seat.alive else seat.lineup.duplicate(true),
 	}
+
+
+## 名次表上算好的三样：earned 总金币（卖牌的不算），value 最后的阵容值多少金币（VersusRun.lineup_value），
+## tally 几胜几负几平 {win, loss, draw}。对局记录的文件头也是这几样
+static func final_info(seat: VersusRun.Seat) -> Dictionary:
+	return {"earned": seat.earned, "value": VersusRun.lineup_value(seat.state.lineup() if seat.alive else seat.lineup), "tally": seat.tally()}
 
 
 ## 玩家列表的先后：活着的按生命从高到低，一样的后变成这个数的在前，再按座位号；出局的在后面，按名次

@@ -168,7 +168,8 @@ static func ranking(seats: Array) -> Array:
 ## 名次表（VersusResult）要的那几项，写法同 VersusView.view_for
 static func view_of(header: Dictionary) -> Dictionary:
 	return {"turn": header.turn, "seats": header.seats.map(func(s): return {"name": s.name, "avatar": s.avatar, "bot": s.who == "", "life": s.life,
-		"rank": s.rank, "out_turn": s.out_turn, "lineup": RecordFiles.lineup_of(s.lineup)})}
+		"rank": s.rank, "out_turn": s.out_turn, "level": s.level, "talents": s.talents.map(func(id): return {"id": id}), "earned": s.earned,
+		"value": s.value, "tally": s.tally, "lineup": RecordFiles.lineup_of(s.lineup)})}
 
 
 # ---- 重演 ----
@@ -280,7 +281,8 @@ func _sum_up() -> void:
 	data.header.turn = run.turn
 	data.header.mine = run.seats.filter(func(s): return _owner != "" and s.who == _owner).map(func(s): return s.index)
 	data.header.seats = run.seats.map(func(s): return people[s.index].merged({"life": s.life, "rank": s.rank, "out_turn": s.out_turn,
-		"lineup": RecordFiles.units(s.state.lineup() if s.alive else s.lineup)}))
+		"level": s.state.level, "talents": s.state.talents.map(func(t): return t.id),
+		"lineup": RecordFiles.units(s.state.lineup() if s.alive else s.lineup)}).merged(VersusView.final_info(s)))
 
 
 ## 谁坐哪（VersusRun 的存档里那一段）：编号换成代号

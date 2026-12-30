@@ -20,10 +20,10 @@ var mirror := false
 var detail: PlayerDetail
 ## 每个座位的一行
 var rows := {}
+var tips := TalentTips.new()
 var _panel := Panel.new()
 var _tag: Control
 var _keys := {}
-var _tip: Control
 
 
 ## 打开；foe_、mirror_ 是这一回合的对手（没有是 -1）
@@ -40,6 +40,7 @@ func _init() -> void:
 	add_child(VersusLook.dim())
 	_panel.mouse_filter = MOUSE_FILTER_STOP
 	add_child(_panel)
+	add_child(tips)
 	Dialog.add_close_button(_panel, close).name = "Close"
 	resized.connect(_layout)
 
@@ -151,7 +152,7 @@ func _build_row(i: int) -> Control:
 	trio.add_child(VersusLook.hand_mark(info.hand, 26, 72))
 	trio.add_child(VersusLook.streak_mark(info.streak, 20))
 	line.add_child(trio)
-	line.add_child(_talents(info.talents))
+	line.add_child(tips.row(info.talents.map(func(t): return t.id), TALENT_W[touch], TALENT[touch]))
 	var units := VersusLook.row(8)
 	units.name = "Units"
 	units.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -173,62 +174,6 @@ func _build_row(i: int) -> Control:
 		states.add_child(VersusLook.state_mark(state, 40))
 	line.add_child(states)
 	return item
-
-
-## 天赋的小图标：一排，多了叠紧；点一个在旁边出说明（再点、点别处收起）
-func _talents(talents: Array) -> Control:
-	var touch: bool = global_var.touch
-	var d: float = TALENT[touch]
-	var box := Control.new()
-	box.name = "Talents"
-	box.mouse_filter = MOUSE_FILTER_IGNORE
-	box.custom_minimum_size = Vector2(TALENT_W[touch], d)
-	box.size_flags_vertical = SIZE_SHRINK_CENTER
-	var step := minf(d + 6, (TALENT_W[touch] - d) / maxf(1, talents.size() - 1))
-	for k in talents.size():
-		var id: String = talents[k].id
-		var badge := TalentBadge.make(id, d)
-		badge.name = "Talent%d" % k
-		badge.position = Vector2(k * step, 0)
-		badge.size = Vector2(d, d)
-		badge.mouse_filter = MOUSE_FILTER_STOP
-		badge.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-		badge.gui_input.connect(func(event: InputEvent):
-			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-				badge.accept_event()
-				if not event.pressed:
-					show_tip(id, badge))
-		box.add_child(badge)
-	return box
-
-
-## 天赋的说明：一块小牌子摆在图标旁边；同一个再点一下收起
-func show_tip(id: String, at: Control) -> void:
-	var same: bool = _tip != null and _tip.get_meta("talent") == id
-	hide_tip()
-	if same:
-		return
-	Audio.play("click")
-	_tip = TalentTip.make([id])
-	_tip.set_meta("talent", id)
-	add_child(_tip)
-	TalentTip.beside(_tip, at.get_global_rect(), SafeArea.rect(get_viewport()))
-
-
-func hide_tip() -> void:
-	if _tip:
-		_tip.queue_free()
-		_tip = null
-
-
-## 点别处先收起天赋的说明
-func _input(event: InputEvent) -> void:
-	if _tip and event is InputEventMouseButton and event.pressed and not _over_talent(event.global_position):
-		hide_tip()
-
-
-func _over_talent(p: Vector2) -> bool:
-	return find_children("Talent*", "TalentBadge", true, false).any(func(b): return b.get_global_rect().has_point(p))
 
 
 ## 一行的底板：深色；自己金的、对手红的、冻结的冰蓝；整行能点（pressed）

@@ -177,7 +177,12 @@ class Outcome:
 var config: RunConfig
 ## 回合，从 1 起（0 是还没开局）
 var turn := 0
-var gold := 0
+var gold := 0:
+	set(value):
+		var more := value - gold
+		gold = value
+		if more > 0 and on_gold.is_valid():
+			on_gold.call(more)
 var xp := 0
 var level := 1
 ## 下面三项由天赋现算（TalentEngine.rebuild），不存档：
@@ -231,6 +236,8 @@ var talent_order: Array = []
 var rng := RandomNumberGenerator.new()
 ## 玩家的操作做成之后调用一次：on_op.call(操作名, 参数, 发生了什么)，操作名是方法名，参数照调用时的原样。不存档
 var on_op := Callable()
+## 金币每变多一次调用一次：on_gold.call(多了多少)，不管从哪来的（卖牌的也调）。多人累计总金币用。不存档
+var on_gold := Callable()
 
 
 ## seat、shared_pool 只有多人给：第几个座位（玩家、天赋池的随机数带上它，几个座位抽的才不一样）、全桌共用的牌库；

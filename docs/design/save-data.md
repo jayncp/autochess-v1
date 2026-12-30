@@ -195,7 +195,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
     "pool": {"counts": {"tiger": 12, ...}, "removed": {}, "seed": "...", "state": "..."},
     "people": [{"who": "a1b2", "name": "阿明", "avatar": "tiger"}, {"who": "", "name": "星尘", "avatar": "star_mage"}, ...],
     "seats": [{"alive": true, "life": 88, "life_since": [5, 41.25], "streak": -2, "rank": 0, "out_turn": 0,
-      "results": [{"turn": 1, "foe": 3, "mirror": false, "result": "win"}, ...], "lineup": [["tiger", "lionheart", [], []], ...],
+      "results": [{"turn": 1, "foe": 3, "mirror": false, "result": "win"}, ...], "earned": 96, "lineup": [["tiger", "lionheart", [], []], ...],
       "state": {...}}, ...],
     "history": [{"pairs": [[0, 3], [1, 7], ...], "mirror": []}, ...],
     "rng": {"seed": "...", "state": "..."}
@@ -211,7 +211,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `run.talent_order` | 这一局抽到的几次天赋的品质 |
 | `run.pool` | 共用的牌库，只写这一份；读回来所有座位指着同一个 |
 | `run.people` | 每个座位是谁：`who` 真人的编号（人机是空的）、`name`、`avatar`（一张卡的 id）；人机代打的另有 `was`：原来的真人 `{who, name, avatar}`，他回来就还给他（以前的存档没有，当作一开始就是人机） |
-| `run.seats` | 每个座位：`alive` 活着没有，`life` 生命（出局的可以是负数），`life_since` 什么时候变成这个数的 `[回合, 战斗阶段的第几秒]`（玩家列表的排序、名次用），`streak` 连胜（正）、连败（负），`rank`、`out_turn` 名次和第几回合出局（还没定是 0），`results` 打过的每一回合 `{turn, foe（对手的座位）, mirror（打的是不是他的镜像）, result}`（以前的存档没有，当作空的），`lineup` 最近一场的阵容，`state` 是 `RunStateCodec` 的那一份（字段同 `run.player`，没有 `pool`） |
+| `run.seats` | 每个座位：`alive` 活着没有，`life` 生命（出局的可以是负数），`life_since` 什么时候变成这个数的 `[回合, 战斗阶段的第几秒]`（玩家列表的排序、名次用），`streak` 连胜（正）、连败（负），`rank`、`out_turn` 名次和第几回合出局（还没定是 0），`results` 打过的每一回合 `{turn, foe（对手的座位）, mirror（打的是不是他的镜像）, result}`（以前的存档没有，当作空的），`earned` 这一局一共拿到的金币，只有卖牌拿回来的不算（以前的存档没有，从 0 起），`lineup` 最近一场的阵容，`state` 是 `RunStateCodec` 的那一份（字段同 `run.player`，没有 `pool`） |
 | `run.history` | 每回合的配对：`pairs` 哪两个座位打、`mirror` `[打镜像的, 被抄的]`（没有是 `[]`）；最后一项是这一回合的 |
 | `run.rng` | 配对、分拍卖剩下的牌、到点替人选用的随机数 |
 
@@ -357,9 +357,10 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 ```json
 {
   "header": {
-    "format": 1, "mode": "versus", "game_version": "0.4.0", "battle_version": 15, "state_version": 8, "fingerprint": "e6a5764eeb7e90ea", "protocol": 4,
+    "format": 1, "mode": "versus", "game_version": "0.4.0", "battle_version": 15, "state_version": 8, "fingerprint": "e6a5764eeb7e90ea", "protocol": 5,
     "platform": "pc", "seed": "123", "players": 8, "people": 2, "started": "2026-12-30T21:02:11", "ended": "2026-12-30T21:35:40", "end": "over", "turn": 19, "mine": [0],
-    "seats": [{"who": "p1", "name": "小满", "avatar": "star_mage", "life": -4, "rank": 3, "out_turn": 17, "lineup": [{"card": "tiger", "equip": "", "tags": [], "equip_tags": []}]}, {"...": "..."}]
+    "seats": [{"who": "p1", "name": "小满", "avatar": "star_mage", "life": -4, "rank": 3, "out_turn": 17, "level": 6, "talents": ["t053", "t046", "t112"],
+      "earned": 246, "value": 52, "tally": {"win": 9, "loss": 7, "draw": 1}, "lineup": [{"card": "tiger", "equip": "", "tags": [], "equip_tags": []}]}, {"...": "..."}]
   },
   "rounds": [
     {
@@ -386,7 +387,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `players`、`people` | 几人场、一共几个真人坐过（中途接管的也算） |
 | `end`、`turn` | `over`、`abandon`，正在打的是 `""`；打到第几回合 |
 | `mine` | 哪几个座位是房主自己的（出局后又接管了别的座位的有两个，一直在观战是 `[]`） |
-| `seats` | 每个座位最后是谁（人机代打时 `was` 是原来的人）、生命、名次（没定是 0）、第几回合出局、最后的阵容 |
+| `seats` | 每个座位最后是谁（人机代打时 `was` 是原来的人）、生命、名次（没定是 0）、第几回合出局、`level` 等级、`talents` 天赋、`earned` 一共拿到的金币（同 `versus.json`）、`value` 最后的阵容值多少金币（原价，觉醒的按三张）、`tally` 几胜几负几平（镜像的一场只算打镜像的那一方）、最后的阵容；出局的是出局时的，没打完的是当时的 |
 
 | 回合 | 说明 |
 |---|---|

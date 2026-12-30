@@ -54,6 +54,12 @@ static func check_record(path: String) -> Array:
 	return [true, "对局记录：%.0f KB，重演 %d 个回合、%d 场战斗都对上了（%.1f 秒）" % [size, result.rounds, result.fights, (Time.get_ticks_msec() - started) / 1000.0]]
 
 
+## 名次表上的几样写成一句：等级、天赋几条、总金币、阵容总价值、战绩（info 同 VersusView 的 seats、记录的文件头）
+static func final_line(info: Dictionary) -> String:
+	return "%d 级  天赋 %s  总金币 %d  阵容值 %d  %d 胜 %d 负 %d 平" % [info.level, "、".join(info.talents) if info.talents else "—", info.earned, info.value,
+		info.tally.win, info.tally.loss, info.tally.draw]
+
+
 ## 重演（VersusRecord.replay）哪里对不上
 static func replay_problem(record: Dictionary, result: Dictionary) -> String:
 	var who := "，%d 号座位（%s）" % [result.seat + 1, record.header.seats[result.seat].name] if result.seat >= 0 else ""

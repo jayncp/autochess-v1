@@ -64,6 +64,7 @@ func _initialize() -> void:
 	for seat in run.standings():
 		print("第 %d 名  %s  生命 %d%s  赢 %s  %s" % [seat.rank, seat.name, seat.life, "，第 %d 回合出局" % seat.out_turn if seat.out_turn else "",
 			"%d 连胜" % seat.streak if seat.streak > 0 else "—", LineupCode.write(seat.lineup)])
+		print("        %s" % Versus.final_line(record.data.header.seats[seat.index]))
 	if copy:
 		var same: bool = differs == 0 and copy.standings().map(func(s): return [s.index, s.rank, s.life]) == run.standings().map(func(s): return [s.index, s.rank, s.life])
 		print("中途存读：%s" % ("接着打的逐回合和不存读的一样，名次一样" if same else "不一样！"))

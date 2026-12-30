@@ -89,6 +89,8 @@ class Seat:
 	var streak := 0
 	## 打过的每一回合 {turn, foe: 对手的座位, mirror: 打的是不是他的镜像, result}（结算时记；这一局的概况用）
 	var results := []
+	## 这一局从各处拿到的金币的总数，只有卖牌拿回来的不算（_wire、_player_op）
+	var earned := 0
 	## 名次，还没定是 0
 	var rank := 0
 	var out_turn := 0
@@ -100,6 +102,13 @@ class Seat:
 	var bot: RunBot
 	var bot_at := INF
 	var pace := RandomNumberGenerator.new()
+
+	## 到现在几胜、几负、几平（被抄的那一场本来就不在 results 里）
+	func tally() -> Dictionary:
+		var count := {"win": 0, "loss": 0, "draw": 0}
+		for entry in results:
+			count[entry.result] += 1
+		return count
 
 	func is_bot() -> bool:
 		return who == ""
@@ -165,6 +174,7 @@ func _init(run_config: RunConfig, battle_seconds: Callable, people: Array = []) 
 		seat.index = i
 		seat.life = rules.life
 		seat.state = _wire(RunState.new(config, i, pool), i)
+		seat.earned = seat.state.gold
 		seat.state.max_life = rules.life
 		seat.state.life = rules.life
 		seats.append(seat)
@@ -244,6 +254,16 @@ func streak_gold(streak: int) -> int:
 ## 第 t 回合没赢扣几点生命：输了另加对方活下来的 enemies 个，平局不加
 func damage(t: int, enemies := 0) -> int:
 	return t * int(rules.damage.turn) + int(rules.damage.base) + enemies * int(rules.damage.unit)
+
+
+## 一套阵容（BattleSim 的格式）值多少金币：角色和装备的原价（星级）加起来，觉醒的按三张原卡
+static func lineup_value(lineup: Array) -> int:
+	var total := 0
+	for unit in lineup:
+		for id in unit.slice(0, 2):
+			if id != "":
+				total += CardDB.card(id).star * (RunState.AWAKENED_COPIES if CardDB.is_awakened(id) else 1)
+	return total
 
 
 ## 名次表：按名次，还没定的（没打完）在前面，按生命
@@ -780,7 +800,7 @@ func to_dict() -> Dictionary:
 		"pool": pool.to_dict(),
 		"people": _people(),
 		"seats": seats.map(func(s): return {"alive": s.alive, "life": s.life, "life_since": s.life_since.duplicate(), "streak": s.streak,
-			"rank": s.rank, "out_turn": s.out_turn, "results": s.results.duplicate(true), "lineup": s.lineup.duplicate(true), "state": RunStateCodec.to_dict(s.state, false)}),
+			"rank": s.rank, "out_turn": s.out_turn, "results": s.results.duplicate(true), "earned": s.earned, "lineup": s.lineup.duplicate(true), "state": RunStateCodec.to_dict(s.state, false)}),
 		"history": history.duplicate(true),
 		"rng": JsonIO.save_rng(rng),
 	}
@@ -804,6 +824,7 @@ static func from_dict(data: Dictionary, battle_seconds: Callable) -> VersusRun:
 		seat.rank = saved.rank
 		seat.out_turn = saved.out_turn
 		seat.results = saved.get("results", [])  # 以前存的没有
+		seat.earned = saved.get("earned", 0)  # 同上
 		seat.lineup = saved.lineup
 		seat.state = run._wire(RunStateCodec.from_dict(data.seats[i].state, run_config, i, run.pool), i)
 	run.history = JsonIO.ints(data.history)
@@ -827,11 +848,20 @@ static func unknown(data: Dictionary) -> Array:
 
 func _wire(state: RunState, i: int) -> RunState:
 	state.on_op = _player_op.bind(i)
+	state.on_gold = _earn.bind(i)
 	return state
+
+
+## 座位的金币变多了（从哪来的都算，卖牌的在 _player_op 里扣掉）
+func _earn(more: int, i: int) -> void:
+	seats[i].earned += more
 
 
 ## 座位的 RunState 做成了一个操作：退出准备（最后几秒里不变），告诉 on_op
 func _player_op(op: String, args: Array, events: Array, i: int) -> void:
+	for e in events:
+		if e.type == "sell":  # 卖牌拿回来的不算总金币
+			seats[i].earned -= e.price
 	if frozen.is_empty():
 		seats[i].ready = false
 	if _auto:

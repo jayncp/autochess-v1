@@ -5,6 +5,9 @@ extends Control
 
 const PLATE := Color(0.016, 0.024, 0.063, 0.86)
 const HOT := Color("ff6a55")
+## 变红时的边、外面的光
+const HOT_LINE := Color("ff8a7a")
+const HOT_GLOW := Color(1, 0.27, 0.2, 0.45)
 
 var left := 0.0
 var total := 1.0
@@ -39,10 +42,10 @@ func _draw() -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = PLATE
 	box.set_corner_radius_all(10)
-	box.border_color = Color("ff8a7a") if hot else Color(UiStyle.GOLD, 0.45)
+	box.border_color = HOT_LINE if hot else Color(UiStyle.GOLD, 0.45)
 	box.set_border_width_all(2)
 	if hot:
-		box.shadow_color = Color(1, 0.27, 0.2, 0.45)
+		box.shadow_color = HOT_GLOW
 		box.shadow_size = 12
 	draw_style_box(box, Rect2(Vector2.ZERO, size))
 	var bar := Rect2(14, size.y - 20, size.x - 28, 11)
@@ -56,7 +59,7 @@ func _draw() -> void:
 	draw_string_outline(UiStyle.SANS_BOLD, Vector2(x, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color.BLACK)
 	draw_string(UiStyle.SANS_BOLD, Vector2(x, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, HOT if hot else Color.WHITE)
 	draw_string(UiStyle.SANS_BOLD, Vector2(x + width + 2, baseline), "s", HORIZONTAL_ALIGNMENT_LEFT, -1, small, Color(1, 1, 1, 0.75))
-	_bar(bar, Color(0, 0, 0, 0.75), Color("ff8a7a") if hot else Color(UiStyle.GOLD, 0.5))
+	_bar(bar, Color(0, 0, 0, 0.75), HOT_LINE if hot else Color(UiStyle.GOLD, 0.5))
 	var fill := bar.grow(-1.5)
 	fill.size.x *= clampf(left / total, 0, 1)
 	if fill.size.x >= 1:
@@ -74,7 +77,7 @@ func _draw_wide() -> void:
 	draw_string_outline(UiStyle.SANS_BOLD, Vector2(x, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 8, Color.BLACK)
 	draw_string(UiStyle.SANS_BOLD, Vector2(x, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, HOT if hot else Color.WHITE)
 	draw_string(UiStyle.SANS_BOLD, Vector2(x + width + 2, baseline), "s", HORIZONTAL_ALIGNMENT_LEFT, -1, small, Color(1, 1, 1, 0.75))
-	_bar(bar, Color(0, 0, 0, 0.7), Color("ff8a7a") if hot else Color(UiStyle.GOLD, 0.5))
+	_bar(bar, Color(0, 0, 0, 0.7), HOT_LINE if hot else Color(UiStyle.GOLD, 0.5))
 	var fill := bar.grow(-1.5)
 	fill.size.x *= clampf(left / total, 0, 1)
 	if fill.size.x >= 1:
