@@ -6,7 +6,9 @@ extends SceneTree
 ## - 整局：打到出名次，打印每回合的概要；
 ## - 掉线：第 KILL_CLIENT 回合杀掉一个客户端再起来，要回到原来的座位；第 KILL_HOST 回合杀掉房主再重开，客户端要自己连回来，接着打到第 STOP_AT 回合。
 ## 两局的对局记录都读回来重演核对（掉线的那一局接过房主重开，拿停下时的 current.json）。
-## 核对：每回合开战后各端手里的状态（VersusClient.view）和房主给他的 view_for 的校验值，整局的最后再逐项比一次，预演都对得上。
+## 核对：每回合开战后各端手里的、房主确认过的状态和房主给他的 view_for 一样（全部项，配对和战斗的阵容都在里面），整局的最后再逐项比一次，预演都对得上。
+## 页面上看的（VersusClient.view）另有自己先做了、还没等到回复的几步：开战前最后一刻点的，到房主那里已经开战了，回一个 late 再改回来，
+## 这之间自己的那份 state 本来就和房主的不一样。所以这几步都回了之后再比一次 state（settled），那时一定要一样。
 ## 每个进程用自己的设置和存档目录（user://lan_<进程号>/ 下面），不碰玩家的，跑完删掉。钟比真的快 SPEED 倍（心跳、掉线的判定跟着快）。
 ## 子进程的用法（自己起的）：… -- host 目录 真人数 人数 种子 第一个端口 重开 | client 目录 第几个 端口（0 是从广播里找）
 
@@ -37,6 +39,8 @@ var session: VersusSession
 var hand: Versus.Hand
 var finder: VersusFinder
 var checks := {}
+## 客户端的：第几回合 → 先做的几步都回了之后，自己的 state 的校验值；房主的：第几回合 → 每个人的
+var settled := {}
 var asked := false
 var printed := 0
 var last_ticks := 0
@@ -168,6 +172,15 @@ func _compare(game: String, who: String, at_least: int) -> void:
 	var wrong := turns.filter(func(t): return theirs.checks[t].get(mine.who) != mine.checks[t])
 	if wrong or turns.size() < at_least:
 		_fail("%s：%s 每回合开战后的状态和房主的比了 %d 回合（应至少 %d），不一样的 %s" % [game, who, turns.size(), at_least, wrong])
+	for turn in wrong:
+		var host := _status(game, "host", "turn_%d" % turn)
+		var own := _status(game, who, "turn_%d" % turn)
+		if host and own:
+			print("    第 %d 回合：房主在战斗第 %.1f 秒记的，%s 在第 %.1f 秒；[哪一项, %s 的] %s" % [turn, host.at, who, own.at, who,
+				str(VersusWire.diff(host.views.get(mine.who, {}), own.views[mine.who])).left(600)])
+	var off: Array = mine.settled.keys().filter(func(t): return theirs.settled.has(t) and theirs.settled[t].get(mine.who) != mine.settled[t])
+	if off or mine.settled.size() < at_least:
+		_fail("%s：%s 先做的几步都回了之后，自己的状态比了 %d 回合（应至少 %d），和房主不一样的 %s" % [game, who, mine.settled.size(), at_least, off])
 	if mine.mismatches:
 		_fail("%s：%s 的预演有 %d 次对不上" % [game, who, mine.mismatches])
 
@@ -434,14 +447,25 @@ func _title(game: String) -> String:
 ## 开战之后记一次校验值：客户端记自己手里的，房主记该给每个人的
 func _check_turn() -> void:
 	var view := session.client.view()
+	if role == "client" and checks.has(view.get("turn")) and view.phase == VersusRun.BATTLE and not settled.has(view.turn) and not session.client.waiting():
+		settled[view.turn] = VersusWire.check(view.state)
 	if view.is_empty() or view.phase != VersusRun.BATTLE or checks.has(view.turn) or view.elapsed < CHECK_AT:
 		return
 	if role == "client":
-		checks[view.turn] = VersusWire.check(_still(view))
+		if view.fights.any(func(f): return f.ends <= view.elapsed):
+			return  # 断了又回来得晚：已经有一场结束、扣过生命了，和房主记的（一场都没完）不是同一刻
+		var mine := _still(session.client._base)
+		checks[view.turn] = VersusWire.check(mine)
+		_save("turn_%d" % view.turn, {"at": view.elapsed, "views": {session.client.who: mine}})
 		return
 	checks[view.turn] = {}
+	settled[view.turn] = {}
+	var views := {}
 	for person in session.host._people:
-		checks[view.turn][person.who] = VersusWire.check(_still(session.host.run.view_for(person.who, person.watching)))
+		views[person.who] = _still(session.host.run.view_for(person.who, person.watching))
+		checks[view.turn][person.who] = VersusWire.check(views[person.who])
+		settled[view.turn][person.who] = VersusWire.check(views[person.who].state)
+	_save("turn_%d" % view.turn, {"at": view.elapsed, "views": views})
 
 
 ## 不比时间
@@ -465,7 +489,7 @@ func _write() -> void:
 	var client := session.client
 	var view := client.view()
 	var status := {"inside": client.inside, "lost": session.lost, "failed": session.failed, "who": client.who, "stage": client.room.get("stage", ""),
-		"turn": view.get("turn", 0), "phase": view.get("phase", ""), "me": view.get("me", -1), "mismatches": client.mismatches, "checks": checks,
+		"turn": view.get("turn", 0), "phase": view.get("phase", ""), "me": view.get("me", -1), "mismatches": client.mismatches, "checks": checks, "settled": settled,
 		"found": found_by, "final": false}
 	if role == "host":
 		status.merge(_host_status())
