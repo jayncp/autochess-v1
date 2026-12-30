@@ -5,7 +5,7 @@ extends Control
 ## 切人数、改密码、开始。空位上有"坐下"，点整条也行：观战的人坐下，坐着的人换过去（准备取消）。
 ## 继续上次的房间（RESUME）也是这一页：座位按存档列着，没回来的灰着、房主可以换成人机，出局的写第几名；不能换座位、切人数，"开始"写"继续"。
 ## 都从 client.room 画（show_room），变了才重画；能不能做由房主那边查，这里只管按钮灰不灰。
-## 面板下面是房主的地址（自己是房主时）：收不到广播的人照着手动填。
+## 面板下面是房主的地址（自己是房主时）：收不到广播的人照着手动填。线上的房间（样稿 online_room）是房间码和"复制加入信息"，谁都有。
 
 signal leave_room
 
@@ -21,6 +21,8 @@ var client: VersusClient
 var hosting := false
 ## 房主的：别的设备填哪些地址能连进来（VersusSession.addresses），换了网会变
 var addresses := Callable()
+## 线上的房间的 {address, port, room}（VersusSession.room_invite），回不去了是 {}；局域网的不给
+var invite := Callable()
 var start_button: UiButton
 ## 每个座位的一条
 var bars: Array = []
@@ -64,7 +66,7 @@ func _ready() -> void:
 	_foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	_foot.add_theme_constant_override("separation", 12)
 	add_child(_foot)
-	if addresses.is_valid():
+	if addresses.is_valid() or invite.is_valid():
 		var look := Timer.new()
 		look.wait_time = 1.0
 		look.autostart = true
@@ -93,7 +95,8 @@ func my_seat() -> int:
 func show_room() -> void:
 	var room := client.room
 	var mine: Array = addresses.call() if addresses.is_valid() else []
-	var key := var_to_str([room, mine])
+	var online: Dictionary = invite.call() if invite.is_valid() else {}
+	var key := var_to_str([room, mine, online])
 	if key == _key or room.is_empty() or not room.stage in [VersusHost.PREP, VersusHost.RESUME]:
 		return
 	_key = key
@@ -122,8 +125,15 @@ func show_room() -> void:
 	var under := _plate.position.y + height
 	_foot.position = Vector2(_plate.position.x, under)
 	_foot.size = Vector2(width, size.y - safe.bottom - under)
-	if addresses.is_valid():
+	if invite.is_valid():
+		_build_invite(online)
+	elif addresses.is_valid():
 		_build_foot(mine)
+	if hosting and global_var.touch and _foot.get_child_count():
+		var tip := UiLabel.make("ui.versus.keep_open", UiStyle.SANS_MEDIUM, 24, Color("ffb070"))
+		tip.name = "KeepOpen"
+		tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_foot.add_child(tip)
 
 
 func _owner_name() -> String:
@@ -392,11 +402,36 @@ func _build_foot(mine: Array) -> void:
 		chip.get_child(0).add_child(label)
 		line.add_child(chip)
 	_foot.add_child(line)
-	if global_var.touch:
-		var tip := UiLabel.make("ui.versus.keep_open", UiStyle.SANS_MEDIUM, 24, Color("ffb070"))
-		tip.name = "KeepOpen"
-		tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_foot.add_child(tip)
+
+
+## 线上的：房间码、"复制加入信息"
+func _build_invite(online: Dictionary) -> void:
+	var line := VersusLook.row(16)
+	line.name = "Invite"
+	line.alignment = BoxContainer.ALIGNMENT_CENTER
+	_foot.add_child(line)
+	if online.is_empty():
+		line.add_child(UiLabel.make("ui.versus.room_gone", UiStyle.SANS_MEDIUM, 24, Color("ffb070")))
+		return
+	line.add_child(UiLabel.make("ui.versus.room_code", UiStyle.SANS_MEDIUM, 24, Color(1, 1, 1, 0.75)))
+	var chip := VersusLook.chip("", "", VersusLook.CHIP, 24, 56)
+	var code := UiLabel.make(online.room, VersusLook.code_font(5), 32, Color("ffe7a8"))
+	code.name = "Code"
+	code.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
+	chip.get_child(0).add_child(code)
+	line.add_child(chip)
+	var copy := UiButton.make("ui.versus.copy_invite", &"", Vector2(250, 56), 24)
+	copy.name = "Copy"
+	copy.touch_hit = true
+	copy.focus_mode = FOCUS_NONE
+	copy.size_flags_vertical = SIZE_SHRINK_CENTER
+	copy.icon = VersusLook.icon("copy")
+	copy.add_theme_constant_override("icon_max_width", 24)
+	copy.add_theme_constant_override("h_separation", 10)
+	copy.pressed.connect(func():
+		DisplayServer.clipboard_set(tr("ui.versus.invite") % VersusRelay.invite(online))
+		NetHint.note(self, tr("ui.versus.invite_copied"), copy.global_position.y + copy.size.y + 20))
+	line.add_child(copy)
 
 
 ## 观战的区域：带头像的小条，两列，放得下 6 个人；空着的是虚线的条

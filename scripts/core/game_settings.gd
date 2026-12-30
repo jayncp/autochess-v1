@@ -15,6 +15,9 @@ class_name GameSettings
 ## player_id、player_name、player_avatar：多人里自己是谁（docs/plans/multiplayer.md 2.9）：设备的编号（只发给房主，不显示、不能改）、名字、头像
 ## （角色卡的 id，或者自己有的皮肤的 id）。第一次进多人时由 ensure_player 补上，之前是空的；改了用 set_player。
 ## join_address：加入房间时上次手动填的地址，照玩家填的写法。
+## relay_*：线上服务（docs/plans/relay.md）：中转服务器的地址、端口，自己的体验码（明文存），体验码到期的时间（Unix 秒，每次握手记下，0 是还不知道）。
+## 设没设置、过没过期问 relay_state，连的时候用 relay_server。create_mode、join_mode：创建房间、加入房间上次选的是局域网（lan）还是线上（online）；
+## 继续上次的房间照 create_mode。
 
 ## 战斗速度：战斗中的速度按钮按这个顺序循环，设置里的默认速度也从这里选
 const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 5.0, 20.0]
@@ -23,6 +26,8 @@ const COLLAPSED_VIEWS: Array[String] = ["full", "foe", "cards"]
 
 ## 音乐、音效默认的音量
 const DEFAULT_VOLUMES := {"music": 60.0, "sfx": 80.0}
+
+const ROOM_MODES: Array[String] = ["lan", "online"]
 
 ## 名字最宽多少：一个汉字算 2，一个字母、数字算 1（6 个汉字）
 const NAME_WIDTH := 12
@@ -42,6 +47,12 @@ static var player_id := ""
 static var player_name := ""
 static var player_avatar := ""
 static var join_address := ""
+static var relay_address := ""
+static var relay_port := VersusRelay.PORT
+static var relay_code := ""
+static var relay_expires := 0
+static var create_mode := "lan"
+static var join_mode := "lan"
 
 
 ## 这个包有没有开发者选项：编辑器里运行（含测试、截图），或者导出的开发版（特性标签 dev）
@@ -63,6 +74,12 @@ static func load() -> void:
 	player_name = ""
 	player_avatar = ""
 	join_address = ""
+	relay_address = ""
+	relay_port = VersusRelay.PORT
+	relay_code = ""
+	relay_expires = 0
+	create_mode = "lan"
+	join_mode = "lan"
 	var file := ConfigFile.new()
 	if file.load(path) != OK:
 		return
@@ -106,6 +123,23 @@ static func load() -> void:
 	var saved_address = file.get_value("player", "join_address", join_address)
 	if saved_address is String:
 		join_address = saved_address
+	var saved_relay = file.get_value("online", "address", relay_address)
+	var saved_port = file.get_value("online", "port", relay_port)
+	if saved_relay is String and saved_port is int and VersusLan.parse(VersusLan.join(saved_relay, saved_port)):
+		relay_address = saved_relay
+		relay_port = saved_port
+	var saved_code = file.get_value("online", "code", relay_code)
+	if saved_code is String:
+		relay_code = VersusRelay.code_of(saved_code)
+	var saved_expires = file.get_value("online", "expires", relay_expires)
+	if saved_expires is int and saved_expires >= 0:
+		relay_expires = saved_expires
+	var saved_create = file.get_value("online", "create_mode", create_mode)
+	if saved_create is String and saved_create in ROOM_MODES:
+		create_mode = saved_create
+	var saved_join = file.get_value("online", "join_mode", join_mode)
+	if saved_join is String and saved_join in ROOM_MODES:
+		join_mode = saved_join
 
 
 static func save() -> void:
@@ -124,8 +158,60 @@ static func save() -> void:
 	file.set_value("player", "name", player_name)
 	file.set_value("player", "avatar", player_avatar)
 	file.set_value("player", "join_address", join_address)
+	file.set_value("online", "address", relay_address)
+	file.set_value("online", "port", relay_port)
+	file.set_value("online", "code", relay_code)
+	file.set_value("online", "expires", relay_expires)
+	file.set_value("online", "create_mode", create_mode)
+	file.set_value("online", "join_mode", join_mode)
 	if file.save(path) != OK:
 		push_warning("设置保存失败：%s" % path)
+
+
+# ---- 线上服务 ----
+
+## 连中转服务用的 {address, port, code}；没设置是 {}
+static func relay_server() -> Dictionary:
+	if relay_address == "" or relay_code == "":
+		return {}
+	return {"address": relay_address, "port": relay_port, "code": relay_code}
+
+
+## none 没设置、ok 能用（没试过的也算）、expired 过期了
+static func relay_state() -> String:
+	if relay_server().is_empty():
+		return "none"
+	return "expired" if relay_expires > 0 and relay_expires <= Time.get_unix_time_from_system() else "ok"
+
+
+## 体验码还有几天（不到一天算一天）；不知道是 0
+static func relay_days() -> int:
+	return maxi(ceili((relay_expires - Time.get_unix_time_from_system()) / 86400.0), 1) if relay_expires > 0 else 0
+
+
+static func set_relay(server: Dictionary, expires: int) -> void:
+	relay_address = server.address
+	relay_port = server.port
+	relay_code = server.code
+	relay_expires = expires
+	save()
+
+
+## 加入信息里的服务器和记着的不一样：换成它，体验码留着（在那边能不能用、哪天到期还不知道）
+static func move_relay(address: String, port: int) -> void:
+	if [address, port] != [relay_address, relay_port]:
+		set_relay({"address": address, "port": port, "code": relay_code}, 0)
+
+
+## 每次握手的答复：记着的那个服务器说了哪天到期、过期了就跟着改（部署的人可能延长了）
+static func heard_relay(server: Dictionary, error: String, expires := 0) -> void:
+	if error == "expired":
+		expires = mini(relay_expires if relay_expires > 0 else 1 << 40, int(Time.get_unix_time_from_system()))
+	elif error:
+		return
+	if expires != relay_expires and [relay_address, relay_port, relay_code] == [server.address, server.port, server.code]:
+		relay_expires = expires
+		save()
 
 
 # ---- 多人里自己是谁 ----

@@ -170,6 +170,29 @@ func _test_people() -> void:
 		Versus.step(alone)
 	_same(_ops(watched.data, "choose_talent").filter(func(e): return e.seat == 0).map(func(e): return e.get("auto", false)), [true], "到点替他选的标着自动")
 	_replays(RecordFiles.parse_any(JSON.stringify(watched.data)), "有人发呆的一局")
+	# 掉线让备战提前结束（等满 away 秒）、很快又回来（不提前）：重演不看时间，都对得上
+	var people := range(2).map(func(i): return {"who": "device-secret-%d" % i, "name": "玩家%d" % i, "avatar": "tiger"})
+	var shaky := VersusRun.new(RunConfig.for_versus(4, 6), Versus.fake_seconds, people)
+	watched = VersusRecord.begin(shaky, "device-secret-0", false)
+	shaky.begin()
+	var lengths := []
+	for away in [3.0, 60.0]:
+		while shaky.phase != VersusRun.BUILD:
+			Versus.step(shaky)
+		_same(shaky.act(0, "ready", [true]).reason, "", "准备")
+		shaky.leave(1)
+		var start := shaky.time
+		while shaky.phase == VersusRun.BUILD:
+			if not shaky.seats[1].online and shaky.time - start >= away:
+				shaky.rejoin(1)
+			shaky.advance(maxf(shaky._outside, 0.0) + 0.5)
+		lengths.append(shaky.fights.size() > 0 and shaky.deadline > 0 and shaky.phase_start - start < shaky.build_seconds(shaky.turn) - 1)
+		if not shaky.seats[1].online:
+			shaky.rejoin(1)
+	_same(lengths, [false, true], "很快回来的走满，没回来的提前开战")
+	while shaky.turn < 4:
+		Versus.step(shaky)
+	_replays(RecordFiles.parse_any(JSON.stringify(watched.data)), "有人掉线、提前开战的一局")
 
 
 ## 房主重开：备战中途、开战之后各停一次，换过人的代号对得上，接着同一份记，打完能重演

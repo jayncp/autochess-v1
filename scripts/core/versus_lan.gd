@@ -38,9 +38,9 @@ static func decode(bytes: PackedByteArray) -> Dictionary:
 	return info
 
 
-## 玩家填的房主的地址：IPv4、名字、IPv6（带端口时用方括号），后面可以有 ":端口"，没写是 VersusWsHost.PORT。中文输入法的冒号、句号也认。
+## 玩家填的房主的地址：IPv4、名字、IPv6（带端口时用方括号），后面可以有 ":端口"，没写是 port_else。中文输入法的冒号、句号也认。
 ## 解出来 {address, port}，看不懂是 {}
-static func parse(text: String) -> Dictionary:
+static func parse(text: String, port_else := VersusWsHost.PORT) -> Dictionary:
 	var plain := text.strip_edges().replace("：", ":").replace("。", ".").trim_prefix("ws://").trim_suffix("/")
 	var address := plain
 	var port := ""
@@ -49,14 +49,14 @@ static func parse(text: String) -> Dictionary:
 		if end < 0 or plain.length() > end + 1 and plain[end + 1] != ":":
 			return {}
 		address = plain.substr(1, end - 1)
-		port = plain.substr(end + 2) if plain.length() > end + 1 else str(VersusWsHost.PORT)
+		port = plain.substr(end + 2) if plain.length() > end + 1 else str(port_else)
 		if not ":" in address:
 			return {}
 	elif plain.count(":") == 1:
 		address = plain.get_slice(":", 0)
 		port = plain.get_slice(":", 1)
 	else:
-		port = str(VersusWsHost.PORT)
+		port = str(port_else)
 	if not port.is_valid_int() or int(port) < 1 or int(port) > 65535:
 		return {}
 	if ":" in address:

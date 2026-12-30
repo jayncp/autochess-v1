@@ -1,6 +1,7 @@
 {
   "build": {"seconds": [30, 40, 50, 60], "every": 5, "talent": 30},
   "freeze": 5,
+  "away": 10,
   "auction": {"seconds": 20, "extend": 3, "max": 40, "result": 3},
   "battle": {"result": 3},
   "speeds": [[0, 1], [30, 2], [60, 5]],

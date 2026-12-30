@@ -7,7 +7,7 @@ extends SceneTree
 ## shop 商店 shop_*（capture_shop.gd）；adventure 冒险的一局 adv_*、solo 单人模式的选择框 solo_*（capture_adventure.gd）；
 ## foe 备战页面收起商店后的对方一排 adv_foe_*（capture_adventure.gd）；
 ## events 特殊事件和额外的天赋（capture_events.gd）；records 对局记录和调试工具（capture_records.gd）；
-## versus_lobby、versus_build、versus_more、versus_auction、versus_battle、versus_records 多人的入口和房间、备战页、别的、拍卖、战斗和名次表、对局记录（capture_versus.gd，名字和样稿 mockups/versus/ 的截图对应）。
+## versus_lobby、versus_online、versus_build、versus_more、versus_auction、versus_battle、versus_records 多人的入口和房间、线上联机、备战页、别的、拍卖、战斗和名次表、对局记录（capture_versus.gd，名字和样稿 mockups/versus/ 的截图对应）。
 ## 设置、存档和对局记录用截图专用的临时目录（user://capture_<进程号>/），不读写玩家的存档
 
 const TestFiles := preload("res://tests/test_files.gd")
@@ -78,6 +78,7 @@ func _initialize() -> void:
 		["events", events.run],
 		["records", records.run],
 		["versus_lobby", versus.lobby],
+		["versus_online", versus.online],
 		["versus_build", versus.build],
 		["versus_more", versus.others],
 		["versus_auction", versus.auction],

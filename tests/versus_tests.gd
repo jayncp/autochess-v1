@@ -17,7 +17,7 @@ func _init() -> void:
 
 
 func run() -> Array[String]:
-	for test in [_test_data, _test_pairings, _test_pick, _test_seats, _test_phases, _test_steps_of_time, _test_freeze, _test_ready, _test_rest,
+	for test in [_test_data, _test_pairings, _test_pick, _test_seats, _test_phases, _test_steps_of_time, _test_freeze, _test_ready, _test_away, _test_rest,
 			_test_pace, _test_pace_ready, _test_pace_freeze, _test_pace_people, _test_owed, _test_settle, _test_streaks, _test_out, _test_ranks, _test_mirror, _test_results, _test_earned, _test_earned_sell, _test_value, _test_final_info, _test_countdown, _test_auction_bids, _test_auction_time, _test_auction_award,
 			_test_auction_draw, _test_auction_bots, _test_ops, _test_people, _test_pause_finish, _test_save, _test_view, _test_view_spectator, _test_full_games]:
 		_groups += 1
@@ -293,7 +293,10 @@ func _test_ready() -> void:
 	_pass(run, 3)
 	_same(run.deadline, 30.0, "还差一个人没准备")
 	run.leave(2)
-	_same([run.deadline, run.frozen.is_empty()], [8.0, false], "掉线的不算：都准备了，跳到最后 5 秒并冻结")
+	_pass(run, 9.9)
+	_same([run.deadline, run.frozen.is_empty()], [30.0, true], "刚掉线的算没准备：不跳")
+	_pass(run, 0.2)
+	_same([run.deadline, run.frozen.is_empty()], [18.0, false], "掉线满 10 秒就不等他了：都准备了，跳到最后 5 秒并冻结")
 	_same(run.act(0, "ready", [false]).reason, "frozen", "最后 5 秒准备不再变")
 	_same([run.act(0, "set_locked", [false]).reason, run.seats[0].ready], ["", true], "最后 5 秒还能操作，不退出准备")
 	_pass(run, 5)
@@ -314,6 +317,86 @@ func _test_ready() -> void:
 	_pass(run, 27)
 	run.act(0, "ready", [true])
 	_same(run.deadline, 30.0, "剩下不到 5 秒时不往后推")
+
+
+## 刚掉线的人算没准备（versus.json 的 away，10 秒）：回来了照他自己的准备算，过了还没回来就不等他
+func _test_away() -> void:
+	# 0–2 号是真人，别的人机都做完、准备了
+	var start := func() -> VersusRun:
+		var run := _game(3)
+		for seat in run.seats.slice(3):
+			seat.bot = null
+			seat.bot_at = INF
+			seat.ready = true
+		return run
+	var run: VersusRun = start.call()
+	run.act(0, "ready", [true])
+	run.act(1, "ready", [true])
+	run.leave(2)
+	_pass(run, 3)
+	run.rejoin(2)
+	_same([run.deadline, run.seats[2].ready], [30.0, false], "回来了还没准备：不跳")
+	_pass(run, 12)
+	_same([run.deadline, run.frozen.is_empty()], [30.0, true], "回来之后原来的 10 秒不再管用")
+	run.act(2, "ready", [true])
+	_same([run.deadline, run.frozen.is_empty()], [20.0, false], "他准备了：马上跳，不用再等")
+	# 房主的网络断一下：别人一起掉线
+	run = start.call()
+	run.act(0, "ready", [true])
+	run.leave(1)
+	run.leave(2)
+	_pass(run, 2)
+	run.rejoin(1)
+	_same([run.deadline, run.frozen.is_empty()], [30.0, true], "所有成员同时掉线：不跳")
+	run.act(1, "ready", [true])
+	_same(run.deadline, 30.0, "还有一个没回来：接着等他")
+	_pass(run, 8)
+	_same(run.deadline, 15.0, "他满 10 秒没回来：跳")
+	# 断了又断：从最后一次算
+	run = start.call()
+	run.act(0, "ready", [true])
+	run.act(1, "ready", [true])
+	run.leave(2)
+	_pass(run, 6)
+	run.rejoin(2)
+	run.leave(2)
+	_pass(run, 9)
+	_same(run.deadline, 30.0, "又断了一次：重新算 10 秒")
+	run.pause()
+	_pass(run, 60)
+	run.unpause()
+	_pass(run, 0.5)
+	_same(run.deadline, 30.0, "暂停的时候不算")
+	_pass(run, 0.6)
+	_same(run.deadline, 21.0, "够了：跳")
+	# 换成人机、有人接管，照新坐下的算；上一回合就掉线的不等
+	run = start.call()
+	run.act(0, "ready", [true])
+	run.act(1, "ready", [true])
+	run.leave(2)
+	run.take_over(2, "x", "新人", "tiger")
+	run.act(2, "ready", [true])
+	_same(run.deadline, 5.0, "别人接管、准备了：跳")
+	_pass(run, 5)
+	run.leave(2)
+	_goto(run, 2, VersusRun.BUILD)
+	_check(run.time - run.phase_start < 1 and run.seats[2].away_until < run.time, "战斗里掉线的，到下一个备战已经过了 10 秒")
+	run.act(0, "ready", [true])
+	for seat in run.seats.slice(3):
+		seat.bot = null
+		seat.bot_at = INF
+		seat.ready = true
+	run.act(1, "ready", [true])
+	_check(not run.frozen.is_empty(), "不等他")
+	# 隔多久喂一次钟都一样
+	for step in [0.3, 14.0]:
+		run = start.call()
+		run.act(0, "ready", [true])
+		run.act(1, "ready", [true])
+		run.leave(2)
+		while run._outside < 14:
+			_pass(run, minf(step, 14 - run._outside))
+		_same(run.deadline, 15.0, "每 %s 秒喂一次" % step)
 
 
 ## 到点的收尾：天赋（只在还有牌的位置里选）→ 它带出来的和原来就有的待选的牌 → 再有再选
@@ -390,10 +473,11 @@ func _test_pace_ready() -> void:
 	_pass(run, 24)
 	_check(run.frozen.is_empty() and run.seats.slice(1).all(func(s): return s.ready), "真人没准备就等着")
 	run.leave(0)
-	_check(not run.frozen.is_empty(), "真人掉线了、人机都准备了：跳")
+	_same([_pass(run, 0.9).size(), run.frozen.is_empty()], [0, true], "真人刚掉线：等着")
 	run = _game()
 	for i in 8:
 		run.leave(i)
+	_pass(run, 15)
 	_same([run.deadline, run.frozen.is_empty()], [30.0, true], "活着的全是掉线的真人：不跳，走满")
 
 

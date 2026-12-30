@@ -9,6 +9,8 @@ extends BuildPage
 ## - 能预演的马上有结果，同冒险一样演；
 ## - 要等房主的（返回 WAIT）记进 _waits，点的那个东西上面转一个圈（WaitMark），结果在 replied 里来了再接着做 then；
 ##   等着的时候别的操作先不收（busy）：格子里的牌可能就要换了，这时点的不一定是他想点的那张。准备、取消准备不改状态，不挡别的。
+##   刷新、买经验和格子无关，等着的时候点了排着（_queue），前一个到了接着做，做不做得了到时候再看。
+## - 刷新在路上时商店压暗，过 SHOP_DELAY 秒还没到才压（直连时一瞬间就到，不闪）。
 ##
 ## 重画：client 的信号（changed 一秒可能来十来次）只记下"变了"，到这一帧的 _process 里合起来画一次（_update）：
 ## 自己的状态对象换了（client.state 不是上次画的那个：被校正、换回合、别的座位的视角）才整页按状态重画，正拖着的牌先放开；
@@ -19,6 +21,9 @@ extends BuildPage
 const DING_FROM := 5
 ## 拍到的牌落进手牌多久
 const LAND_TIME := 0.6
+## 等房主的时候再点就排着的操作
+const QUEUED := ["refresh", "buy_level"]
+const SHOP_DELAY := 0.1
 
 var client: VersusClient
 ## 房间管理（只有房主有）打开它；空的是没有这一项
@@ -49,6 +54,12 @@ var _news: Array = []
 var _award: Array = []
 ## 在等房主的操作：第几个请求 -> {op, source, then, mark}
 var _waits := {}
+## 排着的操作：[操作, 参数, 对着什么, then]
+var _queue: Array = []
+## 正在做的是哪个操作（_finish_act 记进 _waits）
+var _op := ""
+## 等新的商店等了多久
+var _shop_wait := 0.0
 ## 正在播选中天赋的动画：这时不关那一层
 var _choosing := false
 var _last_second := -1
@@ -69,6 +80,10 @@ func _get_state() -> RunState:
 
 func readonly() -> bool:
 	return view.get("me", -1) < 0
+
+
+func _can_play() -> bool:
+	return view.phase == VersusRun.BUILD and not view.paused and not readonly()
 
 
 func busy() -> bool:
@@ -186,7 +201,35 @@ func set_dragging(on: bool) -> void:
 
 # ---------- 操作 ----------
 
+func act(op: String, args := [], source: CanvasItem = null, then := Callable()) -> RunState.Outcome:
+	if op in QUEUED and not _waits.is_empty() and busy() and _can_play():
+		_queue.append([op, args, source, then])
+		return RunState.Outcome.new(VersusClient.WAIT)
+	return super(op, args, source, then)
+
+
+## 前一个到了：接着做排着的，直到又有一个要等房主；这时已经不能动手了（到点了、暂停了）就都不做了
+func _run_queue() -> void:
+	while _queue and not busy():
+		var next: Array = _queue.pop_front()
+		act(next[0], next[1], next[2] if is_instance_valid(next[2]) else null, next[3])
+	if not _can_play():
+		_queue.clear()
+
+
+## 刷新在路上：过一小段还没到就压暗商店。排着的接着刷新时一直暗着，不来回闪
+func _wait_shop(delta: float) -> void:
+	if _waits.values().any(func(w): return w.op == "refresh"):
+		_shop_wait += delta
+	elif _shop_wait > 0:
+		_shop_wait = 0.0
+		shop_frame.set_waiting(false)
+	if _shop_wait >= SHOP_DELAY:
+		shop_frame.set_waiting(true)
+
+
 func _perform(op: String, args: Array) -> RunState.Outcome:
+	_op = op
 	if readonly():
 		return RunState.Outcome.new("out")
 	if busy():
@@ -220,7 +263,7 @@ func _on_claim() -> void:
 
 func _finish_act(out: RunState.Outcome, source: CanvasItem, then: Callable) -> void:
 	if out.reason == VersusClient.WAIT:
-		_wait_for(client.last_seq, "", source, then)
+		_wait_for(client.last_seq, _op, source, then)
 	else:
 		super(out, source, then)
 
@@ -238,12 +281,16 @@ func _on_replied(seq: int, _op: String, reason: String, events: Array) -> void:
 	if is_instance_valid(wait.mark):
 		wait.mark.queue_free()
 	if reason == VersusClient.LOST:
+		_queue.clear()
+		_wait_shop(0.0)
 		_stale = true
 		return
 	# 状态已经是做完之后的了：先接上画的是哪个，别处读的 view 也换成新的
 	view = client.view()
 	_drawn = client.state
 	super._finish_act(RunState.Outcome.new(reason, events), wait.source if is_instance_valid(wait.source) else null, wait.then)
+	_run_queue()
+	_wait_shop(0.0)
 
 
 ## 准备、取消准备；有天赋没选时是打开选天赋的层
@@ -276,9 +323,10 @@ func _on_noticed(notice: Dictionary) -> void:
 		_stale = true
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _stale:
 		_update()
+	_wait_shop(delta)
 	_tick()
 
 

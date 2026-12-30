@@ -92,9 +92,7 @@ func _open_solo() -> SoloSelect:
 ## 多人的入口（盖在主菜单上）：创建房间、加入房间（连上了才交过来）、继续上次的房间、对局记录
 func _open_multi() -> VersusLobby:
 	var box := VersusLobby.open(get_node("MenuScene"))
-	box.create_room.connect(func(players: int, password: String): start_versus(VersusSession.create(players, password)))
-	box.resume_room.connect(func(): start_versus(VersusSession.resume()))
-	box.join_room.connect(start_versus)
+	box.open_room.connect(start_versus)
 	box.open_records.connect(_show_versus_records)
 	return box
 

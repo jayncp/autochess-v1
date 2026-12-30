@@ -6,6 +6,10 @@ extends "res://tests/versus_page_harness.gd"
 ## - 房间管理的每个按钮、暂停；观战的视角；连接的提示；退出、被踢；继续上次的房间；
 ## - 一局从头打到尾（页面上由测试替房主点）；手机的安全区和点击范围；一次 changed 页面花多少毫秒（打印出来）。
 
+## - 线上联机的几页（走内存里的假中转 fake_relay.gd）。
+
+const FakeRelay := preload("res://tests/fake_relay.gd")
+
 
 func _init(test_runner) -> void:
 	super(test_runner, "[smoke-versus] ")
@@ -38,6 +42,7 @@ func run_all(manager_: Node) -> void:
 	await _check_out()
 	await _check_watch()
 	await _check_kicked()
+	await _check_online()
 	await _check_resume()
 	await _check_records()
 
@@ -371,14 +376,68 @@ func _check_waiting() -> void:
 	var gold := _state().gold
 	page.econ.refresh_pressed.emit()
 	_check(page.econ.refresh_button.has_node("WaitMark") and page.busy(), "等房主时刷新按钮上应转圈")
+	var dimmed := func() -> bool: return page.board.shop_cards.any(func(c): return c and c.modulate != Color.WHITE)
+	page._process(0.05)
+	_check(not dimmed.call(), "刚点的一小段不压暗")
+	page._process(0.1)
+	_check(page.board.shop_cards.all(func(c): return c == null or c.modulate == ShopOffer.DIM), "还没到：商店压暗")
 	page.board.tap_card(page.board.shop_cards[0])
 	_same([_hand().size(), _state().gold], [2, gold], "等着的时候不收别的操作")
 	_check(not page.board.can_pick(page.board.hand_node.player_hand[0]), "等着的时候牌拿不起来")
 	await _tick(1.0)
 	_check(not page.busy() and not page.econ.refresh_button.has_node("WaitMark"), "结果到了不再转圈")
+	_check(not dimmed.call(), "到了恢复")
 	_check(_state().gold < gold and _state().shop == _truth().shop and _state().shop != shop, "刷新的结果和房主一样")
 	await _check_nodes("刷新")
+	# 等着的时候再点刷新、买经验：排着，前一个到了接着做；买牌不排
+	_truth().gold = 100
+	session.host.resync()
+	await _tick(1.0)
+	var before := _truth().gold
+	var refreshes := []
+	var listening := session.host.run.on_op
+	session.host.run.on_op = func(seat, op, args, events, auto):
+		if seat == session.client.view().me:
+			refreshes.append(op)
+		listening.call(seat, op, args, events, auto)
+	page.econ.refresh_pressed.emit()
+	page.econ.refresh_pressed.emit()
+	page.econ.buy_level_pressed.emit()
+	page.board.tap_card(page.board.shop_cards[0])
+	_same([page._queue.size(), _hand().size()], [2, 2], "排着两个，买牌没有排")
+	await _tick(4.0)
+	_same(refreshes, ["refresh", "refresh", "buy_level"], "都做了，按先后")
+	_check(_state().gold < before and _state().gold == _truth().gold and _state().shop == _truth().shop and not page.busy() and not dimmed.call(), "做完和房主一样")
+	# 排着的那一步钱不够：不做
+	await _tick(0.1)
+	_truth().gold = _truth().refresh_cost()
+	session.host.resync()
+	await _tick(1.0)
+	refreshes.clear()
+	page.econ.refresh_pressed.emit()
+	page.econ.refresh_pressed.emit()
+	await _tick(2.0)
+	_same([refreshes, _state().gold, page._queue.size(), page.busy()], [["refresh"], 0, 0, false], "钱不够：第二次没做")
+	# 等着的时候暂停了：排着的不做了
+	_truth().gold = 20
+	session.host.resync()
+	await _tick(1.0)
+	refreshes.clear()
+	page.econ.refresh_pressed.emit()
+	page.econ.refresh_pressed.emit()
+	session.client.ask("pause")
+	await _tick(1.0)
+	_same([refreshes.count("refresh"), page._queue.size()], [1, 0], "暂停了：排着的丢掉")
+	session.client.ask("unpause")
+	await _tick(1.0)
+	session.host.run.on_op = listening
 	session.hub.delay = 0.0
+	# 很快就到的：一次都没有暗过
+	page.econ.refresh_pressed.emit()
+	page._process(0.03)
+	_check(page.busy() and not dimmed.call(), "一瞬间就到的不压暗")
+	await _tick(0.1)
+	_check(not page.busy() and not dimmed.call(), "到了")
 	await _tick(1.0)
 
 
@@ -1453,6 +1512,8 @@ func _check_kicked() -> void:
 	var layers := func() -> Array:
 		return [manager.find_children("Reconnecting*", "", false, false), manager.find_children("*", "Dialog", false, false)].map(func(list):
 			return list.filter(func(l): return not l.is_queued_for_deletion()).size())
+	var host := session.host
+	session.host = null  # 这几层是加入别人的房间时才有的
 	session.lost = true
 	session.lost_at = session.now
 	await _tick(0.2)
@@ -1470,6 +1531,7 @@ func _check_kicked() -> void:
 	session.lost = false
 	await _tick(0.2)
 	_same(layers.call(), [0, 0], "连上了收掉")
+	session.host = host
 	flow._on_left("room_closed")
 	await _frames(3)
 	var notices := manager.find_children("*", "Dialog", true, false)
@@ -1480,6 +1542,192 @@ func _check_kicked() -> void:
 	var toast := NetHint.toast(manager, "offline", "阿橘", 1, "掉线了")
 	_check(toast.get_global_rect().size.x > 200, "掉线的提示")
 	toast.free()
+
+
+## 线上（走假中转）：入口的按钮、线上服务的面板、创建房间、加入房间的线上标签、准备房间的房间码、房主断了的提示、回不去了
+func _check_online() -> void:
+	var relay := FakeRelay.new()
+	relay.install()
+	VersusSession.fake_look = func() -> Array: return ["192.168.1.9"]
+	var box: VersusLobby = manager._open_multi()
+	var note := func(): return tr(box._service.find_child("Note", true, false).text)
+	_same(note.call(), "未设置", "线上服务没设置")
+	# 创建房间：线上灰着
+	_click_tile(box.find_child("Create", true, false))
+	var create: CreateRoom = box.find_children("*", "CreateRoom", true, false)[0]
+	_check(create.mode.index() == 0 and create.mode.buttons[1].disabled and create.find_child("Unset", true, false) != null, "没设置时线上灰着、旁边一句")
+	create.free()
+	# 加入房间：去设置
+	_click_tile(box.find_child("Join", true, false))
+	var join: JoinRoom = box.find_children("*", "JoinRoom", true, false)[0]
+	join.listening = false
+	join.finder.stop()
+	_same([join._lan.visible, join._online.visible], [true, false], "第一次是局域网")
+	_press(join, "Online")
+	_same([join._lan.visible, join._online.visible, GameSettings.join_mode], [false, true, "online"], "换到线上，记住")
+	_check(join.find_child("RoomCode", true, false) == null, "没设置：没有房间码的框")
+	_press(join, "Service")
+	var service: OnlineService = join.find_children("*", "OnlineService", true, false)[0]
+	var says := func(): return tr(service._line.find_child("Text", true, false).text)
+	_check(service.ok.disabled and service.port.text == "46100" and says.call().contains("填好之后"), "空的面板")
+	service.address.text = "203.0.113.5"
+	service.address.text_changed.emit("")
+	service.paste_from = func(): return "没有码"
+	_press(service, "Paste")
+	_check(service.code.text == "" and service.find_child("NetNote", true, false) != null, "粘贴的里面没有体验码：提示一句")
+	service.paste_from = func(): return "给你：k7m2qd4x8wpp"
+	_press(service, "Paste")
+	_same([service.code.text, service.code.secret], ["K7M2-QD4X-8WPP", true], "粘贴体验码，遮着")
+	service.code.grab_focus()
+	_check(not service.code.secret, "点一下才显示")
+	service.code.release_focus()
+	_check(service.code.secret, "离开又遮上")
+	var submit := func():
+		_press(service, "Ok")
+		await _frames(3)
+	await submit.call()
+	_same([says.call(), GameSettings.relay_state()], ["体验码不对", "none"], "体验码不对：不记")
+	service.code.text = " k7m2 qd4x 8wpn"
+	service.code.text_changed.emit("")
+	relay.down = true
+	await submit.call()
+	_same([says.call(), GameSettings.relay_state()], ["连不上这个地址", "none"], "连不上：不记")
+	relay.down = false
+	var later: int = relay.codes.K7M2QD4X8WPN.expires
+	relay.codes.K7M2QD4X8WPN.expires = 5
+	await submit.call()
+	_same([says.call(), GameSettings.relay_state(), note.call()], ["体验码过期了", "expired", "未设置"], "过期了：记下，留在这一页")
+	relay.codes.K7M2QD4X8WPN.expires = later
+	await submit.call()
+	_check(not is_instance_valid(service), "能用：关掉")
+	_same([GameSettings.relay_server(), GameSettings.relay_days()], [FakeRelay.SERVER, 23], "记进设置")
+	_check(join.find_child("RoomCode", true, false) != null, "设置好了：房间码的框出来")
+	box.show_service()
+	_same(note.call(), "还有 23 天", "入口上写还有几天")
+	service = OnlineService.open(box)
+	var again: String = service._line.find_child("Text", true, false).text
+	_check(again.contains("能用") and again.contains("还有 23 天"), "再打开：哪天到期")
+	service.free()
+	# 粘贴加入信息
+	var tip := func(): return tr(join._tip.text)
+	join.paste_from = func(): return "你好"
+	_press(join, "Paste")
+	_check(join.online_ok.disabled and join.find_child("NetNote", true, false) != null, "没有加入信息：提示一句")
+	join.paste_from = func(): return "复制这一条：gb://198.51.100.7:5000/k7m2qd 快来"
+	_press(join, "Paste")
+	_same([join.code.text, join.online_ok.disabled, GameSettings.relay_address, GameSettings.relay_port, GameSettings.relay_code, join.find_child("Server", true, false).text],
+		["K7M2QD", false, "198.51.100.7", 5000, FakeRelay.OK_CODE, "198.51.100.7:5000"], "填好了，换成粘贴来的服务器")
+	GameSettings.set_relay(FakeRelay.SERVER, later)
+	_press(join, "OnlineOk")
+	_check(join.find_child("Reconnecting", true, false) != null, "正在连")
+	await _frames(4)
+	_same([tip.call(), join.session, join.code.text], ["没有这个房间", null, "K7M2QD"], "没有这个房间：写在上面，留在这一页")
+	for pair in [["no_host", "房主暂时断开"], ["busy", "试错太多"], ["code_full", "人满了"], ["full", "满了"], ["expired", "过期"], ["bad_code", "体验码不对"], ["bad_request", "版本"]]:
+		relay.answer_with = pair[0]
+		join.join_online()
+		await _frames(4)
+		_check(tip.call().contains(pair[1]), "%s：%s" % [pair[0], tip.call()])
+	relay.answer_with = ""
+	GameSettings.set_relay(FakeRelay.SERVER, later)
+	# 真的进一个有密码的
+	var far := VersusSession.create(8, "12", FakeRelay.SERVER)
+	manager.add_child(far)
+	await _frames(3)
+	var mine := GameSettings.player_id
+	GameSettings.player_id = "someone-else"
+	join.code.text = far.net.room
+	join._on_code("")
+	_press(join, "OnlineOk")
+	await _frames(8)
+	var ask := join.find_children("*", "PasswordDialog", true, false)
+	_same(ask.size(), 1, "要密码")
+	if ask:
+		ask[0].edit.text = "12"
+		ask[0].ok.disabled = false
+		ask[0].submit()
+	await _frames(8)
+	GameSettings.player_id = mine
+	_take(manager.get_node("VersusFlow"))
+	await _tick(0.3)
+	_check(_room() != null and not _room().hosting and _room().find_child("Copy", true, false) != null and _room().find_child("Code", true, false).text == far.net.room,
+		"成员的准备房间也有房间码和复制")
+	flow.ask_leave()
+	await _frames(3)
+	far.leave()
+	far.free()
+	_close_lobby()
+	# 自己创建一个线上的
+	box = manager._open_multi()
+	_click_tile(box.find_child("Create", true, false))
+	create = box.find_children("*", "CreateRoom", true, false)[0]
+	create.mode.buttons[1].button_pressed = true
+	relay.answer_with = "code_full"
+	_press(create, "Ok")
+	await _frames(4)
+	_check(_notice().contains("人满了") and is_instance_valid(create), "没建成：说一句，留在这一页")
+	await _answer(true)
+	relay.answer_with = ""
+	_press(create, "Ok")
+	await _frames(4)
+	guests = []
+	_take(manager.get_node("VersusFlow"))
+	await _tick(0.3)
+	_same([GameSettings.create_mode, _room() != null, session.net is VersusRelayHost, _room().find_child("Code", true, false).text],
+		["online", true, true, session.net.room], "线上的准备房间")
+	_press(_room(), "Copy")
+	_check(manager.find_child("NetNote", true, false) != null, "复制了，说一句")
+	# 房主断了：上方挂一条，不挡着；回来了收掉
+	var hints := func(): return manager.find_children("NetToast*", "", false, false).filter(func(t): return not t.is_queued_for_deletion()).size()
+	relay.down = true
+	relay.cut(session.net._socket._pipe)
+	await _tick(4.0)
+	_same([hints.call(), manager.find_children("Reconnecting*", "", false, false).size()], [1, 0], "房主断了：只挂一条")
+	relay.down = false
+	await _tick(2.0)
+	_same([hints.call(), session.lost], [0, false], "回来了收掉")
+	# 回不去了：接着打、退出
+	for stay in [true, false]:
+		relay.cut(session.net._socket._pipe)
+		relay.drop_rooms()
+		await _tick(1.0)
+		_check(_notice().contains("线上的房间没有了"), "回不去了问一次")
+		await _answer(stay)
+		if stay:
+			_room().show_room()  # 平时一秒看一次
+			_check(is_instance_valid(flow) and _room() != null and _room().find_child("Code", true, false) == null, "自己接着打")
+			session.leave()
+			session.queue_free()
+			flow.queue_free()
+			_take(manager.start_versus(VersusSession.create(8, "", GameSettings.relay_server())))
+			await _tick(0.5)
+	await _frames(3)
+	_check(manager.get_node_or_null("VersusFlow") == null and manager.find_children("*", "VersusLobby", true, false).size() == 1, "退出：回到入口")
+	_close_lobby()
+	# 继续上次的房间：照上次创建时选的，是一个新的房间码；连不上时问要不要用局域网
+	await _open_mockup()
+	session.host.run.snapshot = session.host.run.to_dict()
+	VersusSave.write(session.host.run.snapshot)
+	await _quit()
+	relay.down = true
+	box = manager._open_multi()
+	_click_tile(box.find_child("Resume", true, false))
+	await _frames(4)
+	_check(_notice().contains("连不上") and _notice().contains("局域网"), "连不上：问要不要用局域网")
+	await _answer(false)
+	relay.down = false
+	_click_tile(box.find_child("Resume", true, false))
+	await _frames(4)
+	guests = []
+	_take(manager.get_node("VersusFlow"))
+	await _tick(0.3)
+	_same([session.client.room.stage, session.net is VersusRelayHost, _room().find_child("Code", true, false).text], [VersusHost.RESUME, true, session.net.room], "继续上次的房间，线上的")
+	await _quit()
+	VersusSave.clear()
+	FakeRelay.remove()
+	VersusSession.fake_look = Callable()
+	GameSettings.create_mode = "lan"
+	GameSettings.join_mode = "lan"
+	GameSettings.set_relay({"address": "", "port": VersusRelay.PORT, "code": ""}, 0)
 
 
 func _check_resume() -> void:
