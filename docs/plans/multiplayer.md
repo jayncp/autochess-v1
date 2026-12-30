@@ -187,7 +187,7 @@
 | `welcome` | `no`（自己的公开的号） | 进来了 |
 | `refused` | `reason`（`version`、`password`、`full`、`invalid`）、`differs`：`[{what, host, client}]` | 进不来，之后断开 |
 | `room` | `room`：`{stage, password（有没有）, owner, seats, watchers, asks（等房主同意的申请）}` | 进来时，房间变了（整个发，不到 1.5 KB） |
-| `view` | `view`：整份的 `view_for`；一局结束时（`over`）每个座位另有名次表要的 `earned`（一共拿到的金币，卖牌的不算）、`value`（最后的阵容值多少金币）、`tally`（几胜几负几平），对局中不给 | 连上、重连、每回合开始 |
+| `view` | `view`：整份的 `view_for`；一局结束时（`over`）每个座位另有名次表要的 `earned`（一共拿到的金币，卖牌、取回存款的本金不算）、`value`（最后的阵容值多少金币）、`tally`（几胜几负几平），对局中不给 | 连上、重连、每回合开始 |
 | `changes` | `changes`：`[[路径, 新的值], …]`；时间的走法变了（换阶段、顺延、暂停）时带 `elapsed` | 有变化 |
 | `reply` | `seq`、`reason`（`""` 是做成了）；没预演的带 `events`（发生了什么）；加上 `changes`，或者整份的 `view`（校验对不上时另有 `wrong`，做不了、晚了） | 每个请求回一条 |
 | `notice` | `notice`：`{what, …}` | 见下 |

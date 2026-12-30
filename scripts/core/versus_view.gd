@@ -79,7 +79,7 @@ static func public_info(run: VersusRun, seat: VersusRun.Seat) -> Dictionary:
 	}
 
 
-## 名次表上算好的三样：earned 总金币（卖牌的不算），value 最后的阵容值多少金币（VersusRun.lineup_value），
+## 名次表上算好的三样：earned 总金币（卖牌、取回存款的本金不算），value 最后的阵容值多少金币（VersusRun.lineup_value），
 ## tally 几胜几负几平 {win, loss, draw}。对局记录的文件头也是这几样
 static func final_info(seat: VersusRun.Seat) -> Dictionary:
 	return {"earned": seat.earned, "value": VersusRun.lineup_value(seat.state.lineup() if seat.alive else seat.lineup), "tally": seat.tally()}

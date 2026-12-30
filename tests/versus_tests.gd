@@ -702,6 +702,15 @@ func _test_earned_sell() -> void:
 	_same(seat.earned, 4, "天赋给的")
 	seat.state.run_effects([{"do": "gold", "amount": -3}], "")
 	_same(seat.earned, 4, "拿走的不减")
+	# 存进天赋的翻倍取回（最多 40）：只算多出来的；取回的比存的少就一点不算
+	var bank: Array = seat.state.config.talents.t042.effects
+	for pair in [[15, 30, 15], [30, 40, 10], [50, 40, 0]]:
+		seat.state.gold = pair[0]
+		seat.earned = 0
+		var ctx := RunEffects.Context.new("talent", "t042", 1, {}, {"stored": 0})
+		RunEffects.run(seat.state, bank[0], ctx)
+		RunEffects.run(seat.state, bank[1], ctx)
+		_same([seat.state.gold, seat.earned], [pair[1], pair[2]], "存 %d" % pair[0])
 	seat.streak = 2
 	_pair(run, [[0, 1], [2, 3], [4, 5], [6, 7]])
 	_units(run, 0, 1)

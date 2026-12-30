@@ -89,7 +89,7 @@ class Seat:
 	var streak := 0
 	## 打过的每一回合 {turn, foe: 对手的座位, mirror: 打的是不是他的镜像, result}（结算时记；这一局的概况用）
 	var results := []
-	## 这一局从各处拿到的金币的总数，只有卖牌拿回来的不算（_wire、_player_op）
+	## 这一局从各处拿到的金币的总数，卖牌、取回存进天赋的本金不算（RunState.take_back）
 	var earned := 0
 	## 名次，还没定是 0
 	var rank := 0
@@ -852,16 +852,13 @@ func _wire(state: RunState, i: int) -> RunState:
 	return state
 
 
-## 座位的金币变多了（从哪来的都算，卖牌的在 _player_op 里扣掉）
+## 座位的金币变多了（从哪来的都算，RunState.take_back 的不会来）
 func _earn(more: int, i: int) -> void:
 	seats[i].earned += more
 
 
 ## 座位的 RunState 做成了一个操作：退出准备（最后几秒里不变），告诉 on_op
 func _player_op(op: String, args: Array, events: Array, i: int) -> void:
-	for e in events:
-		if e.type == "sell":  # 卖牌拿回来的不算总金币
-			seats[i].earned -= e.price
 	if frozen.is_empty():
 		seats[i].ready = false
 	if _auto:
