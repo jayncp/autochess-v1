@@ -82,7 +82,7 @@
 
 - `docs/decisions.md`：决策记录，定了什么、为什么（规则以设计文档为准）
 - `docs/roadmap.md`：路线图和功能待办
-- `docs/design/`：理念 `game-design.md`；规则 `battle-rules.md`、`adventure.md`、`economy.md`（数字在 `economic-system.xlsx`）、`awakening.md`、`lineup-code.md`、`save-data.md`；美术 `art-direction.md`、界面 `ui.md`；卡牌数值 `card-design.md`、调数值的经验 `balance-notes.md`；`*-report-*` 是带时效的快照
+- `docs/design/`：理念 `game-design.md`；规则 `battle-rules.md`、`adventure.md`、`versus.md`（多人，含做法）、`economy.md`（数字在 `economic-system.xlsx`）、`awakening.md`、`lineup-code.md`、`save-data.md`；美术 `art-direction.md`、界面 `ui.md`；卡牌数值 `card-design.md`、调数值的经验 `balance-notes.md`；`*-report-*` 是带时效的快照
 - `docs/takeover/`：接手调查快照，不再更新
 - `docs/plans/`：进行中和没做的计划；做完的在 `docs/plans/archive/`（存档）
 
