@@ -1,6 +1,6 @@
 class_name VersusClient
 extends RefCounted
-## 多人的客户端（docs/plans/multiplayer.md 3.2）：手里是房主给的状态（整份的加上之后的变化），页面只读它；操作发给房主。纯逻辑，
+## 多人的客户端（docs/design/versus.md 3.2）：手里是房主给的状态（整份的加上之后的变化），页面只读它；操作发给房主。纯逻辑，
 ## 只认连接的接口（VersusLink）。房主自己的界面用的也是它。
 ##
 ## 用法：new(自己是谁)，connect_to(连接)，一直喂 advance(现在的秒数)。断了之后再 connect_to 一个新的连接就是重连。

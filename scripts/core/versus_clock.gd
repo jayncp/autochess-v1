@@ -1,5 +1,5 @@
 class_name VersusClock
-## 多人战斗阶段的时钟（docs/plans/multiplayer.md 2.5）：阶段的第几秒 ↔ 回放演到第几秒（1 倍速的秒数）。都是纯函数。
+## 多人战斗阶段的时钟（docs/design/versus.md 2.5）：阶段的第几秒 ↔ 回放演到第几秒（1 倍速的秒数）。都是纯函数。
 ## 数在 data/versus.json（speeds、cap、battle），第一次用时读（只能写成 static var，当常量用，不要改）。
 
 ## 从阶段的第几秒起用几倍速

@@ -1,6 +1,6 @@
 class_name VersusHost
 extends RefCounted
-## 多人的房主（docs/plans/multiplayer.md 2.8、2.9、3.2）：房间（谁坐哪、观战位、密码、准备）和一局（VersusRun），把客户端的请求转过去，
+## 多人的房主（docs/design/versus.md 2.8、2.9、3.2）：房间（谁坐哪、观战位、密码、准备）和一局（VersusRun），把客户端的请求转过去，
 ## 把变了的发出去。纯逻辑，只认连接的接口（VersusLink）；房主自己的界面也是一个客户端（编号是 owner 的那个人）。
 ##
 ## 用法：new(连接, 房主的编号, 一场回放多久)，或者 resume 读存档；之后一直喂 advance(现在的秒数)。收到消息马上做、马上回。

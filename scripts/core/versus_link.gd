@@ -1,6 +1,6 @@
 class_name VersusLink
 extends RefCounted
-## 多人的连接的接口（docs/plans/multiplayer.md 3.3）：发给某个连接一条消息，收到一条消息、连上了、断开了。房主（VersusHost）、
+## 多人的连接的接口（docs/design/versus.md 3.3）：发给某个连接一条消息，收到一条消息、连上了、断开了。房主（VersusHost）、
 ## 客户端（VersusClient）只认它，不知道底下是内存（VersusMemoryHub）、WebSocket（VersusWsHost、VersusWsClient）还是中转。
 ## 连接用一个整数认；客户端那一头只有一个连接，就是房主，写成 HOST。
 ## 实现的写 _send、close，收到字节调 _got，连上、断开调 opened、closed。消息可靠、按发的先后到。

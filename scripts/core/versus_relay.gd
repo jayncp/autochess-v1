@@ -1,6 +1,6 @@
 class_name VersusRelay
-## 线上联机（docs/plans/relay.md）经过的中转服务 game-bridge：协议里的常量、体验码和房间码的写法、加入信息、错误怎么分。都是纯函数。
-## 协议以 game-bridge 仓库的协议文档为准（在哪见 docs/plans/relay.md 开头）。到服务的一条连接是 VersusRelaySocket，两头是 VersusRelayHost、VersusRelayClient。
+## 线上联机（docs/design/versus.md 3.7）经过的中转服务 game-bridge：协议里的常量、体验码和房间码的写法、加入信息、错误怎么分。都是纯函数。
+## 协议以 game-bridge 仓库的协议文档为准（在哪见 docs/design/versus.md 3.7）。到服务的一条连接是 VersusRelaySocket，两头是 VersusRelayHost、VersusRelayClient。
 ## 服务器写成 {address, port, code}：地址、端口、自己的体验码（GameSettings.relay_server）；加入时另有 room。
 
 const VERSION := 1

@@ -1,6 +1,6 @@
 class_name VersusAuction
 extends RefCounted
-## 多人的一次拍卖（docs/plans/multiplayer.md 2.7）：摆出来的牌、谁领先、出多少、每张什么时候结束。纯逻辑。
+## 多人的一次拍卖（docs/design/versus.md 2.7）：摆出来的牌、谁领先、出多少、每张什么时候结束。纯逻辑。
 ## 只管出价的规则；付钱、发牌、分剩下的由 VersusRun 做。时刻都是 VersusRun 的钟（秒）。
 
 ## 每张牌 {card, leader: 领先的座位（没有是 -1）, price: 领先的人出的价, ends: 什么时候结束, random: 没人出价、结束时随机分到的}

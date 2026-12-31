@@ -1,7 +1,7 @@
 extends "res://tests/run_harness.gd"
 ## 多人的一局（VersusRun 和它用的 VersusPairing、VersusAuction、VersusView、VersusSave）：数据、配对、时间和阶段、准备、到点的收尾、
 ## 拍卖、结算、出局和名次、操作的表、座位换人、存读、某个人能看到什么，再打完整的两局（8 人、6 人，全是人机）核对全桌的牌。
-## 规则在 docs/plans/multiplayer.md 第 2 节。真人的座位编号是 p0、p1……；一场回放多久由 length 定（默认 10 秒）。
+## 规则在 docs/design/versus.md 第 2 节。真人的座位编号是 p0、p1……；一场回放多久由 length 定（默认 10 秒）。
 
 const Versus := preload("res://cli/versus_common.gd")
 

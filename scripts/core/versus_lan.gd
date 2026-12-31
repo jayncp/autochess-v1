@@ -1,5 +1,5 @@
 class_name VersusLan
-## 局域网里找房间、填地址（docs/plans/multiplayer.md 3.3）：广播的内容怎么编怎么解，"地址:端口"怎么解，这台设备有哪些地址。都是纯函数。
+## 局域网里找房间、填地址（docs/design/versus.md 3.3）：广播的内容怎么编怎么解，"地址:端口"怎么解，这台设备有哪些地址。都是纯函数。
 ## 发广播的是 VersusBeacon，收的、列出来的是 VersusFinder。
 
 ## 广播用的 UDP 端口，隔几秒发一次，几秒没再收到算没有了

@@ -2,7 +2,7 @@ extends SceneTree
 ## 多人一局的演示（just versus-demo）：几个人机（RunBot）按正式的数据打完一局，打印每回合的配对、拍卖、每场的结果、结算、出局和最后的名次。
 ## 中途（第 SAVE_AT 回合开始时）存一次（经过 JSON）读回来，接着打，每个回合开始时和不存读的那一局核对全部状态。
 ## 另记一份对局记录（VersusRecord，写在这个进程的临时目录里，跑完删掉），打完读回来重演核对。对不上时退出码是 1。
-## 战斗的时长是假的（versus_common.gd 的 fake_seconds）。规则见 docs/plans/multiplayer.md 第 2 节。
+## 战斗的时长是假的（versus_common.gd 的 fake_seconds）。规则见 docs/design/versus.md 第 2 节。
 ## 用法：just versus-demo [种子] [人数（8 或 6，默认 8）]
 
 const Common := preload("res://cli/common.gd")

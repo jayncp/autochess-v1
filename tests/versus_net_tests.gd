@@ -1,7 +1,7 @@
 extends "res://tests/run_harness.gd"
 ## 多人的消息、房主和客户端（VersusLink、VersusMemoryHub、VersusWire、VersusHost、VersusClient）：一个进程里一个房主和几个客户端，走内存里的连接，
 ## 消息都编成字节再解开。最要紧的一条：每一步之后每个客户端手里的 view() 等于房主现在给他的 view_for（_in_sync）。
-## 规则在 docs/plans/multiplayer.md 2.8、2.9、3.2。客户端按人机的打法出操作（Player），编号是 device-secret-0、1……，0 是房主。
+## 规则在 docs/design/versus.md 2.8、2.9、3.2。客户端按人机的打法出操作（Player），编号是 device-secret-0、1……，0 是房主。
 
 const Versus := preload("res://cli/versus_common.gd")
 const SECONDS := 12.0

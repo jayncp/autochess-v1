@@ -97,7 +97,7 @@
 
 ## versus_economy.json
 
-多人才用的规则的数（规则见 [docs/plans/multiplayer.md](../docs/plans/multiplayer.md) 第 2 节）。**不要手改**：同 `economy.json`，由 `just economy export` 从经济表的 PVP 页导出。和 `versus.json` 一起由 `RunConfig.load_versus` 读成一份（两个文件的字段不能重名）。
+多人才用的规则的数（规则见 [docs/design/versus.md](../docs/design/versus.md) 第 2 节）。**不要手改**：同 `economy.json`，由 `just economy export` 从经济表的 PVP 页导出。和 `versus.json` 一起由 `RunConfig.load_versus` 读成一份（两个文件的字段不能重名）。
 
 | 字段 | 含义 |
 |---|---|

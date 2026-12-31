@@ -1,5 +1,5 @@
 class_name VersusSave
-## 多人的存档：user://versus.json（规则见 docs/plans/multiplayer.md 2.9，字段见 docs/design/save-data.md）。
+## 多人的存档：user://versus.json（规则见 docs/design/versus.md 2.9，字段见 docs/design/save-data.md）。
 ## 房主那边一份：每个回合开始的事做完之后（拍卖之前）覆盖它，座位换了人只改"谁坐哪"那一段，打完了删掉。
 ## 写法、读的时候核对的规则同 RunSave：先写 .tmp、留 .bak；版本不一样、有认不得的 id 就作废。
 

@@ -1,5 +1,5 @@
 extends "res://tests/run_harness.gd"
-## 多人的线上联机（docs/plans/relay.md）：VersusRelay 的几个写法、经过中转服务的连接（VersusRelaySocket、VersusRelayHost、VersusRelayClient）、
+## 多人的线上联机（docs/design/versus.md 3.7）：VersusRelay 的几个写法、经过中转服务的连接（VersusRelaySocket、VersusRelayHost、VersusRelayClient）、
 ## VersusSession 的断了重连，走内存里的假中转（fake_relay.gd），不占端口。真的服务在 just versus-relay 里测。
 
 const FakeRelay := preload("res://tests/fake_relay.gd")
