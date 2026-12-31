@@ -32,7 +32,7 @@
 
 ## 多人（阶段三，局域网联机）
 
-规则、做法、分期都在 [plans/multiplayer.md](plans/multiplayer.md)：房主的设备算全部规则，自己定的一套消息走 WebSocket，客户端先演、房主校验；战斗只传阵容，各端本地算、本地演。七期都做完了。接着是线上联机（[plans/relay.md](plans/relay.md)）：经过单独的中转服务 `jayncp/game-bridge`，不在同一个网里也能联机，做完发 0.4.0。
+规则、做法、分期都在 [plans/multiplayer.md](plans/multiplayer.md)：房主的设备算全部规则，自己定的一套消息走 WebSocket，客户端先演、房主校验；战斗只传阵容，各端本地算、本地演。七期都做完了。接着是线上联机（[plans/relay.md](plans/relay.md)）：经过单独的中转服务 `jayncp/game-bridge`，不在同一个网里也能联机，也做完了、真机试过（2026-12-31）。0.4.0 等用户整体试过再发。
 
 ## AI 与平衡工具
 
