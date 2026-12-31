@@ -66,10 +66,14 @@ const GROW := "grow_each_round"
 ## 按次数算的效果（多结算一次、多触发一轮、额外获得一份）的参数可以多写一个 times：正整数，不写等于 1（觉醒后是 2）
 const COUNTED_SPECIALS := ["extra_resolve", "extra_round", "copy_skills"]
 ## 被动的范围：自身、己方全体、开战时位于己方第 1 位的角色、自身和开战时位于己方第 2 位的角色、
-## 自身和队列里的前一位（翻译 key 是 scope.<id>）
+## 自身和队列里的前 N 位（翻译 key 是 scope.<id>）
 const SCOPES := ["self", "allies", "first", "self_and_second", "self_and_front"]
-## 对象：自身、下一位、下两位、己方全体、对方全体、对方前两位、下三位、对方前三位（翻译 key 是 target.<id>）
-const TARGETS := ["self", "next", "next_two", "allies", "enemies", "enemy_first_two", "next_three", "enemy_first_three"]
+## 对象：自身、下 N 位、己方全体、对方全体、对方前 N 位（翻译 key 是 target.<id>）
+const TARGETS := ["self", "next", "allies", "enemies", "enemy_first"]
+## 带位数的范围和对象（前 N 位、下 N 位、对方前 N 位）：参数可以多写一个 count，正整数，不写等于 1；
+## 卡面上的 {count} 是翻译表的 count.<位数>，最多 MAX_COUNT 位
+const COUNTED_RANGES := ["self_and_front", "next", "enemy_first"]
+const MAX_COUNT := 4
 ## "任意 / 所有基础技能"（翻译 key 是 keyword.any）
 const ANY := "any"
 ## 带数值的词条（庇护的层数等），数值是正整数；其余词条（如致命）不带数值，写 null
@@ -353,10 +357,14 @@ static func _valid_timings(value) -> bool:
 ## 按次数算的效果（COUNTED_SPECIALS）可以多写一个 times
 static func _check_params(params, keys: Array, effect: String) -> String:
 	var times: bool = effect in COUNTED_SPECIALS and params is Dictionary and params.has("times")
-	if not params is Dictionary or params.keys().size() != keys.size() + int(times) or not keys.all(func(k): return params.has(k)):
+	var count: bool = params is Dictionary and params.has("count") \
+		and (params.get("scope") in COUNTED_RANGES or params.get("target") in COUNTED_RANGES)
+	if not params is Dictionary or params.keys().size() != keys.size() + int(times) + int(count) or not keys.all(func(k): return params.has(k)):
 		return "应为 %s" % [keys]
 	if times and not _positive(params.times):
 		return " times 不对：%s" % params.times
+	if count and not (_positive(params.count) and params.count <= MAX_COUNT):
+		return " count 不对：%s" % params.count
 	for key in keys:
 		var ok: bool
 		match key:

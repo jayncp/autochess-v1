@@ -46,7 +46,7 @@ extends RefCounted
 ##       跟在触发它的那一步（special）或那一拍（beat；没有效果、没记下的拍也一样跟在那个位置）后面，buff 带 holder 和 trigger
 
 ## 事件日志的版本，规则或事件格式变化时加一，供以后的重播判断版本是否一致
-const VERSION := 16
+const VERSION := 17
 ## 平局：连续多少次交战无人阵亡
 const NO_DEATH_ENGAGES := 20
 ## 一个时点里特殊技能的步骤（battle-rules.md 4.1）：记 → 增 → 删 → 改 → 加 → 减 → 醒 → 财，之后才是基础技能。
@@ -308,7 +308,7 @@ func resolve_timing(actors: Array, timing: String) -> void:
 ## 列表里重复 times 次）。
 ## 范围：self 自身；allies 己方全体；first 开战时位于己方第 1 位的角色（持有者自己在第 1 位时没有效果）；
 ## self_and_second 自身和开战时位于己方第 2 位的角色（持有者自己在第 2 位时只算一次）；
-## self_and_front 自身和队列里紧挨在自己前面的那一位（按当时的队列）
+## self_and_front 自身和队列里排在自己前面的 count 位（按当时的队列，count 不写是 1）
 func _extra_rounds(u: Unit, timing: String) -> Array:
 	var sources := []
 	for holder in _holders[u.side].get("extra_round", []):
@@ -326,7 +326,9 @@ func _extra_rounds(u: Unit, timing: String) -> Array:
 			"self_and_second":
 				counts = holder == u or u.index == 1
 			"self_and_front":
-				counts = holder == u or next_unit(u) == holder
+				var line: Array = fields[u.side]
+				var ahead: int = line.find(holder) - line.find(u)
+				counts = holder == u or ahead >= 1 and ahead <= params.get("count", 1)
 		if counts:
 			for k in params.get("times", 1):
 				sources.append(holder)
@@ -440,22 +442,22 @@ func _record(u: Unit, skill: String) -> Variant:
 	return _records["%s/%s" % [u.uid, skill]]
 
 
-## 对象：自身、下一位、下两位 / 下三位（队列里排在自己后面的两位 / 三位）、己方全体、对方全体、对方前两位 / 前三位
-func targets(u: Unit, target: String) -> Array:
+## 对象（params 是效果的参数）：自身、下 count 位（队列里排在自己后面的）、己方全体、对方全体、对方前 count 位；
+## count 不写是 1
+func targets(u: Unit, params: Dictionary) -> Array:
+	var target: String = params.target
+	var count: int = params.get("count", 1)
 	match target:
 		"self":
 			return [u]
 		"next":
-			var next := next_unit(u)
-			return [next] if next else []
-		"next_two", "next_three":
-			return fields[u.side].slice(fields[u.side].find(u) + 1).slice(0, 2 if target == "next_two" else 3)
+			return fields[u.side].slice(fields[u.side].find(u) + 1).slice(0, count)
 		"allies":
 			return fields[u.side].duplicate()
 		"enemies":
 			return fields[3 - u.side].duplicate()
-		"enemy_first_two", "enemy_first_three":
-			return fields[3 - u.side].slice(0, 2 if target == "enemy_first_two" else 3)
+		"enemy_first":
+			return fields[3 - u.side].slice(0, count)
 	push_error("BattleSim：未知的对象 %s" % target)
 	return []
 
@@ -469,7 +471,7 @@ func apply_special(u: Unit, skill: String, params: Dictionary, woken: Array) -> 
 			return [grant(u, next, "shelter", params.amount)] if next else []
 		"grant":
 			# 〈对象〉获得〈技能或词条〉：没有的加上，已有的数值相加
-			return targets(u, params.target).map(func(t): return grant(u, t, params.skill, params.amount))
+			return targets(u, params).map(func(t): return grant(u, t, params.skill, params.amount))
 		"copy_skills":
 			# 鹦鹉：额外获得一份对方交战位的基础技能（和已有的相加，同"获得"）；带 times 的获得 times 份
 			var record: Array = _record(u, skill)
@@ -482,7 +484,7 @@ func apply_special(u: Unit, skill: String, params: Dictionary, woken: Array) -> 
 		"clear_skills":
 			# 美杜莎女王：清除对方前两位的基础技能（特殊技能不受影响）
 			var effects := []
-			for t in targets(u, params.target):
+			for t in targets(u, params):
 				if not t.base_skills.is_empty():
 					effects.append({"kind": "clear", "source": u.uid, "unit": t.uid, "skills": t.base_skills.keys()})
 					t.base_skills = {}
@@ -504,7 +506,7 @@ func apply_special(u: Unit, skill: String, params: Dictionary, woken: Array) -> 
 		"damage_targets":
 			# 大王花：〈对象〉各受到 N 点伤害，走伤害流程。N 是特殊技能的参数，不是基础技能：
 			# 改基础技能数值、多结算一次、"伤害 +N"都不管它
-			return targets(u, params.target).map(func(t): return damage(t, params.amount, skill, u))
+			return targets(u, params).map(func(t): return damage(t, params.amount, skill, u))
 		"execute":
 			# 致命伤害：庇护能挡（消耗一层），没挡下就击杀；对免疫致命的单位是 0 点，不消耗庇护
 			var target = _record(u, skill)

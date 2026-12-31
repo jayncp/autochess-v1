@@ -27,7 +27,8 @@ def test_keep_range() -> None:
 
     assert special("rafflesia_awakened", "damage_targets") == {
         "timings": ["on_enter"],
-        "target": "enemy_first_two",
+        "target": "enemy_first",
+        "count": 2,
         "amount": 15,
     }
-    assert special("medusa_awakened", "clear_skills")["target"] == "enemy_first_three"
+    assert special("medusa_awakened", "clear_skills")["count"] == 3

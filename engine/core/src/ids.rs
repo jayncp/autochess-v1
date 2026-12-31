@@ -303,7 +303,7 @@ pub enum SkillRef {
 }
 
 /// 被动的范围（`CardDB.SCOPES`）：自身、己方全体、开战时位于己方第 1 位的角色、
-/// 自身和开战时位于己方第 2 位的角色、自身和队列里紧挨在前面的那一位
+/// 自身和开战时位于己方第 2 位的角色、自身和队列里的前 N 位（N 是参数 count）
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Scope {
     Itself,
@@ -332,41 +332,26 @@ impl Scope {
     }
 }
 
-/// 对象（`CardDB.TARGETS`）：自身、下一位、下两位、己方全体、对方全体、对方前两位、下三位、对方前三位
+/// 对象（`CardDB.TARGETS`）：自身、下 N 位、己方全体、对方全体、对方前 N 位（N 是参数 count）
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Target {
     Own,
     Next,
-    NextTwo,
     Allies,
     Enemies,
-    EnemyFirstTwo,
-    NextThree,
-    EnemyFirstThree,
+    EnemyFirst,
 }
 
 impl Target {
-    pub const ALL: [Target; 8] = [
-        Target::Own,
-        Target::Next,
-        Target::NextTwo,
-        Target::Allies,
-        Target::Enemies,
-        Target::EnemyFirstTwo,
-        Target::NextThree,
-        Target::EnemyFirstThree,
-    ];
+    pub const ALL: [Target; 5] = [Target::Own, Target::Next, Target::Allies, Target::Enemies, Target::EnemyFirst];
 
     pub fn id(self) -> &'static str {
         match self {
             Target::Own => "self",
             Target::Next => "next",
-            Target::NextTwo => "next_two",
             Target::Allies => "allies",
             Target::Enemies => "enemies",
-            Target::EnemyFirstTwo => "enemy_first_two",
-            Target::NextThree => "next_three",
-            Target::EnemyFirstThree => "enemy_first_three",
+            Target::EnemyFirst => "enemy_first",
         }
     }
 

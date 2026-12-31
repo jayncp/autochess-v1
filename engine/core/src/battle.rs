@@ -11,7 +11,7 @@ use crate::cards::{BaseSkills, CardIdx, Deck, Params, Pick, SpecialValue, Specia
 use crate::ids::{BaseSkill, Scope, SkillRef, Special, SpecialSet, Target, Timing, Timings};
 
 /// 和 `BattleSim.VERSION` 相同（测试会检查），规则变化时 GDScript 版先加一
-pub const VERSION: i32 = 16;
+pub const VERSION: i32 = 17;
 /// 平局：连续多少次交战无人阵亡
 pub const NO_DEATH_ENGAGES: u32 = 20;
 /// 一方最多几个单位
@@ -556,7 +556,7 @@ impl Battle {
     /// 被动：〈范围〉〈时机〉多触发一轮（extra_round），返回给 u 带来几轮（每个持有者一轮，带 times 的 times 轮）。
     /// 范围：自身；己方全体；开战时位于己方第 1 位的角色（持有者自己在第 1 位时没有效果）；
     /// 自身和开战时位于己方第 2 位的角色（持有者自己在第 2 位时只算一次）；
-    /// 自身和队列里紧挨在自己前面的那一位（按当时的队列）（`BattleSim._extra_rounds`）
+    /// 自身和队列里排在自己前面的 count 位（按当时的队列）（`BattleSim._extra_rounds`）
     fn extra_rounds(&self, u: UnitId, timing: Timing) -> usize {
         let unit = self.unit(u);
         let mut count = 0;
@@ -570,7 +570,11 @@ impl Battle {
                 Scope::Allies => true,
                 Scope::First => unit.index == 0 && holder != u,
                 Scope::ItselfAndSecond => holder == u || unit.index == 1,
-                Scope::ItselfAndFront => holder == u || self.next_unit(u) == Some(holder),
+                Scope::ItselfAndFront => {
+                    let line = self.fields[unit.side];
+                    let ahead = line.position(holder).zip(line.position(u)).map_or(0, |(h, own)| h.saturating_sub(own));
+                    holder == u || (ahead >= 1 && ahead <= params.count())
+                }
             };
             if counts {
                 count += params.times();
@@ -690,11 +694,12 @@ impl Battle {
         }
     }
 
-    /// 对象：自身、下一位、下两位 / 下三位（队列里排在自己后面的两位 / 三位）、己方全体、对方全体、对方前两位 / 前三位
+    /// 对象（params 是效果的参数）：自身、下 count 位（队列里排在自己后面的）、己方全体、对方全体、对方前 count 位
     /// （`BattleSim.targets`）
-    fn targets(&self, u: UnitId, target: Target) -> Line {
+    fn targets(&self, u: UnitId, params: Params) -> Line {
         let side = self.unit(u).side;
-        match target {
+        let count = params.count();
+        match params.target.expect("校验过") {
             Target::Own => {
                 let mut line = Line::default();
                 line.push(u);
@@ -702,15 +707,7 @@ impl Battle {
             }
             Target::Next => {
                 let mut line = Line::default();
-                if let Some(next) = self.next_unit(u) {
-                    line.push(next);
-                }
-                line
-            }
-            Target::NextTwo | Target::NextThree => {
-                let mut line = Line::default();
                 let own = self.fields[side];
-                let count = if target == Target::NextTwo { 2 } else { 3 };
                 if let Some(position) = own.position(u) {
                     for k in 1..=count {
                         if let Some(next) = own.get(position + k) {
@@ -722,8 +719,7 @@ impl Battle {
             }
             Target::Allies => self.fields[side],
             Target::Enemies => self.fields[1 - side],
-            Target::EnemyFirstTwo => self.fields[1 - side].take(2),
-            Target::EnemyFirstThree => self.fields[1 - side].take(3),
+            Target::EnemyFirst => self.fields[1 - side].take(count),
         }
     }
 
@@ -739,7 +735,7 @@ impl Battle {
             }
             Special::Grant => {
                 // 〈对象〉获得〈技能或词条〉：没有的加上，已有的数值相加
-                for t in self.targets(u, params.target.expect("校验过")) {
+                for t in self.targets(u, params) {
                     self.grant(t, params.skill.expect("校验过"), params.amount);
                 }
             }
@@ -755,7 +751,7 @@ impl Battle {
             }
             Special::ClearSkills => {
                 // 美杜莎女王：清除对方前两位的基础技能（特殊技能不受影响）
-                for t in self.targets(u, params.target.expect("校验过")) {
+                for t in self.targets(u, params) {
                     self.unit_mut(t).base_skills = BaseSkills::default();
                 }
             }
@@ -782,7 +778,7 @@ impl Battle {
             }
             Special::DamageTargets => {
                 // 大王花：〈对象〉各受到 N 点伤害，走伤害流程。N 是参数，不是基础技能：改基础技能数值、多结算一次、"伤害 +N"都不管它
-                for t in self.targets(u, params.target.expect("校验过")) {
+                for t in self.targets(u, params) {
                     self.damage(t, params.amount(), false);
                 }
             }

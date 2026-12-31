@@ -106,13 +106,23 @@ static func _effect_params(skill: String, value) -> Dictionary:
 				params[key] = UiLabel.translate("keyword." + value[key])
 				# "〈技能〉值"：任意基础技能写"基础技能数值"
 				params.skill_value = UiLabel.translate("keyword.any_value") if value[key] == CardDB.ANY else UiLabel.translate("ui.card.skill_value") % params[key]
-			"scope", "timing", "target":
+			"scope", "target":
+				params[key] = _range(key, value)
+			"timing":
 				params[key] = UiLabel.translate("%s.%s" % [key, value[key]])
+			"count":
+				pass  # 写在范围、对象的字里（_range）
 			_:
 				params[key] = value[key] if value[key] != null else ""
 	if skill in CardDB.COUNTED_SPECIALS:
 		params.times = _times(skill, value)
 	return params
+
+
+## 范围（scope）、对象（target）的字；带位数的（前 N 位、下 N 位、对方前 N 位）把 {count} 换成"一""两"这样的字
+## （count.<位数>，不写 count 是 1）
+static func _range(key: String, value: Dictionary) -> String:
+	return UiLabel.translate("%s.%s" % [key, value[key]]).format({"count": UiLabel.translate("count.%d" % value.get("count", 1))})
 
 
 static func _times(skill: String, value) -> String:
@@ -153,14 +163,15 @@ static func _special_changes(skill: String, old, new) -> Array:
 		return [UiLabel.translate("ui.detail.change") % [UiLabel.translate("keyword." + skill), old, new]]
 	var lines := []
 	for key in new:
-		var before = old.get(key, 1 if key == "times" else null)
+		var before = old.get(key, 1 if key in ["times", "count"] else null)
 		if before == new[key]:
 			continue
 		if key == "amount" and skill not in CardDB.DESCRIPTIVE_SPECIALS:
 			# 神佑、财富：词条加数值
 			lines.append(UiLabel.translate("ui.detail.change") % [UiLabel.translate("keyword." + skill), before, new[key]])
-		elif key == "target":
-			lines.append(UiLabel.translate("ui.detail.arrow") % [UiLabel.translate("target." + before), UiLabel.translate("target." + new[key])])
+		elif key == "count":
+			var kind := "target" if new.has("target") else "scope"
+			lines.append(UiLabel.translate("ui.detail.arrow") % [_range(kind, old), _range(kind, new)])
 		else:
 			var template := UiLabel.translate("effect." + skill)
 			var params := _effect_params(skill, new)

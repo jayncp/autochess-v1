@@ -171,6 +171,7 @@
 - `run` 默认把核心平分给各个阶段（`--threads` 可以改）。只想跑几个阶段用 `--stages`。
 - 在别的机器上跑：把仓库拷过去（`engine/`、`tools/`、`data/`、`i18n/`），装好 Rust 和 uv，在 `tools/` 下 `uv sync --all-groups`，之后命令相同。没有 `just` 就直接用上面那条 `uv run` 命令。
 - 用 rsync 同步代码时不要保留修改时间（`rsync -rlzc`）：Rust 源码的时间比上次编译早的话，Python 绑定不会重新编译。
+- 一台机器上同时起很多个搜索进程（按档搜索一档一个）时，先设 `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1`：求均衡用 numpy，不设的话每个进程各起几十个线程，负载是核心数的十几倍。到时间、收到中断信号都是跑完当前这一轮才停，要马上停用 `kill -9`（每轮都存盘，不丢）。
 - 远程连接不稳定时，用 `nohup` 在后台跑，再隔一会儿看 `runs/<名字>/` 下的日志；`report.md` 出现就是跑完了。
 
 **按正式数据搜索**：`trial.json` 是空的时候默认就是；有候选数值时，`stage` 加 `--official`（`run`、`check` 用 `--change` 指向一个内容是 `[]` 的文件）。规则只有一套，候选数值和正式数据只是卡不同。

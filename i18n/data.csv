@@ -202,7 +202,7 @@ scope.self,自身
 scope.allies,己方
 scope.first,开战时位于己方第 1 位的角色，
 scope.self_and_second,自身和开战时位于己方第 2 位的角色，
-scope.self_and_front,自身和前一位，
+scope.self_and_front,自身和前{count}位，
 effect.on_trigger_raise,己方角色触发{skill}后，己方全体的{skill_value} +{amount}
 effect.double_skills,自身的基础技能数值和开战时的战斗力翻倍
 effect.equipment_times,从装备获得的战斗力和基础技能数值变为 {amount} 倍
@@ -216,13 +216,14 @@ effect.damage_targets,{target}各受到 {amount} 点伤害
 effect.execute,对方交战位战斗力高于自身时，对其造成致命伤害
 effect.grow_each_round,每回合开始时，携带的角色战斗力永久 +{amount}
 target.self,自身
-target.next,下一位角色
-target.next_two,下两位
+target.next,下{count}位
 target.allies,己方全体
 target.enemies,对方全体
-target.enemy_first_two,对方前两位
-target.next_three,下三位
-target.enemy_first_three,对方前三位
+target.enemy_first,对方前{count}位
+count.1,一
+count.2,两
+count.3,三
+count.4,四
 keyword.any,基础技能
 keyword.any_value,基础技能数值
 keyword.attach,附加

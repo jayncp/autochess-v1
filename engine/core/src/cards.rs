@@ -22,6 +22,8 @@ const TIMING_SLOTS: [&str; 2] = ["timing_1", "timing_2"];
 const SKILL_SLOTS: [&str; 2] = ["skills_1", "skills_2"];
 /// 装备的格子里写"空"表示清空角色的那一格（`CardDB.CLEAR`）
 const CLEAR: &str = "clear";
+/// 前 N 位、下 N 位、对方前 N 位最多几位（`CardDB.MAX_COUNT`）
+const MAX_COUNT: i32 = 4;
 
 /// 基础技能：每种技能有没有、数值多少（GDScript 里是 `{技能 id: 数值}` 的字典）
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -74,12 +76,19 @@ pub struct Params {
     pub target: Option<Target>,
     /// 多结算、多触发、额外获得的次数（觉醒后是 2），不写是 1
     pub times: Option<i32>,
+    /// 带位数的范围和对象（前 N 位、下 N 位、对方前 N 位）的位数，不写是 1
+    pub count: Option<i32>,
 }
 
 impl Params {
     /// 多结算、多触发、额外获得几次
     pub fn times(&self) -> usize {
         self.times.unwrap_or(1) as usize
+    }
+
+    /// 前 N 位、下 N 位、对方前 N 位的 N
+    pub fn count(&self) -> usize {
+        self.count.unwrap_or(1) as usize
     }
 
     /// 数值。只在校验过一定是数值的地方用（如队长的 amount）
@@ -506,13 +515,20 @@ fn parse_params(value: &Value, effect: Special) -> Result<Params, String> {
     // 按次数算的效果（`CardDB.COUNTED_SPECIALS`）：多结算、多触发、额外获得可以多写一个次数 times
     let counted = matches!(effect, Special::ExtraResolve | Special::ExtraRound | Special::CopySkills);
     let times = value.get("times").filter(|_| counted);
-    let Some(dict) = value
-        .as_object()
-        .filter(|d| d.len() == keys.len() + usize::from(times.is_some()) && names.iter().all(|n| d.contains_key(*n)))
+    // 带位数的范围和对象（`CardDB.COUNTED_RANGES`）可以多写一个位数 count，最多 `CardDB.MAX_COUNT`
+    let ranged =
+        |key: &str| matches!(value.get(key).and_then(Value::as_str), Some("self_and_front" | "next" | "enemy_first"));
+    let count = value.get("count").filter(|_| ranged("scope") || ranged("target"));
+    let extra = usize::from(times.is_some()) + usize::from(count.is_some());
+    let Some(dict) =
+        value.as_object().filter(|d| d.len() == keys.len() + extra && names.iter().all(|n| d.contains_key(*n)))
     else {
         return Err(format!("应为 {names:?}"));
     };
     let mut params = Params::default();
+    if let Some(v) = count {
+        params.count = Some(positive(v).filter(|n| *n <= MAX_COUNT).ok_or_else(|| format!(" count 不对：{v}"))?);
+    }
     if let Some(v) = times {
         params.times = Some(positive(v).ok_or_else(|| format!(" times 不对：{v}"))?);
     }
