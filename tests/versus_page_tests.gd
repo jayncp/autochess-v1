@@ -335,9 +335,9 @@ func _check_nodes(label: String) -> void:
 	var state := _state()
 	var hand := state.hand.map(BuildBoard.ids_of)
 	# 合成的动画还在飞时，落点上画的还是合成前的那张
-	var merging: Array = board.get_children().filter(func(c): return c is MergeFx)
-	if merging:
-		await runner.create_timer(1.2).timeout
+	var until := Time.get_ticks_msec() + 2000
+	while board.get_children().any(func(c): return c is MergeFx) and Time.get_ticks_msec() < until:
+		await runner.process_frame
 	var shown: Array = board.hand_node.player_hand.map(func(c): return [c.card_id, c.equip_id])
 	_same(shown, hand, label + "：手牌的节点")
 	for k in RunState.LINEUP_SIZE:
@@ -1853,6 +1853,7 @@ func _check_touch() -> void:
 	# 自己打、观战，商店展开、收起后的三种样子：玩家的一列都不碰右下那一列
 	guests[5].client.ask("watch", [4])
 	await _tick(0.1)
+	_same([guests[5].client.view().me, guests[5].client.view().seat], [-1, 4], "出局的在看 4 号")
 	var shows := GameSettings.collapsed_view
 	for client in [session.client, guests[5].client]:
 		page = load("res://scenes/versus/build.tscn").instantiate()
@@ -1947,6 +1948,8 @@ func _measure_changed() -> void:
 		for k in 20:
 			change.call(k)
 			session.host._dirty = true
+			for guest in guests:  # 别的客户端也跟着走，不然没有心跳、房主当他们掉线了
+				guest.client.advance(session.now + 1.05)
 			session.advance(1.05)
 			var at := Time.get_ticks_usec()
 			page._process(0)

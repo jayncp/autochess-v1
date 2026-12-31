@@ -283,8 +283,14 @@ func _test_sockets() -> void:
 	await both.call(100)
 	_expect([log, got], [[["opened", VersusWsHost.FIRST]], ["opened"]], "两边都连上了")
 	# 接近上限的一条，和一口气发、对面这时没在收的很多条（合起来比缓冲区大）
+	# 内容是乱的：压不小（超过 1 KB 的消息会压），线上走的真的有这么多
+	var noise := RandomNumberGenerator.new()
+	noise.seed = 7
 	var data := PackedByteArray()
 	data.resize(VersusLink.MAX_BYTES - 200)
+	for k in data.size() / 4:
+		data.encode_u32(k * 4, noise.randi())
+	_expect(VersusLink.pack(var_to_bytes({"type": "big", "data": data})).size() > VersusLink.MAX_BYTES - 200, true, "乱的内容压不小")
 	log.clear()
 	got.clear()
 	for k in 3:
@@ -293,7 +299,7 @@ func _test_sockets() -> void:
 	for k in 60:
 		link.send(VersusWsHost.FIRST, {"type": "small%d" % k, "data": data.slice(0, 1000)})
 	await both.call(300)
-	_expect(log.map(func(l): return l[0]), ["big", "big", "big"], "客户端发的三条 64 KB")
+	_expect(log.map(func(l): return [l[0], l[1]]), [["big", data.size()], ["big", data.size()], ["big", data.size()]], "客户端发的三条 64 KB，内容一个字节不少")
 	_expect(got, range(3).map(func(k): return "big%d" % k) + range(60).map(func(k): return "small%d" % k), "房主一口气发的都到了，按先后")
 	# 最后一条发完才关
 	got.clear()
@@ -324,7 +330,7 @@ func _dial(port: int, got: Array) -> VersusWsClient:
 	var client := VersusWsClient.new()
 	client.opened = func(_conn): got.append("opened")
 	client.closed = func(_conn): got.append("closed")
-	client.received = func(_conn, m): got.append(m.type)
+	client.received = func(_conn, m): got.append(m.type if m.get("data", PackedByteArray()).size() in [0, 1000, VersusLink.MAX_BYTES - 200] else m.type + " 短了")
 	client.dial("127.0.0.1", port)
 	return client
 

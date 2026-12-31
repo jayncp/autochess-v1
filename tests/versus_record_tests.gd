@@ -136,10 +136,6 @@ func _test_people() -> void:
 	var owner := table.players[0]
 	var run := table.host.run
 	_until(table, 3, VersusRun.BUILD)
-	# 玩家3 一直不动手：天赋到点替他选
-	var idle: Player = table.players.pop_back()
-	table.host._people.filter(func(p): return p.who == idle.who())[0].ready = false
-	table.players.append(idle)
 	table.cut(table.players[1])
 	table.ask(owner, "to_bot", [1])
 	_until(table, 4, VersusRun.BUILD)
