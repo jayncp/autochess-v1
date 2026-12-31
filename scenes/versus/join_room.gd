@@ -151,6 +151,8 @@ static func lift_for_keyboard(layer: Control, box: Control) -> void:
 
 func _exit_tree() -> void:
 	finder.stop()
+	if code.get_parent() == null:
+		code.free()
 
 
 ## 换标签
@@ -168,12 +170,13 @@ func choose(mode: String) -> void:
 
 # ---------- 线上 ----------
 
-## 照线上服务设置没设置重画；填着的房间码留着
+## 照线上服务设置没设置重画；填着的房间码留着（输入框只有一个，重画时先摘下来）
 func show_online() -> void:
+	if code.get_parent():
+		code.get_parent().remove_child(code)
 	for child in _online.get_children():
 		_online.remove_child(child)
 		child.queue_free()
-	code = LineEdit.new()
 	_online.add_child(Dialog.gap(50))
 	if GameSettings.relay_state() == "none":
 		_tip = _line_of("ui.versus.online_unset_long", Color(1, 1, 1, 0.55))
@@ -191,13 +194,14 @@ func show_online() -> void:
 	_online.add_child(Dialog.gap(22))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)
-	code.name = "RoomCode"
-	code.max_length = 12
-	code.placeholder_text = "ui.versus.room_code"
-	code.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	PasswordDialog.field(code, "", 96)
-	code.text_changed.connect(_on_code)
-	code.text_submitted.connect(func(_text: String): join_online())
+	if not code.text_changed.is_connected(_on_code):
+		code.name = "RoomCode"
+		code.max_length = 12
+		code.placeholder_text = "ui.versus.room_code"
+		code.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		PasswordDialog.field(code, "", 96)
+		code.text_changed.connect(_on_code)
+		code.text_submitted.connect(func(_text: String): join_online())
 	row.add_child(code)
 	var paste := _marked("ui.versus.paste", "paste", 190)
 	paste.name = "Paste"

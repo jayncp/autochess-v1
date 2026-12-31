@@ -211,10 +211,13 @@ func addresses() -> Array:
 	return _beacon.addresses.map(func(address): return VersusLan.join(address, net.port))
 
 
-## 广播出去的（VersusLan.encode）。人数只数连着的真人，人机的座位别人能顶掉
+## 广播出去的（VersusLan.encode）。人数只数连着的真人（出局之后接管了别的座位的人有两个座位，算一个），人机的座位别人能顶掉
 func room_info() -> Dictionary:
 	var room := host.room()
-	var people: Array = room.seats.filter(func(s): return s and not s.bot and s.online)
+	var people := {}
+	for seat in room.seats:
+		if seat and not seat.bot and seat.online:
+			people[seat.no] = true
 	return {"id": _room_id, "name": UiLabel.translate("ui.versus.room_of") % client.name, "owner": client.name, "avatar": client.avatar,
 		"people": people.size(), "seats": room.seats.size(), "password": room.password,
 		"turn": host.run.turn if host.run else 0, "port": net.port if net else 0, "versions": VersusWire.versions()}

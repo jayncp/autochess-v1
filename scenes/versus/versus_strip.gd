@@ -69,16 +69,9 @@ func _show() -> void:
 
 func _build(seat: int, info: Dictionary, mirror: bool, frozen: bool) -> void:
 	for k in info.lineup.size():
-		var holder := PickLayer.foe_card(info.lineup[k], peek, page)
-		add_child(holder)
-		var face: CardFace = holder.get_meta("face")
-		face.compact = not _full
-		face.display_scale = _columns.scale
-		holder.position = Vector2(_columns.x.call(k), _top)
-		holder.size = Vector2(_columns.width, _height)
-		face.position = holder.size / 2
+		var holder := PickLayer.strip_card(self, info.lineup[k], peek, page, Rect2(_columns.x.call(k), _top, _columns.width, _height), _columns.scale, not _full)
 		if frozen:
-			face.modulate = Color(0.78, 0.88, 1)
+			holder.get_meta("face").modulate = Color(0.78, 0.88, 1)
 		cards.append(holder)
 	mark = PanelContainer.new()
 	mark.name = "Mark"

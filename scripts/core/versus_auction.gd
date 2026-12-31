@@ -39,9 +39,14 @@ func leading(seat: int) -> int:
 	return -1
 
 
-## 第 i 张现在再出要出多少：没人领先是 0，有人领先高 1
+## 第 i 张现在再出要出多少
 func next_price(i: int) -> int:
-	return 0 if cards[i].leader < 0 else cards[i].price + 1
+	return price_after(cards[i])
+
+
+## 一张拍品（{leader, price}，cards 里的、view 里的都行）现在再出要出多少：没人领先是 0，有人领先高 1
+static func price_after(lot: Dictionary) -> int:
+	return 0 if lot.leader < 0 else lot.price + 1
 
 
 func can_bid(seat: int, i: int, price: int, gold: int, now: float) -> String:

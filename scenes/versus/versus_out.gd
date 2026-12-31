@@ -3,7 +3,6 @@ extends Modal
 ## 自己出局了（样稿 mockups/versus/battle_out）：这一回合的战斗都结束之后弹在战斗页上，第几名，"退出房间"和"观战"。
 ## 关掉（Esc、返回手势）就是观战。
 
-signal watch
 signal leave_room
 
 
@@ -48,8 +47,3 @@ func _build(rank: int) -> void:
 		button.focus_mode = FOCUS_NONE
 		buttons.add_child(button)
 	column.add_child(buttons)
-
-
-func close() -> void:
-	watch.emit()
-	super()
