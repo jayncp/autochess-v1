@@ -86,9 +86,14 @@ func open_menu() -> GameMenu:
 	return menu
 
 
-## 自己坐在第几个座位，观战是 -1
+## 自己坐在第几个座位，观战是 -1；出局之后接管了别的座位的人有两个，算还能打的那个（同 VersusHost._seat_of）
 func my_seat() -> int:
-	return client.room.seats.find_custom(func(s): return s and s.no == client.no)
+	var seats: Array = client.room.seats
+	var mine := range(seats.size()).filter(func(i): return seats[i] and seats[i].no == client.no)
+	for i in mine:
+		if seats[i].get("rank", 0) == 0:
+			return i
+	return mine[0] if mine else -1
 
 
 ## 按房间现在的样子重画；没变就不动
@@ -336,6 +341,8 @@ func _build_side(area: Rect2) -> void:
 	if hosting and prep:
 		var seg := SegmentBar.make(["ui.versus.eight", "ui.versus.six"], 0 if room.seats.size() == 8 else 1)
 		seg.name = "Players"
+		# 7、8 号坐着真人时房主不让切成 6 人
+		seg.buttons[1].disabled = room.seats.slice(6).any(func(s): return s and not s.bot)
 		seg.chose.connect(func(k: int): client.ask("set_players", [[8, 6][k]]))
 		row.add_child(seg)
 		var lock := HitButton.make(VersusLook.icon("lock" if room.password else "unlock"), 56)

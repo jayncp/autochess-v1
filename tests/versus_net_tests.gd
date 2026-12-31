@@ -177,7 +177,7 @@ func run() -> Array[String]:
 
 func tests() -> Array:
 	return [_test_wire, _test_older, _test_address, _test_broadcast, _test_link, _test_pack, _test_gaps, _test_same_device, _test_hello, _test_room, _test_room_in_game, _test_beat, _test_predict, _test_predict_random, _test_late, _test_gap,
-		_test_secrets, _test_freeze_secrets, _test_reconnect, _test_delay, _test_resume, _test_stand_in, _test_to_room, _test_full_eight, _test_full_one]
+		_test_secrets, _test_freeze_secrets, _test_freeze_at_once, _test_stale_asks, _test_reconnect, _test_delay, _test_resume, _test_stand_in, _test_to_room, _test_full_eight, _test_full_one]
 
 
 # ---- 工具 ----
@@ -1023,6 +1023,40 @@ func _test_freeze_secrets() -> void:
 		var heard := _heard_bytes(others[k], from[k])
 		_check(_hex("zz-freeze") in heard and _hex(talent) in heard and gold in heard, "开战时一起放出来")
 	_in_sync(table, "开战", true)
+
+
+## 冻结的那一刻别人的公开信息一起给全：不能先说冻结了、过一会儿对手的阵容又变一次
+func _test_freeze_at_once() -> void:
+	var table := _table(3)
+	var run := table.host.run
+	var zero := table.players[0]
+	_jump(table, 3)
+	table.pass_(run.deadline - run.time - float(run.rules.freeze) - 0.3)
+	for gold in [61, 62]:
+		run.seats[1].state.gold = gold
+		table.host._dirty = true
+		table.tick(0.1)
+	_same([zero.client.view().frozen, zero.client.view().seats[1].gold], [false, 61], "不到一秒的先压着")
+	table.tick(0.2)
+	_same([zero.client.view().frozen, zero.client.view().seats[1].gold], [true, 62], "冻结的那一刻给全")
+
+
+## 接管的申请做不成了就去掉：原来的人回来了、那个座位出局了
+func _test_stale_asks() -> void:
+	var table := _table(2)
+	var owner := table.players[0]
+	var one := table.players[1]
+	var run := table.host.run
+	var nine := table.add(9)
+	table.cut(one)
+	_same([table.ask(nine, "claim", [1]), owner.client.room.asks.size()], ["", 1], "掉线的座位可以申请")
+	table.connect_(one)
+	_same([owner.client.room.asks, table.ask(owner, "answer", [nine.client.no, true])], [[], "invalid"], "原来的人回来了：申请去掉")
+	_same([table.ask(nine, "claim", [5]), owner.client.room.asks.size()], ["", 1], "人机的座位可以申请")
+	run.seats[5].alive = false
+	table.host._heard_run([{"type": "out", "seat": 5, "rank": 8}])
+	table.tick(0)
+	_same(owner.client.room.asks, [], "那个座位出局了：申请去掉")
 
 
 # ---- 重连、延迟、重开 ----

@@ -132,8 +132,7 @@ func bid(i: int) -> void:
 
 
 func next_price(i: int) -> int:
-	var lot: Dictionary = _view.auction[i]
-	return 0 if lot.leader < 0 else lot.price + 1
+	return VersusAuction.price_after(_view.auction[i])
 
 
 func _select(i: int) -> void:

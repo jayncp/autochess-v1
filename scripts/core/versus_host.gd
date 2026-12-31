@@ -260,7 +260,7 @@ func _hello(conn: int, m: Dictionary) -> void:
 		if mine >= 0:
 			run.take_over(mine, person.who, person.name, person.avatar)
 	_link.send(conn, {"type": "welcome", "no": person.no})
-	_dirty = true
+	_tidy()
 
 
 func _refuse(conn: int, reason: String, differs: Array = []) -> void:
@@ -700,9 +700,11 @@ func _news(person: Person, full := false) -> Dictionary:
 	return {"changes": changes, "elapsed": view.elapsed} if moved else {"changes": changes}
 
 
-## 别人的公开信息、牌库还剩几张：离上次发不到一秒的先压着（view 里改回他手里的那份），记下什么时候能发
+## 别人的公开信息、牌库还剩几张：离上次发不到一秒的先压着（view 里改回他手里的那份），记下什么时候能发。
+## 刚冻结的那一下公开信息不压：不然先说冻结了、对手的阵容过一会儿又变一次
 func _hold(person: Person, old: Dictionary, view: Dictionary) -> void:
 	person.due = INF
+	var at_once: bool = view.frozen and not old.frozen
 	for i in view.seats.size():
 		if i == view.seat:
 			continue
@@ -712,7 +714,7 @@ func _hold(person: Person, old: Dictionary, view: Dictionary) -> void:
 				before[key] = old.seats[i][key]
 		if before.is_empty():
 			continue
-		if _now < person.public_at[i] + PUBLIC_GAP:
+		if not at_once and _now < person.public_at[i] + PUBLIC_GAP:
 			view.seats[i] = view.seats[i].merged(before, true)  # 这一项几个人共用，换成自己的一份
 			person.due = minf(person.due, person.public_at[i] + PUBLIC_GAP)
 		else:
@@ -809,5 +811,6 @@ func _heard_run(log: Array) -> void:
 				_notices.append([e.seat, mine, others])
 			"out":
 				_notices.append([-1, {"what": "out", "seat": e.seat, "rank": e.rank}, {}])
+				_tidy()
 			"over":
 				_notices.append([-1, {"what": "over"}, {}])

@@ -255,6 +255,8 @@ func bidding() -> bool:
 
 ## 观战的人申请接管正在看的这个座位；房主自己的马上就给
 func _on_claim() -> void:
+	if not client.inside:
+		return
 	client.ask("claim", [view.seat])
 	_wait_for(client.last_seq, "claim", column.claim_button, func(done: RunState.Outcome):
 		if not done.ok():

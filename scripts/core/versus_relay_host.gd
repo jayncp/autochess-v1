@@ -2,15 +2,13 @@ class_name VersusRelayHost
 extends VersusHostLink
 ## 房主那头经过中转服务的连接：一条连接上是所有成员，每条数据前面 2 个字节是成员的号。join、leave 变成"连上了 / 断开了"，close(连接) 是 kick。
 ## 和内存里的并成一个见 VersusHostLink；连接的号是 FIRST + 成员的号（一个房间里不重复用）。
-## 用法：new(内存里的房主那一头)，create(服务器, 最多几个成员)，之后每帧 poll()。断了（lost）由外面决定什么时候 resume()；关房间 stop()，再 poll 到 idle()。
+## 用法：new(内存里的房主那一头)，create(服务器, 最多几个成员)，之后每帧 poll()。断了（up() 是假）由外面决定什么时候 resume()；关房间 stop()，再 poll 到 idle()。
 
 ## 所有成员的都在这一条里：每人一份整份的状态同时在路上也放得下（服务那边给一条连接攒的是 1536 KB）
 const BUFFER := 2 * 1024 * 1024
 
 ## 房间码；还没建好是 ""
 var room := ""
-## 建好过，现在和服务断着
-var lost := false
 ## 上一次断开、没连上的原因（VersusRelaySocket.error）
 var error := ""
 
@@ -72,7 +70,6 @@ func poll() -> void:
 	if fresh and _socket.open:
 		room = _socket.answer.room
 		_token = _socket.answer.token
-		lost = false
 	for what in got:
 		if what is Dictionary:
 			_on_event(what)
@@ -106,7 +103,6 @@ func _on_event(event: Dictionary) -> void:
 ## 和服务断了：成员都不在了（他们各自重新 join，是新的号）
 func _down(why: String) -> void:
 	error = why
-	lost = room != ""
 	var gone := _members.keys()
 	_members.clear()
 	for conn in gone:

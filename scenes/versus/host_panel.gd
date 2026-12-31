@@ -185,7 +185,7 @@ func _seats(view: Dictionary, width: float) -> Control:
 	return grid
 
 
-## 观战的：观战位上的，和出局了还连着的；自己不列
+## 观战的：观战位上的，和出局了还连着的（接管了别的座位、还在打的不算）；自己不列
 func _watchers(view: Dictionary) -> Control:
 	var line := VersusLook.row(16)
 	line.name = "Watchers"
@@ -195,10 +195,13 @@ func _watchers(view: Dictionary) -> Control:
 	title.size_flags_vertical = SIZE_SHRINK_CENTER
 	line.add_child(title)
 	var people: Array = client.room.watchers.duplicate()
+	var seen := range(view.seats.size()).filter(func(i): return view.seats[i].alive).map(func(i): return client.room.seats[i].no)
 	for i in view.seats.size():
 		var info: Dictionary = view.seats[i]
-		if not info.alive and not info.bot and info.online:
-			people.append(client.room.seats[i])
+		var seat: Dictionary = client.room.seats[i]
+		if not info.alive and not info.bot and info.online and not seat.no in seen:
+			seen.append(seat.no)
+			people.append(seat)
 	for person in people:
 		if person.no == client.no:
 			continue

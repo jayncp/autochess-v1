@@ -220,15 +220,7 @@ func _build_cards(foe: Dictionary) -> void:
 			UiDraw.dashed_rect(order_box, inside, FoeRow.ORDER_COLOR, 3, 16))
 		add_child(order_box)
 	for k in lineup.size():
-		var holder := PickLayer.foe_card(lineup[k], peek, page)
-		add_child(holder)
-		var face: CardFace = holder.get_meta("face")
-		face.compact = not _full
-		face.display_scale = _columns.scale
-		holder.position = Vector2(_columns.x.call(k), _top)
-		holder.size = Vector2(_columns.width, _height)
-		face.position = holder.size / 2
-		cards.append(holder)
+		cards.append(PickLayer.strip_card(self, lineup[k], peek, page, Rect2(_columns.x.call(k), _top, _columns.width, _height), _columns.scale, not _full))
 	var marks := HBoxContainer.new()
 	marks.mouse_filter = MOUSE_FILTER_IGNORE
 	marks.add_theme_constant_override("separation", 10)

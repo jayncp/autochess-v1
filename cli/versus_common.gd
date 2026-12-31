@@ -89,7 +89,7 @@ class Hand:
 		if v.phase == VersusRun.AUCTION:
 			if v.auction.any(func(a): return a.leader == v.me):
 				return false
-			var shown: Array = v.auction.map(func(a): return {"card": a.card, "price": 0 if a.leader < 0 else a.price + 1, "open": client.seconds() < a.ends})
+			var shown: Array = v.auction.map(func(a): return {"card": a.card, "price": VersusAuction.price_after(a), "open": client.seconds() < a.ends})
 			var bid := RunBot.new(client.state).pick_bid(shown)
 			if bid:
 				_do("bid", bid)

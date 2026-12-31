@@ -54,9 +54,12 @@ func _print_header(record: Dictionary, keep: bool) -> void:
 	print("%s · 到第 %d 回合%s%s" % [Common.ENDS.get(h.end, h.end), h.turn,
 		"" if record.rounds.is_empty() or record.rounds[0].turn == 1 else "（从第 %d 回合记起）" % record.rounds[0].turn, " · 留着" if keep else ""])
 	if not record.rounds.is_empty():
-		names = record.rounds[0].start.people.map(func(p): return p.name)
+		var people: Array = record.rounds[0].start.people
+		names = people.map(func(p): return p.name)
+		# 文件头的 mine 是房主现在的座位（中途接管过别的座位就不是开局的了），开局的按他的代号认
+		var owner: String = h.seats[h.mine[0]].who if h.mine else ""
 		print("座位：%s" % "，".join(range(names.size()).map(func(i):
-			return "%d %s（%s%s）" % [i + 1, names[i], record.rounds[0].start.people[i].who if record.rounds[0].start.people[i].who else "人机", "，房主" if i in h.mine else ""])))
+			return "%d %s（%s%s）" % [i + 1, names[i], people[i].who if people[i].who else "人机", "，房主" if owner != "" and people[i].who == owner else ""])))
 	var prints := VersusRecord.fingerprints(record)
 	if prints.size() > 1:
 		print("中途换过数据：%s" % " → ".join(prints))
