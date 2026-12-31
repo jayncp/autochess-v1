@@ -177,7 +177,12 @@ class Outcome:
 var config: RunConfig
 ## 回合，从 1 起（0 是还没开局）
 var turn := 0
-var gold := 0
+var gold := 0:
+	set(value):
+		var more := value - gold
+		gold = value
+		if more > 0 and on_gold.is_valid():
+			on_gold.call(more)
 var xp := 0
 var level := 1
 ## 下面三项由天赋现算（TalentEngine.rebuild），不存档：
@@ -231,17 +236,22 @@ var talent_order: Array = []
 var rng := RandomNumberGenerator.new()
 ## 玩家的操作做成之后调用一次：on_op.call(操作名, 参数, 发生了什么)，操作名是方法名，参数照调用时的原样。不存档
 var on_op := Callable()
+## 新拿到金币时调用一次：on_gold.call(多了多少)，不管从哪来的；拿回自己的钱（take_back）不调。多人累计总金币用。不存档
+var on_gold := Callable()
 
 
-func _init(run_config: RunConfig) -> void:
+## seat、shared_pool 只有多人给：第几个座位（玩家、天赋池的随机数带上它，几个座位抽的才不一样）、全桌共用的牌库；
+## 不给时自己建一个牌库，种子的算法不能变（旧的对局记录要能重演）
+func _init(run_config: RunConfig, seat := -1, shared_pool: CardPool = null) -> void:
 	config = run_config
 	gold = int(config.economy.start_gold)
-	pool = CardPool.new(config.full_pool(), hash([config.rng_seed, "pool"]))
-	rng.seed = hash([config.rng_seed, "player"])
+	pool = shared_pool if shared_pool else CardPool.new(config.full_pool(), hash([config.rng_seed, "pool"]))
+	var suffix := [] if seat < 0 else [seat]
+	rng.seed = hash([config.rng_seed, "player"] + suffix)
 	var ids := {}
 	for id in config.talents:
 		ids[id] = 1
-	talent_pool = CardPool.new(ids, hash([config.rng_seed, "talents"]))
+	talent_pool = CardPool.new(ids, hash([config.rng_seed, "talents"] + suffix))
 	talent_order = config.talent_order.duplicate()
 	for i in LINEUP_SIZE:
 		lineup_slots.append({})
@@ -436,10 +446,9 @@ func total_copies(id: String) -> int:
 	return config.copies(id)
 
 
-## 这种牌还有几张不在自己手里：牌库里剩的（负数算 0）加商店里摆着的（商店牌下面"▮B/C"的 B、细看面板的"牌库"）
+## 这种牌牌库里还剩几张（负数算 0；商店牌下面"▮B/C"的 B、细看面板的"牌库"）：商店里摆着的已经拿出来了，不算
 func stock(id: String) -> int:
-	var base := CardDB.base_id(id)
-	return pool.left(base) + shop.count(base)
+	return pool.left(CardDB.base_id(id))
 
 
 ## 现在要选的天赋（待选的天赋的第一项），没有是 {}
@@ -624,6 +633,14 @@ func _tags_of(item: Dictionary, team_tags: Array) -> Dictionary:
 	return {"card": [], "equip": []}
 
 
+## 拿回自己的金币（卖牌、存进天赋的本金）：金币变多，但不算新拿到的
+func take_back(amount: int) -> void:
+	var told := on_gold
+	on_gold = Callable()
+	gold += amount
+	on_gold = told
+
+
 # ---- 操作 ----
 
 ## 进入下一个回合。第 1 回合（开局）：商店刷一批。
@@ -715,7 +732,7 @@ func sell(at: Array) -> Outcome:
 		return Outcome.new(why)
 	var id: String = item_at(at).card
 	var price := sell_price(id)
-	gold += price
+	take_back(price)
 	var events: Array = [{"type": "sell", "card": id, "from": at, "price": price}]
 	events.append_array(_lose(at, CardPool.RETURN))
 	return _done("sell", [at], _finish(events))
@@ -1406,6 +1423,27 @@ func setback(life_loss: int, comp: int) -> Array:
 		gold += comp
 		events.append({"type": "gold", "gold": comp})
 	return events
+
+
+## 出局（多人）：场上、手牌（连同装备）、商店、待选的牌全部放回牌库，都清空；不触发天赋
+func give_back() -> void:
+	for item in hand + lineup_slots:
+		if _kind(item) != "":
+			pool.put(CardDB.base_id(item.card), _pooled(item.card))
+		if equip_id(item) != "":
+			pool.put(equip_id(item), _pooled(equip_id(item)))
+	for id in shop:
+		if id != "":
+			pool.put(id)
+	for offer in pending_cards:
+		for id in offer.cards:
+			pool.put(CardDB.base_id(id), _copies(id))
+	hand = []
+	shop = []
+	pending_cards = []
+	pending_talents = []
+	for i in LINEUP_SIZE:
+		lineup_slots[i] = {}
 
 
 # ---- 内部 ----

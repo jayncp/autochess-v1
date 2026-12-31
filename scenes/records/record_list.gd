@@ -2,11 +2,12 @@ class_name RecordList
 extends Control
 ## 对局记录的列表（docs/design/ui.md 6.10）：整屏的页面，左上角返回（回到单人模式的选择框），右上角齿轮。
 ## 打过的每一局一行（RunRecord.files，新的在上面；正在打的那一局不在这里）：结束的时间、怎么结束的（图标和字：通关、出局、止步、未完成）、
-## 打到第几回合和难度、最后的阵容（头像：点一下是这张牌的细看）；右边"留着"（书签：实心的是留着，点一下标记或取消，RunRecord.set_kept 改文件名）和删除（叉，确认一次）。
+## 打到第几回合和难度、最后的阵容（头像：点一下是这张牌的细看）；右边"留着"（书签：实心的是留着，点一下标记或取消，RecordFiles.set_kept 改文件名）和删除（叉，确认一次）。
 ## 点一行（头像以外的地方）进这一局的页面。别的格式的记录（来自旧版本，只读当前格式的：RunRecord.read）只写一行时间和"来自旧版本"，
 ## 不能点开，可以删除；读不了的写一句和文件名，也能删。PC 上标题那一行右边有"打开文件夹"。
 ## 调试的标记：文件头有 debug 的结果后面一个小的调试图标；从记录接出来的（from）下面一行小字
 ## "接自 xx 第 N 回合"（xx 是原记录的时间，看文件名），构造出来的（built）小字写脚本里起的名字。
+## 多人的列表（VersusRecordList）继承它：换掉 folder（目录）、read（读一局）、format_of、_fill（一行里写什么）、EMPTY 那一句，别的都一样。
 ## 一行要读一个文件：进页面时先画出标题，行一帧读几个往下加（PER_FRAME），一百局也不卡。
 
 signal back
@@ -55,12 +56,12 @@ func _ready() -> void:
 	_rows.size_flags_horizontal = SIZE_EXPAND_FILL
 	_rows.add_theme_constant_override("separation", 14)
 	_scroll.add_child(_rows)
-	_empty = UiLabel.make(tr("ui.records.empty"), UiStyle.SANS_MEDIUM, 30, Color(1, 1, 1, 0.6))
+	_empty = UiLabel.make(tr(empty_text()), UiStyle.SANS_MEDIUM, 30, Color(1, 1, 1, 0.6))
 	_empty.name = "Empty"
 	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_empty)
 	GameMenu.add_gear(self, open_menu)
-	_pending = RunRecord.files()
+	_pending = RecordFiles.files(folder())
 	_show_count()
 	resized.connect(_layout)
 	_layout()
@@ -85,20 +86,40 @@ func open_menu() -> GameMenu:
 	return menu
 
 
+# ---- 哪一种记录（多人的换掉这几个）----
+
+func folder() -> String:
+	return RunRecord.dir
+
+
+## 一局都没有时的一句（翻译表的 key）
+func empty_text() -> String:
+	return "ui.records.empty"
+
+
+## 读一局，读不了（没有、别的格式）是 {}
+func read(path: String) -> Dictionary:
+	return RunRecord.read(path)
+
+
+func format_of(path: String) -> int:
+	return RunRecord.format_of(path)
+
+
 ## 打开记录的文件夹（PC）
 func open_folder() -> void:
-	DirAccess.make_dir_recursive_absolute(RunRecord.dir)
-	OS.shell_show_in_file_manager(ProjectSettings.globalize_path(RunRecord.dir), true)
+	DirAccess.make_dir_recursive_absolute(folder())
+	OS.shell_show_in_file_manager(ProjectSettings.globalize_path(folder()), true)
 
 
 ## 标记、取消"留着"（改文件名），书签换样子
 func toggle_keep(row: TilePanel) -> void:
 	var path: String = row.get_meta("path")
-	var moved := RunRecord.set_kept(path, not RunRecord.kept(path))
+	var moved := RecordFiles.set_kept(path, not RecordFiles.kept(path))
 	if moved == "":
 		return
 	row.set_meta("path", moved)
-	_show_keep(row.find_child("Keep", true, false), RunRecord.kept(moved))
+	_show_keep(row.find_child("Keep", true, false), RecordFiles.kept(moved))
 
 
 ## 删除一局：确认一次（红色的"删除"），删掉文件和这一行
@@ -181,16 +202,16 @@ func _build_head() -> void:
 
 
 func _show_count() -> void:
-	var n := RunRecord.files().size()
+	var n := RecordFiles.files(folder()).size()
 	_count.text = tr("ui.solo.records") % n
 	_empty.visible = n == 0
 
 
-## 一行：时间、怎么结束的、第几回合和难度、阵容，右边留着和删除；别的格式的只写时间和"来自旧版本"、读不了的只写一句，都能删
+## 一行：里面写什么见 _fill，右边留着和删除；别的格式的只写时间和"来自旧版本"、读不了的只写一句，都能删
 func _row(name: String) -> TilePanel:
 	var touch: bool = global_var.touch
-	var path := RunRecord.dir.path_join(name)
-	var record := RunRecord.read(path)
+	var path := folder().path_join(name)
+	var record := read(path)
 	var row := TilePanel.new()
 	row.set_meta("path", path)
 	row.margins = Vector2(26, 10)
@@ -198,7 +219,7 @@ func _row(name: String) -> TilePanel:
 	var line := HBoxContainer.new()
 	line.mouse_filter = MOUSE_FILTER_IGNORE
 	line.add_theme_constant_override("separation", 30)
-	if record.is_empty() and RunRecord.format_of(path) > 0:
+	if record.is_empty() and format_of(path) > 0:
 		var time := UiLabel.make(file_time(name), UiStyle.SANS_BOLD, 26, Color(1, 1, 1, 0.6))
 		time.custom_minimum_size.x = 170
 		line.add_child(time)
@@ -213,63 +234,13 @@ func _row(name: String) -> TilePanel:
 	else:
 		row.clickable = true
 		row.pressed.connect(func(): open_record.emit(row.get_meta("path")))
-		var info := RunRecord.overview(record)
-		var time := UiLabel.make(short_time(info.ended), UiStyle.SANS_BOLD, 26, Color(1, 1, 1, 0.8))
-		time.custom_minimum_size.x = 170
-		line.add_child(time)
-		var look: Array = ENDS.get(info.end, ENDS.abandon)
-		var icon := TextureRect.new()
-		icon.mouse_filter = MOUSE_FILTER_IGNORE
-		icon.texture = RunLook.icon_of(look[0])
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.custom_minimum_size = Vector2(56, 56)
-		icon.size_flags_vertical = SIZE_SHRINK_CENTER
-		line.add_child(icon)
-		var words := VBoxContainer.new()
-		words.mouse_filter = MOUSE_FILTER_IGNORE
-		words.alignment = BoxContainer.ALIGNMENT_CENTER
-		words.add_theme_constant_override("separation", 0)
-		words.custom_minimum_size.x = 210
-		var head := HBoxContainer.new()
-		head.mouse_filter = MOUSE_FILTER_IGNORE
-		head.add_theme_constant_override("separation", 10)
-		var result := UiLabel.make(tr(look[1]), UiStyle.SERIF_HEAVY, 30, look[2])
-		result.name = "Result"
-		head.add_child(result)
-		if record.header.debug:
-			var mark := TextureRect.new()
-			mark.name = "DebugMark"
-			mark.mouse_filter = MOUSE_FILTER_IGNORE
-			mark.texture = DEBUG
-			mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			mark.custom_minimum_size = Vector2(26, 26)
-			mark.size_flags_vertical = SIZE_SHRINK_CENTER
-			mark.modulate = DEBUG_TINT
-			head.add_child(mark)
-		words.add_child(head)
-		words.add_child(UiLabel.make("%s · %s" % [tr("ui.adventure.round_n") % info.turn, difficulty_name(info.difficulty)],
-			UiStyle.SANS_MEDIUM, 22, Color(1, 1, 1, 0.65)))
-		var note := origin(record.header)
-		if note:
-			var origin_label := UiLabel.make(note, UiStyle.SANS_MEDIUM, 18, DEBUG_TINT)
-			origin_label.name = "Origin"
-			words.add_child(origin_label)
-		line.add_child(words)
-		var units := HBoxContainer.new()
-		units.mouse_filter = MOUSE_FILTER_IGNORE
-		units.add_theme_constant_override("separation", 8)
-		units.size_flags_horizontal = SIZE_EXPAND_FILL
-		for unit in info.lineup:
-			var portrait := UnitPortrait.unit(unit, PORTRAIT[touch], self)
-			portrait.size_flags_vertical = SIZE_SHRINK_CENTER
-			units.add_child(portrait)
-		line.add_child(units)
+		_fill(line, record)
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", BUTTON_GAP[touch])
 	if not record.is_empty():
 		var keep := HitButton.make(KEEP_OFF, 54)
 		keep.name = "Keep"
-		_show_keep(keep, RunRecord.kept(path))
+		_show_keep(keep, RecordFiles.kept(path))
 		keep.pressed.connect(toggle_keep.bind(row))
 		buttons.add_child(keep)
 	var remove := HitButton.make(CLOSE_ICON, 54)
@@ -280,6 +251,70 @@ func _row(name: String) -> TilePanel:
 	line.add_child(buttons)
 	row.add_child(line)
 	return row
+
+
+## 一行里写什么：时间、怎么结束的、第几回合和难度、阵容
+func _fill(line: HBoxContainer, record: Dictionary) -> void:
+	var info := RunRecord.overview(record)
+	line.add_child(_time(info.ended))
+	var look: Array = ENDS.get(info.end, ENDS.abandon)
+	line.add_child(_result_icon(RunLook.icon_of(look[0])))
+	var words := VBoxContainer.new()
+	words.mouse_filter = MOUSE_FILTER_IGNORE
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.add_theme_constant_override("separation", 0)
+	words.custom_minimum_size.x = 210
+	var head := HBoxContainer.new()
+	head.mouse_filter = MOUSE_FILTER_IGNORE
+	head.add_theme_constant_override("separation", 10)
+	var result := UiLabel.make(tr(look[1]), UiStyle.SERIF_HEAVY, 30, look[2])
+	result.name = "Result"
+	head.add_child(result)
+	if record.header.debug:
+		var mark := TextureRect.new()
+		mark.name = "DebugMark"
+		mark.mouse_filter = MOUSE_FILTER_IGNORE
+		mark.texture = DEBUG
+		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		mark.custom_minimum_size = Vector2(26, 26)
+		mark.size_flags_vertical = SIZE_SHRINK_CENTER
+		mark.modulate = DEBUG_TINT
+		head.add_child(mark)
+	words.add_child(head)
+	words.add_child(UiLabel.make("%s · %s" % [tr("ui.adventure.round_n") % info.turn, difficulty_name(info.difficulty)],
+		UiStyle.SANS_MEDIUM, 22, Color(1, 1, 1, 0.65)))
+	var note := origin(record.header)
+	if note:
+		var origin_label := UiLabel.make(note, UiStyle.SANS_MEDIUM, 18, DEBUG_TINT)
+		origin_label.name = "Origin"
+		words.add_child(origin_label)
+	line.add_child(words)
+	var units := HBoxContainer.new()
+	units.mouse_filter = MOUSE_FILTER_IGNORE
+	units.add_theme_constant_override("separation", 8)
+	units.size_flags_horizontal = SIZE_EXPAND_FILL
+	for unit in info.lineup:
+		var portrait := UnitPortrait.unit(unit, PORTRAIT[global_var.touch], self)
+		portrait.size_flags_vertical = SIZE_SHRINK_CENTER
+		units.add_child(portrait)
+	line.add_child(units)
+
+
+func _time(ended: String) -> Label:
+	var time := UiLabel.make(short_time(ended), UiStyle.SANS_BOLD, 26, Color(1, 1, 1, 0.8))
+	time.custom_minimum_size.x = 170
+	return time
+
+
+## 怎么结束的图标
+func _result_icon(texture: Texture2D) -> TextureRect:
+	var icon := TextureRect.new()
+	icon.mouse_filter = MOUSE_FILTER_IGNORE
+	icon.texture = texture
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.custom_minimum_size = Vector2(56, 56)
+	icon.size_flags_vertical = SIZE_SHRINK_CENTER
+	return icon
 
 
 ## 书签：留着的是实心的金色，没留着的是空心的

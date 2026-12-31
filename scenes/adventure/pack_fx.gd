@@ -38,6 +38,8 @@ var _glow := 0.0
 var _turn := 0.0
 var _flash := 0.0
 var _landed := false
+## 排着的声音：卡包落到中间、牌飞出的那一闪；跳过时没放的不再放
+var _cues: Array[int] = []
 
 
 ## 在 page 上播：pack 是卡包的 id，from 是手牌里那张卡包在画布上的范围，cards 是摆出来的牌（BuildBoard 上的卡牌节点，
@@ -101,6 +103,7 @@ func _start(pack: String, from: Rect2, cards: Array, targets: Array, fade_out: A
 		card.position = center
 		card.scale = Vector2.ONE * CARD_START
 		card.rotation_degrees = TILTS[i % TILTS.size()]
+	_cues = [Audio.cue("drop", FALL), Audio.cue("refresh", FALL + SHAKE)]
 	_tween = create_tween()
 	# 1. 压暗，卡包落到中间；商店跟着暗层一起淡出
 	_tween.set_parallel()
@@ -155,6 +158,7 @@ func landed() -> bool:
 func finish() -> void:
 	if is_queued_for_deletion():
 		return
+	Audio.cancel(_cues)
 	if _tween:
 		_tween.kill()
 	for i in _cards.size():

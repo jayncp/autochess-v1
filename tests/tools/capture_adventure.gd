@@ -13,6 +13,75 @@ const BOSS := {"code": "minotaur+iron_sword / shield_guard+holy_shield / half_el
 	"tier": "boss", "pack": "", "gold": 0, "view": "all"}
 
 
+## 收起商店后细栏下面的对方一排（adv_foe_*，和样稿 mockups/foe/ 对应）：没选、没选时一个顺序未知一个前一半、精英、选了、
+## 选了前一半、装备未知、顺序未知（7 个人）、有东西没选完时"选对手"灰着、拖牌；设置里选"更大的牌"（adv_foe_off）；
+## 设置里选"完整对手"（adv_full_*，和样稿 mockups/foe/full_* 对应）：选了、7 个人、没选、精英、前一半，另有没选和选了顺序未知的、拖牌、按住 Tab
+func foe_strip(manager: Node) -> void:
+	const LONG := "minotaur+iron_sword / shield_guard+holy_shield / half_elf+butterfly_wings / fairy+halo / dryad+venom_sac / tiger_man+war_horn / naga+thorns"
+	var run := await mockup_run(manager)
+	var page: Control = manager.current_scene
+	page.set_collapsed(true)
+	var show := func(name: String, foes: Array, picked: int) -> void:
+		run.foes = foes
+		run.picked = picked
+		page.refresh()
+		await _frames(4)
+		await runner.shot("adv_foe_" + name)
+	var strong: Dictionary = FOES[1].merged({"code": LONG}, true)
+	var half: Dictionary = strong.merged({"view": "half"}, true)
+	var equip: Dictionary = strong.merged({"view": "equip"}, true)
+	var order: Dictionary = strong.merged({"view": "order", "order": [3, 0, 4, 1, 5, 2, 6]}, true)
+	await show.call("none", [FOES[0], strong], -1)
+	if global_var.touch:
+		await runner.safe_shot(page, "adv_foe_safe")
+	await show.call("none_order", [FOES[0].merged({"view": "half"}, true), order], -1)
+	await show.call("none_elite", [FOES[1].merged({"tier": "elite", "pack": "", "gold": 10, "elite": "elite"}, true)], -1)
+	await show.call("chosen", [FOES[0], strong], 1)
+	await show.call("chosen_half", [FOES[0], half], 1)
+	await show.call("chosen_equip", [FOES[0], equip], 1)
+	await show.call("chosen_order", [FOES[0], order], 1)
+	page.board.start_drag(page.board.hand_node.player_hand[0])
+	page.board.drag_to(page.board.slots[4].position)
+	await _frames(4)
+	await runner.shot("adv_foe_drag")
+	page.board.cancel_drag()
+	GameSettings.collapsed_view = "cards"
+	page._layout()
+	await show.call("off", [FOES[0], strong], 1)
+	GameSettings.collapsed_view = "full"
+	page.set_collapsed(true)
+	var full := func(name: String, foes: Array, picked: int) -> void:
+		run.foes = foes
+		run.picked = picked
+		page.refresh()
+		await _frames(4)
+		await runner.shot("adv_full_" + name)
+	await full.call("chosen", FOES.duplicate(true), 1)
+	if global_var.touch:
+		await runner.safe_shot(page, "adv_full_safe")
+	await full.call("long", [FOES[0], strong], 1)
+	page.board.start_drag(page.board.hand_node.player_hand[0])
+	page.board.drag_to(page.board.slots[4].position)
+	await _frames(4)
+	await runner.shot("adv_full_drag")
+	page.board.cancel_drag()
+	if not global_var.touch:
+		var tab := InputEventKey.new()
+		tab.keycode = KEY_TAB
+		tab.pressed = true
+		page._input(tab)
+		await _frames(4)
+		await runner.shot("adv_full_keys")
+		tab.pressed = false
+		page._input(tab)
+	await full.call("none", FOES.duplicate(true), -1)
+	await full.call("none_elite", [FOES[1].merged({"tier": "elite", "pack": "", "gold": 10, "elite": "elite"}, true)], -1)
+	await full.call("half", [FOES[0], half], 1)
+	await full.call("none_order", [FOES[0], order], -1)
+	await full.call("order", [FOES[0], order], 1)
+	GameSettings.collapsed_view = "foe"
+
+
 ## 冒险模式的一局：备战页面（没选对手、选了强敌、手牌里的卡包、点一下、拖到场上、概况、收起、菜单），选对手（两个、7 个都带装备、查看），
 ## 最后一个回合的首领（对手那一行、选对手的一层、选了之后），
 ## 打开卡包（三帧、摆好、只开出两张、细看），选天赋的弹窗（6 张、删了露出、删空、只剩 1 张、收起后的备战页面、选对手只能看、
@@ -44,6 +113,13 @@ func run(manager: Node) -> void:
 	page.set_collapsed(true)
 	await _frames(4)
 	await runner.shot("adv_build_collapsed")
+	# 设置里选"更大的牌"：没有对方一排
+	GameSettings.collapsed_view = "cards"
+	page._layout()
+	await _frames(4)
+	await runner.shot("adv_build_collapsed_cards")
+	GameSettings.collapsed_view = "foe"
+	page._layout()
 	# 免费刷新剩 2 次：刷新按钮右上角的小圆（收起后的细栏里、展开的经济区里）
 	run.player.free_refreshes = 2
 	page.refresh()
@@ -254,6 +330,7 @@ func run(manager: Node) -> void:
 	await _adventure_battle(manager, "fight", [["tiger_man", "war_banner"], ["soldier", ""], ["soldier", ""], ["fairy", ""]], 1)
 	await _adventure_battle(manager, "win", [["erlang", ""], ["erlang", ""]], 1)
 	await _adventure_battle(manager, "loss", [["soldier", ""], ["pixie", ""]], 1)
+	await _adventure_battle(manager, "loss_hint", [["soldier", ""], ["pixie", ""]], 1)
 	await _adventure_battle(manager, "loss_weak", [["soldier", ""], ["pixie", ""]], 0)
 	await _adventure_battle(manager, "spent", [["soldier", ""], ["pixie", ""]], 1)
 	await _adventure_battle(manager, "last", [["soldier", ""]], 1)
@@ -294,12 +371,15 @@ func run(manager: Node) -> void:
 	await runner.shot("adv_skin_gain")
 	if global_var.touch:
 		await runner.safe_shot(manager.current_scene, "adv_safe_skin_gain")
-	# 单人模式的选择框：没有正在进行的一局、能继续（和放弃的确认）、不能继续
 	AdventureRun.current = null
 	RunSave.clear()
 	manager.load_menu_scene()
 	await _frames(4)
 	await runner.shot("adv_entry_menu")
+
+
+## 单人模式的选择框：没有正在进行的一局、选难度、能继续（和放弃的确认）、不能继续
+func solo(manager: Node) -> void:
 	manager.get_node("MenuScene")._on_single_mode_pressed()
 	await _frames(5)
 	await runner.shot("solo_none")
@@ -319,7 +399,7 @@ func run(manager: Node) -> void:
 		await runner.safe_shot(manager.get_node("MenuScene"), "solo_difficulty_safe")
 	manager.load_menu_scene()
 	await _frames(2)
-	run = AdventureRun.new(RunConfig.for_adventure(6, "easy"))
+	var run := AdventureRun.new(RunConfig.for_adventure(6, "easy"))
 	run.persist = true
 	run.begin()
 	run.player.life = 4
@@ -459,13 +539,16 @@ func _talent_sheet() -> Control:
 
 
 ## 战斗之后的一张：kind 是 fight（战斗中）、win、loss（强敌：卡包划掉）、loss_weak（弱的：卡包照给）、
-## spent（有次数的难度，这一回合重来的次数用完了）、last（只剩 1 点生命）、draw、final（最后一个回合的首领：两种重来、再战、结束这一局）；
+## loss_hint（有次数的难度，两种重来上面写还能重打几次）、spent（有次数的难度，这一回合重来的次数用完了）、last（只剩 1 点生命）、draw、final（最后一个回合的首领：两种重来、再战、结束这一局）；
 ## last、final 另截点了"结束这一局"的确认。我方是 lineup，对手是样稿的第 foe 个（draw 换成 foe_code）
 func _adventure_battle(manager: Node, kind: String, lineup: Array, foe: int, foe_code := "") -> void:
 	var run := await mockup_run(manager, [], lineup)
 	var page: Control = manager.current_scene
 	if kind == "last":
 		run.player.life = 1
+	if kind == "loss_hint":
+		run.config.adventure.retries = 3
+		run.retries_used = 1
 	if kind == "spent":
 		run.config.adventure.retries = 3
 		run.retries_used = 3

@@ -53,6 +53,8 @@ const ACT_SCALE := 1.04
 const SPECIAL_LIT_TIME := 0.6
 ## 连续多少次完全相同的交战算僵持，之后直接跳到结束（只在无人阵亡的平局里、最后一次阵亡之后，见 _calm_from）
 const STALEMATE_REPEATS := 3
+## 跟在一个时点后面、属于它的事件
+const STEP_EVENTS := ["round", "special", "beat", "clash", "assist", "backlash"]
 const BEAM_CYAN := Color("29c4d6")
 const RALLY_SPARK := Color("ffb66e")
 const ANNIHILATE_ORB := Color("b48cff")
@@ -62,9 +64,10 @@ const PASSIVE_BURST := Color("fff4cc")
 
 ## 双方当前在场的卡牌节点
 var player_battle_fields = {1: [], 2: []}
-## 0 = 未结束；1/2 = 该方胜；3 = 平局。播放结束或跳过后才设置
+## 0 = 未结束；1/2 = 该方胜；3 = 平局。结果显示出来时才设置
 var winner = 0
-var is_pre_battle = false
+var started = false  # 开始播了
+var _ended := false  # 最终局面摆好了（结果可能还在等音乐停）
 
 ## 开战时是设置里的默认速度，战斗中可以临时切换
 var battle_speed: float = GameSettings.speed
@@ -90,15 +93,44 @@ var _base := {}  # uid -> 当前基础技能（集结的光点从带集结值的
 var _specials := {}  # uid -> 当前特殊技能（庇护会被消耗，也会获得）
 var _special_sources := {}  # uid -> 特殊技能来自哪张卡（描述型效果的飘字用它的名字）
 var _tweens: Array[Tween] = []
+## 多人模式（options.versus，见"多人模式"一节）：battle_speed 固定是 1（演出的详细程度固定成完整的），放多快由外面的钟定。
+## 主流程和延时的效果都等 _clock（1 倍速的秒数）走到点，补间、特效、飘字也由它一步步推，所以画面只由 _clock 定。
+## 和单人分开走的只有：等一会儿（_sleep）、补间由谁推（create_battle_tween、_adopt）、放几倍速（_rate、_real_until）、摆最终局面
+var _versus := false
+var _sleepers: Array[Sleeper] = []  # 在等的，按到点的先后
+var _phase := 0.0  # 阶段的第几秒
+var _seeking := false  # 正在定位：跳过的部分不出声
+## 每个时点从第几秒开始和那时的计数（play_events 的 from），BattleLength 算的；测时长时另记一份（measured_marks）和它核对
+var _steps := []
+var measured_marks := []
+var _length := 0.0  # 整场多少秒（1 倍速）
+var _cues: Array[int] = []  # 排着的音效，跳过、定位、离开时去掉还没放的
+
+
+## 等 _clock 走到 at 的一处（多人模式）
+class Sleeper:
+	signal woke
+	var at := 0.0
 
 
 #==============================================
 ##### 初始化 #####
 #==============================================
 func _ready() -> void:
+	if _ui.options.has("replay"):
+		battle_speed = _ui.options.replay.speed
+	_versus = _ui.options.has("versus")
+	if _versus:
+		battle_speed = 1.0
+		for layer in [_fx, _badges]:
+			layer.process_mode = PROCESS_MODE_DISABLED  # 由 _step 推
 	_fx.shake_targets = [$"../cards", _badges, _fx]
 	show_battle_speed()
 	load_player_deck()
+
+
+func _exit_tree() -> void:
+	Audio.cancel(_cues)
 
 
 ## 按界面的布局摆卡（界面大小变化时也调用）：卡牌缩放、每个位置
@@ -117,10 +149,19 @@ func load_player_deck():
 	var lineups: Dictionary = _ui.options.lineups
 	if _result.is_empty():
 		_result = BattleSim.simulate(lineups[1], lineups[2])
+	_make_cards(_rewind(1).alive)
+
+
+## 按开战时的样子建卡，只建 alive（{1: [uid], 2: [uid]}）里的
+func _make_cards(alive: Dictionary) -> void:
+	var lineups: Dictionary = _ui.options.lineups
 	for side in [1, 2]:
 		var units: Array = _result.events[0]["p%d" % side]
 		for n in units.size():
 			var u: Dictionary = units[n]
+			_special_sources[u.uid] = u.special_source
+			if u.uid not in alive[side]:
+				continue
 			var unit: Array = lineups[side][n] if n < lineups[side].size() else []
 			var tags := {"card": unit[2], "equip": unit[3]} if unit.size() > 3 else {}
 			var new_card = load_card.generate(u.card_id, u.equip_id, tags)
@@ -130,9 +171,11 @@ func load_player_deck():
 			$"../cards".add_child(new_card)
 			player_battle_fields[side].append(new_card)
 			_cards[u.uid] = new_card
-			_base[u.uid] = u.base_skills.duplicate()
-			_specials[u.uid] = u.special_skills.duplicate()
-			_special_sources[u.uid] = u.special_source
+
+
+## 这一场的结算（BattleSim 的结果；回放时交给重开的战斗页面，播放不改它）
+func result() -> Dictionary:
+	return _result
 
 
 #==============================================
@@ -155,14 +198,15 @@ func cycle_battle_speed():
 
 ### "跳过战斗"按钮：停止播放，直接显示最终局面
 func _on_skip_button_pressed() -> void:
-	if is_pre_battle and winner == 0 and not have_been_skipped:
+	if started and not _ended and not have_been_skipped:
 		have_been_skipped = true
+		Audio.cancel(_cues)
 		show_final_state()
 
 ### "开始战斗"按钮：开始播放；结束后变成"返回"
 func _on_start_battle_pressed_battle() -> void:
-	if not is_pre_battle:
-		is_pre_battle = true
+	if not started:
+		started = true
 		_fx.speed = battle_speed
 		_ui.show_phase("pre_battle", "")
 		mark_front()
@@ -172,9 +216,18 @@ func _on_start_battle_pressed_battle() -> void:
 	elif winner:
 		back_to_last_scene.emit()
 
-## 显示胜负（闯关的通关、冒险的结算由开战的一方给的 options.ending 管）
+## 显示胜负（闯关的通关、冒险的结算由开战的一方给的 options.ending 管）：先停掉音乐，静下来之后结果和胜负的声音一起出来。
+## 多人的别的战斗可能还在打：音乐不停，结果马上出，胜负的声音由 VersusBattle 按自己那一场放
 func show_winner():
+	_ui.lock_controls()
+	var quiet := 0.0 if measuring or _versus else Audio.stop_music()
+	if quiet > 0:
+		await get_tree().create_timer(quiet).timeout
+	winner = _result.winner
 	_ui.show_result(winner, _result_text())
+	if not _versus:
+		var sound := SoundRules.result(winner)
+		Audio.play(sound[0], 0, sound[1])
 
 
 ## 结束的原因（我方是下面一排）：谁全部阵亡、另一方幸存几人；平局是同时全灭或连续无人阵亡
@@ -198,25 +251,30 @@ func _engage_text(engages: int, no_death: int) -> String:
 ##### 播放 #####
 #==============================================
 
-## 按事件逐步播放；每一步（战前一步、入场、交战）包含它后面的特殊技能、拍、对撞和反噬
-func play_events() -> void:
+## 按事件逐步播放；每一步（战前一步、入场、交战）包含它后面的特殊技能、拍、对撞和反噬。
+## from 是从哪个时点接着播（_steps 里的一项，场面已经摆好），不给就从头
+func play_events(from := {}) -> void:
 	var events: Array = _result.events
-	var no_death_engages := 0
-	var engages := 0
-	var pre_battle_steps := 0
-	var last_engage := ""
-	var repeats := 0
+	var no_death_engages: int = from.get("no_death_engages", 0)
+	var engages: int = from.get("engages", 0)
+	var pre_battle_steps: int = from.get("pre_battle_steps", 0)
+	var last_engage: String = from.get("last_engage", "")
+	var repeats: int = from.get("repeats", 0)
 	var calm_from := _calm_from(events)
-	var i := 1  # 第 0 个是 start
-	_segment = "start"
-	await wait(PACE.start)
+	var i: int = from.get("i", 1)  # 第 0 个是 start
+	if from.is_empty():
+		_segment = "start"
+		await wait(PACE.start)
 	while i < events.size() and not have_been_skipped:
+		if measuring:
+			measured_marks.append({"time": _clock, "i": i, "no_death_engages": no_death_engages, "engages": engages,
+				"pre_battle_steps": pre_battle_steps, "last_engage": last_engage, "repeats": repeats})
 		var e: Dictionary = events[i]
 		var at := i
 		_segment = e.type
 		var step := []
 		i += 1
-		while i < events.size() and events[i].type in ["round", "special", "beat", "clash", "assist", "backlash"]:
+		while i < events.size() and events[i].type in STEP_EVENTS:
 			step.append(events[i])
 			i += 1
 		var started := _clock
@@ -260,7 +318,7 @@ func play_events() -> void:
 
 ## 从第几个事件起可以显示僵持：只有无人阵亡的平局，而且在最后一次阵亡之后（之后的交战局面不变、也没人阵亡，
 ## 跳到结束不漏掉什么）；别的结果不显示僵持。日志相同时局面也可能在变：庇护一层层被打掉，几次之后才分胜负
-func _calm_from(events: Array) -> int:
+static func _calm_from(events: Array) -> int:
 	if events[-1].reason != "no_death":
 		return events.size()
 	for k in range(events.size() - 1, -1, -1):
@@ -384,6 +442,7 @@ func play_special(e: Dictionary) -> Array:
 		await _play_effect(e)
 		return []
 	if e.skill == "wealth":
+		_sound("wealth", PACE.fly_self)
 		for f in e.effects:
 			var source = _cards[f.source]
 			_light_special(source)
@@ -392,6 +451,7 @@ func play_special(e: Dictionary) -> Array:
 		await wait(PACE.fly_self + _read())
 		return []
 	if e.skill == "bless":
+		_sound("bless", PACE.awaken)
 		for f in e.effects:
 			var source = _cards[f.source]
 			_badge(source, FloatBadge.keyword(e.skill))
@@ -402,6 +462,8 @@ func play_special(e: Dictionary) -> Array:
 		await wait(PACE.awaken + _read())
 		return []
 	var woken := []
+	# 光出发时开始放（不对最响的一下）
+	_sound("awaken", PACE.awaken * 0.15 + Audio.lead("awaken") * _rate())
 	for f in e.effects:
 		var source = _cards[f.source]
 		_badge(source, FloatBadge.keyword(e.skill))
@@ -420,6 +482,9 @@ func play_special(e: Dictionary) -> Array:
 ## 描述型特殊技能：来源卡的特殊技能栏亮起、弹卡名（一张卡弹一次），白线连到作用对象（复制是从被复制的卡连过来）；
 ## 作用对象上：获得弹词条或技能，技能方块和特殊技能栏更新（和开战时不同的标紫）；加战斗力弹卡名和数值；伤害弹卡名和扣的数值
 func _play_effect(e: Dictionary) -> void:
+	for kind in ["grant", "copy", "clear", "raise"]:
+		if e.effects.any(func(f): return f.kind == kind):
+			_sound(kind, PACE.awaken)
 	var named := {}
 	for f in e.effects:
 		var source: String = f.by if f.kind == "damage" else f.source
@@ -496,7 +561,9 @@ func play_beat(e: Dictionary) -> void:
 	var casters := _cards_of(e.actors)
 	var fly := _fly_time(skill, casters)
 	light_skill(casters, skill)
-	await wait(PACE.cast * (0.6 if _quick else 1.0))
+	var cast: float = PACE.cast * (0.6 if _quick else 1.0)
+	_beat_sounds(e, cast, fly)
+	await wait(cast)
 	if have_been_skipped:
 		return
 	var color: Color = FloatBadge.SKILL_COLORS[skill]
@@ -576,6 +643,18 @@ func play_beat(e: Dictionary) -> void:
 	_settle_strengths(e)
 
 
+## 一拍的声音：狂暴、集结、支援对在落到身上的时刻，振奋、腐蚀、湮灭对在发出去的时刻（"推出去""抛过去"的声音跟着飞）；
+## 多一次的每一下各放一次，一次比一次高。方块亮起时就排上，提前量才够
+func _beat_sounds(e: Dictionary, cast: float, fly: float) -> void:
+	var land := fly if e.skill in ["rage", "rally", "support"] else 0.0
+	var times := {}
+	for f in e.effects:
+		times[int(f.get("again", 0))] = true
+	for again in times:
+		var sound := SoundRules.beat(e.skill, again)
+		_sound(sound[0], cast + again * PACE.again + land, sound[1])
+
+
 ## 一拍结束时，受影响的卡的战斗力按日志对一次（这一拍里每张卡最后记的数）：
 ## 动画按先后落下，和日志的先后不一定相同（先受伤再加战斗力时，加的那一下先落下），写到最后可能停在前面的数上
 func _settle_strengths(e: Dictionary) -> void:
@@ -607,6 +686,8 @@ func play_clash(e: Dictionary, unit_cards: Array) -> void:
 		elif hit.get("immune", false):
 			_badge(unit_cards[k], FloatBadge.keyword("immune_lethal"))
 			_light_special(unit_cards[k])
+	for id in SoundRules.clash(e.effects):
+		_sound(id, PACE.clash_lunge)
 	_pose(unit_cards, OFF.clash, 1.0, PACE.clash_lunge, Tween.TRANS_QUAD, Tween.EASE_IN)
 	await wait(PACE.clash_lunge)
 	if have_been_skipped:
@@ -628,6 +709,8 @@ func play_clash(e: Dictionary, unit_cards: Array) -> void:
 func play_assist(events: Array) -> void:
 	var sword := PACE.sword if _detail() == 2 else 0.0
 	for k in events.size():
+		# 斩到的时刻同 _assist_later：向前一顿 0.12 秒，光剑飞到 85% 时斩下
+		_sound("assist", k * PACE.assist_gap + maxf(0.12, sword * 0.85))
 		for f in events[k].effects:
 			_assist_later(f, k * PACE.assist_gap, sword)
 	await wait((events.size() - 1) * PACE.assist_gap + sword + PACE.read)
@@ -648,6 +731,7 @@ func _assist_later(f: Dictionary, delay: float, sword: float) -> void:
 
 ## 反噬：持有者特殊技能栏亮起、炸开一圈尖刺，随后受到伤害
 func play_backlash(e: Dictionary) -> void:
+	_sound("backlash", 0.12)
 	for f in e.effects:
 		var card = _cards[f.unit]
 		_light_special(card)
@@ -660,6 +744,7 @@ func play_backlash(e: Dictionary) -> void:
 func play_death(uids: Array) -> void:
 	if have_been_skipped:
 		return
+	_sound("death", PACE.death_grey)
 	for uid in uids:
 		var card = _cards[uid]
 		player_battle_fields[_side(card)].erase(card)
@@ -740,6 +825,10 @@ func _land(f: Dictionary, delay: float) -> void:
 ## 先弹词条再弹数值的等待是 _defend_time
 func _damage(f: Dictionary) -> void:
 	var card = _cards[f.unit]
+	# 对撞的那一下在 play_clash 里放（和交战一起，最多两个）
+	var outcome := SoundRules.hit(f)
+	if outcome and f.source != "clash":
+		_sound(outcome)
 	if f.get("immune", false) and f.source != "clash":
 		# 致命伤害打在免疫致命的单位上：0 点，只弹"免疫致命"（对撞的免疫致命在 play_clash 里弹，伤害照常）
 		_badge(card, FloatBadge.keyword("immune_lethal"))
@@ -759,7 +848,7 @@ func _damage(f: Dictionary) -> void:
 		card.face.set_killed()
 		apply_effect(f)
 		if _detail() > 0:
-			card.face.pulse_strength(false, 0.45 / battle_speed)
+			_adopt(card.face.pulse_strength(false, 0.45 / battle_speed))
 		_hurt(card)
 		if f.source != "clash" and _detail() > 0:
 			_fx.shake(14.0 * _ui.card_scale, 0.22)
@@ -784,6 +873,8 @@ func _damage(f: Dictionary) -> void:
 	_badge(card, _damage_badge(f))
 	apply_effect(f)
 	if f.dealt > 0:
+		if f.source in CardDB.DESCRIPTIVE_SPECIALS:
+			_sound("extra_damage")
 		_hurt(card)
 
 
@@ -884,7 +975,7 @@ func _show_strength(uid: String, value: int) -> void:
 	var before: int = card.face.live.strength
 	card.face.set_strength(value)
 	if value != before and _detail() > 0 and not card.face.live.get("killed", false):
-		card.face.pulse_strength(value > before, 0.45 / battle_speed)
+		_adopt(card.face.pulse_strength(value > before, 0.45 / battle_speed))
 
 
 ## 庇护消耗一层，用完就去掉（和 BattleSim.damage 一致）
@@ -892,6 +983,27 @@ func _consume_shelter(uid: String) -> void:
 	_specials[uid].shelter -= 1
 	if _specials[uid].shelter <= 0:
 		_specials[uid].erase("shelter")
+
+
+## 放一个战斗里的音效，最响的一下对在 until 秒之后（1 倍速的时间，声音本身不跟着速度变快）；
+## 5×、20× 按 SoundRules.plays 筛，跳过后、测时长时不放
+func _sound(id: String, until := 0.0, pitch := 0) -> void:
+	if measuring or have_been_skipped or not SoundRules.plays(id, _detail_at(_rate(until))):
+		return
+	var real := _real_until(until)
+	if real < (0.0 if _seeking else -LATE_SOUND):
+		return
+	_cue(id, real, pitch)
+
+
+## 排一个音效，最响的一下落在真实时间 real 秒之后（测试的探针在这里记下放了什么）
+func _cue(id: String, real: float, pitch: int) -> void:
+	_cues.append(Audio.cue(id, real, pitch))
+
+
+## 现在的 seconds 秒（1 倍速）之后，真实时间要过几秒；多人模式里按阶段的钟算（中间换了倍速也对得上），负的是已经过了
+func _real_until(seconds: float) -> float:
+	return VersusClock.phase_at(_clock + seconds) - _phase if _versus else seconds / battle_speed
 
 
 ## 弹一个飘字；跳过后、20× 时不弹（建好的飘字直接释放）
@@ -907,10 +1019,10 @@ func _light_special(card) -> void:
 	if have_been_skipped:
 		return
 	card.face.firing_special = true
-	var seconds: float = SPECIAL_LIT_TIME / battle_speed
-	card.set_meta("special_lit_until", Time.get_ticks_msec() + seconds * 1000)
-	await get_tree().create_timer(seconds).timeout
-	if is_instance_valid(card) and card.get_meta("special_lit_until") <= Time.get_ticks_msec():
+	var nth: int = card.get_meta("special_lit", 0) + 1  # 第几次亮
+	card.set_meta("special_lit", nth)
+	await _after(SPECIAL_LIT_TIME)
+	if is_instance_valid(card) and card.get_meta("special_lit") == nth:
 		card.face.firing_special = false
 
 
@@ -922,7 +1034,7 @@ func _actor(f: Dictionary) -> String:
 
 
 ## 伤害先弹词条、过一会儿再弹扣的数值，要等多久：被庇护挡下等一次；坚固、减半各一次（两个都有等两次）；不是伤害的不等
-func _defend_time(f: Dictionary) -> float:
+static func _defend_time(f: Dictionary) -> float:
 	if f.kind != "damage":
 		return 0.0
 	return PACE.defend * (1 if f.shelter else int(f.sturdy > 0) + int(f.has("halved")))
@@ -951,38 +1063,37 @@ func _fly_time(skill: String, casters: Array) -> float:
 
 ## 演出的详细程度：0.5×、1×、2× 完整；5× 不飞光球、不连线（直接在目标上生效）；20× 也不弹飘字、不加特效
 func _detail() -> int:
-	if battle_speed <= 2:
+	return _detail_at(battle_speed)
+
+
+func _detail_at(speed: float) -> int:
+	if speed <= 2:
 		return 2
-	return 1 if battle_speed <= 5 else 0
+	return 1 if speed <= 5 else 0
+
+
+## 现在（ahead 秒之后，1 倍速）放几倍速：多人模式按阶段的钟，平时是按钮定的
+func _rate(ahead := 0.0) -> float:
+	return VersusClock.speed_at(VersusClock.phase_at(_clock + ahead)) if _versus else battle_speed
 
 
 #==============================================
 ##### 最终局面 #####
 #==============================================
 
-## 最终局面：停止所有动画，按结算结果摆好幸存单位，显示胜负
+## 最终局面：停止所有动画，按结算结果摆好幸存单位，显示胜负。
+## 单人留着场上的卡改成最后的样子；多人的场面可能是任何时候的（直接定位到结束），和定位一样全部重建
 func show_final_state() -> void:
-	for tween in _tweens:
-		tween.kill()
-	_tweens.clear()
-	_badges.clear()
-	_fx.clear()
-	# 从初始状态重新推演：播放途中跳过时，前面已经消耗过的庇护不能重复扣
-	var alive := {1: [], 2: []}
-	for side in [1, 2]:
-		for u in _result.events[0]["p%d" % side]:
-			alive[side].append(u.uid)
-			_specials[u.uid] = u.special_skills.duplicate()
-			_base[u.uid] = u.base_skills.duplicate()
-	for e in _result.events:
-		if e.type == "death":
-			for side in [1, 2]:
-				alive[side] = alive[side].filter(func(uid): return uid not in e.units)
-		for f in e.get("effects", []):
-			if f.kind == "damage" and f.shelter:
-				_consume_shelter(f.unit)
-			else:
-				_apply_change(f)
+	_ended = true
+	if _versus:
+		_halt()
+		_restore(_result.events.size())
+		for card in _cards.values():
+			card.face.engaged = false
+		show_winner()
+		return
+	_clear_animations()
+	var alive: Dictionary = _rewind(_result.events.size()).alive
 	for uid in _cards:
 		var card = _cards[uid]
 		var side := int(uid.split("-")[0])
@@ -1005,8 +1116,209 @@ func show_final_state() -> void:
 		card.modulate.a = 1
 	for side in [1, 2]:
 		player_battle_fields[side] = alive[side].map(func(uid): return _cards[uid])
-	winner = _result.winner
 	show_winner()
+
+
+## 停掉补间，清掉飘字、特效
+func _clear_animations() -> void:
+	for tween in _tweens:
+		tween.kill()
+	_tweens.clear()
+	_badges.clear()
+	_fx.clear()
+
+
+## 从初始状态重新推演前 count 个事件（播放途中跳过时，前面已经消耗过的庇护不能重复扣）：技能写进 _base、_specials，
+## 返回 {alive: 双方还在场的 uid, strength: 变过的战斗力}
+func _rewind(count: int) -> Dictionary:
+	var state := {"alive": {1: [], 2: []}, "strength": {}}
+	for side in [1, 2]:
+		for u in _result.events[0]["p%d" % side]:
+			state.alive[side].append(u.uid)
+			_specials[u.uid] = u.special_skills.duplicate()
+			_base[u.uid] = u.base_skills.duplicate()
+	for e in _result.events.slice(0, count):
+		if e.type == "death":
+			for side in [1, 2]:
+				state.alive[side] = state.alive[side].filter(func(uid): return uid not in e.units)
+		for f in e.get("effects", []):
+			if f.has("strength"):
+				state.strength[f.unit] = f.strength
+			if f.kind == "damage" and f.shelter:
+				_consume_shelter(f.unit)
+			else:
+				_apply_change(f)
+	return state
+
+
+#==============================================
+##### 多人模式 #####
+#==============================================
+## options.versus = {clock: Callable() -> 阶段的第几秒}：没有速度、跳过、回放，打开就按钟演到的地方接着播。
+## 一场多长只有一个数（length，1 倍速的秒数），第几秒演到哪由 VersusClock 定。
+## 中途换成另一场（show_fight）就是换一份结算、定位到现在这一秒。
+## 每帧 _advance 到钟说的那一秒；差得多了（切过来、重连、卡住）就 _seek：场面按事件日志重摆，不补动画
+
+## 钟和现在差这么多秒（1 倍速）就定位，不一帧帧追
+const SEEK_GAP := 2.0
+## 定位时从那一刻之前至少这么久（1 倍速）的时点起静默地推过来：那时弹出来、还没散的飘字也要在。去掉的话，定位过去的场面
+## 少了前一步留下的飘字、余烬。飘字留得最久：1 倍速是 LIFE；放得再快也留 MIN_LIFE 的真实时间，按最快的倍速折成 1 倍速的秒数。
+## 别的尾巴（余烬从阵亡起 1 秒、特殊技能栏 0.6 秒）都比它短
+static var SEEK_LEAD := maxf(FloatBadge.LIFE, BadgeLayer.MIN_LIFE * VersusClock.SPEEDS[-1][1])
+## 音效的落点已经过去这么多秒（真实时间）就不放了：卡了一下再追上来时，不把过去的一起放出来；一帧之内晚一点点的照放
+const LATE_SOUND := 0.1
+
+
+## 开始：先算出整场多长、每个时点从第几秒开始，再摆到钟说的地方
+func start_versus() -> void:
+	started = true
+	_count()
+	_tick(true)
+
+
+## 换成另一场（别人的，或者换回来）：sim 是它的结算，lineups 同 options 的
+func show_fight(lineups: Dictionary, sim: Dictionary) -> void:
+	_halt()
+	_ended = false
+	winner = 0
+	_ui.options.lineups = lineups
+	_result = sim
+	_special_sources.clear()
+	_specials.clear()
+	_base.clear()
+	_count()
+	_tick(true)
+
+
+func _count() -> void:
+	var counted := BattleLength.walk(_result)
+	_length = counted[0]
+	_steps = counted[1]
+
+
+## 量时长：同一套流程不等、不出声地走一遍（弄乱的场面由接着的 _seek 重摆），用掉 _clock。只给测试和 cli 用，是 BattleLength 的基准。
+## 只有 play_events 里的等待都走 wait、_after（测时长时不等），才会当场走完；谁在流程里直接等了别的，这里报错
+func _measure() -> void:
+	_clock = 0.0
+	measuring = true
+	var done := [false]
+	var walk := func() -> void:
+		await play_events()
+		done[0] = true
+	walk.call()
+	assert(done[0], "测时长时 play_events 应当场走完：流程里的等待要走 wait、_after")
+	measuring = false
+
+
+## 整场多少秒（1 倍速）
+func length() -> float:
+	return _length
+
+
+func _process(_delta: float) -> void:
+	if _versus and started and not _ended:
+		_tick()
+
+
+## 跟上钟；jump 为真时一定重摆
+func _tick(jump := false) -> void:
+	_phase = _ui.options.versus.clock.call()
+	var to := VersusClock.replay_at(_phase)
+	if jump or absf(to - _clock) > SEEK_GAP:
+		_seek(to)
+	elif _phase >= VersusClock.CAP and to < _length:
+		show_final_state()  # 封顶还没演完
+	else:
+		_advance(to)
+
+
+## 摆成第 to 秒（1 倍速）的样子，接着播
+func _seek(to: float) -> void:
+	_halt()
+	_seeking = true
+	if to >= _length or _phase >= VersusClock.CAP:
+		_clock = _length
+		show_final_state()
+	else:
+		var from := {}
+		for step in _steps:
+			if step.time <= to - SEEK_LEAD:
+				from = step
+		_restore(from.get("i", 1))
+		_clock = from.get("time", 0.0)
+		if from.is_empty():
+			_ui.show_phase("pre_battle", "")
+		_play_from(from)
+		_advance(to)
+	_seeking = false
+
+
+## 从 from 那个时点接着播到结束
+func _play_from(from: Dictionary) -> void:
+	await play_events(from)
+	if not have_been_skipped:
+		show_final_state()
+
+
+## 停下现在演的：等着的协程、补间、飘字、特效、排着的音效都清掉。
+## 协程不能丢下不管（一层等一层的互相拿着，放不掉）：像"跳过"那样标上 have_been_skipped，全叫醒，让它们不做事地走完
+func _halt() -> void:
+	have_been_skipped = true
+	while not _sleepers.is_empty():
+		_sleepers.pop_back().woke.emit()
+	have_been_skipped = false
+	_clear_animations()
+	_quick = false
+	Audio.cancel(_cues)
+	_cues.clear()
+
+
+## 场面摆成前 count 个事件之后的样子（时点之间，卡都在原位）：卡全部重建，不用一项项清掉演到一半的样子。
+## 被致命击杀的只在"紧接着是阵亡"时还在场，卡面不补写 −∞：阵亡不到 1 秒，SEEK_LEAD 之内就烧完了，看不到
+func _restore(count: int) -> void:
+	if $"../cards".peek:
+		$"../cards".peek.cancel()
+	for card in _cards.values():
+		$"../cards".remove_child(card)
+		card.queue_free()
+	_cards.clear()
+	player_battle_fields = {1: [], 2: []}
+	var state := _rewind(count)
+	_make_cards(state.alive)
+	for uid in _cards:
+		var face: CardFace = _cards[uid].face
+		face.set_base_skills(_base[uid])
+		face.set_specials(_specials[uid])
+		if state.strength.has(uid):
+			face.set_strength(state.strength[uid])
+	relayout()
+	mark_front()
+
+
+## 钟走到第 to 秒：按到点的先后叫醒等着的，中间的补间、特效、飘字跟着推
+func _advance(to: float) -> void:
+	while not _ended and not _sleepers.is_empty() and _sleepers[0].at <= to:
+		var sleeper: Sleeper = _sleepers.pop_front()
+		_step(sleeper.at)
+		sleeper.woke.emit()
+	if not _ended:
+		_step(to)
+
+
+## 补间、特效、飘字推到第 to 秒，中间没有要叫醒的。跨着倍速切换时在边界拆开推：飘字最多放快到 BadgeLayer.MAX_SPEED，
+## 两边走得不一样快；不拆的话整段按一边的快慢算，飘字留多久就和帧长、从哪里推过来有关，定位和一直看着的对不上
+func _step(to: float) -> void:
+	var stops := VersusClock.SPEEDS.map(func(change): return VersusClock.replay_at(change[0]))
+	for stop in stops.filter(func(at): return at < to) + [to]:
+		var seconds: float = stop - _clock
+		if seconds <= 0:
+			continue
+		for tween in _tweens.duplicate():
+			if tween.is_valid():
+				tween.custom_step(seconds)
+		_fx.advance(seconds)
+		_badges.advance(seconds, _rate())
+		_clock = stop
 
 
 #==============================================
@@ -1024,21 +1336,45 @@ func wait(seconds: float) -> void:
 		measured[_segment] = measured.get(_segment, 0.0) + seconds
 		_clock += seconds
 		return
-	await get_tree().create_timer(seconds / battle_speed).timeout
+	await _sleep(seconds)
 
 
 ## 和 wait 一样，用在不挡住主流程的效果里（飘字、晚一点生效的伤害）；测时长时不计
 func _after(seconds: float) -> void:
-	if measuring:
+	if not measuring:
+		await _sleep(seconds)
+
+
+## 过 seconds 秒（1 倍速）。单人用场景树的计时器，按当前速度；多人排进 _sleepers，等 _advance 叫醒（被 _halt 叫醒的不再等）
+func _sleep(seconds: float) -> void:
+	if not _versus:
+		await get_tree().create_timer(seconds / battle_speed).timeout
 		return
-	await get_tree().create_timer(seconds / battle_speed).timeout
+	if have_been_skipped:
+		return
+	var sleeper := Sleeper.new()
+	sleeper.at = _clock + seconds
+	var n := _sleepers.size()
+	while n > 0 and _sleepers[n - 1].at > sleeper.at:
+		n -= 1
+	_sleepers.insert(n, sleeper)
+	await sleeper.woke
 
 
 func create_battle_tween() -> Tween:
 	_tweens = _tweens.filter(func(tween): return tween.is_valid())
 	var tween := create_tween().set_parallel(true)
 	_tweens.append(tween)
+	if _versus:
+		tween.pause()  # 由 _step 推
 	return tween
+
+
+## 卡面自己建的补间（战斗力跳动）：多人模式里也归 _step 推
+func _adopt(tween: Tween) -> void:
+	if _versus:
+		tween.pause()
+		_tweens.append(tween)
 
 
 ## 卡牌摆到自己位置朝中间偏 offset（两排空隙的比例；对方向下、我方向上）、缩放到 card_scale；
@@ -1070,7 +1406,7 @@ func _mark_turn(cards: Array, value: float) -> void:
 
 
 ## 单位属于哪一方（按 uid，"1-0" 是 1）
-func _uid_side(uid: String) -> int:
+static func _uid_side(uid: String) -> int:
 	return int(uid.get_slice("-", 0))
 
 

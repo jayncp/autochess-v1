@@ -1,6 +1,6 @@
 extends "res://tests/page_harness.gd"
 ## 冒险模式一局的界面的冒烟检查，由 smoke_tests.gd 的冒烟流程调用：
-## 新的一局 → 点对手那一行选对手 → 开战 → 赢了拿到卡包 → 双击打开（动画落定没有跳变）、没选完时选对手只能看、再开一包盖在上面、
+## 新的一局 → 收起商店后的对方一排（两种设置、没选和选了、精英、遮挡）→ 点对手那一行选对手 → 开战 → 赢了拿到卡包 → 双击打开（动画落定没有跳变）、没选完时选对手只能看、再开一包盖在上面、
 ## 选一张 → 效果牌的拖动（挪位置、整屏的"用"、不能用时弹回）→ 输了调整阵容（回到开战前）→ 重来这回合（回到选定那一刻）
 ## → 输了继续（生命少 1）→ 选天赋的弹窗（自动打开、收起、选对手只能看、再打开、保存并退出再继续又自动打开、删一张、点空白处收起、
 ## 买一张牌、再打开选一张）、天赋给的拿 2 张 → 拖出手牌那一排用一张快速升级 → 事件的弹窗（自动打开、收起、主按钮和指南针、
@@ -50,6 +50,7 @@ func run_all(manager_: Node) -> void:
 		_fail("点“开始”应开始第 1 回合")
 		return
 	await _check_masked()
+	await _check_foe_strip()
 	await _check_win()
 	await _check_pack()
 	await _check_item_drag()
@@ -176,9 +177,9 @@ func _check_masked() -> void:
 		return
 	var rows: Array = layers[0]._rows
 	var unknown: Array = rows.map(func(row): return row.cards.filter(func(c): return c and c.get_meta("face").is_unknown()).size())
-	var fronts: Array = rows.map(func(row): return row.front.get_child(1).text)
-	if unknown != [2, 0] or fronts != ["ui.board.front", "ui.difficulty.view_order"]:
-		_fail("选对手的一层：前一半的后 2 张是未知的牌，顺序未知的第一张上面写“顺序未知”：%s %s" % [unknown, fronts])
+	var fronts: Array = rows.map(func(row): return [row.front.name == "OrderTag", row.front.find_children("*", "Label", true, false)[0].text])
+	if unknown != [2, 0] or fronts != [[false, "ui.board.front"], [true, "ui.difficulty.view_order"]]:
+		_fail("选对手的一层：前一半的后 2 张是未知的牌，顺序未知的第一张上面是“顺序未知”的牌子：%s %s" % [unknown, fronts])
 	for layer in layers:
 		layer.free()
 	run.picked = 0
@@ -190,6 +191,150 @@ func _check_masked() -> void:
 		_fail("选了之后对手那一行的头像：5 个（人数看得出来），实际 %d" % units.size())
 	run.picked = -1
 	run._save()
+
+
+## 收起商店后细栏下面的对方一排（FoeStrip，设置是"商店和对手"）：没选时每个对手一个框（牌子、奖励、"选对手"、头像），精英的回合一个框居中，按看法遮挡、
+## 顺序未知的牌子；点"选对手"就是选定，换成一排紧凑卡、和我方的列对齐，我方的牌不动；设置改成"更大的牌"就没有这一排、牌更大
+func _check_foe_strip() -> void:
+	var five := "tiger+wooden_sword / soldier / pixie+halo / sludge / butterfly+halo"
+	run.foes = [WEAK.merged({"code": five, "view": "half"}, true), STRONG.merged({"code": five, "view": "order", "order": [4, 2, 0, 3, 1]}, true)]
+	page.refresh()
+	var strip: FoeStrip = page.foe_strip
+	if strip.visible:
+		_fail("商店展开时不应有对方一排")
+	GameSettings.collapsed_view = "foe"
+	page.set_collapsed(true)
+	await _frames(1)
+	var badges := func(node: Node) -> Array:
+		return node.find_children("*", "TierBadge", true, false).map(func(b): return b.find_children("*", "Label", true, false)[0].text)
+	if not strip.visible or strip.groups.size() != 2 or not strip.cards.is_empty():
+		_fail("收起商店、没选对手：两个框，实际 %s %s" % [strip.visible, strip.groups.size()])
+		page.set_collapsed(false)
+		return
+	var shown: Array = strip.groups.map(func(g): return g.units.map(func(u): return u.get_meta("unit")))
+	if shown != run.foes.map(FoeRow.seen) or strip.groups.map(func(g): return g.tag != null) != [false, true]:
+		_fail("两个框的头像应按各自的看法画，只有顺序未知的有牌子：%s" % [shown])
+	if strip.groups.map(func(g): return badges.call(g.panel)) != [["ui.adventure.tier_normal"], ["ui.adventure.tier_strong"]] \
+			or strip.groups.map(func(g): return g.panel.find_children("WinMark", "", true, false).size()) != [0, 1]:
+		_fail("两个框应写普通、强敌，只有强敌的奖励盖“胜”")
+	var detail := _tap_unit(strip.groups[0].units[0], page)
+	if not _unit_detail_ok(detail, ["tiger", "wooden_sword"]):
+		_fail("点头像应打开这张牌的细看")
+	if detail:
+		detail.free()
+	if _tap_unit(strip.groups[0].units[4], page) != null:
+		_fail("未知的牌点了不应打开细看")
+	# 选定：我方的牌不动，对方换成一排紧凑卡
+	var places := func() -> Array:
+		return [page.slots.map(func(s): return [s.position, s.size]), page.hand.row_rect(), page.board.lineup_scale]
+	var before: Array = places.call()
+	strip.groups[1].button.pressed.emit()
+	await _frames(1)
+	if run.picked != 1 or not strip.groups.is_empty() or strip.cards.size() != 5 or places.call() != before:
+		_fail("点“选对手”应直接选定、换成一排牌，我方的牌不动：选了 %d，%d 张" % [run.picked, strip.cards.size()])
+	for k in strip.cards.size():
+		var face: CardFace = strip.cards[k].get_meta("face")
+		if not face.compact or not is_equal_approx(face.display_scale, page.board.lineup_scale) \
+				or not is_equal_approx(strip.cards[k].get_rect().get_center().x, page.slots[k].position.x):
+			_fail("对方第 %d 张应是紧凑卡、和我方的列对齐、同一个缩放" % [k + 1])
+	if strip.order_box == null or strip.order_tag == null or strip.mark.get_child_count() != 1:
+		_fail("选了顺序未知的对手：虚线框和“顺序未知”，不写“对方交战位”")
+	elif strip.order_tag.get_global_rect().position.y < page.shop_frame.bar.get_global_rect().end.y:
+		_fail("“顺序未知”的牌子不应顶到商店的细栏")
+	_tap(strip.cards[0])
+	var details: Array = page.find_children("*", "CardDetail", true, false)
+	if details.size() != 1 or details[0].card_id != "butterfly":
+		_fail("点对方的牌应打开细看")
+	for d in details:
+		d.free()
+	# 选了只看得到前一半的
+	run.picked = 0
+	page.refresh()
+	await _frames(1)
+	if strip.cards.map(func(c): return c.get_meta("face").is_unknown()) != [false, false, false, true, true] \
+			or strip.order_box != null or strip.mark.get_child_count() != 2:
+		_fail("选了前一半的对手：后 2 张是未知的牌，写“对方交战位”")
+	# 改设置（从齿轮菜单打开设置，关掉时重新布局）："更大的牌"没有对方一排，牌更大；"完整对手"没有细栏，改回来细栏又有了
+	for view in ["cards", "full", "foe"]:
+		var menu: GameMenu = page.open_menu()
+		var settings := menu.open_settings()
+		settings.find_children("*", "SettingsScene", true, false)[0].set_collapsed_view(view)
+		settings.close()
+		await _frames(1)
+		menu.close()
+		await _frames(1)
+		for picked in [0, -1]:
+			run.picked = picked
+			page.refresh()
+			var bigger: bool = page.board.lineup_scale > before[2] or page.hand.row_rect().size.y > before[1].size.y
+			if page.shop_frame.bar.visible != (view != "full") or page.shop_frame.minis.any(func(m): return m.visible != (view != "full")) \
+					or page.econ.visible != (view != "full") or page.econ_tag.visible != (view == "full"):
+				_fail("收起商店后显示 %s：细栏、简写、经济区%s" % [view, "应没有，换成金币和等级" if view == "full" else "应都在"])
+			if strip.visible != (view != "cards") or view != "full" and bigger != (view == "cards"):
+				_fail("收起商店后显示 %s、选了 %d：对方一排 %s，牌%s变大" % [view, picked, strip.visible, "" if bigger else "没有"])
+	# 精英的回合：一个框，和平时一样宽，居中
+	var width: float = strip.groups[0].panel.size.x
+	run.foes = [STRONG.merged({"tier": "elite", "pack": "", "gold": 0, "elite": "elite"}, true)]
+	page.refresh()
+	await _frames(1)
+	var middle: float = (page.slots[0].position.x + page.slots[6].position.x) / 2
+	if strip.groups.size() != 1 or badges.call(strip.groups[0].panel) != ["ui.adventure.tier_elite"] \
+			or not is_equal_approx(strip.groups[0].panel.size.x, width) or not is_equal_approx(strip.groups[0].panel.get_rect().get_center().x, middle):
+		_fail("精英的回合应是一个框、和平时一样宽、居中")
+	page.set_collapsed(false)
+	GameSettings.collapsed_view = "full"
+	await _check_full_strip()
+	_set_foes()
+
+
+## 收起商店后显示"完整对手"：没有细栏，对方是和我方队列一样大的完整的卡、列对齐（不看紧凑模式），上面右边是金币和等级；
+## 没选时框只包住牌子和头像、在这一排里上下居中；待选的牌来了照样自动展开
+func _check_full_strip() -> void:
+	var strip: FoeStrip = page.foe_strip
+	var tag: EconTag = page.econ_tag
+	var seven := " / ".join(range(7).map(func(_i): return "soldier+iron_sword"))
+	run.foes = [WEAK.duplicate(), STRONG.merged({"code": seven, "view": "half"}, true)]
+	run.picked = -1
+	page.refresh()
+	if tag.visible:
+		_fail("商店展开时不应有那一小块金币和等级")
+	var compact := GameSettings.compact
+	GameSettings.compact = true
+	page.set_collapsed(true)
+	await _frames(1)
+	var card_h: float = page.slots[0].size.y
+	var places := func() -> Array:
+		return [page.slots.map(func(s): return [s.position, s.size]), page.hand.row_rect(), page.board.lineup_scale, tag.position]
+	var before: Array = places.call()
+	if page.shop_frame.bar.visible or not tag.visible or strip.groups.size() != 2:
+		_fail("完整对手、没选：没有细栏，有金币和等级，两个框")
+	for group in strip.groups:
+		var box: Rect2 = group.panel.get_rect()
+		var last: Rect2 = group.units[0].get_rect()
+		if box.size.y >= card_h - 1 or not is_equal_approx(box.get_center().y, strip._top + card_h / 2) or box.size.y - last.end.y > 30:
+			_fail("框应只包住牌子和头像、在对方那一排里上下居中，实际 %s（这一排 %s 高 %s）" % [box, strip._top, card_h])
+	strip.groups[1].button.pressed.emit()
+	await _frames(1)
+	if run.picked != 1 or strip.cards.size() != 7 or places.call() != before:
+		_fail("完整对手：点“选对手”换成一排完整的卡，我方的牌不动")
+	for k in strip.cards.size():
+		var card: Control = strip.cards[k]
+		var face: CardFace = card.get_meta("face")
+		if face.compact or not is_equal_approx(face.display_scale, page.board.lineup_scale) or not card.size.is_equal_approx(page.slots[k].size) \
+				or not is_equal_approx(card.get_rect().get_center().x, page.slots[k].position.x) or face.is_unknown() != (k >= 4):
+			_fail("完整对手：第 %d 张应是完整的卡、和我方的卡位一样大、对齐，前一半以外是未知的牌" % [k + 1])
+	if not is_equal_approx(tag.get_rect().end.x, strip.cards[6].get_rect().end.x) or tag.get_rect().end.y > strip.cards[6].position.y \
+			or tag.get_rect().intersects(strip.mark.get_rect()) or tag.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		_fail("金币和等级应在对方那一排上面的右边、不能点，实际 %s" % tag.get_rect())
+	var gold := state.gold
+	state.gold += 7
+	page.refresh()
+	if state.gold != gold + 7 or tag.gold != str(state.gold) or tag.level != tr("ui.shop.level_n") % state.level:
+		_fail("金币和等级应跟着变：%s %s，实际 %s %s" % [state.gold, state.level, tag.gold, tag.level])
+	state.gold = gold
+	GameSettings.compact = compact
+	run.picked = -1
+	page.set_collapsed(false)
 
 
 ## 这个回合的两个对手换成数得清的（存进存档点，重来、读档都是它们）
@@ -244,7 +389,7 @@ func _check_win() -> void:
 	var row: Array = page.battle.foe_row.get_children().map(func(c): return String(c.name) if c.name == "Gold" else c.get_class())
 	var marks: Array = page.battle.foe_row.get_children().map(func(c): return c.find_child("WinMark", false, false) != null)
 	if page.battle.start_button.text != "ui.adventure.pick" or row != ["TextureRect", "Label", "TextureRect", "Gold"] \
-			or marks != [false, false, true, false] or page.plaque.run != run:
+			or marks != [false, false, true, false] or page.plaque.info.turn != run.player.turn:
 		_fail("还没选对手：主按钮应是“选对手”、对手那一行是“卡包 或 卡包（盖着胜）金币”，实际 %s %s" % [row, marks])
 	# 没选时点对手那一行等于点"选对手"
 	page.battle.foe_row.pressed.emit()
@@ -312,6 +457,10 @@ func _check_pack() -> void:
 		_fail("双击效果牌应是用掉它")
 	var shop_before: Array = board.shop_cards.filter(func(c): return c != null and is_instance_valid(c))
 	double.call()
+	# 卡包落到中间、牌飞出的那一闪各排一个声音，都提前各自的落点
+	var cues: Array = Audio._node._queue.map(func(item): return [item.id, snappedf(item.left + Audio.lead(item.id), 0.001)])
+	if cues != [["drop", snappedf(PackFx.FALL, 0.001)], ["refresh", snappedf(PackFx.FALL + PackFx.SHAKE, 0.001)]]:
+		_fail("打开卡包的声音应对着落下和飞出，实际 %s" % [cues])
 	await _frames(1)
 	var fx := page.find_children("*", "PackFx", true, false)
 	if fx.size() != 1 or state.pending_cards.size() != 1 or board.pending_cards.size() != 3 or board.pending_cards.any(func(c): return c.visible):
@@ -447,6 +596,8 @@ func _check_retry_and_continue() -> void:
 	ending = await _ending()
 	if ending.hint != tr("ui.adventure.retries_left") % 1:
 		_fail("用了两次、一共 3 次：按钮上面应写“还能重打 1 次”，实际 %s" % ending.hint)
+	await _check_battle_replay()
+	ending.buttons = manager.get_node("main").ending_buttons()
 	ending.buttons[0].pressed.emit()
 	await _frames(4)
 	run = AdventureRun.current
@@ -461,7 +612,7 @@ func _check_retry_and_continue() -> void:
 	await _frames(4)
 	run = AdventureRun.current
 	page = manager.current_scene
-	if state.turn != 3 or state.life != life - 1 or run.results != ["win", "loss"] or page.plaque.run.player.life != state.life:
+	if state.turn != 3 or state.life != life - 1 or run.results != ["win", "loss"] or page.plaque.info.life != state.life:
 		_fail("输了继续应进入第 3 回合、生命少 1，实际第 %d 回合、生命 %d" % [state.turn, state.life])
 
 
@@ -497,6 +648,11 @@ func _check_boss() -> void:
 	var paid: bool = ending.buttons.size() == 4 and ending.buttons[2].find_child("Gold", true, false) != null
 	if ending.winner != 1 or names != ["Rewind", "Retry", "Rematch", "End"] or ending.hint != "" or not paid or ending.reward:
 		_fail("首领打输了：两种重来（简单不写次数）、再战（画金币）、结束这一局，没有卡包，实际 %s %s %s" % [names, ending.hint, paid])
+	await _frames(2)
+	var ui: Control = manager.get_node("main")
+	var row: Rect2 = ui._buttons.get_global_rect()
+	if absf(row.get_center().x - ui.size.x / 2) > 1 or absf(ui.find_child("Replay", true, false).get_global_rect().get_center().x - ui.size.x / 2) > 1:
+		_fail("首领打输了：四个按钮和“回放”应在页面正中，实际按钮 %s" % row)
 	if ending.buttons.size() == 4:
 		ending.buttons[2].pressed.emit()
 	await _frames(4)
@@ -506,7 +662,7 @@ func _check_boss() -> void:
 	at_pick.player.gold = gold + 7
 	at_pick.retries_used = 0
 	if JSON.stringify(run.to_dict()) != JSON.stringify(at_pick) or JSON.stringify(run.snapshot) != JSON.stringify(at_pick) \
-			or page.battle.start_button.text != "ui.battle.start" or page.plaque.run.player.life != life - 1:
+			or page.battle.start_button.text != "ui.battle.start" or page.plaque.info.life != life - 1:
 		_fail("再战：扣 1 点生命、给 7 金币、次数回满，回到选定对手那一刻（存档），实际生命 %d、金币 %d、用了 %d 次" % [state.life, state.gold, run.retries_used])
 	state.life = 1
 	ending = await _ending()
@@ -518,6 +674,21 @@ func _check_boss() -> void:
 	await _frames(4)
 	run = AdventureRun.current
 	page = manager.current_scene
+
+
+## 回放这一场：对局状态、重来的次数不变，不记进对局记录、不存档
+func _check_battle_replay() -> void:
+	var ops := []
+	var on_op := run.on_op
+	run.on_op = func(op: String, args: Array, events: Array) -> void:
+		ops.append(op)
+		on_op.call(op, args, events)
+	var files := func() -> Array: return [RunSave.path, RunRecord.current_path()].map(FileAccess.get_file_as_string)
+	var before := [JSON.stringify(run.to_dict()), run.retries_left(), files.call()]
+	await _replay_twice(manager, "冒险输了")
+	run.on_op = on_op
+	if ops or [JSON.stringify(run.to_dict()), run.retries_left(), files.call()] != before or AdventureRun.current != run:
+		_fail("回放不应动对局状态、重来的次数、对局记录和存档：多了操作 %s，还能重打 %d 次" % [ops, run.retries_left()])
 
 
 ## 存档的内容（JSON 的文字）换上用掉的重来次数 n

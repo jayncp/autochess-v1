@@ -261,6 +261,14 @@ func build() -> Theme:
 	t.set_icon("checked", "PopupMenu", on)
 	t.set_icon("unchecked", "PopupMenu", off)
 
+	# 滑块（设置里的音量）：细槽，左边一段金色，圆的抓手
+	t.set_stylebox("slider", "HSlider", _flat(Color(1, 1, 1, 0.14), 4, 4))
+	for state in ["grabber_area", "grabber_area_highlight"]:
+		t.set_stylebox(state, "HSlider", _flat(Color(GOLD, 0.8 if state == "grabber_area" else 1.0), 4, 4))
+	for icon in ["grabber", "grabber_highlight"]:
+		t.set_icon(icon, "HSlider", _tex("slider_grab"))
+	t.set_icon("grabber_disabled", "HSlider", _tex("slider_grab_off"))
+
 	# 滚动条：细金条，没有箭头
 	for type in ["VScrollBar", "HScrollBar"]:
 		t.set_stylebox("scroll", type, _flat(Color(1, 1, 1, 0.12), 3, 6))

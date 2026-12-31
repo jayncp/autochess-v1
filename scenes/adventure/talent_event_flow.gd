@@ -111,6 +111,7 @@ func _pick_event_target(option: int, chosen: Array) -> void:
 	var zones := board.chosen_zones(chosen) + board.zones_for(state.event_targets(option, chosen), "ui.pick.choose")
 	var need := 2 if state.event_def().get("pair", false) else 1
 	var on_pick := func(at: Array) -> void:
+		Audio.play("click")
 		if at in chosen:
 			_pick_event_target.call_deferred(option, [])
 			return

@@ -31,14 +31,14 @@ func run_all(manager_: Node) -> void:
 	_restore_records()
 
 
-## 主菜单六项：单人模式、多人模式（灰着）、科研模式、图鉴、设置、退出游戏；退出游戏先确认一次（"退出游戏？"，确定、取消），
+## 主菜单六项：单人模式、多人模式、科研模式、图鉴、设置、退出游戏；退出游戏先确认一次（"退出游戏？"，确定、取消），
 ## 取消了不退出（确定就真的退出了，不在这里点）
 func _check_menu() -> void:
 	var menu: Node = manager.get_node("MenuScene")
 	var items: Array = menu.get_node("Menu").get_children()
 	var names := items.map(func(b): return String(b.name))
-	if names != ["single_mode", "multi_mode", "test_mode", "book_mode", "settings", "quit"] or not items[1].disabled:
-		_fail("主菜单应是六项（多人模式灰着），实际 %s" % [names])
+	if names != ["single_mode", "multi_mode", "test_mode", "book_mode", "settings", "quit"] or items[1].disabled:
+		_fail("主菜单应是六项（都能点），实际 %s" % [names])
 	items[-1].pressed.emit()
 	var dialogs := menu.find_children("*", "Dialog", true, false)
 	var texts: Array = dialogs[0].find_children("*", "Button", true, false).map(func(b): return b.text) if dialogs.size() == 1 else []
@@ -109,11 +109,11 @@ func _check_copy(page: RecordPage, record: Dictionary) -> void:
 	var tier: Control = row.find_child("Foe", true, false).get_child(0)
 	var ally: Control = row.find_child("Ally", true, false)
 	_tap(tier)
-	var enemy := LineupCode.write(RunRecord.lineup_of(round.battles[-1].enemy))
+	var enemy := LineupCode.write(RecordFiles.lineup_of(round.battles[-1].enemy))
 	if page.copied != enemy or page.get_node_or_null("Copied") == null:
 		_fail("点对手的牌子应复制对手的阵容码 %s、飘一句“已复制阵容码”，实际 %s" % [enemy, page.copied])
 	_tap(ally)
-	var mine := LineupCode.write(RunRecord.lineup_of(round.lineup))
+	var mine := LineupCode.write(RecordFiles.lineup_of(round.lineup))
 	if page.copied != mine or page.get_node("Copied").get_child(0).text != tr("ui.records.copied"):
 		_fail("点“我方”应复制我方的阵容码 %s，实际 %s" % [mine, page.copied])
 	page.copied = ""
@@ -361,7 +361,7 @@ func _check_watch_rules() -> void:
 	await _frames(2)
 
 
-## 看战斗：最后一个开战过的回合，播的是记录里最后一次开战（重算的胜负和记录的一样），播完只有"返回"，回到这一页
+## 看战斗：最后一个开战过的回合，播的是记录里最后一次开战（重算的胜负和记录的一样），播完只有"返回"、能回放，回到这一页
 func _check_watch(page: RecordPage, record: Dictionary) -> void:
 	var fought: Array = record.rounds.filter(func(r): return not r.battles.is_empty())
 	var round: Dictionary = fought[-1]
@@ -386,7 +386,8 @@ func _check_watch(page: RecordPage, record: Dictionary) -> void:
 	var ui: Node = manager.get_node("main")
 	if not ui.find_child("BackButton", true, false).visible or ui._buttons.visible:
 		_fail("看战斗播完只有“返回”")
-	ui.find_child("BackButton", true, false).pressed.emit()
+	await _replay_twice(manager, "看战斗")
+	manager.get_node("main").find_child("BackButton", true, false).pressed.emit()
 	await _frames(3)
 	if manager.has_node("main") or manager.current_scene != page or not page.visible:
 		_fail("看战斗的返回应回到这一局的页面")
@@ -460,7 +461,7 @@ func _check_list() -> void:
 	var row: TilePanel = rows[1]
 	var path: String = row.get_meta("path")
 	row.find_child("Keep", true, false).pressed.emit()
-	if not RunRecord.kept(row.get_meta("path")) or FileAccess.file_exists(path) or not FileAccess.file_exists(row.get_meta("path")):
+	if not RecordFiles.kept(row.get_meta("path")) or FileAccess.file_exists(path) or not FileAccess.file_exists(row.get_meta("path")):
 		_fail("点书签应标记留着（改文件名）")
 	row.find_child("Keep", true, false).pressed.emit()
 	if row.get_meta("path") != path or not FileAccess.file_exists(path):

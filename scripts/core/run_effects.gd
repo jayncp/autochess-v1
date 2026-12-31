@@ -135,7 +135,10 @@ static func _check_amount(e: Dictionary) -> Array:
 
 static func _do_gold(state: RunState, ctx: Context, e: Dictionary) -> Array:
 	var n := _amount(state, e.amount, ctx)
-	state.gold += n
+	# 按存入的金币给的：不超过存入的那部分是拿回本金，多出来的才算新拿到的
+	var own := clampi(ctx.talent.get("stored", 0), 0, maxi(n, 0)) if e.amount is Dictionary and e.amount.get("of") == "stored" else 0
+	state.take_back(own)
+	state.gold += n - own
 	return [{"type": "gold", "gold": n}] if n else []
 
 

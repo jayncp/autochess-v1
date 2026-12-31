@@ -1,20 +1,22 @@
 class_name RunStateCodec
 ## 对局状态（RunState）的存和读：写成可以直接存成 JSON 的字典、从字典读回来、
 ## 查存档里有没有现在认不得的卡、天赋、效果牌、事件。存档（RunSave）、对局记录（RunRecord）经 AdventureRun 用它；
+## 多人的存档（VersusRun）也用它，只是牌库是全桌共用的一个，不写在每个玩家的状态里。
 ## 格式的版本是 RunState.VERSION，字段见 docs/design/save-data.md。
 
 
 ## 全部状态（含牌库和玩家的随机数），可以直接写成 JSON。设定（RunConfig，含经济规则）不在里面，读的时候另给；
-## 天赋一直生效的（改数的条目、金币的下限、不能做的操作）不在里面，读的时候按设定里的天赋现算
-static func to_dict(state: RunState) -> Dictionary:
-	return {
+## 天赋一直生效的（改数的条目、金币的下限、不能做的操作）不在里面，读的时候按设定里的天赋现算。
+## with_pool 为假时不写牌库（多人共用的，另写一份）
+static func to_dict(state: RunState, with_pool := true) -> Dictionary:
+	var data := {
 		"version": RunState.VERSION,
 		"turn": state.turn,
 		"gold": state.gold,
 		"xp": state.xp,
 		"level": state.level,
 		"debt": state.debt,
-		"pool": state.pool.to_dict(),
+		"pool": state.pool.to_dict() if with_pool else {},
 		"shop": state.shop.duplicate(),
 		"locked": state.locked,
 		"free_refreshes": state.free_refreshes,
@@ -33,19 +35,24 @@ static func to_dict(state: RunState) -> Dictionary:
 		"talent_order": state.talent_order.duplicate(),
 		"rng": JsonIO.save_rng(state.rng),
 	}
+	if not with_pool:
+		data.erase("pool")
+	return data
 
 
 ## 从 to_dict 的结果恢复（经过 JSON 的也行）；读回来接着操作，结果和没存过的一样。版本要是 RunState.VERSION（旧的由 RunSave 挡掉），
-## 里面的卡、天赋、效果牌都要认得（unknown，同样由 RunSave 挡掉）；只是数值变了的照读
-static func from_dict(data: Dictionary, run_config: RunConfig) -> RunState:
-	var state := RunState.new(run_config)
+## 里面的卡、天赋、效果牌都要认得（unknown，同样由 RunSave 挡掉）；只是数值变了的照读。
+## 多人另给第几个座位和共用的牌库（那时 data 里没有 pool）
+static func from_dict(data: Dictionary, run_config: RunConfig, seat := -1, shared_pool: CardPool = null) -> RunState:
+	var state := RunState.new(run_config, seat, shared_pool)
 	var d: Dictionary = JsonIO.ints(data)
 	state.turn = d.turn
 	state.gold = d.gold
 	state.xp = d.xp
 	state.level = d.level
 	state.debt = d.debt
-	state.pool = CardPool.from_dict(data.pool)
+	if shared_pool == null:
+		state.pool = CardPool.from_dict(data.pool)
 	state.shop = d.shop
 	state.locked = d.locked
 	state.free_refreshes = d.free_refreshes

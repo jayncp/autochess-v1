@@ -305,7 +305,7 @@ class FilterPanel extends Modal:
 		for row in [_picker._star_row, _picker._race_row]:
 			row.visible = true
 			row.reparent(_picker._filter_home)
-		queue_free()
+		super()
 
 
 ## 快看：悬停、长按；点一下、PC 右键发出 tapped

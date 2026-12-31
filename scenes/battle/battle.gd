@@ -3,11 +3,14 @@ extends Control
 ## 中间是状态（开战前"开始战斗"，战斗中阶段名和计数，结束后胜负和按钮），右边是速度和跳过（战斗结束就收起来）。
 ## 结束时的按钮和奖励由开战的一方给（options.ending：冒险模式的重来、继续、结束这一局，闯关第一次通关的钻石和皮肤），不给就是"返回"；
 ## 这一页不认冒险、闯关的规则。
+## 结果下面的"回放"把这一场从头再播一遍（发 replay，SceneManager 重开一个战斗页面）：不经过开战的一方，结束时的内容用第一次的。
 ## 右上角齿轮菜单（紧凑模式、返回开战前的页面；菜单打开时回放照常推进）。紧凑模式下两排是紧凑卡。
 ## 布局按画布大小算；播放逻辑在 battle_manager，这里只管位置和状态的显示。
 
 ## 获得皮肤的提示里点了"去图鉴看看"（skin 是第一张）
 signal to_book(skin: String)
+## 点了"回放"：options 是给重开的战斗页面的选项（这一页的加上算好的结算 sim 和 replay）
+signal replay(options: Dictionary)
 
 ## 卡牌最大缩放；两排卡离上下边的距离
 const MAX_SCALE := 0.93
@@ -15,7 +18,7 @@ const EDGE := 22.0
 const RIGHT_MARGIN := 30.0
 ## 两排卡之间的空隙最多这么大：更高的屏幕上两排向中间靠拢，整体上下居中
 const MAX_GAP := 420.0
-## 状态区的宽；结束时的那一块后面的暗底比它上下各多出这么多（上下边渐隐）
+## 状态区的宽（内容更宽时跟着变宽）；结束时的那一块后面的暗底比它上下各多出这么多（上下边渐隐）
 const STATUS_WIDTH := 1000.0
 const BACKING_PAD := 36.0
 ## 结束时状态区和暗底盖在卡牌、特效、飘字上面
@@ -26,6 +29,9 @@ const RESULT_COLORS := {2: [Color.WHITE, Color(1, 0.914, 0.69), Color(0.851, 0.6
 	1: [Color("fff0ec"), Color("ffb4a4"), Color("d9483a")], 3: [Color.WHITE, Color("dfe4ee"), Color("8e96a8")]}
 const HEART := preload("res://assets/ui/adventure/life_full.png")
 const DIAMOND := preload("res://assets/ui/adventure/diamond.png")
+const REPLAY_ICON := preload("res://assets/ui/icons/replay.png")
+## "回放"的高（PC、手机；手机上点击范围 110）
+const REPLAY_H := {false: 54.0, true: 66.0}
 
 ## 结束时的按钮的高（PC、手机）
 const BUTTON_H := {false: 86.0, true: HitButton.PHONE_PRIMARY}
@@ -43,7 +49,13 @@ const BUTTON_H := {false: 86.0, true: HitButton.PHONE_PRIMARY}
 ##   hinted: 归在 hint 下面（这几个排在最前面）, on_press}],
 ##   diamonds: 原因后面"钻石 +N"（闯关第一次通关；0 是没有）, skins: 新拿到的皮肤（弹获得皮肤的提示，"去图鉴看看"发 to_book）}。
 ##   点了按钮先执行 on_press，再回到开战前的页面。不给按钮就是"返回"；
-## - menu_back：齿轮菜单里"返回"那一项换成什么（见 open_menu）
+## - menu_back：齿轮菜单里"返回"那一项换成什么（见 open_menu）；
+## - replay：回放时才有（开战的一方不给，点"回放"时这一页加上）：{ending: 第一次结束时放的内容, speed: 接着用的速度}。
+##   打开就直接播；结束时不再调 ending（闯关的通关、钻石、皮肤都在那里面，只算一次）、不再弹获得皮肤的提示；
+## - versus：多人的战斗 {clock: Callable() -> 阶段的第几秒, menu: Callable(这一页) -> GameMenu（可以没有：齿轮菜单由开战的一方打开）}：
+##   倍速和演到哪都由钟定，没有速度、跳过、回放（battle_manager 的"多人模式"）。waiting: Callable() -> 别的战斗还在打（可以没有）：
+##   演完时还在打，结果下面多一行"等其他战斗结束"，都打完了那一行收掉。
+##   head: VersusBattle（可以没有）：双方的头像和名字（换掉"对方 / 我方"的旗帜）、右边这一轮的几场，换成看另一场也是它
 var options := {}
 var card_scale := 0.6
 ## 紧凑模式（GameSettings.compact，布局时读）
@@ -58,11 +70,18 @@ var _ally_tag := SideTag.new(tr("ui.board.ally"), false)
 var _peek := CardPeek.new()
 ## 结束时：结果上面的图标、原因后面的卡包和金币、钻石（和原因排在一行）、开战的一方给的按钮
 var _mark := TextureRect.new()
+var _replay := UiButton.make("ui.battle.replay", &"SmallButton")
+## 结束时放的内容（ending 给的，回放时是第一次的）
+var _ending := {}
 var _sub_row := HBoxContainer.new()
 var _reward := TextureRect.new()
 var _gold := HBoxContainer.new()
 var _diamonds := HBoxContainer.new()
 var _buttons := HBoxContainer.new()
+## 多人：双方是谁、右边的几场（options.versus.head）；没有是 null
+var _head: VersusBattle
+## 多人：结果下面的"等其他战斗结束"
+var _waiting := HBoxContainer.new()
 ## 结束时的那一块后面的暗底（整个宽度，上下边渐隐）；结束前不显示
 var _backing := TextureRect.new()
 
@@ -70,6 +89,7 @@ var _backing := TextureRect.new()
 
 
 func _ready() -> void:
+	set_process(false)
 	add_child(_enemy_tag)
 	add_child(_ally_tag)
 	move_child(_enemy_tag, $cards.get_index())
@@ -78,17 +98,43 @@ func _ready() -> void:
 	$cards.peek = _peek
 	_build_ending()
 	_build_backing()
+	_head = options.get("versus", {}).get("head")
+	if _head:
+		for tag in [_enemy_tag, _ally_tag]:
+			tag.visible = false
+		add_child(_head)
+		%StatusBox.add_child(_head.damage)
+		%StatusBox.move_child(_head.damage, _waiting.get_index())
 	GameMenu.add_gear(self, open_menu)
 	resized.connect(_layout)
 	# 状态区的内容换了（开战前、战斗中、结束），按新的高度重新放在正中
 	%StatusBox.minimum_size_changed.connect(_place_status)
 	_layout()
-	show_ready()
+	if options.has("replay"):
+		_manager._on_start_battle_pressed_battle()
+	elif options.has("versus"):
+		$Controls.visible = false
+		if _head:
+			_head.start(self)
+		_manager.start_versus()
+	else:
+		show_ready()
+
+
+## 只在"等其他战斗结束"那一行出来之后才走：别的战斗都打完了就看不见它（地方留着，结果不跳）
+func _process(_delta: float) -> void:
+	if not options.versus.waiting.call():
+		_waiting.modulate.a = 0.0
+		set_process(false)
 
 
 ## 齿轮菜单：继续、设置（紧凑模式在设置里，关掉时按新的值重新布局）、退出回开战前的页面
 ## （开战的一方可以换成别的：options.menu_back 是 [翻译 key, 图标, 点了做什么]，冒险模式是"保存并退出"）
 func open_menu() -> GameMenu:
+	if options.get("versus", {}).has("menu"):
+		var versus_menu: GameMenu = options.versus.menu.call(self)
+		versus_menu.settings_closed.connect(_layout)
+		return versus_menu
 	var back: Array = options.get("menu_back", [])
 	var menu := GameMenu.open(self, back[0] if back else "ui.game_menu.exit", back[1] if back else GameMenu.BACK)
 	menu.back_pressed.connect(back[2] if back else func(): _manager.back_to_last_scene.emit())
@@ -107,7 +153,11 @@ func _layout() -> void:
 	var safe := SafeArea.margins(get_viewport())
 	compact = GameSettings.compact
 	var fit := (size.y - 2 * EDGE - _band_height()) / 2 / BoardLayout.card_height(1, compact)
-	_columns = BoardLayout.columns(safe.left + BoardLayout.TAG_COLUMN, size.x - safe.right - RIGHT_MARGIN - GameMenu.GEAR_SIZE - 10,
+	var names := 16.0 if _head else 0.0  # 多人的头像比旗帜宽
+	var strip := RIGHT_MARGIN + GameMenu.GEAR_SIZE + 10
+	if _head:  # 齿轮下面是玩家的一列
+		strip = maxf(strip, BuildPage.GEAR_STRIP[global_var.touch])
+	_columns = BoardLayout.columns(safe.left + BoardLayout.TAG_COLUMN + names, size.x - safe.right - strip,
 		minf(MAX_SCALE, fit))
 	card_scale = _columns.scale
 	var height := BoardLayout.card_height(card_scale, compact)
@@ -120,6 +170,8 @@ func _layout() -> void:
 	_ally_tag.position = Vector2(tag_x, _rows[2] - _ally_tag.size.y / 2)
 	_center($ClashMark, Vector2(_columns.center.call(0), middle))
 	_place_status()
+	if _head:
+		_head.layout(_columns, _rows, safe)
 	var controls: Control = $Controls
 	controls.size = controls.get_combined_minimum_size()
 	controls.position = Vector2(_columns.right - controls.size.x, middle - controls.size.y / 2)
@@ -130,16 +182,18 @@ func _layout() -> void:
 ## 结束时的那一块比它高，不为它缩小卡牌（盖在卡牌上面，后面垫一层暗底）
 func _band_height() -> float:
 	var phase: float = %Phase.get_combined_minimum_size().y + %StatusBox.get_theme_constant("separation") + %Sub.get_combined_minimum_size().y
-	return maxf(maxf(%StartButton.get_combined_minimum_size().y, phase), $ClashMark.get_combined_minimum_size().y)
+	var right := _head.height() if _head else 0.0
+	return maxf(maxf(%StartButton.get_combined_minimum_size().y, phase), maxf($ClashMark.get_combined_minimum_size().y, right))
 
 
 ## 状态区：按现在显示的内容的高度放在页面正中（内容比两排之间高时往上下伸）；结束时后面的暗底跟着它
 func _place_status() -> void:
 	var status: Control = $Status
-	var content: float = %StatusBox.get_combined_minimum_size().y
-	var height := maxf(row_gap, content)
-	status.size = Vector2(STATUS_WIDTH, height)
-	status.position = Vector2(size.x / 2 - STATUS_WIDTH / 2, size.y / 2 - height / 2)
+	var need: Vector2 = %StatusBox.get_combined_minimum_size()
+	var content := need.y
+	# 四个按钮（首领没赢）比平常的宽：不跟着变宽的话整块会偏右
+	status.size = Vector2(maxf(STATUS_WIDTH, need.x), maxf(row_gap, content))
+	status.position = size / 2 - status.size / 2
 	_backing.size = Vector2(size.x, content + 2 * BACKING_PAD)
 	_backing.position = Vector2(0, size.y / 2 - _backing.size.y / 2)
 	# 只在多出来的上下两条里渐隐，这一块后面整个是暗的
@@ -162,6 +216,8 @@ func show_ready() -> void:
 
 ## 战斗中：阶段名（时机图标加名称）；下面一行是计数，空字符串表示没有
 func show_phase(timing: String, sub: String) -> void:
+	if _backing.visible:
+		_clear_result()
 	var color: Color = TIMING_COLORS[timing]
 	%PhaseIcon.texture = CardArt.cached_texture("res://assets/ui/icons/%s.png" % timing)
 	%PhaseIcon.modulate = color
@@ -171,22 +227,47 @@ func show_phase(timing: String, sub: String) -> void:
 	_set_controls(true, true)
 
 
+## 收起结果（多人从打完的一场切到还在打的）
+func _clear_result() -> void:
+	_backing.visible = false
+	_backing.z_index = 0
+	$Status.z_index = 0
+	_waiting.modulate.a = 1.0
+	set_process(false)
+
+
 ## 只改下面一行（比如"双方僵持"）
 func show_note(sub: String) -> void:
 	%Sub.text = sub
 	_show_only([%Phase, %Sub] if sub else [%Phase])
 
 
-## 结束：胜利、失败或平局（我方是下面一排；金、红、银灰），原因，按钮（开战的一方给的，不给是"返回"）；速度和跳过收起来
+## 结束：胜利、失败或平局（我方是下面一排；金、红、银灰），回放，原因，按钮（开战的一方给的，不给是"返回"）；速度和跳过收起来
 func show_result(winner: int, sub: String) -> void:
 	%Result.text = tr({1: "ui.battle.lose", 2: "ui.battle.win", 3: "ui.battle.draw"}[winner])
 	var colors: Array = RESULT_COLORS[winner]
+	if _head:
+		var title := _head.show_result(winner)  # 别人的一场：谁赢了
+		if title:
+			%Result.text = title
+			colors = RESULT_COLORS[2]
+		%Result.add_theme_font_size_override("font_size", 64 if title else 92)
 	for i in 3:
 		%Result.material.set_shader_parameter(["top_color", "mid_color", "bottom_color"][i], colors[i])
 	%Sub.text = sub
 	$Controls.visible = false
-	var ending: Dictionary = options.ending.call(winner) if options.get("ending") is Callable else {}
-	var shown: Array = [%Result, %ResultRule, %Sub]
+	var replayed := options.has("replay")
+	if replayed:
+		_ending = options.replay.ending
+	elif options.get("ending") is Callable:
+		_ending = options.ending.call(winner)
+	var ending := _ending
+	var shown: Array = [%Result, %ResultRule, _head.damage if _head else %Sub] if options.has("versus") else [%Result, %ResultRule, _replay, %Sub]
+	_waiting.modulate.a = 1.0
+	set_process(false)
+	if options.get("versus", {}).has("waiting") and options.versus.waiting.call():
+		shown.append(_waiting)
+		set_process(true)
 	if ending.get("mark", ""):
 		_mark.texture = load("res://assets/ui/adventure/%s.png" % ending.mark)
 		shown.append(_mark)
@@ -218,7 +299,7 @@ func show_result(winner: int, sub: String) -> void:
 	$Status.z_index = ENDING_Z
 	_layout()
 	var skins: Array = ending.get("skins", [])
-	if skins:
+	if skins and not replayed:
 		SkinGain.open(self, skins).to_book.connect(func(): to_book.emit(skins[0]))
 
 
@@ -226,6 +307,11 @@ func _show_only(nodes: Array) -> void:
 	for child in %StatusBox.get_children():
 		child.visible = child in nodes or (child == _sub_row and %Sub in nodes)
 	_place_status()
+
+
+## 播完了、结果还没出来（等音乐停）：速度和跳过不能按
+func lock_controls() -> void:
+	_set_controls(false, false)
 
 
 func _set_controls(speed: bool, skip: bool) -> void:
@@ -258,7 +344,12 @@ func _build_backing() -> void:
 	move_child(_backing, $Status.get_index())
 
 
-## 状态区里加上结果上面的图标、原因后面的卡包、按钮的一行
+## 回放：同一份结算从头再播，速度接着用现在的。只在这一页和重开的那一页之间，开战的一方不知道
+func _on_replay_pressed() -> void:
+	replay.emit(options.merged({"sim": _manager.result(), "replay": {"ending": _ending, "speed": _manager.battle_speed}}, true))
+
+
+## 状态区里加上结果上面的图标、结果下面的"回放"、原因后面的卡包、按钮的一行
 func _build_ending() -> void:
 	var box: VBoxContainer = %StatusBox
 	_mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -268,6 +359,18 @@ func _build_ending() -> void:
 	_mark.mouse_filter = MOUSE_FILTER_IGNORE
 	box.add_child(_mark)
 	box.move_child(_mark, %Result.get_index())
+	_replay.name = "Replay"
+	_replay.icon = REPLAY_ICON
+	_replay.add_theme_constant_override("icon_max_width", 30)
+	_replay.add_theme_constant_override("h_separation", 10)
+	_replay.custom_minimum_size = Vector2(150, REPLAY_H[global_var.touch])
+	_replay.size_flags_horizontal = SIZE_SHRINK_CENTER
+	_replay.touch_hit = true
+	_replay.focus_mode = FOCUS_NONE
+	_replay.visible = false
+	_replay.pressed.connect(_on_replay_pressed)
+	box.add_child(_replay)
+	box.move_child(_replay, %ResultRule.get_index() + 1)
 	_sub_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_sub_row.add_theme_constant_override("separation", 20)
 	_sub_row.mouse_filter = MOUSE_FILTER_IGNORE
@@ -297,6 +400,22 @@ func _build_ending() -> void:
 	_gold.visible = false
 	_sub_row.add_child(_gold)
 	# 钻石：图标加"+N"
+	_waiting.name = "Waiting"
+	_waiting.alignment = BoxContainer.ALIGNMENT_CENTER
+	_waiting.add_theme_constant_override("separation", 12)
+	_waiting.mouse_filter = MOUSE_FILTER_IGNORE
+	_waiting.visible = false
+	var glass := TextureRect.new()
+	glass.texture = CardArt.cached_texture("res://assets/ui/icons/pre_battle.png")
+	glass.modulate = Color("ffe3a3")
+	glass.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glass.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	glass.custom_minimum_size = Vector2(28, 28)
+	glass.mouse_filter = MOUSE_FILTER_IGNORE
+	_waiting.add_child(glass)
+	_waiting.add_child(UiLabel.make("ui.versus.wait_fights", UiStyle.SANS_BOLD, 26, Color(1, 0.94, 0.84, 0.75)))
+	box.add_child(_waiting)
+	box.move_child(_waiting, _sub_row.get_index() + 1)
 	_diamonds.name = "Diamonds"
 	_diamonds.add_theme_constant_override("separation", 6)
 	_diamonds.mouse_filter = MOUSE_FILTER_IGNORE

@@ -81,7 +81,7 @@
 
 ## economy.json
 
-经济规则里游戏要用的数（规则见 [docs/design/economy.md](../docs/design/economy.md)）。**不要手改**：由 `just economy export` 从经济表 `docs/design/economic-system.xlsx` 导出，改了表格之后重跑，不然 `just tools-check` 的一致性测试会挂。多人才用的（连胜连败、拍卖、扣血、天赋）不导出。
+经济规则里游戏要用的数（规则见 [docs/design/economy.md](../docs/design/economy.md)）。**不要手改**：由 `just economy export` 从经济表 `docs/design/economic-system.xlsx` 导出，改了表格之后重跑，不然 `just tools-check` 的一致性测试会挂。多人才用的（连胜连败、拍卖、扣血、天赋）在下面的 `versus_economy.json`，不要加进来：这个文件算在冒险的数据指纹里，动了旧的对局记录就不能重演。
 
 | 字段 | 含义 |
 |---|---|
@@ -94,6 +94,38 @@
 | `round_gold`、`round_xp` | 第 2 回合起每回合给的金币、经验 |
 | `refresh` | 手动刷新一次的价格（买、卖的价格都是星级，觉醒的卖 3 倍，不单独存） |
 | `interest_step`、`interest_cap` | 利息：进入新回合时，按上一回合结束时手里的金币，每满 `interest_step` 给 1 个，最多 `interest_cap` 个（表里写成几档，导出时换成这两个数） |
+
+## versus_economy.json
+
+多人才用的规则的数（规则见 [docs/design/versus.md](../docs/design/versus.md) 第 2 节）。**不要手改**：同 `economy.json`，由 `just economy export` 从经济表的 PVP 页导出。和 `versus.json` 一起由 `RunConfig.load_versus` 读成一份（两个文件的字段不能重名）。
+
+| 字段 | 含义 |
+|---|---|
+| `life` | 生命 |
+| `players` | 一局的人数有哪几种 |
+| `damage` | 没赢扣几点生命：回合数 × `turn` + `base`，输了另加对方活下来的角色数 × `unit`（平局双方各扣前两项） |
+| `win_gold` | 赢一场给的金币 |
+| `win_streak`、`loss_streak` | 连胜、连败另给的金币：第几项是连续几场（算上这一场），超出的按最后一项 |
+| `auctions` | 拍卖：每项 `{turn: 第几回合, type: 类型, star: 星级}` |
+| `talent_turns` | 选天赋的回合 |
+| `talent_orders` | 几次天赋的品质（1 银、2 金、3 彩）的组合和概率 `{order, chance}`，一局开始时抽一种，全桌一样 |
+
+## versus.json
+
+多人的规则里不在经济表的那些（时间、配对、人机），手写。
+
+| 字段 | 含义 |
+|---|---|
+| `build` | 备战多少秒：`seconds` 每 `every` 个回合一档（超出的按最后一档），天赋的回合另加 `talent` |
+| `freeze` | 备战的最后几秒：别人的公开信息停住、准备不再变；都准备了就跳到这里 |
+| `away` | 刚掉线的人在这么多秒里算没准备（这一局的钟，暂停时不走），过了还没回来，"都准备了"才不等他 |
+| `battle` | 所有战斗都演完之后停 `result` 秒再结算 |
+| `auction` | 拍卖：`seconds` 一共几秒，一张牌的最后 `extend` 秒里有人出价就顺延到出价后 `extend` 秒，最长 `max` 秒，结果停 `result` 秒 |
+| `speeds` | 战斗的倍速：每项 `[从阶段的第几秒起, 几倍]`，从早到晚（`VersusClock`） |
+| `cap` | 战斗最多演到阶段的第几秒：到了还没演完的直接显示结果 |
+| `recent` | 配对时"最近"看几个回合，键是活着的人数（字符串）；没写的人数不管 |
+| `pace` | 人机隔多久动一下（秒，每项 `[最短, 最长]`，随机）：`start` 进备战后做第一步、`step` 之后每一步、`bid` 拍卖开始后第一次出价、`rebid` 被顶掉后再出 |
+| `bots` | 人机：`id`、`avatar` 头像（一张卡的 id），从前往后取没用过的，不少于一桌的人数。名字在翻译表 `bot.<id>`，不超过 6 个字 |
 
 ## opponents.json
 
@@ -250,7 +282,7 @@
 | `category` | 类别（界面的图标）：`resource` 直接给资源、`income` 每回合的收入、`interest` 利息和存钱、`life` 胜负和生命、`level` 升级、`shop` 商店和买卖、`character` 给角色牌、`equipment` 给装备牌、`awaken` 觉醒和复制、`item` 道具牌、`power` 战斗力加成、`race` 种族和阵容条件、`gamble` 变化和赌博 |
 | `quality` | 品质：1 银、2 金、3 彩 |
 | `stages` | 能出现在第几次天赋（1、2、3，对应第 3、7、11 回合） |
-| `solo`、`multi` | 单人、多人里出不出现；冒险模式的天赋池只取 `solo` 的 |
+| `solo`、`multi` | 单人、多人里出不出现；冒险模式的天赋池只取 `solo` 的，多人只取 `multi` 的 |
 | `requires` | 出现的条件（可以不写）：`next_quality` 下一次天赋的品质要在这几个里（"下一个天赋品质升 / 降一档"用） |
 | `effects` | 效果，一条是 `{when, do, 参数}`，见下面 |
 

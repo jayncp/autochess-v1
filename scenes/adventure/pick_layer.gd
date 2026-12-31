@@ -6,7 +6,7 @@ extends Modal
 ##   左边强弱的牌子（普通钢蓝、强敌暗红，整排的边框和底色跟着变）、奖励（FoeRow.offer，问 AdventureRun.payout：弱的只有卡包，输赢都给；
 ##   强的、精英、首领的图左上角盖一个"胜"的小印章；图、名字（强敌的后面是另给的金币）、说明）、"选这个"；
 ##   右边 7 个位置的完整卡，空的位置是虚线框。每张牌点开细看、PC 悬停快看（allow_peek）。
-##   卡按对手的看法画（FoeRow.seen）：看不到的是未知的牌（没有快看，点了抖一下）；第一张上面标"交战位"，顺序未知时换成"顺序未知"。
+##   卡按对手的看法画（FoeRow.seen）：看不到的是未知的牌（没有快看，点了抖一下）；第一张上面标"交战位"，顺序未知时换成琥珀色的"顺序未知"（FoeRow.order_tag）。
 ## - 最下面一行是我方现在的阵容（头像，点一下是细看，带着加成的标签）。标题旁边只写"第 N 回合"。
 ## - 点"选这个"就是选定（chose 交给页面去调 AdventureRun.pick_opponent），不再确认。有东西没选完时（AdventureRun.can_pick 的原因）
 ##   "选这个"灰着，下面写一句"先选天赋""先处理事件"或"先选完牌"：这时这一层只能看。
@@ -176,22 +176,42 @@ func _build_row(i: int) -> Dictionary:
 		if k >= lineup.size():
 			cards.append(null)
 			continue
-		var holder := Control.new()
-		holder.mouse_filter = MOUSE_FILTER_STOP
-		var face := CardFace.new()
-		face.show_cards(lineup[k][0], lineup[k][1])
-		holder.add_child(face)
-		holder.set_meta("face", face)
-		var ids: Array = lineup[k]
-		var detail := func():
-			if CardDetail.open(self, ids[0], ids[1]) == null:
-				UiDraw.shake(face)
-		peek.watch(holder, ids[0], ids[1], detail)
+		var holder := foe_card(lineup[k], peek, self)
 		add_child(holder)
 		cards.append(holder)
-	var front := _front_mark(foe.view == "order")
+	var front: Control = FoeRow.order_tag() if foe.view == "order" else UiLabel.front_mark("ui.board.front")
 	add_child(front)
 	return {"index": i, "panel": panel, "info": info, "cards": cards, "front": front}
+
+
+## 对方的一张牌（选对手的一层、备战页面的对方一排 FoeStrip、多人里别人的牌）：unit 是看得到的 [角色, 装备]（多人的带着加成的标签，
+## BattleSim 的格式），点一下细看（开在 parent 上，未知的牌抖一下），
+## 悬停快看。返回卡的容器，meta "face" 是卡面；大小、缩放由调用的地方排
+static func foe_card(unit: Array, peek_: CardPeek, parent: Node) -> Control:
+	var holder := Control.new()
+	holder.mouse_filter = MOUSE_FILTER_STOP
+	var face := CardFace.new()
+	var tags := {"card": unit[2], "equip": unit[3]} if unit.size() > 3 else {}
+	face.show_cards(unit[0], unit[1], tags)
+	holder.add_child(face)
+	holder.set_meta("face", face)
+	peek_.watch(holder, unit[0], unit[1], func():
+		if CardDetail.open(parent, unit[0], unit[1], {"tags": tags}) == null:
+			UiDraw.shake(face))
+	return holder
+
+
+## 收起商店后对方一排里的一张（FoeStrip、VersusStrip）：加到 strip 上、摆在 rect 那一格，卡面在正中；返回那一格（卡面在 meta 的 face）
+static func strip_card(strip: Control, unit: Array, peek_: CardPeek, parent: Node, rect: Rect2, scale: float, compact: bool) -> Control:
+	var holder := foe_card(unit, peek_, parent)
+	strip.add_child(holder)
+	var face: CardFace = holder.get_meta("face")
+	face.compact = compact
+	face.display_scale = scale
+	holder.position = rect.position
+	holder.size = rect.size
+	face.position = holder.size / 2
+	return holder
 
 
 ## 按画布大小排（样稿 pickLayout）：标题在左上角（返回和齿轮对称），各排在中间，我方在最下面；都在安全区里面
@@ -262,24 +282,3 @@ func _picked_tag() -> Label:
 	box.content_margin_bottom = 4
 	label.add_theme_stylebox_override("normal", box)
 	return label
-
-
-## "交战位"：图标加字，标在第一张上面；顺序未知（shuffled）时是"顺序未知"和交叉的箭头
-func _front_mark(shuffled: bool) -> HBoxContainer:
-	var mark := HBoxContainer.new()
-	mark.mouse_filter = MOUSE_FILTER_IGNORE
-	mark.add_theme_constant_override("separation", 6)
-	var icon := TextureRect.new()
-	icon.texture = FoeRow.VIEW_ICONS.order if shuffled else preload("res://assets/ui/icons/on_engage.png")
-	icon.self_modulate = Color("ff7a62")
-	icon.custom_minimum_size = Vector2(24, 24)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.size_flags_vertical = SIZE_SHRINK_CENTER
-	mark.add_child(icon)
-	var label := Label.new()
-	label.text = "ui.difficulty.view_order" if shuffled else "ui.board.front"
-	label.theme_type_variation = &"GroupLabel"
-	label.add_theme_color_override("font_color", Color("ffb3a6"))
-	label.add_theme_font_size_override("font_size", 20)
-	mark.add_child(label)
-	return mark

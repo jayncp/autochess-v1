@@ -73,11 +73,16 @@ func open_settings() -> Modal:
 ## lineup 是我方场上的阵容（BattleSim 的格式，可以带加成的标签：阵容码不带，面板上提示）；场上没有牌时灰着
 func add_lineup_code(lineup: Array) -> UiButton:
 	var parent := get_parent()
-	var item := _item("ui.game_menu.lineup_code", CODE, func():
-		close()
-		LineupCodePanel.open(parent, {2: lineup}, 2, false))
-	item.name = "LineupCode"
+	var item := add_item("ui.game_menu.lineup_code", CODE, func(): LineupCodePanel.open(parent, {2: lineup}, 2, false))
 	item.disabled = lineup.is_empty()
+	return item
+
+
+## 页面另加的一项（冒险、闯关的阵容码，多人的房间管理）：插在设置前面，点了先关掉菜单
+func add_item(key: String, icon: Texture2D, action: Callable) -> UiButton:
+	var item := _item(key, icon, func():
+		close()
+		action.call())
 	_items.add_child(item)
 	_items.move_child(item, _items.get_node("Settings").get_index())
 	return item

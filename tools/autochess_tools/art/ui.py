@@ -138,6 +138,11 @@ def theme_textures() -> dict[str, str]:
             '<circle cx="49" cy="19" r="12" fill="#ffe7a8" stroke="#000" stroke-opacity=".6"/>',
             vgrad("t", "#7a5516", "#3c2706"),
         ),
+        # 滑块的抓手（设置里的音量）：同开关的圆钮，灰的是静音时
+        "slider_grab": svg(34, 34, '<circle cx="17" cy="17" r="14" fill="#ffe7a8" stroke="#000" stroke-opacity=".6"/>'),
+        "slider_grab_off": svg(
+            34, 34, '<circle cx="17" cy="17" r="14" fill="#8a8f9e" stroke="#000" stroke-opacity=".6"/>'
+        ),
         # 菱形点缀（白色，用 modulate 上色）
         "diamond": svg(16, 16, '<path d="M8 1 15 8 8 15 1 8z" fill="#fff" stroke="#000" stroke-width="1"/>'),
         # 下拉箭头（金色，22 像素）

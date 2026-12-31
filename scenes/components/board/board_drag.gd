@@ -158,7 +158,7 @@ func safe_rect() -> Rect2:
 
 
 ## 把正在拖动的卡放下：target 是松手处区域的 target（卡位、子类定的区域名，插入是 {insert, row}），不在任何区域上是 null；
-## 开头要调用 end_drag()
+## 开头要调用 end_drag()；放成了的那一刻放"放下"的声音（冒险按操作放：AdventureBuild.apply）
 func drop_card(_target) -> void:
 	pass
 
@@ -244,6 +244,7 @@ func drag_to(p: Vector2) -> void:
 
 ## 开始拖动：原卡变成影子，打开拖动层（从选卡区拖出的卡一按下就开始）
 func begin_drag() -> void:
+	Audio.play("pickup")
 	if peek:
 		peek.cancel()
 	var card = card_being_dragged

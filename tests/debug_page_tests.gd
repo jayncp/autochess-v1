@@ -200,7 +200,7 @@ func _check_play_from() -> void:
 		bot.play_round(run)
 	run.player.debug_gold(9)
 	bot.play(run)
-	var stopped := RunRecord._norm(run.to_dict())
+	var stopped := RecordFiles.norm(run.to_dict())
 	RunRecord.abandon()
 	AdventureRun.current = null
 	RunSave.clear()
@@ -232,7 +232,7 @@ func _check_play_from() -> void:
 	if now.get("from") != {"file": path.get_file(), "turn": 4}:
 		_fail("接着打：接出来的一局应记着 from（原记录、第 4 回合）")
 	now.erase("from")
-	if AdventureRun.current == null or RunRecord._norm(now) != stopped:
+	if AdventureRun.current == null or RecordFiles.norm(now) != stopped:
 		_fail("接着打：应回到记录停下的那一刻")
 	# 结算页：接出来的一局，钻石那一条换成"接自对局记录，不计奖励"
 	var ended := AdventureRun.from_dict(AdventureRun.current.to_dict(), AdventureRun.current.config)

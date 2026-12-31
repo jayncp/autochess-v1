@@ -99,6 +99,8 @@ func drop_card(target) -> void:
 		sandbox.move_unit(origin.get_meta("side"), origin.get_meta("index"), slot.get_meta("side"), slot.get_meta("index"))
 	elif target is String and target == "remove":
 		sandbox.set_unit(origin.get_meta("side"), origin.get_meta("index"), "", "")
+	if target != null and not is_same(target, origin):
+		Audio.play("drop")
 	sandbox.refresh()
 	lineup_changed.emit()
 

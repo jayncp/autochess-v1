@@ -1,8 +1,11 @@
 class_name BuildBoard
 extends BoardDrag
-## 冒险模式备战页面的卡牌和拖放（docs/design/ui.md 6.8、6.9）。拖动的公共部分见 BoardDrag。
-## 状态只在 RunState：这里按它摆卡（sync），每个拖放、点击翻译成 RunState 的一个操作，结果交给页面（page.apply）。
+## 备战页面的卡牌和拖放（冒险、多人共用；docs/design/ui.md 6.8、6.9）。拖动的公共部分见 BoardDrag。
+## 状态只在 RunState：这里按它摆卡（sync），每个拖放、点击翻译成 RunState 的一个操作，交给页面做（page.act），结果到了再按它摆（page.apply）。
 ## 手牌、队列里的卡牌节点和 RunState 里的那一项（字典）一一对应（搬动时整个字典搬，所以节点跟着它走、有移动的动画）。
+## 状态对象整个换了（多人被房主校正、等房主的那一步做完、换回合）时字典都是新的：先把节点和新的那些项按内容重新对上（_rebind），再照常摆，
+## 所以没变的牌还是原来的节点、换了位置的滑过去。
+## 页面只能看时（page.readonly，观战）牌拿不起来，点一下都是细看、没有按钮；不能动手时（page.busy）也拿不起来。
 ## - 商店的牌：点一下就买（进手牌）；买不起的点了不买、拖不动，抖一下；拖到手牌区进手牌，拖到卡位上场 / 替换 / 装备；
 ##   PC 右键、手机长按出快看后原地松开打开细看面板（没有按钮）。
 ## - 手牌、场上的牌：点一下打开细看面板（上场、卖出、拆开 / 回手牌、卸下装备、卖出）；双击手牌的角色上场到第一个空卡位，没有空位抖一下；
@@ -35,15 +38,17 @@ const HOVER_LIFT := 6.0
 const GAIN_STAGGER := 0.1
 const GAIN_FLY := 0.25
 
-## 冒险的备战页面：每个操作的结果交给它（apply）
-var page: AdventureBuild
+## 备战页面：每个操作交给它做（act），结果按 apply 或者这里给的下一步摆
+var page: BuildPage
 var state: RunState:
 	get:
 		return page.state
 ## 商店每一格的卡牌节点（空格是 null）
 var shop_cards: Array = []
-## 手牌、队列里的卡牌节点：[RunState 里的那一项, 节点]
+## 手牌、队列里的卡牌节点：[RunState 里的那一项, 节点, 上次摆的时候在哪（[区域, 下标]）]
 var _pairs: Array = []
+## 上次按哪个状态对象摆的
+var _shown: RunState
 ## 队列的卡位（CardSlot），由页面建好
 var slots: Array = []
 var hand_node
@@ -63,7 +68,7 @@ var show_shop := true
 ## 得到的牌从这里亮出来（屏幕中间；卡包里选的是那张牌的位置）
 var gain_origin := Vector2(960, 540)
 ## 这一次操作的那张牌在哪（拆开、卖出时卸下来的装备从这里出来）；没有为 null，用手牌那一排的右端
-var _spawn = null
+var spawn = null
 ## 待选的牌（最上面那项摆出来的几张）：节点、每张的中心（页面给）；打开卡包时由动画（PackFx）带着飞过去
 var pending_cards: Array = []
 var pending_centers: Array = []
@@ -105,12 +110,16 @@ func sync(events: Array = [], speed := SETTLE_TIME) -> void:
 		elif e.type == "gain":
 			gain_order[str(e.to)] = gains
 			gains += 1
+	if _shown and _shown != state:
+		_rebind(events)
+	_shown = state
 	var staggered := {}  # 新生成、要依次飞进来的节点 -> 第几张
 	var kept := []
 	var new_pairs := []
 	var hand_cards := []
 	for i in state.hand.size():
 		var pair := _pair_for(state.hand[i], bought.get(str([RunState.HAND, i]), -1), state.tags_at([RunState.HAND, i]))
+		pair.append([RunState.HAND, i])
 		new_pairs.append(pair)
 		hand_cards.append(pair[1])
 		if gains > 0 and not _has_node(state.hand[i]) and gain_order.has(str([RunState.HAND, i])):
@@ -122,6 +131,7 @@ func sync(events: Array = [], speed := SETTLE_TIME) -> void:
 		if item.is_empty():
 			continue
 		var pair := _pair_for(item, bought.get(str([RunState.LINEUP, k]), -1), state.tags_at([RunState.LINEUP, k]))
+		pair.append([RunState.LINEUP, k])
 		new_pairs.append(pair)
 		var card = pair[1]
 		card.face.shadow = false
@@ -168,6 +178,73 @@ func reset() -> void:
 			card.queue_free()
 	shop_cards = []
 	hovered = null
+
+
+## 状态对象换了：原来的节点和新的那些项重新对上（把 _pairs 里记的那一项换成新的），对不上的由 sync 照常生成、去掉。按先后：
+## 1. 手牌从两头往中间、队列按格子，位置和内容都没变的（少了、多了一张时两边的牌都认得准，两张一样的也不会认反）；
+## 2. 合成的（awaken）：合出来的那张认原来的一张同名牌（优先原来就在那里的），别的两张留给合成的动画飞过去；
+## 3. 内容一样、换了地方的：滑过去；
+## 4. 只是装备或标签变了的（同一张角色、同一件装备）；
+## 5. 原地换了的（replace）：认原来的那张，翻一下
+func _rebind(events: Array) -> void:
+	var old := _pairs.filter(func(pair): return is_instance_valid(pair[1]))
+	var fresh := []
+	for i in state.hand.size():
+		fresh.append([state.hand[i], [RunState.HAND, i]])
+	for k in RunState.LINEUP_SIZE:
+		if state.lineup_slots[k]:
+			fresh.append([state.lineup_slots[k], [RunState.LINEUP, k]])
+	var bound := []
+	# 对上 fresh 的一项和 old 的一对
+	var bind_pair := func(now: Array, pair: Array) -> void:
+		fresh.erase(now)
+		old.erase(pair)
+		bound.append([now[0], pair[1], now[1]])
+	var in_hand := func(list: Array) -> Array: return list.filter(func(x): return x[-1][0] == RunState.HAND)
+	for from_end in [false, true]:
+		var before: Array = in_hand.call(old)
+		var after: Array = in_hand.call(fresh)
+		if from_end:
+			before.reverse()
+			after.reverse()
+		for i in mini(before.size(), after.size()):
+			if before[i][0] != after[i][0]:
+				break
+			bind_pair.call(after[i], before[i])
+	# 剩下的每一项找第一对说得上的
+	var find := func(list: Array, same: Callable) -> void:
+		for now in list:
+			for pair in old:
+				if same.call(now, pair):
+					bind_pair.call(now, pair)
+					break
+	find.call(fresh.duplicate(), func(now, pair): return now[1] == pair[2] and now[0] == pair[0])
+	for e in events:
+		if e.type == "awaken":
+			var made := fresh.filter(func(now): return now[1] == e.at)
+			var base := CardDB.base_id(e.card)
+			var alike := func(_now, pair): return pair[0].get("card", "") == base
+			find.call(made, func(now, pair): return alike.call(now, pair) and pair[2] == e.at)
+			find.call(made.filter(func(now): return now in fresh), alike)
+	find.call(fresh.duplicate(), func(now, pair): return now[0] == pair[0])
+	find.call(fresh.duplicate(), func(now, pair): return now[0].card == pair[0].card)
+	for e in events:
+		if e.type == "replace":
+			find.call(fresh.filter(func(now): return now[1] == e.at.slice(0, 2)), func(_now, pair): return pair[0].card == e.old)
+	_pairs = bound + old
+
+
+## 松开正在拖的、按住的牌，不放回也不算点一下（状态换了，接着就按新的摆）；点选目标、快看也收掉
+func let_go() -> void:
+	_held = null
+	if card_being_dragged:
+		if layer:
+			card_being_dragged.position = layer.follow_position()
+		end_drag()
+	if picker:
+		end_pick()
+	if peek:
+		peek.cancel()
 
 
 ## 一次得到几张牌：第 k 张从屏幕中间亮出来，等 k × GAIN_STAGGER 秒再飞进手牌
@@ -244,14 +321,25 @@ func _pair_for(item: Dictionary, from_shop: int, tags: Dictionary) -> Array:
 
 ## 新出现的牌（拆开的装备、合成后回手牌的装备）从哪里飞过去：操作的那张牌所在的地方，没有就是手牌那一排的右端
 func _new_card_position() -> Vector2:
-	return _spawn if _spawn != null else Vector2(hand_zone.end.x, hand_zone.get_center().y)
+	return spawn if spawn != null else Vector2(hand_zone.end.x, hand_zone.get_center().y)
 
 
-## 对一张牌做了操作（拖放、细看面板的按钮）：交给页面，卸下来的装备从这张牌的位置出来
-func _apply_from(card, out: RunState.Outcome) -> void:
-	_spawn = card.position
-	page.apply(out, card)
-	_spawn = null
+## 对一张牌做一步（拖放、细看面板的按钮）：卸下来的装备从这张牌的位置出来
+func _act_from(card, op: String, args: Array) -> void:
+	page.act(op, args, card, _acted_from.bind(card, card.position))
+
+
+func _acted_from(out: RunState.Outcome, card, at: Vector2) -> void:
+	spawn = at
+	page.apply(out, card if is_instance_valid(card) else null)
+	spawn = null
+
+
+## 细看面板的按钮：按这张牌现在的位置做一步，args 由位置给（面板开着时状态换了、牌没了，就什么都不做）
+func _press_detail(card, op: String, args: Callable) -> void:
+	var at := place_of(card) if is_instance_valid(card) else []
+	if at:
+		_act_from(card, op, args.call(at))
 
 
 ## 商店：每格的牌（买走、刷不出的格子没有牌）；标注问 RunState
@@ -337,6 +425,14 @@ func release_pending() -> Array:
 	return cards
 
 
+## 牌库还剩几张变了（多人里别人买卖）：商店牌下面那一行重写，别的不动
+func show_stock() -> void:
+	for i in mini(shop_cards.size(), state.shop.size()):
+		var card = shop_cards[i]
+		if card and is_instance_valid(card) and card.shop_id == state.shop[i] and card.offer.stock != state.stock(state.shop[i]):
+			_label_offer(card, i)
+
+
 func _label_offer(card, i: int) -> void:
 	var id: String = state.shop[i]
 	var near: bool = CardDB.card(id).type == "character" and state.owned(id) == 2
@@ -379,6 +475,8 @@ func card_at(at: Array):
 # ---------- 点击 ----------
 
 func can_pick(card) -> bool:
+	if page.readonly() or page.busy():
+		return false
 	if card.pending >= 0:
 		return state.card_offer().get("kind", "") != "swap"
 	if card.shop >= 0:
@@ -387,12 +485,15 @@ func can_pick(card) -> bool:
 
 
 func tap_card(card) -> void:
+	if page.readonly():
+		open_detail(card)
+		return
 	if card.pending >= 0:
 		page.choose_pending(card.pending)
 		return
 	if card.shop >= 0:
 		return_card(card)
-		page.apply(state.buy(card.shop), card)
+		page.act("buy", [card.shop], card)
 		return
 	super.tap_card(card)
 
@@ -417,41 +518,42 @@ func open_detail(card) -> CardDetail:
 ## 效果牌：打开 / 使用（不能用时灰掉）、卖出 +0；商店的牌、待选的牌没有按钮
 func detail_actions(card) -> Array:
 	var at := place_of(card)
-	if at.is_empty() or at[0] == RunState.SHOP:
+	if at.is_empty() or at[0] == RunState.SHOP or page.readonly():
 		return []
 	var item := state.item_at(at)
 	var sell_text := tr("ui.shop.sell_action") % state.sell_price(item.card)
 	var note := tr("ui.shop.equip_back") if RunState.equip_id(item) else ""
-	var sell := CardDetail.Action.new(sell_text, func(): _apply_from(card, state.sell(place_of(card))), state.can_sell(at) != "", false, note)
+	var sell := CardDetail.Action.new(sell_text, _press_detail.bind(card, "sell", func(at_): return [at_]), state.can_sell(at) != "", false, note)
 	if ItemDB.has(item.card):
 		return [CardDetail.Action.new(CardFace.item_verb(item.card), func(): page.use_item(card), state.can_use(at[1]) != "", true), sell]
 	if at[0] == RunState.LINEUP:
-		var actions := [CardDetail.Action.new("ui.level_setup.to_hand", func(): _apply_from(card, state.drop(place_of(card), [RunState.HAND, state.hand.size()], GameSettings.split_equip))), sell]
+		var actions := [CardDetail.Action.new("ui.level_setup.to_hand", _press_detail.bind(card, "drop",
+			func(at_): return [at_, [RunState.HAND, state.hand.size()], GameSettings.split_equip])), sell]
 		if RunState.equip_id(item):
-			actions.append(CardDetail.Action.new("ui.sandbox.unequip", func(): _apply_from(card, state.unequip(place_of(card)[1]))))
+			actions.append(CardDetail.Action.new("ui.sandbox.unequip", _press_detail.bind(card, "unequip", func(at_): return [at_[1]])))
 		return actions
 	var actions := []
 	if card.card_id:
 		actions.append(CardDetail.Action.new("ui.level_setup.deploy", deploy.bind(card), state.first_empty_slot() < 0, true))
 	actions.append(sell)
 	if card.card_id and card.equip_id:
-		actions.append(CardDetail.Action.new("ui.level_setup.split", func(): _apply_from(card, state.split(place_of(card)[1]))))
+		actions.append(CardDetail.Action.new("ui.level_setup.split", _press_detail.bind(card, "split", func(at_): return [at_[1]])))
 	return actions
 
 
 ## 双击：手牌的角色上场，效果牌用掉
 func default_action(card) -> Callable:
 	var at := place_of(card)
-	if at.is_empty() or at[0] != RunState.HAND or card.card_id == "":
+	if at.is_empty() or at[0] != RunState.HAND or card.card_id == "" or page.readonly():
 		return Callable()
 	return page.use_item.bind(card) if ItemDB.has(card.card_id) else deploy.bind(card)
 
 
 ## 手牌的角色上场到第一个空卡位；没有空位时牌抖一下
 func deploy(card) -> void:
-	var at := place_of(card)
+	var at := place_of(card) if is_instance_valid(card) else []
 	if not at.is_empty():
-		page.apply(state.drop(at, [RunState.LINEUP, state.first_empty_slot()]), card)
+		page.act("drop", [at, [RunState.LINEUP, state.first_empty_slot()]], card)
 
 
 ## PC 悬停在商店的牌上：抬起一点、金框（买得起的才有，表示点一下就买）；快看照常。悬停的牌（指针下最上面那张）记在 hovered（快捷键 F、E 用）
@@ -592,19 +694,19 @@ func drop_card(target) -> void:
 	elif target is Dictionary:
 		k = target.insert
 	if from[0] == RunState.PENDING:
-		_spawn = card.position
+		spawn = card.position
 		var done: bool = (to or k >= 0) and page.choose_pending(from[1], to, k)
-		_spawn = null
+		spawn = null
 		if not done:
 			return_card(card)
 		return
-	var out: RunState.Outcome = null
+	var step := []
 	if k >= 0:
-		out = state.insert(from, k)
+		step = ["insert", [from, k]]
 	elif to:
-		out = state.drop(from, to, GameSettings.split_equip if from[0] == RunState.LINEUP and to[0] == RunState.HAND else true)
+		step = ["drop", [from, to] if from[0] != RunState.LINEUP or to[0] != RunState.HAND else [from, to, GameSettings.split_equip]]
 	elif target is String and target == "sell":
-		out = state.sell(from)
+		step = ["sell", [from]]
 	elif target is String and target == "use":
 		page.use_item(card)
 		return
@@ -612,11 +714,21 @@ func drop_card(target) -> void:
 		page.use_target(card, target)
 		return
 	elif from[0] == RunState.HAND:
-		out = state.drop(from, from)
-	if out == null or out.reason == "same":
+		step = ["drop", [from, from]]
+	if step.is_empty():
 		return_card(card)
 		return
-	_apply_from(card, out)
+	page.act(step[0], step[1], card, _dropped.bind(card, card.position, from[0] == RunState.HAND and to and to[0] == RunState.HAND))
+
+
+## 放下的结果：什么都没变（same）就放回原处，手牌拿起来又放回手牌里的放一声；别的照常摆
+func _dropped(out: RunState.Outcome, card, at: Vector2, in_hand: bool) -> void:
+	if out.reason != "same" or not is_instance_valid(card):
+		_acted_from(out, card, at)
+		return
+	if in_hand:
+		Audio.play("drop")
+	return_card(card)
 
 
 # ---------- 对着目标用的效果牌 ----------

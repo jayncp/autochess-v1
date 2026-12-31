@@ -702,10 +702,7 @@ func _test_formal_talents() -> void:
 		_field(state, ["tiger", "soldier", "tiger_man"])
 		_take(state, id, stage)
 		for r in 7:
-			bot.resolve()
-			bot.open_items()
-			bot.act()
-			bot.resolve()
+			bot.build()
 			var count := failures.size()
 			_conserved(state, "%s 第 %d 回合" % [id, state.turn])
 			if failures.size() > count:

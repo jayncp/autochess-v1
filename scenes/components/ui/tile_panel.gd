@@ -61,6 +61,7 @@ func _gui_input(event: InputEvent) -> void:
 		var moved: float = event.global_position.distance_to(_press_at)
 		_press_at = Vector2.INF
 		if moved <= CardPeek.TAP_DISTANCE and get_global_rect().has_point(event.global_position) and not _covered():
+			Audio.play("click")
 			pressed.emit()
 
 

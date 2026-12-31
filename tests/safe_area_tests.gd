@@ -183,6 +183,7 @@ func run_all() -> void:
 		_fail("卖出的底色应铺到屏幕边")
 	await _check_edge_drops(build, view)
 	# 收起成细栏：细栏里的简写和经济区的按钮、齿轮、收起按钮，点击范围不小于 110、不重叠，都在安全区里面；队列让开齿轮那一竖条
+	GameSettings.collapsed_view = "foe"
 	build.set_collapsed(true)
 	await _frames(2)
 	var bar_buttons: Array = build.shop_frame.minis + [econ.refresh_button, econ.lock_button, econ.level_block, econ.upgrade, build.get_node("Gear"), build.fold_button,
@@ -200,6 +201,7 @@ func run_all() -> void:
 	if build.board.layer and build.board.layer.zones.any(func(z): return z.rect.size.x < 0 or z.rect.size.y < 0):
 		_fail("拖动层的区域让开大图后不应是负的宽")
 	build.board.cancel_drag()
+	await _check_foe_strip_safe(build, bar_buttons, safe)
 	var last_slot: CardSlot = build.slots[6]
 	for button in [build.fold_button, build.debug_button]:
 		if _hit(button).intersects(Rect2(last_slot.global_position - last_slot.size / 2, last_slot.size).grow(-1)):
@@ -213,6 +215,81 @@ func run_all() -> void:
 	view.free()
 	global_var.touch = touch
 	SafeArea.simulated = {}
+
+
+## 收起商店后的对方一排（手机）："选对手"的点击范围不小于 110、在安全区里面，不和细栏的按钮重叠、不压住头像（7 个人）；
+## 没选、选了，三种设置下卡位和手牌都在安全区里面，对手那一行的点击范围不碰卡位和图标按钮
+func _check_foe_strip_safe(build: Control, bar_buttons: Array, safe: Rect2) -> void:
+	var strip: FoeStrip = build.foe_strip
+	var foes: Array = build.run.foes
+	var seven := " / ".join(range(7).map(func(_i): return "soldier+iron_sword"))
+	build.run.foes = foes.map(func(foe): return foe.merged({"code": seven, "view": "order", "order": range(7)}, true))
+	build.refresh()
+	await _frames(1)
+	if strip.groups.size() != 2:
+		_fail("手机上收起商店、没选对手时应有两个框")
+		return
+	var hits: Array = strip.groups.map(func(g): return Rect2(g.button.global_position + g.button.hit.position, g.button.hit.size))
+	for i in 2:
+		_inside("收起商店后的“选对手”", hits[i], safe)
+		if hits[i].size.x < HitButton.HIT - 0.5 or hits[i].size.y < HitButton.HIT - 0.5 or not hits[i].encloses(strip.groups[i].button.get_global_rect()):
+			_fail("“选对手”的点击范围应不小于 110、盖住按钮，实际 %s" % hits[i])
+		for control in bar_buttons:
+			if hits[i].intersection(_hit(control)).has_area():
+				_fail("“选对手”的点击范围不应碰到细栏的 %s" % control.name)
+		for unit in strip.groups[i].units:
+			if hits[i].intersection(unit.get_global_rect()).has_area():
+				_fail("“选对手”的点击范围不应压住头像")
+			if not strip.groups[i].panel.get_global_rect().encloses(unit.get_global_rect()):
+				_fail("头像应在框里面：%s" % unit.get_global_rect())
+		if strip.groups[i].tag.get_global_rect().intersects(strip.groups[i].button.get_global_rect()):
+			_fail("“顺序未知”的牌子不应碰到“选对手”")
+	for view in ["cards", "foe", "full"]:
+		GameSettings.collapsed_view = view
+		build._layout()
+		if view == "full":
+			_check_full_picks(build, safe)
+		for picked in [-1, 1]:
+			build.run.picked = picked
+			build.refresh()
+			await _frames(2)
+			for slot in build.slots:
+				_inside("收起后的卡位", Rect2(slot.global_position - slot.size / 2, slot.size), safe)
+			_inside("收起后的手牌那一排", build.hand.row_rect().grow_individual(0, -12, 0, -12), safe)
+			for card in strip.cards if strip.visible else []:
+				_inside("对方的牌", card.get_global_rect(), safe)
+			var row: FoeRow = build.battle.foe_row
+			var row_hit := Rect2(row.global_position + row.hit_rect().position, row.hit_rect().size)
+			for control in build.battle.find_children("*", "HitButton", true, false):
+				if row_hit.intersects(_hit(control)):
+					_fail("收起后对手那一行的点击范围不应碰到 %s" % control.name)
+			_check_hits("收起后的战斗区", build.battle.find_children("*", "HitButton", true, false) + [build.battle.start_button])
+			if row_hit.size.y < 96:
+				_fail("收起后对手那一行的点击范围应不小于 96 高，实际 %s（%s）" % [row_hit.size, view])
+	build.run.foes = foes
+	build.run.picked = -1
+	build.refresh()
+
+
+## 完整对手（手机）：没有细栏，"选对手"的点击范围照样 110、在安全区里面、不压住头像、不碰齿轮和收起；金币和等级在安全区里面
+func _check_full_picks(build: Control, safe: Rect2) -> void:
+	build.run.picked = -1
+	build.refresh()
+	_inside("金币和等级", build.econ_tag.get_global_rect(), safe)
+	for control in [build.get_node("Gear"), build.fold_button, build.debug_button]:
+		if build.econ_tag.get_global_rect().intersects(_hit(control)):
+			_fail("金币和等级不应碰到 %s" % control.name)
+	for group in build.foe_strip.groups:
+		var hit := Rect2(group.button.global_position + group.button.hit.position, group.button.hit.size)
+		_inside("完整对手的“选对手”", hit, safe)
+		if hit.size.x < HitButton.HIT - 0.5 or hit.size.y < HitButton.HIT - 0.5:
+			_fail("完整对手的“选对手”点击范围应不小于 110，实际 %s" % hit)
+		for unit in group.units:
+			if hit.intersection(unit.get_global_rect()).has_area() or not group.panel.get_global_rect().encloses(unit.get_global_rect()):
+				_fail("完整对手的头像应在框里面、不被“选对手”压住")
+		for control in [build.get_node("Gear"), build.fold_button, build.debug_button]:
+			if hit.intersection(_hit(control)).has_area():
+				_fail("完整对手的“选对手”不应碰到 %s" % control.name)
 
 
 ## 调试工具（手机）：调试控制台、选的面板（拿一张牌：筛选、开关、搜索框、第一排牌）：点击范围不小于 110、不重叠，都在安全区里面
@@ -249,6 +326,11 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2) -> vo
 	# 选天赋的弹窗：叉、收起、齿轮的点击范围不小于 110、不重叠，都在安全区里面；叉不压住旁边的牌，牌在安全区里面
 	state.offer_talents(1)
 	build.refresh()
+	# 有天赋没选：收起商店后的"选对手"灰着
+	build.set_collapsed(true)
+	if build.foe_strip.groups.is_empty() or build.foe_strip.groups.any(func(g): return not g.button.disabled):
+		_fail("有天赋没选时，收起商店后的“选对手”应灰着")
+	build.set_collapsed(false)
 	var layer: TalentLayer = build.flow.open_talent()
 	await _frames(3)
 	var slots: Array = layer.slots
@@ -275,6 +357,7 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2) -> vo
 	state.gain("soldier")
 	state.drop([RunState.HAND, state.hand.size() - 1], [RunState.LINEUP, 0])
 	run.foes[1].code = "erlang / erlang / erlang"
+	run.config.adventure.retries = 3  # 有次数的难度：按钮上面带提示，结束的这一块最高
 	run.pick_opponent(1)
 	run.battle()
 	var battle: Control = load("res://scenes/battle/battle.tscn").instantiate()
@@ -286,7 +369,12 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2) -> vo
 	var ending: Array = battle.ending_buttons()
 	if ending.map(func(b): return String(b.name)) != ["Rewind", "Retry", "Continue"]:
 		_fail("输了应有调整阵容、重来这回合、继续三个按钮，实际 %s" % [ending.map(func(b): return b.name)])
-	_check_hits("战斗结束的按钮", ending + [battle.get_node("Gear")])
+	var again: Control = battle.find_child("Replay", true, false)
+	_check_hits("战斗结束的按钮", ending + [battle.get_node("Gear"), again])
+	_inside("战斗结束的回放", _hit(again), safe)
+	var hint: Control = battle._buttons.find_child("Hint", true, false)
+	if hint == null or _hit(again).intersects(hint.get_global_rect()):
+		_fail("回放的点击范围不应压住按钮上面的提示")
 	for control in ending:
 		_inside("战斗结束的 " + control.name, _hit(control), safe)
 	battle.free()
@@ -349,6 +437,52 @@ func _check_adventure_safe(build: Control, view: SubViewport, safe: Rect2) -> vo
 		_inside("一局的页面的 " + control.name, _hit(control), safe)
 	record_page.free()
 	RunRecord.dir = records
+	await _check_versus_records_safe(view, safe)
+
+
+## 多人的入口（有存档时最挤）、对局记录的列表、从记录打开的名次表
+func _check_versus_records_safe(view: SubViewport, safe: Rect2) -> void:
+	var dir := VersusRecord.dir
+	VersusRecord.dir = TestFiles.path("records/versus_safe")
+	TestFiles.write(VersusSave.path, "{")
+	var lobby := VersusLobby.open(view)
+	await _frames(2)
+	var tiles: Array = ["Create", "Join", "Resume"].map(func(n): return lobby.find_child(n, true, false))
+	var small: Array = ["Close", "Edit", "Records"].map(func(n): return lobby.find_child(n, true, false))
+	_check_hits("多人的入口", small)
+	for control in small:
+		_inside("多人的入口的 " + control.name, _hit(control), safe)
+		for tile in tiles:
+			if _hit(control).grow(-0.5).intersects(tile.get_global_rect()):
+				_fail("多人的入口：%s 的点击范围盖住了 %s" % [control.name, tile.name])
+	lobby.free()
+	VersusSave.clear()
+	var seats := range(8).map(func(i): return {"who": "", "name": "人机%d" % i, "avatar": "tiger", "life": 40, "rank": i + 1, "out_turn": 0, "level": 7, "talents": ["t001", "t020"],
+		"earned": 300, "value": 60, "tally": {"win": 5, "loss": 3, "draw": 1}, "lineup": []})
+	var path := RecordFiles.store(VersusRecord.dir, {"header": {"format": VersusRecord.FORMAT, "mode": "versus", "players": 8, "people": 0, "turn": 9, "end": "over",
+		"ended": "2026-01-01T00:00:00", "mine": [], "seats": seats}, "rounds": [{"turn": 1}]})
+	var list := VersusRecordList.new()
+	view.add_child(list)
+	while list.loading():
+		await _frames(1)
+	await _frames(1)
+	var controls: Array = ["Back", "Gear", "Keep", "Delete"].map(func(n): return list.find_child(n, true, false))
+	_check_hits("多人的对局记录的列表", controls)
+	for control in controls:
+		_inside("多人的对局记录的列表的 " + control.name, _hit(control), safe)
+	list.free()
+	var page := VersusResult.from_record(path)
+	view.add_child(page)
+	await _frames(2)
+	controls = ["Back", "Gear", "Share"].map(func(n): return page.find_child(n, true, false))
+	_check_hits("从记录打开的名次表", controls)
+	for control in controls:
+		# 最下面一排按钮贴着安全区的下边，点击范围可以伸到外面（同刚打完的那张）
+		_inside("从记录打开的名次表的 " + control.name, control.get_global_rect() if control.name == "Share" else _hit(control), safe)
+	for row in page.rows:
+		_inside("从记录打开的名次表的 " + row.name, row.get_global_rect(), safe)
+	page.free()
+	VersusRecord.dir = dir
 
 
 ## 更新公告（手机）：主菜单右上角的按钮，面板的叉和目录里的每一项点击范围不小于 110、不重叠，都在安全区里面；右边的内容和正文的字号

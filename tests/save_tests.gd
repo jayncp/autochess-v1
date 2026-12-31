@@ -13,24 +13,36 @@ func run() -> Array[String]:
 	GameSettings.speed = 0.5
 	GameSettings.compact = true
 	GameSettings.split_equip = false
+	GameSettings.collapsed_view = "cards"
 	GameSettings.dev_mode = true
 	GameSettings.hide_welcome = true
+	GameSettings.volumes = {"music": 0.0, "sfx": 35.0}
+	GameSettings.sound_on = {"music": false, "sfx": true}
 	GameSettings.save()
+	GameSettings.volumes = {}
 	GameSettings.load()
-	var loaded := [GameSettings.speed, GameSettings.compact, GameSettings.split_equip, GameSettings.dev_mode, GameSettings.hide_welcome]
-	if loaded != [0.5, true, false, true, true]:
-		fail.call("settings", "读写往返应是 0.5×、打开、不拆装备、打开、不再弹出，实际 %s" % [loaded])
-	TestFiles.write(GameSettings.path, "[battle]\nspeed=3\n[board]\ncompact=\"yes\"\nsplit_equip=0\n[dev]\ndev_mode=1\n[welcome]\nhide=\"yes\"\n")
+	_check_sound({"music": 0.0, "sfx": 35.0}, {"music": false, "sfx": true}, "往返")
+	var loaded := [GameSettings.speed, GameSettings.compact, GameSettings.split_equip, GameSettings.dev_mode, GameSettings.hide_welcome, GameSettings.collapsed_view]
+	if loaded != [0.5, true, false, true, true, "cards"]:
+		fail.call("settings", "读写往返应是 0.5×、打开、不拆装备、打开、不再弹出、更大的牌，实际 %s" % [loaded])
+	TestFiles.write(GameSettings.path, "[battle]\nspeed=3\n[board]\ncompact=\"yes\"\nsplit_equip=0\ncollapsed_view=\"big\"\n[dev]\ndev_mode=1\n[welcome]\nhide=\"yes\"\n[audio]\nmusic=120\nsfx=\"loud\"\nmusic_on=0\n")
 	GameSettings.load()
-	loaded = [GameSettings.speed, GameSettings.compact, GameSettings.split_equip, GameSettings.dev_mode, GameSettings.hide_welcome]
-	if loaded != [1.0, false, true, false, false]:
+	_check_sound({"music": 60.0, "sfx": 80.0}, {"music": true, "sfx": true}, "不合法的值用默认的")
+	loaded = [GameSettings.speed, GameSettings.compact, GameSettings.split_equip, GameSettings.dev_mode, GameSettings.hide_welcome, GameSettings.collapsed_view]
+	if loaded != [1.0, false, true, false, false, "full"]:
 		fail.call("settings", "不合法的值应该用默认值，实际 %s" % [loaded])
-	# 旧的设置文件没有首次打开的对话框、下场时拆开装备那两项：当作没选过"不再弹出"、拆开
+	# 旧的设置文件没有首次打开的对话框、下场时拆开装备、收起商店后显示那几项：当作没选过"不再弹出"、拆开、完整对手
 	TestFiles.write(GameSettings.path, "[battle]\nspeed=2.0\n[board]\ncompact=true\n[dev]\ndev_mode=true\n")
 	GameSettings.load()
-	loaded = [GameSettings.speed, GameSettings.compact, GameSettings.split_equip, GameSettings.dev_mode, GameSettings.hide_welcome]
-	if loaded != [2.0, true, true, true, false]:
-		fail.call("settings", "旧的设置文件应照常读、拆开装备、没选过不再弹出，实际 %s" % [loaded])
+	loaded = [GameSettings.speed, GameSettings.compact, GameSettings.split_equip, GameSettings.dev_mode, GameSettings.hide_welcome, GameSettings.collapsed_view]
+	if loaded != [2.0, true, true, true, false, "full"]:
+		fail.call("settings", "旧的设置文件应照常读、拆开装备、没选过不再弹出、收起后是完整对手，实际 %s" % [loaded])
+	# 已经存了的"收起商店后显示"照旧
+	for view in ["foe", "cards", "full"]:
+		TestFiles.write(GameSettings.path, "[board]\ncollapsed_view=\"%s\"\n" % view)
+		GameSettings.load()
+		if GameSettings.collapsed_view != view:
+			fail.call("settings", "存着的收起商店后显示 %s 应不变，实际 %s" % [view, GameSettings.collapsed_view])
 
 	var path := SaveData.path
 	SaveData.load()
@@ -152,3 +164,9 @@ func _test_levels(fail: Callable) -> void:
 
 func _read_json(path: String) -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(path))
+
+
+## 音量和开关读回来是不是这些
+func _check_sound(volumes: Dictionary, on: Dictionary, label: String) -> void:
+	if GameSettings.volumes != volumes or GameSettings.sound_on != on:
+		failures.append("[settings] 声音 %s：应是 %s、%s，实际 %s、%s" % [label, volumes, on, GameSettings.volumes, GameSettings.sound_on])

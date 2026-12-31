@@ -22,7 +22,6 @@ ui.menu.book,图鉴模式
 ui.menu.settings,设置
 ui.menu.quit,退出游戏
 ui.menu.quit_title,退出游戏？
-ui.menu.locked,未开放
 ui.welcome.title,欢迎来到魔法队列
 ui.welcome.close,关闭
 ui.welcome.never,不再弹出
@@ -120,6 +119,7 @@ ui.battle.stalemate,双方僵持
 ui.battle.win,胜利
 ui.battle.lose,失败
 ui.battle.draw,平局
+ui.battle.replay,回放
 ui.battle.enemy_wiped,对方全部阵亡 · 我方幸存 %d 人
 ui.battle.ally_wiped,我方全部阵亡 · 对方幸存 %d 人
 ui.battle.both_wiped,双方同时全部阵亡
@@ -183,9 +183,17 @@ ui.settings.compact,紧凑模式
 ui.settings.compact_hint,闯关、科研模式、战斗里，队列用矮的卡
 ui.settings.split_equip,下场时拆开装备
 ui.settings.split_equip_hint,从场上拿回手牌时，角色和装备拆成两张；关掉就整张回手牌
+ui.settings.collapsed,收起商店后显示
+ui.settings.collapsed_hint,看对手的牌（完整对手不留商店），或者把自己的牌放大
+ui.settings.collapsed_full,完整对手
+ui.settings.collapsed_foe,商店和对手
+ui.settings.collapsed_cards,更大的牌
 ui.settings.welcome,新手指引
 ui.settings.welcome_hint,打开游戏时弹出的那段说明，选过“不再弹出”也能在这里再看
 ui.settings.welcome_open,查看
+ui.settings.sound,声音
+ui.settings.music,音乐
+ui.settings.sfx,音效
 ui.settings.save,存档
 ui.settings.location,存档位置
 ui.settings.location_hint,设置和闯关记录都存在这个文件夹里
@@ -208,6 +216,7 @@ ui.shop.owned,已有
 ui.shop.pool,牌库
 ui.shop.interest,利息
 ui.shop.level,级
+ui.shop.level_n,%d 级
 ui.shop.max_level,满级
 ui.shop.free,免费
 ui.shop.unlock_at,%d 级解锁
@@ -273,6 +282,7 @@ ui.adventure.elite_reward,精英的奖励
 ui.adventure.win_mark,胜
 ui.adventure.or,或
 ui.adventure.pick,选对手
+ui.adventure.foe_front,对方交战位
 ui.adventure.save_quit,保存并退出
 ui.adventure.foes,对手
 ui.adventure.round_n,第 %d 回合
@@ -417,6 +427,7 @@ ui.keys.original,原版
 ui.keys.refresh,刷新
 ui.keys.level,升级
 ui.keys.lock,锁定
+ui.keys.fold,收起 / 展开
 ui.keys.left,左键
 ui.keys.right,右键
 ui.keys.double,双击
@@ -426,3 +437,154 @@ ui.keys.shop_card,商店的牌
 ui.keys.own_card,手牌、场上的牌
 ui.keys.hand_char,手牌的角色
 ui.keys.later,以后可以在设置里改键
+ui.versus.default_name,玩家%d
+ui.versus.edit,改
+ui.versus.create,创建房间
+ui.versus.create_ok,创建
+ui.versus.create_over,创建新的房间？
+ui.versus.create_over_text,新的一局开始后，上次的就不能再继续。
+ui.versus.join_room,加入房间
+ui.versus.join,加入
+ui.versus.resume,继续上次的房间
+ui.versus.my_card,我的名片
+ui.versus.name,名字
+ui.versus.avatar,头像
+ui.versus.player_count,人数
+ui.versus.eight,8 人
+ui.versus.six,6 人
+ui.versus.players,%d 人
+ui.versus.password,密码
+ui.versus.no_password,不设密码
+ui.versus.scanning,正在找局域网里的房间
+ui.versus.address,房主的地址，如 192.168.1.23
+ui.versus.no_rooms,没有找到房间。可以在下面填房主的地址，或者用一台手机开热点、大家连上再试。
+ui.versus.in_prep,等待中
+ui.versus.connecting,连接中
+ui.versus.bad_address,地址看不懂。写成 192.168.1.23，或者带端口 192.168.1.23:46011。
+ui.versus.unreachable,连不上这个地址。看看地址对不对、房间是不是开着、两台设备是不是连着同一个网。
+ui.versus.timeout,连接超时，房主那边没有回应。
+ui.versus.wrong_password,密码不对。
+ui.versus.room_full,房间满了，观战位也没有空的。
+ui.versus.refused,进不去这个房间：这台设备上已经开着它了。
+ui.versus.version_host,版本不一样：房主的游戏旧，请房主更新。
+ui.versus.version_mine,版本不一样：你的游戏旧，更新之后才能进。
+ui.versus.version_data,版本号一样，但是游戏的数据不一样：两边要装同一个包。
+ui.versus.old_host,房主的版本旧
+ui.versus.old_mine,你的版本旧
+ui.versus.old_data,数据不一样
+ui.versus.my_address,找不到房间的人填
+ui.versus.no_port,别的设备进不来：没有网，或者端口都被占了
+ui.versus.keep_open,切到后台对局会停
+ui.versus.room_of,%s的房间
+ui.versus.turn,第 %d 回合
+ui.versus.ready,准备
+ui.versus.is_ready,已准备
+ui.versus.not_ready,没准备
+ui.versus.waiting,等待
+ui.versus.bot,人机
+ui.versus.add_bot,加人机
+ui.versus.to_bot,换成人机
+ui.versus.sit,坐下
+ui.versus.rank,第 %d 名
+ui.versus.out_rank,第 %d 回合出局 · 第 %d 名
+ui.versus.back_to_mine,回到自己
+ui.versus.watchers,观战
+ui.versus.go_watch,去观战
+ui.versus.start,开始
+ui.versus.go_on,继续
+ui.versus.mirror,镜像
+ui.versus.win_streak,胜%d
+ui.versus.loss_streak,败%d
+ui.versus.frozen,已冻结
+ui.versus.auction,拍卖
+ui.versus.auction_done,拍卖结束
+ui.versus.auction_character,%d★ 角色
+ui.versus.auction_equipment,%d★ 装备
+ui.versus.bid,出价
+ui.versus.you_lead,你领先
+ui.versus.beaten,被 %s 顶掉
+ui.versus.free,免费
+ui.versus.random,随机
+ui.versus.pick_talent,选天赋
+ui.versus.about_to_fight,即将开战
+ui.versus.watching,正在观战
+ui.versus.leave,退出房间
+ui.versus.manage,房间管理
+ui.versus.pause,暂停
+ui.versus.unpause,继续
+ui.versus.finish,提前结束
+ui.versus.humans_left,还有真人在打
+ui.versus.asks_for,想接管
+ui.versus.wants_seat,%s 想接管 %s
+ui.versus.refuse,拒绝
+ui.versus.accept,同意
+ui.versus.kick,踢出
+ui.versus.paused,房主暂停了
+ui.versus.dropped,掉线了
+ui.versus.reconnecting,重连中
+ui.versus.host_lost,房主已断开
+ui.versus.host_lost_text,等房主重开房间就能接着打
+ui.versus.wait,等待
+ui.versus.wait_fights,等其他战斗结束
+ui.versus.kicked,你被房主请出了房间。
+ui.versus.replaced,这台设备在别处又连上了这个房间。
+ui.versus.room_closed,房主关了房间。
+ui.versus.close_title,关掉房间？
+ui.versus.close_text,你是房主，退出就是关掉房间。以后可以从“继续上次的房间”接着打。
+ui.versus.close,关掉房间
+ui.versus.against,对
+ui.versus.won,胜
+ui.versus.someone_wins,%s 胜
+ui.versus.claim,接管
+ui.versus.claim_wait,等房主同意
+ui.versus.claim_refused,房主没有同意接管
+ui.versus.to_room,回到房间
+ui.versus.wait_host,等房主
+ui.versus.ranking,名次
+ui.versus.out_at,第 %d 回合出局
+ui.versus.quit,退出
+ui.versus.no_records,还没有对局记录。自己当房主打的局才有。
+ui.versus.online,线上
+ui.versus.lan,局域网
+ui.versus.net_mode,联机
+ui.versus.online_unset,线上要先设置线上服务
+ui.versus.online_unset_long,线上要先设置线上服务：服务器的地址、端口和你的体验码
+ui.versus.service,线上服务
+ui.versus.service_none,未设置
+ui.versus.service_expired,过期了
+ui.versus.service_days,还有 %d 天
+ui.versus.service_address,地址
+ui.versus.service_address_hint,服务器的地址
+ui.versus.service_port,端口
+ui.versus.service_code,体验码
+ui.versus.service_hint,填好之后点确定，会连过去试一下
+ui.versus.service_checking,正在试
+ui.versus.service_ok,能用，%s 到期（还有 %d 天）
+ui.versus.service_unreachable,连不上这个地址
+ui.versus.service_no_code,粘贴的内容里没有体验码
+ui.versus.paste,粘贴
+ui.versus.room_code,房间码
+ui.versus.online_tip,朋友发来的加入信息，复制之后点粘贴
+ui.versus.pasted,填好了：%s，房间 %s
+ui.versus.no_invite,粘贴的内容里没有加入信息
+ui.versus.copy_invite,复制加入信息
+ui.versus.invite,魔法队列的线上房间，复制这一条，在加入房间里点粘贴：%s
+ui.versus.invite_copied,复制了，发给朋友：在加入房间里点粘贴
+ui.versus.relay_bad_request,这台服务器和游戏的版本对不上
+ui.versus.relay_bad_code,体验码不对
+ui.versus.relay_expired,体验码过期了
+ui.versus.relay_code_full,这个体验码同时用的人满了
+ui.versus.relay_bad_room,没有这个房间
+ui.versus.relay_no_host,房主暂时断开了，过一会儿再试
+ui.versus.relay_full,房间满了，或者服务器满了
+ui.versus.relay_busy,试错太多次了，过几分钟再试
+ui.versus.relay_unreachable,连不上服务器
+ui.versus.relay_lost,和服务器的连接断了
+ui.versus.relay_gone,房主断开太久，这个房间没有了。等他重新开了，要用新的房间码进。
+ui.versus.relay_back,和服务器断开了，正在连回去
+ui.versus.use_lan,用局域网
+ui.versus.use_lan_text,%s。先在局域网里接着打吗？
+ui.versus.room_gone,线上的房间没有了
+ui.versus.room_gone_saved,断开太久，回不到原来的房间。这一局存着：退出之后从“继续上次的房间”接着打，会是新的房间码。
+ui.versus.room_gone_new,断开太久，回不到原来的房间。退出之后重新创建一个。
+ui.versus.stay,自己接着打

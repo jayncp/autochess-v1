@@ -1,6 +1,6 @@
 """冒险模式的素材（docs/design/art-direction.md 3.8，照样稿 design-workspace/scripts/gen_adventure_icons.py 和 adventure.css 画）：
 
-- assets/ui/adventure/：生命（满 life_full、空 life_empty、上限被扣掉 life_sealed），回合进度的标记（普通、天赋、事件、最终对手、
+- assets/ui/adventure/：生命（满 life_full、空 life_empty、上限被扣掉 life_sealed），回合进度的标记（普通、天赋、事件、多人的拍卖、最终对手、
   精英，打过的回合：赢、平、输），钻石（局外货币 diamond）。彩色的，直接用；
 - assets/ui/card/item_back.png、item_front.png：效果牌的卡面（300×420，和角色卡同大，四周各留 MARGIN）：
   back 是青紫的底和放射的光纹（画在卡图下面），front 是法术材质的外框、名字的横幅、羊皮纸的说明框、左上角的星光记号（画在卡图上面）；
@@ -34,6 +34,14 @@ COMPASS = (
     '<path d="M32 14 36 32H28z" fill="#ff7a62"/>'
     '<path d="M14 32 32 28.5 50 32 32 35.5z" fill="#7fd8cc" stroke="#05070f" stroke-width="1.2" opacity=".9"/>'
     '<circle cx="32" cy="32" r="3" fill="#05070f"/>'
+)
+GAVEL = (
+    '<rect x="12" y="45" width="24" height="6.5" rx="2" fill="#c98a3a" stroke="#05070f" stroke-width="1.6"/>'
+    '<g transform="translate(28 26) rotate(-38)">'
+    '<rect x="-3.2" y="4" width="6.4" height="30" rx="3" fill="#c98a3a" stroke="#05070f" stroke-width="1.6"/>'
+    '<rect x="-15" y="-8" width="30" height="16" rx="3" fill="#ffd98a" stroke="#05070f" stroke-width="1.6"/>'
+    '<rect x="-15" y="-8" width="6" height="16" rx="2" fill="#fff3cf" stroke="#05070f" stroke-width="1.2"/>'
+    '<rect x="9" y="-8" width="6" height="16" rx="2" fill="#fff3cf" stroke="#05070f" stroke-width="1.2"/></g>'
 )
 CROWN = (
     '<path d="M17 41 14 22l9.5 8L32 16l8.5 14 9.5-8-3 19z" fill="#ffd257" stroke="#3a1600" stroke-width="2"'
@@ -177,6 +185,7 @@ ICONS64 = {
         ring_stops=PRISM,
     ),
     "round_event": node("#4fd1c5", "#0f4a4a", COMPASS, "re"),
+    "round_auction": node("#c79bff", "#3d2470", GAVEL, "ra"),  # 多人的拍卖（紫色的圈、拍卖槌）
     "round_final": node("#ff6a55", "#7a1020", CROWN, "rf"),
     "round_elite": node("#ff6a55", "#5a0c18", HELM, "rl"),
     # 打过的回合：赢（金色对号）、平（灰色的等号）、输（红色的叉）

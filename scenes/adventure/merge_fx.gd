@@ -6,6 +6,7 @@ extends Node2D
 ## 2. 0.12–0.28 秒：沿弧线飞到落点（最靠前那张的位置），带两道残影；
 ## 3. 0.28–0.40 秒：叠在落点，一团金光收拢，飞过来的两张淡掉；
 ## 4. 0.40–0.60 秒：落点那张换成觉醒的卡面，放大再落回，一圈金光散开。
+## 合成的声音最响的一下对在第 4 段换成觉醒卡面的那一刻。
 ## 飞的两张是从手牌、队列、商店里拿下来的节点（状态里已经没有它们了），播完就去掉。落点那张一直是页面上的正式节点，
 ## 播放中又有操作重新摆卡时它照常移动、换卡面（动画不会把它换回去）；播放中被卖掉、清掉也行（回调里只拿着它的弱引用），动画照常收尾。
 
@@ -55,6 +56,7 @@ func _run(landing: Node2D, flyers: Array, awakened: String, delay: float) -> voi
 	for flyer in flyers:
 		flyer.z_index = 800
 		flyer.face.glow = true
+	Audio.cue("merge", delay + LIFT + FLY + GATHER)
 	var tween := create_tween()
 	tween.tween_interval(delay)
 	# 1. 亮起，买来的那张弹起

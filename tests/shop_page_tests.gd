@@ -39,6 +39,7 @@ func run_all(manager: Node) -> void:
 	await _check_collapsed()
 	await _check_odds()
 	await _check_keys()
+	await _check_fold_key()
 	await _check_sell_streak()
 	await _check_target_items()
 	await _check_stacked_targets()
@@ -101,12 +102,16 @@ func _check_buy() -> void:
 	var poor = board.shop_cards[2]
 	if board.can_pick(poor) or not poor.offer.poor:
 		_fail("买不起的牌应拿不起来、标成买不起")
+	_listen()
 	board.tap_card(poor)
+	_expect_heard(["reject"], "买不起")
+	_listen()
 	await _frames(1)
 	if state.shop[2] != "tiger_man" or state.gold != 1:
 		_fail("买不起的牌点了不应买")
 	board.tap_card(board.shop_cards[0])
 	await _frames(1)
+	_expect_heard(["coin_buy"], "买牌")
 	if state.shop[0] != "" or _hand_ids() != ["tiger"] or state.gold != 0 or board.shop_cards[0] != null:
 		_fail("点商店的牌应买进手牌、那一格空着，实际手牌 %s、商店 %s" % [_hand_ids(), state.shop])
 	if board.hand_node.player_hand.size() != 1 or board.hand_node.player_hand[0].card_id != "tiger":
@@ -116,7 +121,7 @@ func _check_buy() -> void:
 	await _check_stock()
 
 
-## 商店牌下面的"▮B/C"：B 是牌库现在的张数（同细看面板的"牌库"），买走一张同样的少一、卖回去多一；做完摆回原来的商店
+## 商店牌下面的"▮B/C"：B 是牌库现在的张数（同细看面板的"牌库"）：商店里摆着的已经不在牌库里，买走一张同样的不变、卖回去多一；做完摆回原来的商店
 func _check_stock() -> void:
 	var shop := state.shop.duplicate()
 	_stock_shop(state, ["soldier", "soldier"] + shop.slice(2))
@@ -133,13 +138,18 @@ func _check_stock() -> void:
 	board.tap_card(board.shop_cards[0])
 	await _frames(1)
 	got = stock.call()
-	if got != [before - 1, before - 1]:
-		_fail("买走一张同样的牌，另一张的 B 和细看面板应都少一（%d），实际 %s" % [before - 1, got])
+	if got != [before, before]:
+		_fail("买走一张同样的牌，另一张的 B 和细看面板应不变（%d），实际 %s" % [before, got])
 	_drag(board, board.hand_node.player_hand[1], board.sell_rect.get_center())
 	await _frames(1)
 	got = stock.call()
-	if _hand_ids() != ["tiger"] or got != [before, before]:
-		_fail("卖掉买来的那张，B 和细看面板应回到 %d，实际手牌 %s、%s" % [before, _hand_ids(), got])
+	if _hand_ids() != ["tiger"] or got != [before + 1, before + 1]:
+		_fail("卖掉买来的那张，B 和细看面板应多一（%d），实际手牌 %s、%s" % [before + 1, _hand_ids(), got])
+	_listen()
+	var tiger: Node = board.hand_node.player_hand[0]
+	_drag(board, tiger, board.hand_zone.get_center())
+	_expect_heard(["pickup", "drop"], "手牌拿起来又放回原来的位置")
+	await _frames(1)
 	_stock_shop(state, shop)
 	state.gold = 30
 	page.refresh()
@@ -318,6 +328,7 @@ func _check_merge() -> void:
 	_give([id])
 	_stock_shop(state, [id, "", "", "", "", ""])
 	page.refresh()
+	_listen()
 	board.tap_card(board.shop_cards[0])
 	await _frames(1)
 	if state.lineup_slots[0].get("card") != CardDB.awakened_id(id) or state.owned(id) != 3 or state.hand.any(func(item): return item.card == id):
@@ -325,6 +336,7 @@ func _check_merge() -> void:
 	# 动画不挡操作：播放中接着刷新
 	page.econ.refresh_pressed.emit()
 	await runner.create_timer(MergeFx.LIFT + MergeFx.FLY + MergeFx.GATHER + MergeFx.POP + 0.6).timeout
+	_expect_heard(["coin_buy", "refresh", "merge"], "买第三张、合成时接着刷新")
 	if board.slots[0].card_in_slot.card_id != CardDB.awakened_id(id) or board.slots[0].card_in_slot.scale != Vector2.ONE:
 		_fail("合成的动画播完，落点应是觉醒的卡面、原大小")
 	var cards := board.get_children().filter(func(c): return "card_id" in c and not c.is_queued_for_deletion())
@@ -359,7 +371,9 @@ func _check_buttons() -> void:
 	if not state.locked or page.econ.lock_button.style != "lock_on":
 		_fail("锁定后按钮应是蓝的")
 	var level := state.level
-	page.econ.buy_level_pressed.emit()
+	_listen()
+	page.econ.upgrade.pressed.emit()
+	_expect_heard(["upgrade"], "升级（按钮自己的声音，没有点击）")
 	if state.level != level + 1:
 		_fail("升级应升一级")
 	state.gold = 0
@@ -368,7 +382,9 @@ func _check_buttons() -> void:
 		_fail("钱不够升级时按钮应是灰的")
 	state.gold = 30
 	_give(["venom_sac", "tiger"])
+	_listen()
 	page.battle.sort_button.pressed.emit()
+	_expect_heard(["click"], "整理手牌")
 	await _frames(1)
 	if _hand_ids() != ["tiger", "venom_sac"]:
 		_fail("整理手牌应按序号排，实际 %s" % [_hand_ids()])
@@ -889,6 +905,8 @@ func _check_battle(manager: Node) -> void:
 	var shop := state.shop.duplicate()
 	var foe := run.foe_lineup(run.picked)
 	page._on_start_pressed()
+	if Audio.current != "battle":
+		_fail("开战应换成战斗的音乐")
 	var lineups: Dictionary = manager.get_node("main").options.get("lineups", {})
 	if lineups.get(2, []) != state.lineup() or lineups.get(1, []) != foe:
 		_fail("开战时双方的阵容应交给战斗，实际我方 %s、对方 %s" % [lineups.get(2), lineups.get(1)])
@@ -896,6 +914,8 @@ func _check_battle(manager: Node) -> void:
 		_fail("打完应有“继续”")
 	await _frames(2)
 	state = page.state
+	if Audio.current != "calm" or not "coin_sell" in Audio.recent:
+		_fail("打完回来应换回平时的音乐、结算放拿到金币的声音，实际 %s、%s" % [Audio.current, Audio.recent])
 	if state.turn != turn + 1 or state.gold <= gold:
 		_fail("打完回来应进入第 %d 回合、发金币，实际第 %d 回合、金币 %d → %d" % [turn + 1, state.turn, gold, state.gold])
 	if state.shop != shop or state.locked:
@@ -922,6 +942,7 @@ func _check_empty_battle(_manager: Node) -> void:
 func _check_collapsed() -> void:
 	_stock_shop(state, ["tiger", "soldier", "", "pixie", "lionheart", "venom_sac"])
 	page.refresh()
+	GameSettings.collapsed_view = "foe"
 	page.fold_button.pressed.emit()
 	await _frames(1)
 	if not page.shop_frame.collapsed or board.shop_cards.any(func(c): return c != null and is_instance_valid(c) and not c.is_queued_for_deletion()):
@@ -937,18 +958,23 @@ func _check_collapsed() -> void:
 	await _frames(1)
 	if page.shop_frame.minis.any(func(m): return m.id == "") and state.shop.all(func(id): return id != ""):
 		_fail("细栏里刷新后简写应跟着换")
-	# 收起时手牌那一排更高，拖动时的大图会压到手牌区和卖出那一条：指针在左半边（大图在右边）、右半边各拖一次，不报错
+	# 收起时拖动的大图会压到手牌区和卖出那一条（选"更大的牌"时手牌那一排更高）：三种设置下指针在左半边（大图在右边）、右半边各拖一次，不报错
 	_give(["pixie"])
-	var card = board.hand_node.player_hand[-1]
-	board.start_drag(card)
-	board.drag_to(Vector2(page.size.x * 0.1, board.hand_zone.get_center().y))
-	board.drag_to(Vector2(page.size.x * 0.9, board.hand_zone.get_center().y))
-	board.drag_to(board.sell_rect.get_center())
-	board.cancel_drag()
+	for view in ["cards", "foe", "full"]:
+		GameSettings.collapsed_view = view
+		page._layout()
+		if page.foe_strip.visible != (view != "cards"):
+			_fail("收起商店后显示是 %s 时，对方一排应%s" % [view, "没有" if view == "cards" else "出现"])
+		var card = board.hand_node.player_hand[-1]
+		board.start_drag(card)
+		board.drag_to(Vector2(page.size.x * 0.1, board.hand_zone.get_center().y))
+		board.drag_to(Vector2(page.size.x * 0.9, board.hand_zone.get_center().y))
+		board.drag_to(board.sell_rect.get_center())
+		board.cancel_drag()
 	page.econ.lock_pressed.emit()  # 刷新会解锁；后面开战要检查锁着的商店不换
 	page.fold_button.pressed.emit()
 	await _frames(1)
-	if page.shop_frame.collapsed or page.econ.bar or board.shop_cards.filter(func(c): return c != null).size() != state.shop.filter(func(id): return id != "").size():
+	if page.shop_frame.collapsed or page.foe_strip.visible or page.econ.bar or board.shop_cards.filter(func(c): return c != null).size() != state.shop.filter(func(id): return id != "").size():
 		_fail("展开后商店的牌应回来")
 
 
@@ -1031,6 +1057,71 @@ func _check_keys() -> void:
 	if state.locked != locked:  # 刷新会解锁；后面开战要检查锁着的商店不换
 		state.set_locked(locked)
 		page.refresh()
+
+
+## W 展开、收起商店，三种样子都能用；"完整对手"收着时 D、R、Q、F 不起作用，E 照常，展开后恢复；
+## 有弹窗、拖着牌、点选目标、待选的牌占着商店时 W 不响应；按住 Tab 时收起的按钮提到暗层上面
+func _check_fold_key() -> void:
+	_give(["pixie", "angel"])
+	var free := state.free_refreshes
+	var locked := state.locked
+	state.free_refreshes = 0
+	for view in GameSettings.COLLAPSED_VIEWS:
+		GameSettings.collapsed_view = view
+		state.gold = 40
+		state.level = 3
+		page.refresh()
+		page._unhandled_key_input(_key(KEY_W))
+		await _frames(1)
+		if not page.shop_frame.collapsed:
+			_fail("W 应收起商店（%s）" % view)
+		var works: bool = view != "full"
+		if page.econ.refresh_button.is_visible_in_tree() != works or page.econ.upgrade.is_visible_in_tree() != works:
+			_fail("收起后 %s：刷新、升级的按钮应%s" % [view, "在" if works else "没有"])
+		for pair in [[KEY_D, "刷新"], [KEY_R, "升级"], [KEY_Q, "锁定"], [KEY_F, "买"]]:
+			var before := var_to_str([state.gold, state.level, state.locked, state.shop, state.hand])
+			page._unhandled_key_input(_key(pair[0]))
+			if (var_to_str([state.gold, state.level, state.locked, state.shop, state.hand]) != before) != (works and pair[0] != KEY_F):
+				_fail("收起后 %s：%s的键应%s" % [view, pair[1], "照常" if works else "不起作用"])
+		page._input(_key(KEY_TAB))
+		if page.fold_button.z_index <= KeyHints.Z or not page.keys.buttons.any(func(b): return b == [page.fold_button, "W"]):
+			_fail("按住 Tab 时收起的按钮应在暗层上面、贴着 W")
+		page._input(_key(KEY_TAB, false))
+		page._unhandled_key_input(_key(KEY_W))
+		await _frames(1)
+		var lock := state.locked
+		page._unhandled_key_input(_key(KEY_Q))
+		if page.shop_frame.collapsed or not page.econ.visible or state.locked == lock:
+			_fail("再按 W 应展开商店、锁定的键恢复（%s）" % view)
+	# 完整对手收着时 E 照常卖
+	page.set_collapsed(true)
+	var count := state.hand.size()
+	board.hovered = board.hand_node.player_hand[-1]
+	page._unhandled_key_input(_key(KEY_E))
+	await _frames(1)
+	if state.hand.size() != count - 1:
+		_fail("完整对手收着时 E 应照常卖牌")
+	board.hovered = null
+	page.set_collapsed(false)
+	# 不该响应的时候
+	var menu: GameMenu = page.open_menu()
+	page._unhandled_key_input(_key(KEY_W))
+	var in_menu: bool = page.shop_frame.collapsed
+	menu.free()
+	board.start_drag(board.hand_node.player_hand[0])
+	page._unhandled_key_input(_key(KEY_W))
+	var dragging: bool = page.shop_frame.collapsed
+	board.cancel_drag()
+	page.fold_button.disabled = true
+	page._unhandled_key_input(_key(KEY_W))
+	var pending: bool = page.shop_frame.collapsed
+	page.fold_button.disabled = false
+	if in_menu or dragging or pending:
+		_fail("有弹窗、拖着牌、收起的按钮灰着时 W 不应响应：%s" % [[in_menu, dragging, pending]])
+	state.free_refreshes = free
+	if state.locked != locked:
+		state.set_locked(locked)
+	page.refresh()
 
 
 ## 指针移到画布上的 p（无头运行时窗口和画布的大小不同：按屏幕变换换算成 Input 的坐标），等一个物理帧

@@ -9,10 +9,14 @@ const ShopPageTests := preload("res://tests/shop_page_tests.gd")
 const AdventurePageTests := preload("res://tests/adventure_page_tests.gd")
 const RecordsPageTests := preload("res://tests/records_page_tests.gd")
 const DebugPageTests := preload("res://tests/debug_page_tests.gd")
+const VersusPageTests := preload("res://tests/versus_page_tests.gd")
 const SafeAreaTests := preload("res://tests/safe_area_tests.gd")
 
+## 冒烟流程的各段（TESTS 里的名字），按先后；启动和设置那一段每次都跑（别的段从主菜单接着走）
+const PARTS := ["sandbox", "level", "book", "shop", "adventure", "records", "debug", "versus_page", "versus_game", "safe"]
 
-func run_all() -> void:
+
+func run_all(parts := PARTS) -> void:
 	# 启动时存档坏了：用备份恢复，主菜单弹一次通知，盖在首次打开的对话框（设置文件是新的，没选过"不再弹出"）上面
 	TestFiles.write(SaveData.path, "{")
 	TestFiles.write(SaveData.path + ".bak", JSON.stringify({"version": 1, "levels": {}}))
@@ -58,6 +62,40 @@ func run_all() -> void:
 		if GameSettings.split_equip:
 			failures.append("[smoke-settings] 关掉下场时拆开装备应立刻保存")
 		settings.set_split_equip(true)
+	# 收起商店后显示：默认是完整对手，点另一块立刻保存
+	var views: Dictionary = settings._view_buttons
+	if views.keys() != ["full", "foe", "cards"] or not views.full.button_pressed or views.foe.button_pressed or views.cards.button_pressed:
+		failures.append("[smoke-settings] 应有收起商店后显示的三个单选块，默认是完整对手")
+	else:
+		for view in ["foe", "cards", "full"]:
+			views[view].pressed.emit()
+			GameSettings.load()
+			if GameSettings.collapsed_view != view or views.values().filter(func(b): return b.button_pressed) != [views[view]]:
+				failures.append("[smoke-settings] 收起商店后显示改成 %s 应立刻保存" % view)
+	# 声音：喇叭静音、恢复，拖滑块，改了立刻生效、立刻保存；音效恢复、松开滑块时放一下点击
+	for which in ["music", "sfx"]:
+		var bus := AudioServer.get_bus_index({"music": "Music", "sfx": "SFX"}[which])
+		var speaker: Button = settings._volumes[which].speaker
+		var slider: HSlider = settings._volumes[which].slider
+		if slider.value != GameSettings.DEFAULT_VOLUMES[which] or AudioServer.is_bus_mute(bus) \
+				or not is_equal_approx(AudioServer.get_bus_volume_linear(bus), Audio.volume(slider.value)):
+			failures.append("[smoke-settings] %s 的音量应是默认的，实际 %s" % [which, slider.value])
+		speaker.pressed.emit()
+		GameSettings.load()
+		if not AudioServer.is_bus_mute(bus) or slider.editable or GameSettings.sound_on[which]:
+			failures.append("[smoke-settings] 点 %s 的喇叭应静音、滑块变灰、立刻保存" % which)
+		_listen()
+		speaker.pressed.emit()
+		_expect_heard(["click"], "点 %s 的喇叭恢复" % which)
+		_listen()
+		slider.drag_started.emit()
+		slider.value = 50
+		slider.drag_ended.emit(true)
+		_expect_heard(["click"] if which == "sfx" else [], "松开 %s 的滑块" % which)
+		GameSettings.load()
+		if AudioServer.is_bus_mute(bus) or not is_equal_approx(AudioServer.get_bus_volume_linear(bus), 0.25) or GameSettings.volumes[which] != 50:
+			failures.append("[smoke-settings] %s 的滑块拖到 50 应是 −12 dB、立刻保存" % which)
+		settings.set_volume(which, GameSettings.DEFAULT_VOLUMES[which])
 	# 开发模式：默认关，切了立刻保存
 	var dev: CheckButton = settings.find_child("DevMode", true, false)
 	if dev == null or dev.button_pressed or GameSettings.dev_mode:
@@ -73,7 +111,10 @@ func run_all() -> void:
 			failures.append("[smoke-settings] 关掉开发模式应立刻保存")
 	_check_corners(settings, settings.get_node("Head/BackButton"), "[smoke-settings] 设置")
 	# 设置里再看首次打开的对话框："不再弹出"记进设置，以后启动不弹
+	_listen()
 	settings.find_child("Welcome", true, false).pressed.emit()
+	if Audio.current != "calm" or Audio.recent.size() != 2 or not "click" in Audio.recent or not "panel_open" in Audio.recent:
+		failures.append("[smoke-settings] 点按钮打开面板应放点击和面板打开，音乐是平时的，实际 %s、%s" % [Audio.recent, Audio.current])
 	var again: Array = settings.find_children("*", "WelcomeDialog", true, false)
 	if again.size() != 1:
 		failures.append("[smoke-welcome] 设置里的“查看”应打开首次打开的对话框")
@@ -105,25 +146,23 @@ func run_all() -> void:
 		failures.append("[smoke-welcome] 回主菜单、选过不再弹出之后启动都不应弹，实际弹了 %d 次" % shown)
 
 	# 科研模式：选卡、拖放规则；设置阵容 → 开始战斗 → 跳过 → 返回 → 主菜单
-	await SandboxPageTests.new(runner).run_all(manager)
 	# 闯关：展开关卡详情；第一关检查布阵交互规则；两关各布阵一次 → 开始战斗 → 返回；设置里清除闯关记录
-	await LevelPageTests.new(runner).run_all(manager)
 	# 图鉴：筛选、排序、点卡放大、快看
-	await BookPageTests.new(runner).run_all(manager)
-
 	# 冒险模式：备战页面的商店那一半、一局的流程
-	await ShopPageTests.new(runner).run_all(manager)
-	await _frames(2)
-	await AdventurePageTests.new(runner).run_all(manager)
-	await _frames(2)
-	# 主菜单、单人模式的选择框、对局记录的页面
-	await RecordsPageTests.new(runner).run_all(manager)
-	await _frames(2)
-	# 调试工具：调试控制台、对局记录里的调试标记
-	await DebugPageTests.new(runner).run_all(manager)
-	await _frames(2)
-
-	await SafeAreaTests.new(runner).run_all()
+	# 主菜单、单人模式的选择框、对局记录的页面；调试工具：调试控制台、对局记录里的调试标记
+	# 多人：入口、准备房间、备战页、拍卖、战斗、出局、接管
+	var tests := {"sandbox": SandboxPageTests, "level": LevelPageTests, "book": BookPageTests, "shop": ShopPageTests,
+		"adventure": AdventurePageTests, "records": RecordsPageTests, "debug": DebugPageTests, "versus_page": VersusPageTests}
+	for part in parts:
+		if tests.has(part):
+			await tests[part].new(runner).run_all(manager)
+			await _frames(2)
+	# 多人的另一半：手机、耗时、连着打两局
+	if "versus_game" in parts:
+		await VersusPageTests.new(runner).run_games(manager)
+		await _frames(2)
+	if "safe" in parts:
+		await SafeAreaTests.new(runner).run_all()
 	manager.free()
 	print("冒烟流程：完成")
 

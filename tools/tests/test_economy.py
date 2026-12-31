@@ -30,6 +30,17 @@ def test_economy_json_is_current() -> None:
     assert export.PATH.read_text(encoding="utf-8") == export.to_json(export.economy(load()))
 
 
+def test_versus_economy_json_is_current() -> None:
+    """data/versus_economy.json 同上；只在这里的几样也对一遍。"""
+    eco = load()
+    values = export.versus(eco)
+    assert export.VERSUS_PATH.read_text(encoding="utf-8") == export.to_json(values)
+    assert (values["life"], values["players"]) == (100, [8, 6])
+    assert abs(sum(entry["chance"] for entry in values["talent_orders"]) - 1) < 1e-9
+    worth = {1: 10, 2: 20, 3: 30}
+    assert [tuple(worth[q] for q in order) for _, order in eco.talent_orders] == [gold for _, gold in eco.talent_sets]
+
+
 def test_single_card() -> None:
     """只要一张 1★ 角色：1 级就能刷到，期望次数有公式。"""
     eco = load()

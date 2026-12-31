@@ -36,10 +36,10 @@ export platform="windows" variant="":
 run-phone size="1188x540":
     {{godot}} --path . --resolution {{size}} -- --phone
 
-# 全部测试：Godot 的（数据、阵容码、对局状态和冒险模式的逻辑、战斗用例和单元测试、存档、回放检查、冒烟流程，各文件见 tests/README.md），再跑 Rust 版的测试
+# 全部测试：Godot 的（数据、阵容码、对局状态和冒险模式的逻辑、战斗用例和单元测试、存档、回放检查、冒烟流程，各文件见 tests/README.md），再跑 Rust 版的测试；环境变量 TESTS 给了组名时只跑 Godot 的那几组
 test:
     {{limit}} {{godot}} --headless --path . --script res://tests/run_tests.gd
-    just rs-test
+    [ -n "${TESTS:-}" ] || just rs-test
 
 # 用当前引擎重录规则用例的期望值，并列出变化
 record:
@@ -67,6 +67,10 @@ arrange *args:
 replay-time *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/replay_time.gd -- {{args}}
 
+# 多人的回放验证：随机对局每场定位几处，和从头看到尾的比，再量四场满阵容的时长要多久；参数：[场数] [种子]，最后给 cases 改跑规则用例和冒烟用例
+versus-replay *args:
+    {{limit}} {{godot}} --headless --path . --script res://tests/tools/versus_replay.gd -- {{args}}
+
 # 冒险模式一局的演示：固定的种子，机器人从第 1 回合打到通关或出局，打印每一步（对手、开卡包、买卖、战斗、结算），中途存读一次并核对；
 # 参数：[种子] [回合数] [strong（打得过就选强的）] [难度（easy、medium、hard，默认 easy）]
 run-demo *args:
@@ -76,9 +80,47 @@ run-demo *args:
 adventure-stats games="200":
     {{limit}} {{godot}} --headless --path . --script res://cli/adventure_stats.gd -- {{games}}
 
+# 多人一局的演示：几个人机打完一局，打印每回合的配对、拍卖、每场的结果、生命、出局和最后的名次，中途存读一次并逐回合核对，最后把对局记录读回来重演核对；参数：[种子] [人数（8 或 6）]
+versus-demo *args:
+    {{limit}} {{godot}} --headless --path . --script res://cli/versus_demo.gd -- {{args}}
+
+# 多人的统计：人机打几百局，打印打到第几回合、每个名次出局的回合、一局多少分钟（战斗的时长是假的），每回合结束核对全桌的牌；参数：[局数] [人数]
+versus-stats *args:
+    {{limit}} {{godot}} --headless --path . --script res://cli/versus_stats.gd -- {{args}}
+
+# 多人真的走网络：本机起无头的房主和客户端（真的 WebSocket），先测连接本身，再同时打两局：一局打到出名次，一局中途杀掉客户端、房主再起来；两局的对局记录都读回来重演核对；
+# 每个进程用自己的设置和存档目录。会占用端口（46000、46010 起），所以不在 just test 里；参数：[真人数，默认 4] [人数（8 或 6）] [种子]
+versus-lan *args:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    timeout 300 {{godot}} --headless --path . --script res://tests/tools/versus_lan.gd -- {{args}}
+    code=$?  # 走完了、都对的退出码是 7（脚本出错时 Godot 也是 0）
+    [ $code -eq 7 ] || { echo "没过（退出码 ${code}）" >&2; exit 1; }
+
+# 多人的线上联机：本机起中转服务 game-bridge，自己发体验码，无头的房主和客户端经过它打完两局（直连、每一帧晚 150 毫秒，同时打），中途杀掉一个客户端、
+# 一个客户端换网络（带 old 回来）、房主换网络（resume）各一次，对局记录读回来重演核对。会占用端口 46190、46191，不在 just test 里；
+# 参数：[真人数，默认 4] [人数（8 或 6），默认 6] [种子]；game-bridge 的可执行文件用环境变量 GAME_BRIDGE 给，默认找 ../game-bridge/target/release/game-bridge
+versus-relay *args:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    export GAME_BRIDGE="${GAME_BRIDGE:-$PWD/../game-bridge/target/release/game-bridge}"
+    if [ ! -x "$GAME_BRIDGE" ]; then
+        echo "没有 game-bridge：$GAME_BRIDGE" >&2
+        echo "到它的仓库里编一个（要有 Rust）：cd ../game-bridge && cargo build --release；放在别处的用环境变量 GAME_BRIDGE 给路径" >&2
+        exit 1
+    fi
+    timeout 300 {{godot}} --headless --path . --script res://tests/tools/versus_relay.gd -- {{args}}
+    code=$?  # 走完了、都对的退出码是 7（脚本出错时 Godot 也是 0）
+    [ $code -eq 7 ] || { echo "没过（退出码 ${code}）" >&2; exit 1; }
+
 # 冒险模式的对局记录（.json.gz 或正在打的 current.json）：打印概要；版本和数据指纹都和现在一样时重演一遍，每回合核对，对不上报是第几回合
 run-record file:
     {{limit}} {{godot}} --headless --path . --script res://cli/run_record.gd -- "{{invocation_directory()}}" "{{file}}"
+
+# 多人的对局记录（.json.gz 或正在打的 current.json）：打印概要（每回合的配对、拍卖、结果、生命、名次、各座位几步）；版本和数据指纹都和现在一样时
+# 重演一遍，每回合核对，对不上报是第几回合、哪个座位
+versus-record file:
+    {{limit}} {{godot}} --headless --path . --script res://cli/versus_record.gd -- "{{invocation_directory()}}" "{{file}}"
 
 # 构造对局（调试）：按脚本（写法见 scripts/core/run_build.gd 的开头，tests/builds/ 有几份）跑一局，写成一份对局记录放进玩家的对局记录目录、
 # 标上"留着"，打印文件的位置和每个回合的概要；哪一步没做成就停下，报是第几步、为什么
@@ -155,7 +197,7 @@ talents:
 talent-fit:
     {{limit}} {{godot}} --headless --path . --script res://cli/talent_fit.gd
 
-# 经济系统（tools/autochess_tools/economy/<模块>.py）：export 把游戏要用的数写成 data/economy.json，price 给均衡阵容算价格和成型回合，report 做成一页图表。
+# 经济系统（tools/autochess_tools/economy/<模块>.py）：export 把游戏要用的数写成 data/economy.json 和多人的 data/versus_economy.json，price 给均衡阵容算价格和成型回合，report 做成一页图表。
 # 规则在 docs/design/economic-system.xlsx，用法见 tools/README.md
 economy module *args:
     cd tools && uv run --group balance python -m autochess_tools.economy.{{module}} {{args}}
@@ -180,6 +222,6 @@ theme:
     {{limit}} {{godot}} --headless --path . --script res://cli/build_theme.gd
 
 # 界面截图：各界面截到指定目录（默认 /tmp/autochess_shots），默认 1920 × 1080，手机用 2376 宽（按样稿模拟安全区，第四个参数 nosafe 不模拟）。需要窗口；
-# 环境变量 SHOTS 给了组名（pages、cards、shop、adventure、events、records）时只截那一组
+# 环境变量 SHOTS 给了组名（pages、cards、shop、adventure、foe、events、records，全部的见 tests/tools/capture.gd）时只截那一组
 shots out="/tmp/autochess_shots" width="1920" height="1080" safe="":
-    {{limit}} {{godot}} --path . --script res://tests/tools/capture.gd -- {{out}} {{width}} {{height}} {{safe}}
+    {{limit}} {{godot}} --audio-driver Dummy --path . --script res://tests/tools/capture.gd -- {{out}} {{width}} {{height}} {{safe}}

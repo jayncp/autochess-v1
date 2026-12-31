@@ -1,7 +1,9 @@
 extends Node
-## 场景切换：主菜单 → 单人模式的选择框（选难度 → 冒险的备战页面、闯关的关卡选择 → 布阵、对局记录）/ 科研模式 / 图鉴 / 设置。
+## 场景切换：主菜单 → 单人模式的选择框（选难度 → 冒险的备战页面、闯关的关卡选择 → 布阵、对局记录）/ 多人的入口（创建、继续房间之后
+## 该在哪一页由 VersusFlow 定，它借这里换页面、开战）/ 科研模式 / 图鉴 / 设置。
 ## 启动时读设置和进度存档，按条件补发皮肤（先通关、后有皮肤的也拿得到），进主菜单时弹首次打开的对话框和读存档的通知（一次启动只一次）。
 ## Esc 和手机的返回手势也在这里（back）。
+## 音乐在这里换：战斗页面放战斗的，别处放平时的（Audio.music 和正在放的一样时不动，所以回放不断）。
 ## 开战时战斗场景盖在当前场景上面，当前场景隐藏并停用（停用后它的卡牌不参与物理拾取），战斗结束后回到它。
 
 const MENU := preload("res://scenes/menu/menu.tscn")
@@ -19,6 +21,7 @@ var current_scene = null
 
 func _ready() -> void:
 	GameSettings.load()
+	Audio.apply_settings()
 	SaveData.load()
 	SkinDB.grant()
 	load_menu_scene()
@@ -57,6 +60,7 @@ func back(gesture := false) -> void:
 
 ## 回主菜单；solo 为真时打开单人模式的选择框（从闯关、对局记录返回时）
 func load_menu_scene(solo := false) -> void:
+	Audio.music("calm")
 	if has_node("main"):
 		get_node("main").queue_free()
 	if current_scene:
@@ -64,6 +68,7 @@ func load_menu_scene(solo := false) -> void:
 		current_scene = null
 	var menu := MENU.instantiate()
 	menu.to_single_mode.connect(_open_solo)
+	menu.to_multi_mode.connect(_open_multi)
 	menu.to_test_mode.connect(_on_to_test_mode)
 	menu.to_book_mode.connect(_on_to_book_mode)
 	menu.to_settings.connect(_on_to_settings)
@@ -82,6 +87,41 @@ func _open_solo() -> SoloSelect:
 	box.open_levels.connect(_show_level_select)
 	box.open_records.connect(_show_records)
 	return box
+
+
+## 多人的入口（盖在主菜单上）：创建房间、加入房间（连上了才交过来）、继续上次的房间、对局记录
+func _open_multi() -> VersusLobby:
+	var box := VersusLobby.open(get_node("MenuScene"))
+	box.open_room.connect(start_versus)
+	box.open_records.connect(_show_versus_records)
+	return box
+
+
+## 多人的对局记录的列表；返回回到主菜单的多人的入口。点一局是它的名次表，返回回到列表
+func _show_versus_records() -> void:
+	var page := VersusRecordList.new()
+	page.back.connect(func():
+		load_menu_scene()
+		_open_multi())
+	page.open_record.connect(func(path: String):
+		var result := VersusResult.from_record(path)
+		result.back.connect(_show_versus_records)
+		_switch(result))
+	_switch(page)
+
+
+## 进多人的房间；离开时（退出、被踢、房间关了）回主菜单，再打开多人的入口，有话要告诉玩家时弹出来
+func start_versus(session: VersusSession) -> VersusFlow:
+	if session == null:
+		return null
+	var flow := VersusFlow.open(self, session)
+	flow.done.connect(func(note: String):
+		flow.queue_free()
+		load_menu_scene()
+		_open_multi()
+		if note:
+			Dialog.notice(get_node("MenuScene"), tr("ui.dialog.hint"), note))
+	return flow
 
 
 ## 对局记录的列表；返回回到主菜单的单人模式选择框
@@ -113,6 +153,7 @@ func _play_from(path: String, index: int, redo: bool) -> void:
 
 ## 换成新场景：去掉主菜单或当前场景
 func _switch(scene: Node) -> void:
+	Audio.music("calm")
 	if has_node("MenuScene"):
 		get_node("MenuScene").queue_free()
 	if current_scene:
@@ -210,11 +251,19 @@ func _on_to_settings() -> void:
 
 
 ## 开战：options 是开战的一方给战斗页面的选项（双方的阵容等，见 battle.gd 的 options）。
+## 战斗页面里点了"回放"：重开一个战斗页面（选项由它给），当前场景照样藏着，不知道回放过。
 ## 结束时弹的获得皮肤的提示（闯关）里点了"去图鉴看看"：关掉战斗，去图鉴看这张皮肤
 func _on_start_battle(options: Dictionary) -> void:
+	Audio.music("battle")
 	var battle := BATTLE.instantiate()
 	battle.options = options
 	battle.get_node("battle_manager").back_to_last_scene.connect(_on_back_to_last_scene)
+	battle.replay.connect(func(again: Dictionary):
+		# 换下来的这一页到这一帧结束才删掉，先让出名字
+		battle.name = "replayed"
+		battle.visible = false
+		battle.queue_free()
+		_on_start_battle(again))
 	battle.to_book.connect(func(skin: String):
 		battle.queue_free()
 		_on_to_book_mode(skin))
@@ -224,6 +273,7 @@ func _on_start_battle(options: Dictionary) -> void:
 
 
 func _on_back_to_last_scene() -> void:
+	Audio.music("calm")
 	get_node("main").queue_free()
 	current_scene.visible = true
 	current_scene.process_mode = Node.PROCESS_MODE_INHERIT

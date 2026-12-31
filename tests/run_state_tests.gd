@@ -1002,7 +1002,7 @@ func _test_bot() -> void:
 			bad.append(label))
 	for i in 15:
 		state.start_round()
-		bot.act()
+		bot.build()
 		if bad:
 			break
 	_same(bad, [], "机器人做了没做成的操作")
@@ -1011,7 +1011,7 @@ func _test_bot() -> void:
 	_check(state.lineup().size() == state.slots(), "机器人 15 个回合后场上是满的：%s" % [state.lineup()])
 
 
-## 页面用的查询和整理手牌：利息到了第几档、往下一档走了多少；还有几张不在自己手里；整理手牌的顺序
+## 页面用的查询和整理手牌：利息到了第几档、往下一档走了多少；牌库里还剩几张；整理手牌的顺序
 func _test_page_queries() -> void:
 	_groups += 1
 	var state := _state()
@@ -1022,9 +1022,9 @@ func _test_page_queries() -> void:
 	_same(seen, [[0, 0], [0, 70], [1, 0], [1, 40], [2, 0], [2, 0], [0, 0]], "利息的档和进度（%，上限 2 档，到了不再涂）")
 	_stock_shop(state, ["tiger", "tiger", "lionheart"])
 	_deal(state, [_item("tiger_awakened")])
-	_same([state.stock("tiger"), state.stock("tiger_awakened"), state.owned("tiger")], [2, 2, 3], "牌库里的（欠着的算 0）、商店里的都算，自己的不算")
+	_same([state.stock("tiger"), state.stock("tiger_awakened"), state.owned("tiger")], [0, 0, 3], "只数牌库里的（欠着的算 0），商店里摆着的不算")
 	state.sell([RunState.HAND, 0])
-	_same(state.stock("tiger"), 3, "卖掉回到牌库")
+	_same(state.stock("tiger"), 1, "卖掉回到牌库（先填平欠着的）")
 	state.hand = []
 	_deal(state, [_item("venom_sac"), {"item": "scroll"}, _item("minotaur"), _item("tiger", "lionheart"), _item("lionheart"), _item("tiger_man_awakened")])
 	var out := state.sort_hand()
