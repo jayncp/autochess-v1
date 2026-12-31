@@ -36,10 +36,10 @@ export platform="windows" variant="":
 run-phone size="1188x540":
     {{godot}} --path . --resolution {{size}} -- --phone
 
-# 全部测试：Godot 的（数据、阵容码、对局状态和冒险模式的逻辑、战斗用例和单元测试、存档、回放检查、冒烟流程，各文件见 tests/README.md），再跑 Rust 版的测试
+# 全部测试：Godot 的（数据、阵容码、对局状态和冒险模式的逻辑、战斗用例和单元测试、存档、回放检查、冒烟流程，各文件见 tests/README.md），再跑 Rust 版的测试；环境变量 TESTS 给了组名时只跑 Godot 的那几组
 test:
     {{limit}} {{godot}} --headless --path . --script res://tests/run_tests.gd
-    just rs-test
+    [ -n "${TESTS:-}" ] || just rs-test
 
 # 用当前引擎重录规则用例的期望值，并列出变化
 record:

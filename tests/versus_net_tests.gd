@@ -195,10 +195,13 @@ func _table(humans: int, players := 8) -> Table:
 
 ## 每个客户端手里的等于房主现在给他的。exact 为假时，别人的公开信息、牌库还剩几张可以是一秒之内的（最多每秒发一次）
 func _in_sync(table: Table, label: String, exact := false) -> void:
+	if table.host.run == null or table.host.stage != VersusHost.GAME:
+		return
+	var common := VersusView.common_of(table.host.run)  # 大家都一样的那部分算一次
 	for p in table.players:
-		if not p.client.inside or table.host.run == null or table.host.stage != VersusHost.GAME:
+		if not p.client.inside:
 			continue
-		var expected := table.host.run.view_for(p.who(), table.host._find(p.who()).watching)
+		var expected := VersusView.view_for(table.host.run, p.who(), table.host._find(p.who()).watching, common)
 		p.past.append([table.now, expected])
 		while p.past.size() > 1 and p.past[1][0] <= table.now - VersusHost.PUBLIC_GAP:
 			p.past.pop_front()
@@ -1249,8 +1252,9 @@ func _saved(run: VersusRun) -> String:
 
 
 func _compare_round(copy: VersusRun, rounds: Dictionary) -> void:
-	if rounds.has(copy.turn) and rounds[copy.turn] != _saved(copy):
-		failures.append(_prefix + "重开之后第 %d 回合开头不一样" % copy.turn)
+	if rounds.has(copy.turn):  # 一个回合比一次：开头存的那份这一回合里不变
+		if rounds[copy.turn] != _saved(copy):
+			failures.append(_prefix + "重开之后第 %d 回合开头不一样" % copy.turn)
 		rounds.erase(copy.turn)
 
 
@@ -1336,8 +1340,7 @@ func _full_game(humans: int) -> void:
 		if run.phase == VersusRun.BATTLE and fought < run.turn:
 			fought = run.turn
 			_in_sync(table, "刚开战", true)
-			for p in table.players:
-				_check_fights(p)
+			_check_fights(table.players[0])  # 每个客户端手里的 fights 刚核对过都一样，算一个人的就够
 	_same(run.phase, VersusRun.OVER, "%d 个客户端打完一局" % humans)
 	_in_sync(table, "打完", true)
 	_same(table.players.map(func(p): return p.client.mismatches), range(humans).map(func(_i): return 0), "预演都对得上")

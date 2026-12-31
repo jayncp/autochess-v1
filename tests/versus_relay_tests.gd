@@ -229,7 +229,7 @@ func _test_frames() -> void:
 	_same([log.take(), logs[0].take(), ends[0].error], [[], [["bye", 0], ["closed", 0]], "kicked"], "踢人")
 	# 自己走的
 	ends[1].close(VersusLink.HOST)
-	OS.delay_msec(VersusSocket.LINGER + 20)
+	ends[1]._socket._since -= VersusSocket.LINGER  # 关之前要等的那一下，不真的等
 	ends[1].poll()
 	host.poll()
 	_same([log.take(), logs[1].take()], [[["closed", a + 1]], []], "成员自己走：房主知道，自己关的不告诉自己")

@@ -564,6 +564,9 @@ func battle(manager_: Node) -> void:
 ## 对局记录：空的列表、有记录的（含没打完的、别的格式的）、从记录打开的名次表
 func records(manager_: Node) -> void:
 	manager = manager_
+	# 自己的目录：前面几组开过的局会留下没打完的记录
+	var dir := VersusRecord.dir
+	VersusRecord.dir = TestFiles.path("records/versus_shots")
 	manager._show_versus_records()
 	await _shot("records_empty")
 	_write_records()
@@ -581,6 +584,7 @@ func records(manager_: Node) -> void:
 		await _frames(4)
 	manager.load_menu_scene()
 	await _frames(1)
+	VersusRecord.dir = dir
 
 
 ## 离开房间，关掉多人的入口，回到主菜单
