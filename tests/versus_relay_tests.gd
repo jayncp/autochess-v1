@@ -1,5 +1,5 @@
 extends "res://tests/run_harness.gd"
-## 多人的线上联机（docs/plans/relay.md）：VersusRelay 的几个写法、经过中转服务的连接（VersusRelaySocket、VersusRelayHost、VersusRelayClient）、
+## 多人的线上联机（docs/design/versus.md 3.7）：VersusRelay 的几个写法、经过中转服务的连接（VersusRelaySocket、VersusRelayHost、VersusRelayClient）、
 ## VersusSession 的断了重连，走内存里的假中转（fake_relay.gd），不占端口。真的服务在 just versus-relay 里测。
 
 const FakeRelay := preload("res://tests/fake_relay.gd")
@@ -229,7 +229,7 @@ func _test_frames() -> void:
 	_same([log.take(), logs[0].take(), ends[0].error], [[], [["bye", 0], ["closed", 0]], "kicked"], "踢人")
 	# 自己走的
 	ends[1].close(VersusLink.HOST)
-	OS.delay_msec(VersusSocket.LINGER + 20)
+	ends[1]._socket._since -= VersusSocket.LINGER  # 关之前要等的那一下，不真的等
 	ends[1].poll()
 	host.poll()
 	_same([log.take(), logs[1].take()], [[["closed", a + 1]], []], "成员自己走：房主知道，自己关的不告诉自己")

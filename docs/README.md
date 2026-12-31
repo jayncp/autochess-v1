@@ -11,6 +11,7 @@
 | 理念 | [design/game-design.md](design/game-design.md) | 总纲：大毒盾、种族定位、平衡原则、卡牌与装备、冒险的设计理念、模式 |
 | 规则 | [design/battle-rules.md](design/battle-rules.md) | 战斗：术语、卡牌和装备、流程、时点内的结算、伤害、技能、卡面文字、事件日志 |
 | 规则 | [design/adventure.md](design/adventure.md) | 冒险模式：一局、经济、对手、效果牌、天赋、加成、特殊事件、生命、存档点和重来、对局记录，以后的内容 |
+| 规则 | [design/versus.md](design/versus.md) | 多人模式：一局、回合、配对、拍卖、出局和名次、房间和座位、人机；实现：逻辑、消息、连接（局域网、线上）、战斗的回放、对局记录 |
 | 规则 | [design/economy.md](design/economy.md) | 经济系统：等级、商店、牌库、利息、天赋、拍卖的规则，估算的方法；数字在 [design/economic-system.xlsx](design/economic-system.xlsx)（经济规则以它为准） |
 | 规则 | [design/awakening.md](design/awakening.md) | 卡牌觉醒：合成的规则、觉醒后怎么变强、定方案的原则 |
 | 规则 | [design/lineup-code.md](design/lineup-code.md) | 阵容码：写法、导入的规则、面板 |
@@ -51,7 +52,7 @@
 |---|---|
 | [roadmap.md](roadmap.md) | 路线图：接下来的安排、各阶段的细节、功能待办 |
 | [../PROCESS.md](../PROCESS.md) | 进度：做完的（每一件的计划和 issue）、进行中、留着的问题 |
-| [plans/](plans/) | 进行中和没做的计划，每个阶段开工前写一份，用户确认后开 issue。现在进行中的：[多人模式（局域网联机）](plans/multiplayer.md)、[多人的线上联机](plans/relay.md) |
+| [plans/](plans/) | 进行中和没做的计划，每个阶段开工前写一份，用户确认后开 issue。现在没有进行中的 |
 
 ## 存档（不再更新）
 

@@ -1,6 +1,6 @@
 class_name VersusSocket
 extends RefCounted
-## 一条 WebSocket（docs/plans/multiplayer.md 3.3），房主那头（VersusWsHost）每个客户端一条、客户端那头（VersusWsClient）一条，两边共用收发和关闭的规矩：
+## 一条 WebSocket（docs/design/versus.md 3.3），房主那头（VersusWsHost）每个客户端一条、客户端那头（VersusWsClient）一条，两边共用收发和关闭的规矩：
 ## - 两个方向的缓冲区默认各 65535 字节，比最大的一条消息（VersusLink.MAX_BYTES）还小一点，所以开大；
 ## - 对面一收到关闭，还没读的消息就取不出来了：自己关的时候，最后发的一条（退出、被踢、房间关了）发完等 LINGER 再真的关；
 ## - 发不出去（对面不收，缓冲区满了）就当断了：消息不能漏，漏一条后面的变化就合不上。

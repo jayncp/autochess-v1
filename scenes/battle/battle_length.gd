@@ -1,5 +1,5 @@
 class_name BattleLength
-## 一场回放 1 倍速多少秒、每个时点从第几秒开始，只按事件日志算，不演（docs/plans/multiplayer.md 3.4）：多人的房主开战那一刻一次要算四场，
+## 一场回放 1 倍速多少秒、每个时点从第几秒开始，只按事件日志算，不演（docs/design/versus.md 3.4）：多人的房主开战那一刻一次要算四场，
 ## 战斗页切到另一场时也要先知道这些，照着演一遍来量在手机上会卡。
 ## 照着 battle_manager.gd 主流程里的等待写一遍（play_events、play_step 和它调的 play_*，按完整的演出算），秒数都用那边的 PACE。
 ## 那边是基准：改了它的流程，这里跟着改；tests/versus_replay_tests.gd（just versus-replay）逐场和那边的测量模式核对。

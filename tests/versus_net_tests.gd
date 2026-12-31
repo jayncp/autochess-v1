@@ -1,7 +1,7 @@
 extends "res://tests/run_harness.gd"
 ## 多人的消息、房主和客户端（VersusLink、VersusMemoryHub、VersusWire、VersusHost、VersusClient）：一个进程里一个房主和几个客户端，走内存里的连接，
 ## 消息都编成字节再解开。最要紧的一条：每一步之后每个客户端手里的 view() 等于房主现在给他的 view_for（_in_sync）。
-## 规则在 docs/plans/multiplayer.md 2.8、2.9、3.2。客户端按人机的打法出操作（Player），编号是 device-secret-0、1……，0 是房主。
+## 规则在 docs/design/versus.md 2.8、2.9、3.2。客户端按人机的打法出操作（Player），编号是 device-secret-0、1……，0 是房主。
 
 const Versus := preload("res://cli/versus_common.gd")
 const SECONDS := 12.0
@@ -177,7 +177,7 @@ func run() -> Array[String]:
 
 func tests() -> Array:
 	return [_test_wire, _test_older, _test_address, _test_broadcast, _test_link, _test_pack, _test_gaps, _test_same_device, _test_hello, _test_room, _test_room_in_game, _test_beat, _test_predict, _test_predict_random, _test_late, _test_gap,
-		_test_secrets, _test_freeze_secrets, _test_reconnect, _test_delay, _test_resume, _test_stand_in, _test_to_room, _test_full_eight, _test_full_one]
+		_test_secrets, _test_freeze_secrets, _test_freeze_at_once, _test_stale_asks, _test_reconnect, _test_delay, _test_resume, _test_stand_in, _test_to_room, _test_full_eight, _test_full_one]
 
 
 # ---- 工具 ----
@@ -195,10 +195,13 @@ func _table(humans: int, players := 8) -> Table:
 
 ## 每个客户端手里的等于房主现在给他的。exact 为假时，别人的公开信息、牌库还剩几张可以是一秒之内的（最多每秒发一次）
 func _in_sync(table: Table, label: String, exact := false) -> void:
+	if table.host.run == null or table.host.stage != VersusHost.GAME:
+		return
+	var common := VersusView.common_of(table.host.run)  # 大家都一样的那部分算一次
 	for p in table.players:
-		if not p.client.inside or table.host.run == null or table.host.stage != VersusHost.GAME:
+		if not p.client.inside:
 			continue
-		var expected := table.host.run.view_for(p.who(), table.host._find(p.who()).watching)
+		var expected := VersusView.view_for(table.host.run, p.who(), table.host._find(p.who()).watching, common)
 		p.past.append([table.now, expected])
 		while p.past.size() > 1 and p.past[1][0] <= table.now - VersusHost.PUBLIC_GAP:
 			p.past.pop_front()
@@ -1022,6 +1025,40 @@ func _test_freeze_secrets() -> void:
 	_in_sync(table, "开战", true)
 
 
+## 冻结的那一刻别人的公开信息一起给全：不能先说冻结了、过一会儿对手的阵容又变一次
+func _test_freeze_at_once() -> void:
+	var table := _table(3)
+	var run := table.host.run
+	var zero := table.players[0]
+	_jump(table, 3)
+	table.pass_(run.deadline - run.time - float(run.rules.freeze) - 0.3)
+	for gold in [61, 62]:
+		run.seats[1].state.gold = gold
+		table.host._dirty = true
+		table.tick(0.1)
+	_same([zero.client.view().frozen, zero.client.view().seats[1].gold], [false, 61], "不到一秒的先压着")
+	table.tick(0.2)
+	_same([zero.client.view().frozen, zero.client.view().seats[1].gold], [true, 62], "冻结的那一刻给全")
+
+
+## 接管的申请做不成了就去掉：原来的人回来了、那个座位出局了
+func _test_stale_asks() -> void:
+	var table := _table(2)
+	var owner := table.players[0]
+	var one := table.players[1]
+	var run := table.host.run
+	var nine := table.add(9)
+	table.cut(one)
+	_same([table.ask(nine, "claim", [1]), owner.client.room.asks.size()], ["", 1], "掉线的座位可以申请")
+	table.connect_(one)
+	_same([owner.client.room.asks, table.ask(owner, "answer", [nine.client.no, true])], [[], "invalid"], "原来的人回来了：申请去掉")
+	_same([table.ask(nine, "claim", [5]), owner.client.room.asks.size()], ["", 1], "人机的座位可以申请")
+	run.seats[5].alive = false
+	table.host._heard_run([{"type": "out", "seat": 5, "rank": 8}])
+	table.tick(0)
+	_same(owner.client.room.asks, [], "那个座位出局了：申请去掉")
+
+
 # ---- 重连、延迟、重开 ----
 
 ## 让第 turn 回合从头开始（不打前面的）
@@ -1249,8 +1286,9 @@ func _saved(run: VersusRun) -> String:
 
 
 func _compare_round(copy: VersusRun, rounds: Dictionary) -> void:
-	if rounds.has(copy.turn) and rounds[copy.turn] != _saved(copy):
-		failures.append(_prefix + "重开之后第 %d 回合开头不一样" % copy.turn)
+	if rounds.has(copy.turn):  # 一个回合比一次：开头存的那份这一回合里不变
+		if rounds[copy.turn] != _saved(copy):
+			failures.append(_prefix + "重开之后第 %d 回合开头不一样" % copy.turn)
 		rounds.erase(copy.turn)
 
 
@@ -1336,8 +1374,7 @@ func _full_game(humans: int) -> void:
 		if run.phase == VersusRun.BATTLE and fought < run.turn:
 			fought = run.turn
 			_in_sync(table, "刚开战", true)
-			for p in table.players:
-				_check_fights(p)
+			_check_fights(table.players[0])  # 每个客户端手里的 fights 刚核对过都一样，算一个人的就够
 	_same(run.phase, VersusRun.OVER, "%d 个客户端打完一局" % humans)
 	_in_sync(table, "打完", true)
 	_same(table.players.map(func(p): return p.client.mismatches), range(humans).map(func(_i): return 0), "预演都对得上")

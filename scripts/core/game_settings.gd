@@ -12,10 +12,10 @@ class_name GameSettings
 ## 设置文件里写着开着也当作关）；开发版（导出预设带特性标签 dev）和在编辑器里运行、测试、截图时有。
 ## hide_welcome：首次打开的对话框（WelcomeDialog）里选了"不再弹出"；旧的设置文件没有这一项，当作没选过。
 ## notes_seen：看过的更新公告里最新的一版（UpdateNotes，打开面板就记下）；旧的设置文件没有这一项，当作没看过。
-## player_id、player_name、player_avatar：多人里自己是谁（docs/plans/multiplayer.md 2.9）：设备的编号（只发给房主，不显示、不能改）、名字、头像
+## player_id、player_name、player_avatar：多人里自己是谁（docs/design/versus.md 2.9）：设备的编号（只发给房主，不显示、不能改）、名字、头像
 ## （角色卡的 id，或者自己有的皮肤的 id）。第一次进多人时由 ensure_player 补上，之前是空的；改了用 set_player。
 ## join_address：加入房间时上次手动填的地址，照玩家填的写法。
-## relay_*：线上服务（docs/plans/relay.md）：中转服务器的地址、端口，自己的体验码（明文存），体验码到期的时间（Unix 秒，每次握手记下，0 是还不知道）。
+## relay_*：线上服务（docs/design/versus.md 3.7）：中转服务器的地址、端口，自己的体验码（明文存），体验码到期的时间（Unix 秒，每次握手记下，0 是还不知道）。
 ## 设没设置、过没过期问 relay_state，连的时候用 relay_server。create_mode、join_mode：创建房间、加入房间上次选的是局域网（lan）还是线上（online）；
 ## 继续上次的房间照 create_mode。
 

@@ -1,7 +1,7 @@
 extends "res://tests/run_harness.gd"
 ## 多人的一局（VersusRun 和它用的 VersusPairing、VersusAuction、VersusView、VersusSave）：数据、配对、时间和阶段、准备、到点的收尾、
 ## 拍卖、结算、出局和名次、操作的表、座位换人、存读、某个人能看到什么，再打完整的两局（8 人、6 人，全是人机）核对全桌的牌。
-## 规则在 docs/plans/multiplayer.md 第 2 节。真人的座位编号是 p0、p1……；一场回放多久由 length 定（默认 10 秒）。
+## 规则在 docs/design/versus.md 第 2 节。真人的座位编号是 p0、p1……；一场回放多久由 length 定（默认 10 秒）。
 
 const Versus := preload("res://cli/versus_common.gd")
 
@@ -17,7 +17,7 @@ func _init() -> void:
 
 
 func run() -> Array[String]:
-	for test in [_test_data, _test_pairings, _test_pick, _test_seats, _test_phases, _test_steps_of_time, _test_freeze, _test_ready, _test_away, _test_rest,
+	for test in [_test_data, _test_pairings, _test_pick, _test_seats, _test_phases, _test_freeze, _test_ready, _test_away, _test_rest,
 			_test_pace, _test_pace_ready, _test_pace_freeze, _test_pace_people, _test_owed, _test_settle, _test_streaks, _test_out, _test_ranks, _test_mirror, _test_results, _test_earned, _test_earned_sell, _test_value, _test_final_info, _test_countdown, _test_auction_bids, _test_auction_time, _test_auction_award,
 			_test_auction_draw, _test_auction_bots, _test_ops, _test_people, _test_pause_finish, _test_save, _test_view, _test_view_spectator, _test_full_games]:
 		_groups += 1
@@ -243,17 +243,6 @@ func _test_phases() -> void:
 	_same([run.phase, run.auction], [VersusRun.BUILD, null], "再进备战")
 
 
-## 隔多久喂一次时间，结果都一样
-func _test_steps_of_time() -> void:
-	var fine := _game(4)
-	var coarse := _game(4)
-	while fine.turn < 6:
-		_pass(fine, 0.7)
-	coarse.advance(fine._outside)
-	_same([coarse.turn, coarse.phase, snappedf(coarse.time, 0.001)], [fine.turn, fine.phase, snappedf(fine.time, 0.001)], "一步走到和一点点走：到哪了")
-	_check(JSON.stringify(fine.snapshot) == JSON.stringify(coarse.snapshot), "一步走到和一点点走：状态一样")
-
-
 func _test_freeze() -> void:
 	var run := _game()
 	run.seats[1].state.gold = 20
@@ -442,9 +431,9 @@ func _test_pace() -> void:
 		var run: VersusRun = pair[0]
 		while run._outside < 280:
 			_pass(run, minf(step, 280 - run._outside))
-		got.append([pair[1], JSON.stringify(run.to_dict()), run.phase, run.turn])
+		got.append([pair[1], JSON.stringify(run.to_dict()), run.phase, run.turn, snappedf(run.time, 0.001), JSON.stringify(run.snapshot)])
 	_check(got[0][0].size() > 60 and got[0][3] >= 6, "走过了几个回合和一次拍卖：%d 步，第 %d 回合" % [got[0][0].size(), got[0][3]])
-	_check(var_to_str(got[0]) == var_to_str(got[1]) and var_to_str(got[0]) == var_to_str(got[2]), "步长不同，人机的每一步都一样")
+	_check(var_to_str(got[0]) == var_to_str(got[1]) and var_to_str(got[0]) == var_to_str(got[2]), "步长不同，人机的每一步、走到哪、状态和回合开头存的都一样")
 	var again := _watched(4)
 	_pass(again[0], 280)
 	_check(var_to_str(again[1]) == var_to_str(got[0][0]), "同一个种子两次一样")
@@ -978,11 +967,15 @@ func _test_auction_bots() -> void:
 	run.act(0, "bid", [target, star])
 	run.leave(0)
 	_same([run.auction.leading(0), run.auction.leading(beaten)], [target, -1], "被顶掉的人机不马上出")
+	var again := []  # 被顶掉的人机之后出的：[过了多久, 哪一张]
+	var since := run.time
+	run.on_op = func(seat: int, op: String, args, _events, _auto): if op == "bid" and seat == beaten: again.append([run.time - since, args[0]])
 	_pass(run, 0.98)
-	_same(run.auction.leading(beaten), -1, "不到 1 秒还没出")
+	_same(again, [], "不到 1 秒还没出")
 	var auction := run.auction
 	_pass(run, 1.04)
-	_check(auction.leading(beaten) >= 0 or auction.next_price(target) > star, "2 秒之内换一张")
+	run.on_op = Callable()
+	_check(again.size() == 1 and again[0][0] <= 2.0 and again[0][1] != target, "2 秒之内换一张出 %s" % [again])
 	var settled := 0.0
 	while run.phase == VersusRun.AUCTION and run.time < 60:
 		settled = run.time

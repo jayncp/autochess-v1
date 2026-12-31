@@ -1,6 +1,6 @@
 class_name VersusRun
 extends RefCounted
-## 多人的一局（规则见 docs/plans/multiplayer.md 第 2 节）：座位、共用的牌库、阶段和它的截止时间、配对、拍卖、结算、名次、存和读。
+## 多人的一局（规则见 docs/design/versus.md 第 2 节）：座位、共用的牌库、阶段和它的截止时间、配对、拍卖、结算、名次、存和读。
 ## 和 AdventureRun 并列；每个座位备战那一半是一个 RunState（牌库指着同一个）。纯逻辑，不依赖场景和网络。
 ##
 ## 入口：座位的操作只有 act(座位, 操作名, 参数)，能做的都在 OPS 里（按现在的阶段查，再查参数的样子：请求是别的机器发来的）；

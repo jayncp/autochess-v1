@@ -1,7 +1,9 @@
 # 多人模式：局域网联机
 
+> 存档（2026-12-31）：七期都做完了。现行的规则和做法在 [../../design/versus.md](../../design/versus.md)，界面在 [../../design/ui.md](../../design/ui.md) 6.12；这份不再改。
+
 > 状态：已确认（2026-12-27），issue #117，做完发 0.4.0。
-> 规则的数在经济表 [../design/economic-system.xlsx](../design/economic-system.xlsx) 的 PVP 页；单人和多人共用的经济见 [../design/economy.md](../design/economy.md)，界面的规矩见 [../design/ui.md](../design/ui.md)。
+> 规则的数在经济表 [../design/economic-system.xlsx](../../design/economic-system.xlsx) 的 PVP 页；单人和多人共用的经济见 [../design/economy.md](../../design/economy.md)，界面的规矩见 [../design/ui.md](../../design/ui.md)。
 > 样稿在仓库外的 `../design-workspace/mockups/versus/`（用户看过定了的；页面的排法以它为准）。
 
 ## 1 目标和范围
@@ -274,7 +276,7 @@
 | 出局、名次表 | 冒险的结算页的样子；名次表一列，从上到下第 1 到第 8 名，等级、总金币、阵容总价值、战绩、天赋，最后的阵容按真实的顺序 |
 | 连接的提示（重连中、房主已断开、某某掉线了） | 新做，一条提示 |
 
-**入口、准备房间、备战页、选天赋、房间管理、连接的提示做完了**（第 3 期，页面的样子写在 [../design/ui.md](../design/ui.md) 6.12），做法：
+**入口、准备房间、备战页、选天赋、房间管理、连接的提示做完了**（第 3 期，页面的样子写在 [../design/ui.md](../../design/ui.md) 6.12），做法：
 
 - 备战页共用的一半在 `BuildPage`（布局、商店、拖放、待选的牌、快捷键），冒险 `AdventureBuild`、多人 `VersusBuild` 各继承一份。一步操作走 `act(操作, 参数, 对着什么, then)`：冒险当场做，多人交给 `VersusClient.act`，要等房主的结果到了再调 `then`。
 - 等房主的时候点的东西上转一个圈，别的操作先不收：商店的格子是按第几格买的，刷新在路上时点的牌和房主那边的可能不是同一张。刷新、买经验和格子无关，排着，前一个到了接着做；刷新 0.1 秒还没到时商店压暗。准备不改状态，不挡别的。
@@ -292,7 +294,7 @@
 
 ### 3.6 对局记录
 
-`VersusRecord`，只在房主那边（`VersusHost.record`），格式见 [../design/save-data.md](../design/save-data.md) 第 5 节。
+`VersusRecord`，只在房主那边（`VersusHost.record`），格式见 [../design/save-data.md](../../design/save-data.md) 第 5 节。
 
 - 接在 `VersusRun` 的 `on_op`（每一步）和 `on_point`（回合开始、开战、结算完这三个时刻）上，只看不改。提前结束时一口气走好几个回合，所以这几个时刻要当场告诉它，不能等 `advance` 返回。
 - 文件的规矩和冒险的共用 `RecordFiles`；记什么、怎么重演各写各的：冒险是一个人、有选对手和三种重打、能从记录接着打，多人是一桌人、一条按先后的步子。
@@ -323,5 +325,5 @@
 
 - **单人只变一处显示**："还剩几张"不再把自己商店里摆着的加回去（2.4）。别的不受影响：`RunState` 只多"牌库从外面给、种子带座位号"；冒险的存档、对局记录的格式不变，数据的指纹不变（旧记录照样能重演）。战斗的回放加了定位之后，单人的回放检查、截图照样要过。
 - **战斗规则不动**：`BattleSim` 不改，Rust 版不动。
-- **设置**里多一组（用户名、头像、设备的编号）；存档目录里多一份多人的存档、多人的对局记录，写进 [../design/save-data.md](../design/save-data.md)。
+- **设置**里多一组（用户名、头像、设备的编号）；存档目录里多一份多人的存档、多人的对局记录，写进 [../design/save-data.md](../../design/save-data.md)。
 - 做完之后规则搬到设计文档目录下新的一份（`versus.md`），界面的写进 `ui.md`，这份计划归档。

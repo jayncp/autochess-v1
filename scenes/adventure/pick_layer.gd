@@ -201,6 +201,19 @@ static func foe_card(unit: Array, peek_: CardPeek, parent: Node) -> Control:
 	return holder
 
 
+## 收起商店后对方一排里的一张（FoeStrip、VersusStrip）：加到 strip 上、摆在 rect 那一格，卡面在正中；返回那一格（卡面在 meta 的 face）
+static func strip_card(strip: Control, unit: Array, peek_: CardPeek, parent: Node, rect: Rect2, scale: float, compact: bool) -> Control:
+	var holder := foe_card(unit, peek_, parent)
+	strip.add_child(holder)
+	var face: CardFace = holder.get_meta("face")
+	face.compact = compact
+	face.display_scale = scale
+	holder.position = rect.position
+	holder.size = rect.size
+	face.position = holder.size / 2
+	return holder
+
+
 ## 按画布大小排（样稿 pickLayout）：标题在左上角（返回和齿轮对称），各排在中间，我方在最下面；都在安全区里面
 func _layout() -> void:
 	var touch: bool = global_var.touch

@@ -1,6 +1,6 @@
 class_name VersusAuction
 extends RefCounted
-## 多人的一次拍卖（docs/plans/multiplayer.md 2.7）：摆出来的牌、谁领先、出多少、每张什么时候结束。纯逻辑。
+## 多人的一次拍卖（docs/design/versus.md 2.7）：摆出来的牌、谁领先、出多少、每张什么时候结束。纯逻辑。
 ## 只管出价的规则；付钱、发牌、分剩下的由 VersusRun 做。时刻都是 VersusRun 的钟（秒）。
 
 ## 每张牌 {card, leader: 领先的座位（没有是 -1）, price: 领先的人出的价, ends: 什么时候结束, random: 没人出价、结束时随机分到的}
@@ -39,9 +39,14 @@ func leading(seat: int) -> int:
 	return -1
 
 
-## 第 i 张现在再出要出多少：没人领先是 0，有人领先高 1
+## 第 i 张现在再出要出多少
 func next_price(i: int) -> int:
-	return 0 if cards[i].leader < 0 else cards[i].price + 1
+	return price_after(cards[i])
+
+
+## 一张拍品（{leader, price}，cards 里的、view 里的都行）现在再出要出多少：没人领先是 0，有人领先高 1
+static func price_after(lot: Dictionary) -> int:
+	return 0 if lot.leader < 0 else lot.price + 1
 
 
 func can_bid(seat: int, i: int, price: int, gold: int, now: float) -> String:

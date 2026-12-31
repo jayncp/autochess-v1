@@ -1,6 +1,6 @@
 class_name VersusRecord
 extends RefCounted
-## 多人的对局记录（格式见 docs/design/save-data.md 第 5 节，做法见 docs/plans/multiplayer.md 3.6）：只在房主那边，一局一个文件，边打边记。
+## 多人的对局记录（格式见 docs/design/save-data.md 第 5 节，做法见 docs/design/versus.md 3.6）：只在房主那边，一局一个文件，边打边记。
 ## 文件的规矩（起名、清理、留着、压缩读写）和冒险的（RunRecord）共用 RecordFiles，目录分开。
 ##
 ## 接在 VersusRun 的 on_op、on_point 上（这一局拿着它，它不拿这一局：WeakRef；原来的 on_op 照样先调）。每做成一步记一笔

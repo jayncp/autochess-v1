@@ -2,7 +2,7 @@ extends SceneTree
 ## 多人一局的演示（just versus-demo）：几个人机（RunBot）按正式的数据打完一局，打印每回合的配对、拍卖、每场的结果、结算、出局和最后的名次。
 ## 中途（第 SAVE_AT 回合开始时）存一次（经过 JSON）读回来，接着打，每个回合开始时和不存读的那一局核对全部状态。
 ## 另记一份对局记录（VersusRecord，写在这个进程的临时目录里，跑完删掉），打完读回来重演核对。对不上时退出码是 1。
-## 战斗的时长是假的（versus_common.gd 的 fake_seconds）。规则见 docs/plans/multiplayer.md 第 2 节。
+## 战斗的时长是假的（versus_common.gd 的 fake_seconds）。规则见 docs/design/versus.md 第 2 节。
 ## 用法：just versus-demo [种子] [人数（8 或 6，默认 8）]
 
 const Common := preload("res://cli/common.gd")
@@ -33,6 +33,7 @@ func _initialize() -> void:
 	var copy: VersusRun
 	var copy_now := 0.0
 	var differs := 0
+	var wrong := false
 	_print(run.begin())
 	var now := 0.0
 	run.advance(now)
@@ -59,6 +60,7 @@ func _initialize() -> void:
 				print("  【核对】第 %d 回合之后和存读的那一局不一样！" % turn)
 		var problem := Versus.count_problem(run)
 		if problem:
+			wrong = true
 			print("  【核对】牌的张数不对：%s" % problem)
 	print("\n========== 名次（%d 个回合，%s）==========" % [run.turn, _clock(run.time)])
 	for seat in run.standings():
@@ -67,11 +69,12 @@ func _initialize() -> void:
 		print("        %s" % Versus.final_line(record.data.header.seats[seat.index]))
 	if copy:
 		var same: bool = differs == 0 and copy.standings().map(func(s): return [s.index, s.rank, s.life]) == run.standings().map(func(s): return [s.index, s.rank, s.life])
+		wrong = wrong or not same
 		print("中途存读：%s" % ("接着打的逐回合和不存读的一样，名次一样" if same else "不一样！"))
 	var checked := Versus.check_record(record.path)
 	print(checked[1])
 	TestFiles.remove("versus_demo")
-	quit(0 if checked[0] else 1)
+	quit(0 if checked[0] and not wrong else 1)
 
 
 func _print(log: Array, fights: Array = []) -> void:

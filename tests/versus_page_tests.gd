@@ -269,6 +269,14 @@ func _check_room() -> void:
 	await _tick(0.1)
 	_check(client.room.seats[1].is_empty(), "去掉人机")
 	var guest := await _join(1)
+	var six: Button = page.find_child("Players", true, false).buttons[1]
+	_check(not six.disabled, "7、8 号没有真人：能切成 6 人")
+	guest.client.ask("sit", [7])
+	await _tick(0.1)
+	six = page.find_child("Players", true, false).buttons[1]
+	_check(six.disabled, "8 号坐着真人：6 人点不了")
+	guest.client.ask("sit", [1])
+	await _tick(0.1)
 	_press(page.bars[1], "Kick")
 	await _tick(0.1)
 	_same([client.room.seats[1], guest.client.reason], [{}, "kicked"], "踢人")
@@ -335,9 +343,9 @@ func _check_nodes(label: String) -> void:
 	var state := _state()
 	var hand := state.hand.map(BuildBoard.ids_of)
 	# 合成的动画还在飞时，落点上画的还是合成前的那张
-	var merging: Array = board.get_children().filter(func(c): return c is MergeFx)
-	if merging:
-		await runner.create_timer(1.2).timeout
+	var until := Time.get_ticks_msec() + 2000
+	while board.get_children().any(func(c): return c is MergeFx) and Time.get_ticks_msec() < until:
+		await runner.process_frame
 	var shown: Array = board.hand_node.player_hand.map(func(c): return [c.card_id, c.equip_id])
 	_same(shown, hand, label + "：手牌的节点")
 	for k in RunState.LINEUP_SIZE:
@@ -1017,6 +1025,10 @@ func _check_claim() -> void:
 	guests.erase(guest)
 	await _tick(0.1)
 	_check(button.visible and not button.disabled, "他掉线了：能接管")
+	watcher.client.inside = false
+	button.pressed.emit()
+	_check(page._waits.is_empty(), "自己断着的时候点接管：发不出去，不等回话")
+	watcher.client.inside = true
 	button.pressed.emit()
 	await _tick(0.1)
 	_same([button.disabled, button.text, session.client.room.asks.size()], [true, "ui.versus.claim_wait", 1], "申请了：等房主同意")
@@ -1293,6 +1305,18 @@ func _check_manage() -> void:
 	var left := _build().column.timer.left
 	await _tick(2.0)
 	_same(_build().column.timer.left, left, "暂停时倒计时不走")
+	# 出局之后接管了别的座位的人（两个座位）：还在打，不列在观战的里面
+	var old: VersusRun.Seat = session.host.run.seats[5]
+	var was := [old.who, old.alive]
+	old.who = session.host.run.seats[1].who
+	old.alive = false
+	session.host._dirty = true
+	await _tick(0.1)
+	_same(panel.find_child("Watchers", true, false).find_children("Kick", "", true, false).size(), 0, "接管了别的座位、还在打的人不算观战的")
+	old.who = was[0]
+	old.alive = was[1]
+	session.host._dirty = true
+	await _tick(0.1)
 	_press(panel, "Pause")
 	await _tick(0.1)
 	_check(not _build()._paused.visible, "继续")
@@ -1622,6 +1646,9 @@ func _check_online() -> void:
 	_check(join.find_child("Reconnecting", true, false) != null, "正在连")
 	await _frames(4)
 	_same([tip.call(), join.session, join.code.text], ["没有这个房间", null, "K7M2QD"], "没有这个房间：写在上面，留在这一页")
+	join.choose("lan")
+	join.choose("online")
+	_same([join.code.text, join.online_ok.disabled, join.find_children("RoomCode", "", true, false).size()], ["K7M2QD", false, 1], "换到局域网再换回来：填着的房间码留着")
 	for pair in [["no_host", "房主暂时断开"], ["busy", "试错太多"], ["code_full", "人满了"], ["full", "满了"], ["expired", "过期"], ["bad_code", "体验码不对"], ["bad_request", "版本"]]:
 		relay.answer_with = pair[0]
 		join.join_online()
@@ -1757,6 +1784,11 @@ func _check_resume() -> void:
 	var page := _room()
 	_same([session.client.room.stage, session.client.room.turn, page.my_seat()], [VersusHost.RESUME, 9, 0], "继续上次的房间：先进准备房间，回到自己的座位")
 	_check(page.find_child("Sit", true, false) == null, "继续上次的房间不能换座位")
+	var probe := VersusRoom.create(VersusClient.new("probe", "probe", "tiger"), false)
+	probe.client.no = 3
+	probe.client.room = {"seats": [{"no": 3, "rank": 8}, {}, {"no": 3, "rank": 0}, {"no": 4, "rank": 0}]}
+	_same(probe.my_seat(), 2, "出局之后接管了别的座位：自己的座位是还能打的那个")
+	probe.free()
 	_check(page.bars[2].find_child("ToBot", true, false) != null and page.start_button.disabled, "没回来的能换成人机，自己没准备不能继续")
 	_press(page.bars[2], "ToBot")
 	await _tick(0.1)
@@ -1853,6 +1885,7 @@ func _check_touch() -> void:
 	# 自己打、观战，商店展开、收起后的三种样子：玩家的一列都不碰右下那一列
 	guests[5].client.ask("watch", [4])
 	await _tick(0.1)
+	_same([guests[5].client.view().me, guests[5].client.view().seat], [-1, 4], "出局的在看 4 号")
 	var shows := GameSettings.collapsed_view
 	for client in [session.client, guests[5].client]:
 		page = load("res://scenes/versus/build.tscn").instantiate()
@@ -1947,6 +1980,8 @@ func _measure_changed() -> void:
 		for k in 20:
 			change.call(k)
 			session.host._dirty = true
+			for guest in guests:  # 别的客户端也跟着走，不然没有心跳、房主当他们掉线了
+				guest.client.advance(session.now + 1.05)
 			session.advance(1.05)
 			var at := Time.get_ticks_usec()
 			page._process(0)
