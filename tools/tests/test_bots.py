@@ -5,7 +5,7 @@ import pytest
 from autochess_tools.bots.estimate import worth
 
 KNOWN = [
-    ([["tiger", ""], ["soldier", "war_horn"], ["angel", "halo"]], 17.4905),
+    ([["tiger", ""], ["soldier", "war_horn"], ["angel", "halo"]], 19.6903),
     (
         [
             ["chanter", "golden_serpent_head"],
@@ -13,7 +13,7 @@ KNOWN = [
             ["phantom_blade", "holy_sword"],
             ["knight_king", "general_token"],
         ],
-        367.6942,
+        386.9616,
     ),
     (
         [
@@ -23,7 +23,7 @@ KNOWN = [
             ["shaman", "golden_bell"],
             ["dream_mushroom", ""],
         ],
-        305.9409,
+        296.7330,
     ),
 ]
 

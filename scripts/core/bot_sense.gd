@@ -12,33 +12,33 @@ enum { RAGE, RALLY, SUPPORT, INSPIRE, CORRODE }
 const REACH := [1.0, 0.95, 0.85, 0.7, 0.55, 0.4, 0.3]
 const FIGHTS := 1.5
 ## 涨出来的战斗力（狂暴、集结、支援、振奋）一点顶自己本来的几点
-const W_RAGE := 1.84
-const W_RALLY := 2.31
-const W_SUPPORT := 2.42
-const W_INSPIRE := 1.54
+const W_RAGE := 2.07
+const W_RALLY := 3.14
+const W_SUPPORT := 3.02
+const W_INSPIRE := 1.85
 ## 一个人越高越不值钱：同一个人涨得再高也只打得了那么几下，高到一下的这么多倍之后明显打折；第几位的分量
-const TALL := 3.03
+const TALL := 3.16
 const PLACE := [0.59, 0.68, 0.62, 0.66, 0.85, 0.89, 1.06]
 ## 直接打出去的伤害，一点值多少：腐蚀、触发振奋时另打的（二郎真君）、打前几位的（大王花）、协战、给对方的反噬；坚固是每次少挨的
-const W_CORRODE := 1.67
-const W_HIT := 2.67
-const W_AREA := 1.44
-const W_ASSIST := 0.43
-const W_ENEMY_BACKLASH := 0.99
-const W_STURDY := 1.1
+const W_CORRODE := 1.46
+const W_HIT := 3.17
+const W_AREA := 1.62
+const W_ASSIST := 0.29
+const W_ENEMY_BACKLASH := 1.04
+const W_STURDY := 1.45
 ## 抵对面几下的，一下多重是 BLOW + 自己平均战斗力的 BLOW_SHARE：庇护挡一下、致命和击杀打掉一个……
-const BLOW := 17.23
-const BLOW_SHARE := 0.53
-const W_SHELTER := 1.2
-const W_LETHAL := 0.82
-const W_EXECUTE := 1.87
-const W_CLEAR := 0.54
-const W_COPY := 0.52
-const W_HALF := 0.64
+const BLOW := 16.9
+const BLOW_SHARE := 0.57
+const W_SHELTER := 1.13
+const W_LETHAL := 0.72
+const W_EXECUTE := 1.67
+const W_CLEAR := 0.95
+const W_COPY := 0.48
+const W_HALF := 0.7
 const W_HALVE := 0.19
-const W_IMMUNE := 1.03
+const W_IMMUNE := 0.81
 ## 对方每结算一下全队加的（八咫镜）
-const W_MIRROR := 2.27
+const W_MIRROR := 3.49
 
 ## 口味：一个人机偏爱、看不上哪些路数，估的时候这一项乘它（下标同 Taste），不给是一视同仁
 enum Taste { RAGE, RALLY, INSPIRE, CORRODE, GUARD, STRIKE }
