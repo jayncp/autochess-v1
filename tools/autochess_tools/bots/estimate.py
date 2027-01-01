@@ -24,8 +24,8 @@ FIGHTS = 1.5
 # 各项的分量，同 BotSense 的 W_*；涨出来的（GROWN）越多越不值钱，见 BotSense.GROWTH
 WEIGHTS = {
     "strength": 1.0, "rage": 3.5, "rally": 2.35, "support": 2.9, "inspire": 2.7, "corrode": 2.6, "shelter": 1.85,
-    "sturdy": 2.3, "lethal": 2.05, "assist": 0.58, "backlash": 0.1, "enemy_backlash": 1.2, "clear": 0.54, "copy": 1.05, "half": 1.2,
-    "area": 2.0, "execute": 1.05, "halve": 0.7, "mirror": 3.7, "immune": 1.9,
+    "sturdy": 2.3, "lethal": 2.05, "assist": 0.58, "backlash": 0.1, "enemy_backlash": 1.2, "clear": 0.54, "copy": 1.05,
+    "half": 1.2, "area": 2.0, "execute": 1.05, "halve": 0.7, "mirror": 3.7, "immune": 1.9,
 }  # fmt: skip
 GROWN = ("rage", "rally", "support", "inspire")
 GROWTH = 2.6
