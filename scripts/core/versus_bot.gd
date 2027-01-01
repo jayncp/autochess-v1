@@ -36,6 +36,7 @@ const DEFAULTS := {
 	"merge": 0.12,  # 合成另加多少好处：空出来的一格以后还能补更好的
 	"peek": 3,  # 第 PEEK_TURN 回合起，逛商店之前看几家的阵容（时间够才看）
 	"crowd": 0.2,  # 看到一家在用的 4 星以上的牌，买它的好处乘 1 减这么多；有两家在用，手里的对子也不等了
+	"assist": 1.0,  # 看重协战几倍（规则试验用）
 	"scarce": 3.0,  # 避开别人在抢的高星牌：买它的好处乘上（不在别人手里的占几成）的这么多次方
 }
 ## 第几回合起想升到 2、3…7 级（第一个不用）
@@ -95,6 +96,8 @@ func _init(run: VersusRun, seat: int, changes := {}, slow := 1.0) -> void:
 	if traits.likes >= 0:
 		_taste = BotSense.PLAIN.duplicate()
 		_taste[traits.likes] = traits.fond
+	if traits.assist != 1.0:
+		_taste = _taste + [traits.assist]
 
 
 ## 抽一组性格：由对局的种子和座位定，一局不变

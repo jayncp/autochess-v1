@@ -13,6 +13,7 @@ const Versus := preload("res://cli/versus_common.gd")
 const PacedBot := preload("res://cli/bots/paced_bot.gd")
 const HalfBot := preload("res://cli/bots/half_bot.gd")
 const Yardstick := preload("res://cli/bots/yardstick.gd")
+const BattleLength := preload("res://scenes/battle/battle_length.gd")
 const DIR := "res://tools/bots/runs"
 ## 混桌一桌几个
 const SEATS := 8
@@ -249,6 +250,7 @@ func _trace(state: RunState, note: Dictionary, held: Dictionary, seat: int, op: 
 ## earned 到现在总共拿到多少；ops {操作: 次数}（到点替他选的不算，次数在 auto）、looks 看了几个人；
 ## work 这些按 BotClock 的账真人要几秒、budget 能用几秒（到冻结为止）、done 第几秒点的准备（没点是 -1）、cut 时间不够没做完；
 ## lineup [[角色, 装备]…]、value 值多少金币、rate 强度分（没量的是 null）、result、loss；
+## secs 这一场 1 倍速演几秒、engages 交战几次；
 ## route 走的是哪一路（BotSense.Taste）、likes 偏爱哪一路（-1 没有）；
 ## 沉默的毛病：empty 有空卡位而手牌里有角色、bare 有没带装备的角色而手牌里有装备（各几个）、bench 手牌里几张卡
 func _turn_row(run: VersusRun, seat: VersusRun.Seat, order: Array, note: Dictionary, bot: Variant) -> Dictionary:
@@ -275,6 +277,7 @@ func _turn_row(run: VersusRun, seat: VersusRun.Seat, order: Array, note: Diction
 		"cut": clock != null and clock.cut,
 		"lineup": seat.lineup.map(func(u): return [u[0], u[1]]), "value": VersusRun.lineup_value(seat.lineup), "rate": snappedf(_stick.rate(seat.lineup), 0.01) if _rates and run.config.rng_seed % RATE_EVERY == 0 else null,
 		"route": BotSense.route(seat.lineup.map(func(u): return BotSense.unit(u[0], u[1]))), "likes": bot.traits.likes if bot is VersusBot else -1,
+		"secs": snappedf(BattleLength.seconds(fight.sim), 0.1), "engages": fight.sim.events.filter(func(e): return e.type == "engage").size(),
 		"result": fight.result if side == 0 else {"win": "loss", "loss": "win", "draw": "draw"}[fight.result], "loss": fight.losses[side],
 		"empty": mini(state.slots() - units.size(), hand.size() - gear), "bare": mini(units.filter(func(u): return u.equip.is_empty()).size(), gear),
 		"bench": hand.size()}

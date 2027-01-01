@@ -43,6 +43,8 @@ const W_MIRROR := 2.27
 ## 口味：一个人机偏爱、看不上哪些路数，估的时候这一项乘它（下标同 Taste），不给是一视同仁
 enum Taste { RAGE, RALLY, INSPIRE, CORRODE, GUARD, STRIKE }
 const PLAIN := [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+## 口味后面可以多给一项，只乘协战（不含致命），规则试验用
+const ASSIST := 6
 
 static var _known := {}
 
@@ -257,7 +259,7 @@ static func worth(units: Array, taste := PLAIN) -> float:
 			var ahead := 0.0
 			for i in j:
 				ahead += REACH[i]
-			dealt += taste[Taste.STRIKE] * W_ASSIST * (power + (gain[j] + grown + cheered[j]) * 0.5) * ahead * FIGHTS
+			dealt += taste[Taste.STRIKE] * (taste[ASSIST] if taste.size() > ASSIST else 1.0) * W_ASSIST * (power + (gain[j] + grown + cheered[j]) * 0.5) * ahead * FIGHTS
 	return maxf(total + dealt + blow * blows, 1.0)
 
 
