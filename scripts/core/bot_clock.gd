@@ -5,7 +5,8 @@ extends RefCounted
 ## 不要钱的只有一直摆在屏幕上的：自己的状态、每个人的生命和先后、这一回合的对手是谁。
 ##
 ## COST 的来由（docs/plans/bot-heuristic-notes.md 第 2 节）：记录里没有每一步的时刻，只有次数。按真人平均每回合的各种操作乘起来约 1.8 秒一步，
-## 最忙的回合 29 步要 50 秒出头，正好占满第 16–20 回合的 55 秒，所以这是熟练的真人的手速，再快就不像人了。
+## 最忙的回合 29 步要 50 秒出头，正好占满当时第 16–20 回合能用的 55 秒，所以这是熟练的真人的手速，再快就不像人了。备战加长之后秒数不跟着变：
+## 多出来的时间空着，步数照真人的量。
 
 ## 一步平均几秒：动手加上做之前看一眼、想一下；refresh、discard_talent 含看新摆出来的牌。没列的按 OTHER
 const COST := {
@@ -85,6 +86,16 @@ func glance_foe() -> int:
 		if _seat == pair[1] and pair in pairing.pairs:
 			return pair[0]
 	return -1
+
+
+## 还活着的别人的生命：[[座位, 生命]…]，一直摆在屏幕上，不花时间
+func lives() -> Array:
+	var run: VersusRun = _run.get_ref()
+	return run.alive().filter(func(s): return s.index != _seat).map(func(s): return [s.index, s.life])
+
+
+func life_of(seat: int) -> int:
+	return (_run.get_ref() as VersusRun).seats[seat].life
 
 
 ## 看一个别人：{life, level, gold, hand, streak, talents, lineup}，记一次的时间

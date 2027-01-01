@@ -23,6 +23,8 @@ var _stick := Yardstick.new()
 var _bad := []
 ## 量不量强度分：混桌不量，环境变量 ARENA_RATE=0 也不量（扫参数时快一倍）
 var _rates := true
+## 环境变量 ARENA_TRACE=1：每行多记看到过的牌、拿到的牌、每次刷新在等哪张（_trace），查钱花在哪、差在哪用
+var _tracing := OS.get_environment("ARENA_TRACE") == "1"
 
 
 func _initialize() -> void:
@@ -171,10 +173,13 @@ func _game(seed_value: int, swap: int, order: Array) -> Array:
 	run.brain = func(r: VersusRun, seat: int) -> RefCounted:
 		bots[seat] = _make(order[seat], r, seat)
 		return bots[seat]
-	run.on_op = func(seat: int, op: String, _args: Array, _events: Array, auto: bool) -> void:
+	var held := {}  # 座位 -> {id: 有几张}，trace 用
+	run.on_op = func(seat: int, op: String, _args: Array, events: Array, auto: bool) -> void:
 		if seat < 0 or op == "bid" or op == "auction_award":
 			return
 		var note: Dictionary = notes[seat]
+		if _tracing:
+			_trace(run.seats[seat].state, note, held, seat, op, events)
 		if op == "ready":
 			note.ready = run.time - run.phase_start
 		elif auto:
@@ -187,6 +192,8 @@ func _game(seed_value: int, swap: int, order: Array) -> Array:
 		if point == "round":
 			for seat in run.alive():
 				notes[seat.index] = {"gold": seat.state.gold, "ops": {}, "auto": 0, "ready": -1.0, "talents": not seat.state.pending_talents.is_empty()}
+				if _tracing:
+					_trace(seat.state, notes[seat.index], held, seat.index, "round", [])
 		elif point == "battle":
 			for seat in run.alive():
 				rows.append(key.merged(_turn_row(run, seat, order, notes[seat.index], bots.get(seat.index))))
@@ -205,6 +212,36 @@ func _game(seed_value: int, swap: int, order: Array) -> Array:
 	for text in _bad:
 		printerr(text)
 	return rows
+
+
+## 记进 note：show 商店里摆出来过的（每摆一次算一次），got 新到手的（几张算几次），awoke 合成了哪张，
+## rolls 每次刷新 [花了几金币, {等着的牌（正好两张、没觉醒）: 刷新之前牌库里还剩几张}, 刷出来的是哪几张等着的]；hand 是开战时的手牌
+func _trace(state: RunState, note: Dictionary, held: Dictionary, seat: int, op: String, events: Array) -> void:
+	if not note.has("show"):
+		note.merge({"show": [], "got": [], "awoke": [], "rolls": []})
+	var now := {}
+	for item in state.hand + state.lineup_slots:
+		for id in [item.get("card", ""), RunState.equip_id(item) if item else ""]:
+			if CardDB.has(id):
+				now[id] = now.get(id, 0) + 1
+	var was: Dictionary = held.get(seat, {})
+	held[seat] = now
+	for id in now:
+		var base := CardDB.base_id(id)
+		if id != base:
+			if now[id] > was.get(id, 0):
+				note.awoke.append(base)
+			continue
+		for k in now[id] - was.get(id, 0):
+			note.got.append(id)
+	if op == "round" or op == "refresh":
+		note.show.append_array(state.shop.filter(func(id): return CardDB.has(id)))
+	if op == "refresh":
+		var waits := {}
+		for id in now:
+			if now[id] == 2 and not CardDB.is_awakened(id) and CardDB.card(id).type == "character":
+				waits[id] = state.stock(id) + state.shop.count(id)
+		note.rolls.append([events[0].cost, waits, waits.keys().filter(func(id): return id in state.shop)])
 
 
 ## 一个座位一个回合（阵容锁定、胜负算出来了、还没结算）：
@@ -232,7 +269,7 @@ func _turn_row(run: VersusRun, seat: VersusRun.Seat, order: Array, note: Diction
 	var hand := state.hand.filter(func(item): return CardDB.has(item.get("card", "")))
 	var gear := hand.filter(func(item): return CardDB.card(item.card).type == "equipment").size()
 	var units := state.lineup_slots.filter(func(u): return not u.is_empty())
-	return {"t": "turn", "p": order[seat.index], "turn": run.turn, "seat": seat.index, "foe": foe, "foe_p": order[foe],
+	var row := {"t": "turn", "p": order[seat.index], "turn": run.turn, "seat": seat.index, "foe": foe, "foe_p": order[foe],
 		"gold": note.gold, "left": state.gold, "level": state.level, "life": seat.life, "streak": seat.streak, "earned": seat.earned,
 		"ops": note.ops, "auto": note.auto, "looks": looks, "work": snappedf(work, 0.1), "budget": budget, "done": snappedf(note.ready, 0.1),
 		"cut": clock != null and clock.cut,
@@ -241,6 +278,11 @@ func _turn_row(run: VersusRun, seat: VersusRun.Seat, order: Array, note: Diction
 		"result": fight.result if side == 0 else {"win": "loss", "loss": "win", "draw": "draw"}[fight.result], "loss": fight.losses[side],
 		"empty": mini(state.slots() - units.size(), hand.size() - gear), "bare": mini(units.filter(func(u): return u.equip.is_empty()).size(), gear),
 		"bench": hand.size()}
+	if _tracing:
+		for what in ["show", "got", "awoke", "rolls"]:
+			row[what] = note[what]
+		row.hand = hand.map(func(item): return [item.card, RunState.equip_id(item)])
+	return row
 
 
 ## 一个座位一局：rank、turn 出局的回合（赢的是最后一个回合）、talents 自己选的几条的 id（离线看哪一类值钱；人机只许看类别）

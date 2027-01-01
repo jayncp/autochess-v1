@@ -14,7 +14,9 @@ from typing import Any
 import numpy as np
 
 from autochess_tools.data import REPO, name
+from autochess_tools.data import cards as all_cards
 
+CARDS: dict[str, Any] = dict(all_cards())
 RUNS = REPO / "tools" / "bots" / "runs"
 AWAKENED = "_awakened"
 MID = range(8, 13)
@@ -24,6 +26,10 @@ BANDS = [(1, 5), (6, 10), (11, 15), (16, 30)]
 SAME = 0.5
 # 一张牌出现在超过这么多成的阵容里就报警
 ALARM = 0.5
+# 带协战的：实战里就这几种填法，算同一个位置，不报警
+STRIKERS = ("phantom_blade", "ninja", "kunai")
+# 过渡期（MID）最前面的几位是墙，放什么都行，不算花样
+WALL = 2
 # 一个回合里还有这么多座位的数据才画，少了只剩赢家，曲线会骗人
 MIN_ROWS = 20
 
@@ -52,6 +58,23 @@ def presence(rows: list[Row]) -> list[tuple[str, float]]:
     """每张牌（角色、装备）出现在几成的阵容里，从多到少。"""
     seen = Counter(c for r in rows for c in cards(r))
     return [(c, n / len(rows)) for c, n in seen.most_common()]
+
+
+def strikers(row: Row) -> list[str]:
+    """协战位怎么填的：幻灵刀客、忍者（没被装备盖掉），别的角色带苦无算苦无。"""
+    out = []
+    for unit, equip in row["lineup"]:
+        own = base(unit) in STRIKERS
+        covered = equip != "kunai" and CARDS.get(equip, {}).get("special_skills")
+        if (own or equip == "kunai") and not covered:
+            out.append(base(unit) if own else "kunai")
+    return out
+
+
+def others(row: Row) -> set[str]:
+    """去掉协战位和过渡期的墙之后剩下的牌。"""
+    left = row["lineup"][WALL if row["turn"] in MID else 0 :]
+    return {base(c) for unit in left for c in unit if c and base(unit[0]) not in STRIKERS and "kunai" not in unit}
 
 
 def awakened(row: Row) -> int:
@@ -148,6 +171,63 @@ def routes(turns: list[Row]) -> None:
         )
 
 
+def places(turns: list[Row]) -> None:
+    """协战位的几种填法，别人拿着幻灵刀客时换不换；去掉协战位和墙之后各桌像不像。"""
+    tables = defaultdict(list)
+    for r in turns:
+        tables[r["seed"], r["swap"], r["turn"]].append(r)
+    for title, span in (("中期", MID), ("后期", LATE)):
+        groups = [g for (_, _, t), g in tables.items() if t in span and len(g) > 1]
+        if not groups:
+            continue
+        rows = [r for g in groups for r in g]
+        by_rivals = defaultdict(list)
+        for g in groups:
+            copies = [
+                sum(3 if u.endswith(AWAKENED) else 1 for u, _ in r["lineup"] if base(u) == STRIKERS[0]) for r in g
+            ]
+            for r, mine in zip(g, copies, strict=True):
+                by_rivals[min((sum(copies) - mine) // 2 * 2, 4)].append(strikers(r))
+        print(
+            f"  {title}协战位：有的 {mean([bool(strikers(r)) for r in rows]):.0%}，"
+            + "；".join(
+                f"别人手里有{many}张{name(STRIKERS[0])}时 "
+                + "、".join(f"{name(c)} {mean([c in x for x in by_rivals[k]]):.0%}" for c in STRIKERS)
+                for k, many in ((0, " 0–1 "), (2, " 2–3 "), (4, " 4 以上"))
+                if by_rivals[k]
+            )
+        )
+        near = [similar(others(a), others(b)) for g in groups for a, b in combinations(g, 2)]
+        seen = Counter(c for r in rows for c in others(r))
+        share = np.array(list(seen.values())) / sum(seen.values())
+        print(
+            f"    去掉协战位{'和前两位的墙' if span == MID else ''}：同桌两套的相似度 {mean(near):.3f}，"
+            f"常用的牌约 {np.exp(-(share * np.log(share)).sum()):.0f} 种；"
+            "最多：" + "、".join(f"{name(c)} {n / len(rows):.0%}" for c, n in seen.most_common(4))
+        )
+
+
+def waste(turns: list[Row]) -> None:
+    """手里有 4★ 以上的对子等第三张时刷新花的金币，最后哪张都没等到的算白刷（要 ARENA_TRACE=1 的明细）。"""
+    games = defaultdict(list)
+    for r in turns:
+        games[r["seed"], r["swap"], r["seat"]].append(r)
+    spent = waited = lost = 0
+    for rows in games.values():
+        made = [(r["turn"], c) for r in rows for c in r["awoke"]]
+        for r in rows:
+            for cost, pairs, _ in r["rolls"]:
+                spent += cost
+                wants = [c for c in pairs if CARDS[c]["star"] >= 4]
+                waited += cost if wants else 0
+                lost += cost if wants and not any(t >= r["turn"] and c in wants for t, c in made) else 0
+    n = len(games)
+    print(
+        f"  一局刷新花 {spent / n:.0f} 金币，其中等着 4★ 以上第三张时 {waited / n:.0f}、"
+        f"最后没等到的 {lost / n:.0f}；合成觉醒 {sum(len(r['awoke']) for r in turns) / n:.1f} 次"
+    )
+
+
 def summary(label: str, turns: list[Row], ends: list[Row]) -> None:
     ranks = [r["rank"] for r in ends]
     print(f"\n== {label}：{len(ends)} 个座位 ==")
@@ -193,10 +273,13 @@ def summary(label: str, turns: list[Row], ends: list[Row]) -> None:
             "最多：" + "、".join(f"{name(u)} {n / len(part):.0%}" for u, n in seen.most_common(6))
         )
         shown = presence(part)
-        over = [f"{name(c)} {x:.0%}" for c, x in shown if x > ALARM]
+        over = [f"{name(c)} {x:.0%}" for c, x in shown if x > ALARM and c not in STRIKERS]
         alarm = "警报，" + "、".join(over) if over else "没有"
         print(f"    单张牌（连装备）出现率过半的：{alarm}；最高 {name(shown[0][0])} {shown[0][1]:.0%}")
     routes(turns)
+    places(turns)
+    if "rolls" in turns[0]:
+        waste(turns)
     last = {(r["seed"], r["swap"], r["seat"]): r for r in turns}
     print(
         "  沉默的毛病（每回合平均几张）："

@@ -24,7 +24,7 @@ rsync -a --delete --exclude .git --exclude .godot --exclude build --exclude engi
     --exclude tools/balance/runs --exclude docs ./ "$host:$home/"
 # shellcheck disable=SC2029
 ssh -o BatchMode=yes "$host" "cd $home && export HOME=/data/jayncp/tools/home && mkdir -p \$HOME && godot=/data/jayncp/tools/godot \
-    && timeout 300 \$godot --headless --path . --import >/dev/null 2>&1; export ARENA_PROCS=$((total / together)) ARENA_RATE=${ARENA_RATE:-1}; \
+    && timeout 300 \$godot --headless --path . --import >/dev/null 2>&1; export ARENA_PROCS=$((total / together)) ARENA_RATE=${ARENA_RATE:-1} ARENA_TRACE=${ARENA_TRACE:-0}; \
     printf '%s\0' $(printf '%q ' "$@") | xargs -0 -n 4 -P $together timeout 3600 \$godot --headless --path . \
     --script res://cli/bots/arena.gd -- 2>&1 | grep -v '^Godot\|^\$'"
 mkdir -p tools/bots/runs

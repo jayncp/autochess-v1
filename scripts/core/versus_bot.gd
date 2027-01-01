@@ -32,7 +32,11 @@ const DEFAULTS := {
 	"camp_left": 10,  # 卡着刷的时候留多少金币
 	"hunt": 0,  # 凑觉醒：按还差的那张几次能刷到来算（打算刷这么多次），0 是不算、用 pair
 	"pair": 0.1,  # 凑到两张时，合成之后的好处先算几成
-	"scarce": 5.0,  # 避开别人在抢的高星牌：买它的好处乘上（不在别人手里的占几成）的这么多次方
+	"busy": 18,  # 一回合大约做这么多步就不逛了（第 11 回合起多 BUSY_LATE 步）：步数照真人的量，时间多出来就空着
+	"merge": 0.12,  # 合成另加多少好处：空出来的一格以后还能补更好的
+	"peek": 3,  # 第 PEEK_TURN 回合起，逛商店之前看几家的阵容（时间够才看）
+	"crowd": 0.2,  # 看到一家在用的 4 星以上的牌，买它的好处乘 1 减这么多；有两家在用，手里的对子也不等了
+	"scarce": 3.0,  # 避开别人在抢的高星牌：买它的好处乘上（不在别人手里的占几成）的这么多次方
 }
 ## 第几回合起想升到 2、3…7 级（第一个不用）
 const LEVEL_TURNS := [0, 0, 2, 4, 6, 9, 12]
@@ -48,6 +52,14 @@ const SCARCE_STAR := 4
 const FILL := 0.9
 ## 几成人机喜欢卡在 5 级刷觉醒
 const CAMPERS := 0.25
+## 后期多做几步；不逛了之后最多再做几步（调站位、收拾），必须做的（选牌、上场、带装备）不受限制
+const BUSY_LATE := 3
+const TIDY_STEPS := 7
+const PEEK_TURN := 9
+## 牌库里剩的不到这么多张，就别等第三张了
+const HOPE_LEFT := 3
+## 看完别人之后，逛商店的时间至少还要有这么多秒
+const PEEK_LEFT := 35.0
 ## 剩下的时间不够这么多秒就不逛商店了，留给调站位；手慢的要得多，但最多占这一回合的几成
 const TIDY_TIME := 10.0
 const TIDY_SHARE := 0.3
@@ -62,6 +74,8 @@ var _queue := []
 ## 逛完了
 var _shopped := false
 var _discarded := 0
+## 这一回合做了几步
+var _steps := 0
 ## 这一回合开始时能用几秒
 var _span := 0.0
 ## 种子和座位：一局不变的随机偏好用
@@ -69,6 +83,8 @@ var _who := 0
 var _taste := BotSense.PLAIN
 ## 看到的对手比自己强多少（相对的），没看是 0
 var _behind := 0.0
+## 看过的人里几家在用：{id: 几家}
+var _users := {}
 
 
 func _init(run: VersusRun, seat: int, changes := {}, slow := 1.0) -> void:
@@ -95,6 +111,7 @@ static func draw_traits(seed_value: int, seat: int) -> Dictionary:
 		"panic": rng.randf_range(1.5, 3.5),
 		"picky": rng.randi_range(1, 3),
 		"whim": 0.3,
+		"busy": rng.randi_range(15, 21),
 	}
 	if rng.randf() < CAMPERS:
 		traits_.merge({"camp": 5, "hunt": 15, "camp_awake": rng.randi_range(2, 3)})
@@ -106,6 +123,7 @@ func begin(field := false) -> void:
 	_queue = []
 	_shopped = false
 	_discarded = 0
+	_steps = 0
 	_span = clock.left()
 	clock.charge("start")
 	if state.talent_offer():
@@ -135,11 +153,18 @@ func _act() -> bool:
 		return true
 	if traits.looks > 0 and clock.looked.is_empty() and clock.glance_foe() >= 0:
 		return _look_at(clock.glance_foe())
+	if clock.looked.size() < traits.peek and state.turn >= PEEK_TURN and not _shopped and _steps < 8 and clock.left() > PEEK_LEFT * clock.slow and _peek():
+		return true
 	if not _shopped:
-		if clock.left() > minf(TIDY_TIME * clock.slow, _span * TIDY_SHARE) and (_buy() or _level() or _refresh()):
+		if _steps < _busy() and clock.left() > minf(TIDY_TIME * clock.slow, _span * TIDY_SHARE) and (_buy() or _level() or _refresh()):
 			return true
 		_shopped = true
-	return _arrange() or _clear_hand()
+	return _steps < _busy() + TIDY_STEPS and _arrange() or _clear_hand()
+
+
+## 做到第几步就不逛了
+func _busy() -> int:
+	return traits.busy + (BUSY_LATE if state.turn > 10 else 0)
 
 
 # ---- 阵容的估算 ----
@@ -219,11 +244,11 @@ func appraise(id: String, price: int) -> Dictionary:
 		return {"gain": host.value / now - 1, "at": host.at, "cost": price - (state.sell_price(host.drop) if host.drop else 0)}
 	var copies := _plain(id)
 	if copies == 2:
-		return {"gain": _merged(units, id) / now - 1 + 0.01, "at": -1, "cost": price}
+		return {"gain": _merged(units, id) / now - 1 + traits.merge, "at": -1, "cost": price}
 	var place := _best_place(units, item)
 	var gain: float = place.value / now - 1
 	var out := {"gain": gain, "at": place.at, "cost": price - (state.sell_price(place.drop) if place.drop else 0)}
-	if copies == 1 and _bench().size() < traits.bench:  # 凑成一对：上不了场也可以先留着
+	if copies == 1 and _bench().size() < traits.bench and not _hopeless(id):  # 凑成一对：上不了场也可以先留着
 		var hope: float = (_merged(units, id) / now - 1) * (_chance(id) if traits.hunt else traits.pair)
 		if hope > maxf(gain, 0):
 			return {"gain": hope, "at": -1, "cost": price}
@@ -342,6 +367,26 @@ func _look_at(seat: int) -> bool:
 	return true
 
 
+## 看一家还没看过的：先看生命多的，他们活得久、抢得久
+func _peek() -> bool:
+	var best := -1
+	for life in clock.lives():
+		if not life[0] in clock.looked and (best < 0 or life[1] > clock.life_of(best)):
+			best = life[0]
+	if best < 0:
+		return false
+	var mine := {}
+	for u in clock.look(best).lineup:
+		for id in [u[0], u[1]]:
+			if id:
+				mine[CardDB.base_id(id)] = true
+	for id in mine:
+		_users[id] = _users.get(id, 0) + 1
+	if on_step.is_valid():
+		on_step.call("看一家的阵容", RunState.Outcome.new(""))
+	return true
+
+
 # ---- 花钱 ----
 
 ## 商店里最划算的一张
@@ -352,8 +397,9 @@ func _buy() -> bool:
 			continue
 		var look := appraise(state.shop[slot], state.buy_cost(state.shop[slot]))
 		var gain: float = look.gain
-		if CardDB.card(state.shop[slot]).star >= SCARCE_STAR:
-			gain *= pow(_free(state.shop[slot]), traits.scarce)
+		var id: String = state.shop[slot]
+		if CardDB.card(id).star >= SCARCE_STAR and not (CardDB.card(id).type == "character" and _plain(id) == 2):
+			gain *= pow(_free(id), traits.scarce) * pow(1 - traits.crowd, _users.get(id, 0))
 		var score: float = gain - traits.price * maxf(look.cost, 0.0)
 		if score > best.get("score", 0.0):
 			best = look.merged({"score": score, "slot": slot})
@@ -367,6 +413,11 @@ func _buy() -> bool:
 func _free(id: String) -> float:
 	var mine := state.owned(id) + state.shop.count(id)
 	return clampf(float(state.stock(id)) / maxi(state.total_copies(id) - mine, 1), 0.0, 1.0)
+
+
+## 这张凑第三张没指望了：牌库里剩得太少，或者看到好几家在用
+func _hopeless(id: String) -> bool:
+	return CardDB.card(id).star >= SCARCE_STAR and (state.stock(id) < HOPE_LEFT or _users.get(id, 0) >= 2)
 
 
 ## 刷新、升级花完至少留这么多金币
@@ -462,7 +513,7 @@ func _clear_hand() -> bool:
 func _junk(item: Dictionary) -> bool:
 	if _is(item, "equipment"):
 		return not _grows(item.card)
-	return _is(item, "character") and (CardDB.is_awakened(item.card) or _plain(item.card) < 2)
+	return _is(item, "character") and (CardDB.is_awakened(item.card) or _plain(item.card) < 2 or _hopeless(item.card))
 
 
 # ---- 选 ----
@@ -520,4 +571,5 @@ func _op(op: String, args := []) -> RunState.Outcome:
 	var out := super(op, args)
 	if out.ok():
 		clock.charge(op)
+		_steps += 1
 	return out

@@ -17,7 +17,7 @@ func _init() -> void:
 
 
 func run() -> Array[String]:
-	for test in [_test_known, _test_reasons, _test_traits, _test_replace, _test_trade, _test_third, _test_camp, _test_scarce, _test_talent, _test_game]:
+	for test in [_test_known, _test_reasons, _test_traits, _test_replace, _test_trade, _test_third, _test_camp, _test_scarce, _test_hopeless, _test_busy, _test_peek, _test_talent, _test_game]:
 		_groups += 1
 		test.call()
 	print("多人的人机：%d 组" % _groups)
@@ -141,6 +141,48 @@ func _test_scarce() -> void:
 	bot.state.shop[0] = "phantom_blade"
 	bot.state.pool.counts.phantom_blade = 1
 	_check(not bot._buy(), "快被拿光了就不买")
+
+
+## 凑第三张没指望的对子不留：牌库里快没了，或者看到两家在用；第三张不避
+func _test_hopeless() -> void:
+	var bot := _bot([], [["phantom_blade", ""]])
+	_same(bot._hopeless("phantom_blade"), false, "牌库里还多")
+	bot.state.pool.counts.phantom_blade = VersusBot.HOPE_LEFT - 1
+	_same(bot._hopeless("phantom_blade"), true, "快没了")
+	bot.state.pool.counts.phantom_blade = 8
+	bot._users = {"phantom_blade": 2}
+	_same(bot._hopeless("phantom_blade"), true, "两家在用")
+	bot = _bot(["phantom_blade"], [["phantom_blade", ""], ["scorpion", ""]])
+	bot.state.pool.counts.phantom_blade = 3
+	bot.state.gold = 4
+	bot.state.shop[0] = "phantom_blade"
+	_check(bot._buy(), "第三张别人拿得再多也买")
+
+
+## 做够了步数就不逛了；上场不受限制
+func _test_busy() -> void:
+	var bot := _bot(["general"], [["tiger", ""]])
+	bot.state.gold = 60
+	bot._steps = 99
+	_check(bot.next(), "还能上场")
+	_check(bot.state.lineup().any(func(u): return u[0] == "general"), "上场了")
+	_play(bot)
+	_same([bot.state.gold >= 60, bot.clock.cut], [true, false], "没再花钱，也不是时间不够")
+
+
+## 看别人：到了回合、时间够才看，看几家记几笔，数出几家在用
+func _test_peek() -> void:
+	var bot := _bot([], [["scorpion", ""]])
+	_play(bot)
+	_same(bot.clock.looked, [], "前期不看")
+	bot = _bot([], [["scorpion", ""]])
+	var run: VersusRun = bot.get_meta("run")
+	bot.state.turn = VersusBot.PEEK_TURN
+	run.seats[1].life += 5
+	run.seats[1].state.lineup_slots[0] = RunState.new_item("phantom_blade")
+	run.seats[1].state.lineup_slots[1] = RunState.new_item("phantom_blade")
+	_play(bot)
+	_same([bot.clock.looked.size(), bot.clock.looked[0]], [3, 1], "看三家，先看生命多的")
 
 
 ## 天赋：弃掉别的看盖着的，选类别最好的
