@@ -89,7 +89,8 @@ def league(rows: list[Row]) -> None:
     for r in rows:
         (turns if r["t"] == "turn" else ends)[r["p"]].append(r)
     print(
-        "平均名次 ±标准误   前四  第一   座位   回合开始的金币 5/9/13/17   等级 5/9/13/17   觉醒 9/13/17   步数 中位/P90   没做完"
+        "平均名次 ±标准误   前四  第一   座位   回合开始的金币 5/9/13/17   等级 5/9/13/17"
+        "   觉醒 9/13/17   步数 中位/P90   没做完"
     )
     for bot, mine in sorted(ends.items(), key=lambda kv: mean([r["rank"] for r in kv[1]])):
         ranks = [r["rank"] for r in mine]
