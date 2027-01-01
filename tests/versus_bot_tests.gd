@@ -6,9 +6,9 @@ const Versus := preload("res://cli/versus_common.gd")
 
 ## 几套阵容值多少，和 tools/tests/test_bots.py 的是同一份数（改了估算两边一起改）
 const KNOWN := [
-	[[["tiger", ""], ["soldier", "war_horn"], ["angel", "halo"]], 18.8489],
-	[[["chanter", "golden_serpent_head"], ["yum_kaax", "tiger_tally"], ["phantom_blade", "holy_sword"], ["knight_king", "general_token"]], 388.9343],
-	[[["dryad_awakened", "clockwork_box"], ["spider_lily", "moon_dial"], ["archdruid", "sludge_bolt"], ["shaman", "golden_bell"], ["dream_mushroom", ""]], 259.9365],
+	[[["tiger", ""], ["soldier", "war_horn"], ["angel", "halo"]], 17.4905],
+	[[["chanter", "golden_serpent_head"], ["yum_kaax", "tiger_tally"], ["phantom_blade", "holy_sword"], ["knight_king", "general_token"]], 367.6942],
+	[[["dryad_awakened", "clockwork_box"], ["spider_lily", "moon_dial"], ["archdruid", "sludge_bolt"], ["shaman", "golden_bell"], ["dream_mushroom", ""]], 305.9409],
 ]
 
 
@@ -17,7 +17,7 @@ func _init() -> void:
 
 
 func run() -> Array[String]:
-	for test in [_test_known, _test_reasons, _test_traits, _test_replace, _test_trade, _test_third, _test_camp, _test_talent, _test_game]:
+	for test in [_test_known, _test_reasons, _test_traits, _test_replace, _test_trade, _test_third, _test_camp, _test_scarce, _test_talent, _test_game]:
 		_groups += 1
 		test.call()
 	print("多人的人机：%d 组" % _groups)
@@ -119,6 +119,28 @@ func _test_camp() -> void:
 	bot.state.lineup_slots[0].card = "scorpion"
 	bot.state.turn = 11
 	_same(bot._camping(), false, "到时候了")
+
+
+## 别人手里拿着的越多越不想买；自己拿着的不算
+func _test_scarce() -> void:
+	var bot := _bot([], [["scorpion", ""]])
+	var all := bot.state.total_copies("phantom_blade")
+	bot.state.pool.counts.phantom_blade = all
+	_same(bot._free("phantom_blade"), 1.0, "没人拿")
+	bot.state.pool.counts.phantom_blade = all - 4
+	_same(bot._free("phantom_blade"), float(all - 4) / all, "别人拿了四张")
+	bot.state.lineup_slots[1] = RunState.new_item("phantom_blade")
+	_same(bot._free("phantom_blade"), float(all - 4) / (all - 1), "其中一张是自己的")
+	bot.state.gold = 4
+	bot.state.shop[0] = "phantom_blade"
+	bot.state.lineup_slots[1] = {}
+	bot.state.pool.counts.phantom_blade = all - 1
+	_check(bot._buy(), "没人抢就买")
+	bot = _bot([], [["scorpion", ""]])
+	bot.state.gold = 4
+	bot.state.shop[0] = "phantom_blade"
+	bot.state.pool.counts.phantom_blade = 1
+	_check(not bot._buy(), "快被拿光了就不买")
 
 
 ## 天赋：弃掉别的看盖着的，选类别最好的

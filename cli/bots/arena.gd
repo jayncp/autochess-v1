@@ -21,7 +21,7 @@ const RATE_EVERY := 4
 
 var _stick := Yardstick.new()
 var _bad := []
-## 量不量强度分：混桌不量
+## 量不量强度分：混桌不量，环境变量 ARENA_RATE=0 也不量（扫参数时快一倍）
 var _rates := true
 
 
@@ -36,7 +36,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	if args.size() == 5:  # 分出来的一段：输出、一桌、局数、第一个种子、标记
-		_rates = not "|" in args[1]
+		_rates = not "|" in args[1] and OS.get_environment("ARENA_RATE") != "0"
 		_play(args[0], table, int(args[2]), int(args[3]))
 		quit(1 if _bad else 0)
 		return
@@ -46,7 +46,7 @@ func _initialize() -> void:
 
 ## 一种人机：base 是冻结的 RunBot，手速照游戏里现在的（versus.json 的 pace，没做完的最后一次做完）；
 ## new 是新策略（VersusBot），new:save=10/burst=8 换几个参数（VersusBot.DEFAULTS，另有手速 slow）；sense、spend 只换一半（half_bot.gd）；
-## v4 这样的是冻结的旧版（tools/bots/freeze.sh），v4:mind 带性格；mind 是新策略、每个座位由种子抽一组性格；
+## v4 这样的是冻结的旧版（tools/bots/freeze.sh），v4:mind 带性格；mind 是新策略、每个座位由种子抽一组性格，后面也能换参数；
 ## human 是同样的打法、真人的手速（BotClock），human:2 是再慢一倍。没有这个名字是 false，base 是 null（VersusRun 用 RunBot）
 static func _make(name: String, run: VersusRun, seat: int) -> Variant:
 	var parts := name.split(":")
@@ -56,16 +56,12 @@ static func _make(name: String, run: VersusRun, seat: int) -> Variant:
 		"human":
 			return PacedBot.new(run, seat, float(parts[1]) if parts.size() > 1 else 1.0)
 		"new":
-			var changes := {}
-			for part in parts.slice(1):
-				for pair in part.split("/"):
-					var bits := pair.split("=")
-					if bits.size() != 2 or not (VersusBot.DEFAULTS.has(bits[0]) or bits[0] == "slow"):
-						return false
-					changes[bits[0]] = str_to_var(bits[1])
-			return VersusBot.new(run, seat, changes, changes.get("slow", 1.0))
+			var changes: Variant = _changes(parts)
+			return VersusBot.new(run, seat, changes, changes.get("slow", 1.0)) if changes is Dictionary else false
 		"mind":  # 每个座位由种子抽一组性格
-			return VersusBot.new(run, seat, VersusBot.draw_traits(run.config.rng_seed, seat))
+			var changes: Variant = _changes(parts)
+			return VersusBot.new(run, seat, VersusBot.draw_traits(run.config.rng_seed, seat).merged(changes, true), changes.get("slow", 1.0)) \
+				if changes is Dictionary else false
 		"sense":  # 只有选牌、装备、站位是新的，花钱照 RunBot 的规矩
 			return HalfBot.Sense.new(run, seat)
 		"spend":  # 只有花钱是新的，选牌、装备、站位照 RunBot
@@ -74,6 +70,18 @@ static func _make(name: String, run: VersusRun, seat: int) -> Variant:
 	if not ResourceLoader.exists(past):
 		return false
 	return load(past).new(run, seat, load(past).draw_traits(run.config.rng_seed, seat) if parts.size() > 1 and parts[1] == "mind" else {})
+
+
+## 名字后面换的参数（save=10/burst=8）；有不认得的是 false
+static func _changes(parts: PackedStringArray) -> Variant:
+	var changes := {}
+	for part in parts.slice(1):
+		for pair in part.split("/"):
+			var bits := pair.split("=")
+			if bits.size() != 2 or not (VersusBot.DEFAULTS.has(bits[0]) or bits[0] == "slow"):
+				return false
+			changes[bits[0]] = str_to_var(bits[1])
+	return changes
 
 
 func _table(text: String) -> Array:

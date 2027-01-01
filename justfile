@@ -97,6 +97,10 @@ bot-arena *args:
 bot-report *names:
     cd tools && uv run python -m autochess_tools.bots.report {{names}}
 
+# 拿竞技场的胜负校准人机的纸面估算（卡牌、装备的数值改了就重校），只打印，不改文件
+bot-calibrate *names:
+    cd tools && uv run python -m autochess_tools.bots.calibrate {{names}}
+
 # 多人真的走网络：本机起无头的房主和客户端（真的 WebSocket），先测连接本身，再同时打两局：一局打到出名次，一局中途杀掉客户端、房主再起来；两局的对局记录都读回来重演核对；
 # 每个进程用自己的设置和存档目录。会占用端口（46000、46010 起），所以不在 just test 里；参数：[真人数，默认 4] [人数（8 或 6）] [种子]
 versus-lan *args:

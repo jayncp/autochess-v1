@@ -22,18 +22,18 @@ REACH = (1.0, 0.95, 0.85, 0.7, 0.55, 0.4, 0.3)
 FIGHTS = 1.5
 
 # 各项的分量，同 BotSense 的 W_*。BODY 是每个角色自己的战斗力和涨出来的；HITS 是打出去的；BLOWS 抵对面几下，再乘一下多重
-BODY = {"power": 1.0, "rage": 2.9, "rally": 1.62, "support": 1.32, "inspire": 1.39}
+BODY = {"power": 1.0, "rage": 1.84, "rally": 2.31, "support": 2.42, "inspire": 1.54}
 HITS = {
-    "corrode": 1.15, "hit": 2.28, "area": 1.34, "assist": 0.5,
-    "enemy_backlash": 0.75, "sturdy": 1.68, "mirror": 1.84,
+    "corrode": 1.67, "hit": 2.67, "area": 1.44, "assist": 0.43,
+    "enemy_backlash": 0.99, "sturdy": 1.1, "mirror": 2.27,
 }  # fmt: skip
 BLOWS = {
-    "shelter": 1.05, "lethal": 0.95, "execute": 1.28, "clear": 0.33,
-    "copy": 0.48, "half": 0.69, "halve": 0.2, "immune": 1.59,
+    "shelter": 1.2, "lethal": 0.82, "execute": 1.87, "clear": 0.54,
+    "copy": 0.52, "half": 0.64, "halve": 0.19, "immune": 1.03,
 }  # fmt: skip
 NAMES = (*HITS, *BLOWS)
 PLACE = (0.59, 0.68, 0.62, 0.66, 0.85, 0.89, 1.06)
-TALL, BLOW, BLOW_SHARE = 4.84, 13.7, 0.72
+TALL, BLOW, BLOW_SHARE = 3.03, 17.23, 0.53
 
 
 @cache

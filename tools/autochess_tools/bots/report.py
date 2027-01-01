@@ -22,6 +22,8 @@ LATE = range(15, 30)
 BANDS = [(1, 5), (6, 10), (11, 15), (16, 30)]
 # 看作同一类阵容：角色（不分觉醒）的交集占并集这么多
 SAME = 0.5
+# 一张牌出现在超过这么多成的阵容里就报警
+ALARM = 0.5
 # 一个回合里还有这么多座位的数据才画，少了只剩赢家，曲线会骗人
 MIN_ROWS = 20
 
@@ -39,6 +41,17 @@ def base(card: str) -> str:
 
 def units(row: Row) -> set[str]:
     return {base(unit[0]) for unit in row["lineup"]}
+
+
+def cards(row: Row) -> set[str]:
+    """角色和装备，不分觉醒。"""
+    return {base(card) for unit in row["lineup"] for card in unit if card}
+
+
+def presence(rows: list[Row]) -> list[tuple[str, float]]:
+    """每张牌（角色、装备）出现在几成的阵容里，从多到少。"""
+    seen = Counter(c for r in rows for c in cards(r))
+    return [(c, n / len(rows)) for c, n in seen.most_common()]
 
 
 def awakened(row: Row) -> int:
@@ -140,17 +153,22 @@ def summary(label: str, turns: list[Row], ends: list[Row]) -> None:
     print(f"\n== {label}：{len(ends)} 个座位 ==")
     top, champion = mean([r <= 4 for r in ranks]), mean([r == 1 for r in ranks])
     print(f"  平均名次 {mean(ranks):.2f}，前四 {top:.0%}，第一 {champion:.0%}")
-    print("  回合      操作 中位/P90/最多   看人   真人要几秒 中位/P90   能用几秒   没做完   胜率   点准备")
+    print(
+        "  回合      操作 中位/P90/最多   看人   真人要几秒 中位/P90   能用几秒"
+        "   用掉几成 中位/P90   没做完   胜率   点准备"
+    )
     for first, last in BANDS:
         part = [r for r in turns if first <= r["turn"] <= last]
         if not part:
             continue
         steps = [sum(r["ops"].values()) for r in part]
         work = [r["work"] for r in part]
+        use = [r["work"] / r["budget"] for r in part]
         print(
             f"  {first:>2}–{last:<2}     {np.median(steps):>4.0f} /{np.percentile(steps, 90):>3.0f} /{max(steps):>3}"
             f"      {mean([r['looks'] for r in part]):>4.1f}   {np.median(work):>8.0f} /{np.percentile(work, 90):>3.0f}"
-            f"   {mean([r['budget'] for r in part]):>10.0f}   {mean([r['cut'] for r in part]):>8.1%}"
+            f"   {mean([r['budget'] for r in part]):>10.0f}"
+            f"   {np.median(use):>10.0%} /{np.percentile(use, 90):>4.0%}   {mean([r['cut'] for r in part]):>8.1%}"
             f"   {mean([r['result'] == 'win' for r in part]):>4.0%}   {mean([r['done'] >= 0 for r in part]):>5.0%}"
         )
     every = Counter()
@@ -174,6 +192,10 @@ def summary(label: str, turns: list[Row], ends: list[Row]) -> None:
             f"常用角色约 {np.exp(-(share * np.log(share)).sum()):.0f} 种；"
             "最多：" + "、".join(f"{name(u)} {n / len(part):.0%}" for u, n in seen.most_common(6))
         )
+        shown = presence(part)
+        over = [f"{name(c)} {x:.0%}" for c, x in shown if x > ALARM]
+        alarm = "警报，" + "、".join(over) if over else "没有"
+        print(f"    单张牌（连装备）出现率过半的：{alarm}；最高 {name(shown[0][0])} {shown[0][1]:.0%}")
     routes(turns)
     last = {(r["seed"], r["swap"], r["seat"]): r for r in turns}
     print(

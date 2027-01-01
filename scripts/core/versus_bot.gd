@@ -32,6 +32,7 @@ const DEFAULTS := {
 	"camp_left": 10,  # 卡着刷的时候留多少金币
 	"hunt": 0,  # 凑觉醒：按还差的那张几次能刷到来算（打算刷这么多次），0 是不算、用 pair
 	"pair": 0.1,  # 凑到两张时，合成之后的好处先算几成
+	"scarce": 5.0,  # 避开别人在抢的高星牌：买它的好处乘上（不在别人手里的占几成）的这么多次方
 }
 ## 第几回合起想升到 2、3…7 级（第一个不用）
 const LEVEL_TURNS := [0, 0, 2, 4, 6, 9, 12]
@@ -41,6 +42,8 @@ const TALENT_WORTH := {
 	"equipment": [0.1, 0.3, 0.25], "shop": [0.15, 0.15, 0.1], "interest": [-0.2, 0.0, 0.1], "income": [-0.05, -0.1, -0.1],
 	"power": [-0.3, -0.3, -0.2], "awaken": [-0.55, -0.45, -0.2], "race": [-0.75, -0.6, -0.1], "item": [-1.0, -0.35, -0.15],
 }
+## 几星起的牌才避：低星的一共二十来张、早期人人手里都有，避了白丢强度
+const SCARCE_STAR := 4
 ## 合成空出来的一格，再补一个人大约有原来那张的几成
 const FILL := 0.9
 ## 几成人机喜欢卡在 5 级刷觉醒
@@ -348,13 +351,22 @@ func _buy() -> bool:
 		if state.shop[slot] == "" or state.can_buy(slot) != "":
 			continue
 		var look := appraise(state.shop[slot], state.buy_cost(state.shop[slot]))
-		var score: float = look.gain - traits.price * maxf(look.cost, 0.0)
+		var gain: float = look.gain
+		if CardDB.card(state.shop[slot]).star >= SCARCE_STAR:
+			gain *= pow(_free(state.shop[slot]), traits.scarce)
+		var score: float = gain - traits.price * maxf(look.cost, 0.0)
 		if score > best.get("score", 0.0):
 			best = look.merged({"score": score, "slot": slot})
 	if best.is_empty():
 		return false
 	var to := [RunState.LINEUP, best.at] if best.at >= 0 else [RunState.HAND, state.hand.size()]
 	return _do("买 %s" % CardDB.card_name(state.shop[best.slot]), _op("drop", [[RunState.SHOP, best.slot], to]))
+
+
+## 这张牌不在别人手里的占几成：牌面上写着一共几张、牌库里还剩几张、自己有几张
+func _free(id: String) -> float:
+	var mine := state.owned(id) + state.shop.count(id)
+	return clampf(float(state.stock(id)) / maxi(state.total_copies(id) - mine, 1), 0.0, 1.0)
 
 
 ## 刷新、升级花完至少留这么多金币
