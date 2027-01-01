@@ -12,7 +12,7 @@ from autochess_engine import Engine
 
 from autochess_tools.data import REPO
 
-LOW, WIDTH, BINS = -32.0, 2.0, 20
+LOW, WIDTH, BINS = -32.0, 2.0, 22
 SAMPLE = 12
 type Ids = npt.NDArray[np.int32]
 
@@ -54,16 +54,20 @@ def library() -> tuple[Ids, npt.NDArray[np.float64]]:
 
 @cache
 def ladder() -> Ids:
-    """每一格取 SAMPLE 套，按格子从低到高排。"""
+    """每一格取 SAMPLE 套，按格子从低到高排。最上面接两格对手库没有的：7 人、价值 85 和 105 的均衡阵容（只在本机有的搜索结果）。"""
     codes, ratings = library()
-    bins = np.clip(((ratings - LOW) / WIDTH).astype(int), 0, BINS - 1)
+    bins = np.clip(((ratings - LOW) / WIDTH).astype(int), 0, BINS - 3)
     picks = []
-    for b in range(BINS):
+    for b in range(BINS - 2):
         at = np.flatnonzero(bins == b)
         if len(at):
             picks.append(codes[at[np.linspace(0, len(at) - 1, SAMPLE).astype(int)]])
         else:
             picks.append(picks[-1] if picks else codes[:SAMPLE])
+    for budget in (85, 105):
+        state = json.loads((REPO / "tools" / "balance" / "runs" / "tiers" / f"7-5-{budget}.json").read_text())
+        top = sorted(state["mix"], key=lambda m: -m[1])[:SAMPLE]
+        picks.append(encode([state["pool"][k] for k, _ in top]))
     return np.concatenate(picks)
 
 

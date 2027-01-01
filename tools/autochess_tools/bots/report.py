@@ -41,6 +41,10 @@ def units(row: Row) -> set[str]:
     return {base(unit[0]) for unit in row["lineup"]}
 
 
+def awakened(row: Row) -> int:
+    return sum(u.endswith(AWAKENED) for u, _ in row["lineup"])
+
+
 def similar(a: set[str], b: set[str]) -> float:
     return len(a & b) / len(a | b) if a | b else 1.0
 
@@ -84,17 +88,18 @@ def league(rows: list[Row]) -> None:
     turns, ends = defaultdict(list), defaultdict(list)
     for r in rows:
         (turns if r["t"] == "turn" else ends)[r["p"]].append(r)
-    print("平均名次 ±标准误   前四  第一   座位   回合开始的金币 5/9/13   等级 5/9/13   步数 中位/P90   没做完")
+    print("平均名次 ±标准误   前四  第一   座位   回合开始的金币 5/9/13/17   等级 5/9/13/17   觉醒 9/13/17   步数 中位/P90   没做完")
     for bot, mine in sorted(ends.items(), key=lambda kv: mean([r["rank"] for r in kv[1]])):
         ranks = [r["rank"] for r in mine]
-        at = {t: [r for r in turns[bot] if r["turn"] == t] for t in (5, 9, 13)}
+        at = {t: [r for r in turns[bot] if r["turn"] == t] for t in (5, 9, 13, 17)}
+        awake = "/".join(f"{mean([awakened(r) for r in at[t]]):.1f}" for t in (9, 13, 17))
         gold = "/".join(f"{mean([r['gold'] for r in v]):.0f}" for v in at.values())
         level = "/".join(f"{mean([r['level'] for r in v]):.1f}" for v in at.values())
         steps = [sum(r["ops"].values()) for r in turns[bot]]
         cut = mean([r["cut"] for r in turns[bot]])
         print(
             f"{mean(ranks):.2f} ±{np.std(ranks) / len(ranks) ** 0.5:.2f}   {mean([r <= 4 for r in ranks]):>4.0%}"
-            f"  {mean([r == 1 for r in ranks]):>4.0%}  {len(ranks):>5}   {gold:>9}   {level:>12}"
+            f"  {mean([r == 1 for r in ranks]):>4.0%}  {len(ranks):>5}   {gold:>12}   {level:>15}   {awake}"
             f"   {np.median(steps):.0f}/{np.percentile(steps, 90):.0f}   {cut:.1%}   {bot}"
         )
 

@@ -2,7 +2,7 @@
 
 人机用的是 scripts/core/bot_sense.gd，两边逐项对应（测试核对）。
 
-这里用来校准分量：features 是各项的量，worth 把它们合起来；拿离线模拟的强度分当答案，强度分 ≈ 6.4·log(worth) − 41。
+这里用来校准分量：features 是各项的量，worth 把它们合起来；拿离线模拟的强度分当答案，强度分 ≈ 6.5·log(worth) − 38。
 """
 
 from __future__ import annotations
@@ -21,15 +21,15 @@ SKILLS = ("rage", "rally", "support", "inspire", "corrode")
 REACH = (1.0, 0.95, 0.85, 0.7, 0.55, 0.4, 0.3)
 FIGHTS = 1.5
 
-# 各项的分量，同 BotSense 的 W_*；涨出来的（GROWN）越多越不值钱，见 BotSense.GROWTH
-WEIGHTS = {
-    "strength": 1.0, "rage": 3.5, "rally": 2.35, "support": 2.9, "inspire": 2.7, "corrode": 2.6, "shelter": 1.85,
-    "sturdy": 2.3, "lethal": 2.05, "assist": 0.58, "backlash": 0.1, "enemy_backlash": 1.2, "clear": 0.54, "copy": 1.05,
-    "half": 1.2, "area": 2.0, "execute": 1.05, "halve": 0.7, "mirror": 3.7, "immune": 1.9,
+# 各项的分量，同 BotSense 的 W_*。BODY 是每个角色自己的战斗力和涨出来的；HITS 是打出去的；BLOWS 抵对面几下，再乘一下多重
+BODY = {"power": 1.0, "rage": 2.9, "rally": 1.62, "support": 1.32, "inspire": 1.39}
+HITS = {"corrode": 1.15, "hit": 2.28, "area": 1.34, "assist": 0.5, "enemy_backlash": 0.75, "sturdy": 1.68, "mirror": 1.84}
+BLOWS = {
+    "shelter": 1.05, "lethal": 0.95, "execute": 1.28, "clear": 0.33, "copy": 0.48, "half": 0.69, "halve": 0.2, "immune": 1.59,
 }  # fmt: skip
-GROWN = ("rage", "rally", "support", "inspire")
-GROWTH = 2.6
-NAMES = list(WEIGHTS)
+NAMES = (*HITS, *BLOWS)
+PLACE = (0.59, 0.68, 0.62, 0.66, 0.85, 0.89, 1.06)
+TALL, BLOW, BLOW_SHARE = 4.84, 13.7, 0.72
 
 
 @cache
@@ -67,13 +67,14 @@ def combine(unit_id: str, equip_id: str) -> dict:
     }
 
 
-def features(lineup: list[list[str]]) -> np.ndarray:  # noqa: PLR0912, PLR0915
+def features(lineup: list[list[str]]) -> tuple[np.ndarray, np.ndarray]:  # noqa: PLR0912, PLR0915
     units = [combine(u, e) for u, e in lineup]
     n = len(units)
     out = dict.fromkeys(NAMES, 0.0)
-    typical = sum(u["strength"] for u in units) / n + 4.0  # 对面一下大概多重
+    typical = 1.0  # 这几项按"抵对面几下"算，一下多重最后再乘
     base = [[u["skills"].get(s, 0.0) for s in SKILLS] for u in units]
     gain = [0.0] * n  # 战斗里涨的战斗力
+    body = np.zeros((7, len(BODY)))
     # 场上的被动
     boost = {s: [0.0] * n for s in SKILLS}  # 触发一次自己加多少
     again = [0.0] * n  # 腐蚀多结算几次
@@ -146,7 +147,7 @@ def features(lineup: list[list[str]]) -> np.ndarray:  # noqa: PLR0912, PLR0915
                     if p["skill"] in SKILLS:
                         base[j][SKILLS.index(p["skill"])] += p["amount"] * (1 + times) / 2 * u["double"]
                     else:
-                        out["sturdy"] += min(p["amount"], typical) * times
+                        out["sturdy"] += p["amount"] * times
                 elif p["target"] == "allies":
                     for i in range(j, n):
                         base[i][SKILLS.index(p["skill"])] += p["amount"] * times * units[i]["double"]
@@ -172,6 +173,7 @@ def features(lineup: list[list[str]]) -> np.ndarray:  # noqa: PLR0912, PLR0915
                 out["mirror"] += p["amount"] * n * n
             elif kind == "gain_skill_sum":
                 gain[j] += times * sum(sum(b) for b in base[j:])
+                body[j, 1] += times * sum(sum(b) for b in base[j:])
     # 基础技能
     seen = {"corrode": 0.0, "inspire": 0.0}
     for i, u in enumerate(units):
@@ -182,20 +184,20 @@ def features(lineup: list[list[str]]) -> np.ndarray:  # noqa: PLR0912, PLR0915
         for times, before in plan:
             if not times:
                 continue
-            allies = n if before else left
             if rage:
-                out["rage"] += rage * times
+                body[i, 1] += (rage + boost["rage"][i]) * times
                 gain[i] += (rage + boost["rage"][i]) * times
             if rally:
                 whole = sum(b[1] for b in (base if before else base[i:]))
-                out["rally"] += (whole + boost["rally"][i]) * times
+                body[i, 2] += (whole + boost["rally"][i]) * times
                 gain[i] += (whole + boost["rally"][i]) * times
             if support and i + 1 < n:
-                out["support"] += support * times * REACH[i + 1]
+                body[i + 1, 3] += support * times
                 gain[i + 1] += support * times
             if inspire:
                 worth = inspire + climb["inspire"][i] * seen["inspire"]
-                out["inspire"] += (worth * allies + hit[i]) * times
+                body[0 if before else i : n, 4] += worth * times
+                out["hit"] += hit[i] * times
                 seen["inspire"] += times
             if corrode:
                 worth = corrode + sting[i] + climb["corrode"][i] * seen["corrode"]
@@ -203,7 +205,7 @@ def features(lineup: list[list[str]]) -> np.ndarray:  # noqa: PLR0912, PLR0915
                 seen["corrode"] += times
         enters = any(isinstance(p, dict) and ENTER in p.get("timings", []) for p in u["special"].values())
         if enters or (ENTER in u["timings"] and any(base[i])):
-            out["inspire"] += cheer[i] * left * runs[i][ENTER]
+            body[i:n, 4] += cheer[i] * runs[i][ENTER]
     for j, u in enumerate(units):
         special = u["special"]
         for kind, p in special.items():
@@ -214,29 +216,31 @@ def features(lineup: list[list[str]]) -> np.ndarray:  # noqa: PLR0912, PLR0915
                     sum(1 for b in base[i] if b) * sum(runs[i][t] for t in units[i]["timings"]) for i in range(j + 1)
                 )
         gain[j] += self_gain[j]
-        out["rage"] += self_gain[j] * REACH[j]
+        body[j, 1] += self_gain[j]
         now = u["strength"]
-        out["strength"] += now
+        body[j, 0] = now
         out["shelter"] += typical * special.get("shelter", 0) ** 0.8 * REACH[j]
-        out["sturdy"] += min(special.get("sturdy", 0), typical) * FIGHTS * REACH[j]
-        out["backlash"] -= special.get("backlash", 0) * REACH[j]
+        out["sturdy"] += special.get("sturdy", 0) * FIGHTS * REACH[j]
         if "lethal" in special:
             out["lethal"] += typical * REACH[j]
         if "assist" in special:
-            out["assist"] += (now + gain[j] * 0.5) * sum(REACH[:j]) * FIGHTS
+            out["assist"] += (now + (gain[j] + body[j, 4]) * 0.5) * sum(REACH[:j]) * FIGHTS
         if "halve_noncombat_damage" in special or "halve_pre_battle_damage" in special:
             out["halve"] += typical * REACH[j]
         if "immune_lethal" in special:
             out["immune"] += typical * REACH[j]
-    return np.array([out[k] for k in NAMES])
+    return np.array([out[k] for k in NAMES]), body
 
 
 def worth(lineup: list[list[str]]) -> float:
     """同 BotSense.worth。"""
     if not lineup:
         return 1.0
-    parts = dict(zip(NAMES, features(lineup), strict=True))
-    body = parts["strength"] + 1.0
-    grown = sum(WEIGHTS[k] * parts[k] for k in GROWN)
-    fixed = sum(WEIGHTS[k] * parts[k] for k in NAMES if k not in GROWN)
-    return max(1.0 + fixed + GROWTH * body * float(np.log1p(grown / (GROWTH * body))), 1.0)
+    values, body = features(lineup)
+    parts = dict(zip(NAMES, values, strict=True))
+    n = len(lineup)
+    blow = BLOW + BLOW_SHARE * body[:, 0].sum() / n
+    tall = body[:n] @ np.array(list(BODY.values()))
+    total = 1.0 + float((np.array(PLACE[:n]) * TALL * blow * np.log1p(tall / (TALL * blow))).sum())
+    total += sum(w * parts[k] for k, w in HITS.items()) + blow * sum(w * parts[k] for k, w in BLOWS.items())
+    return max(total, 1.0)

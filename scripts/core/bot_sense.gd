@@ -1,7 +1,7 @@
 class_name BotSense
 extends RefCounted
 ## 人机看牌的眼光：只看自己这一套阵容的卡面，在纸面上估它值多少"战斗力"（worth）。不打、不涉及对手：每个角色大概轮到几次、每次加多少、
-## 挡得住几下，按规则（docs/design/battle-rules.md）加起来。站位、装备给谁、买哪张牌都用它比大小，比的是相对的差：多一成大约是强度分 0.7。
+## 挡得住几下，按规则（docs/design/battle-rules.md）加起来。站位、装备给谁、买哪张牌都用它比大小，比的是相对的差：多一成大约是强度分 0.6。
 ## 估的是道理，不认具体的牌：加全队的放前面划算（后面的人都吃得到、自己先上），协战、"己方多触发一轮"放后面划算（活得久），
 ## 带特殊技能的装备给自己没有特殊技能的。各项的分量（W_*）由离线模拟校准，做法和 Python 的同一份算法在 tools/autochess_tools/bots/estimate.py，
 ## 两边要一起改（tests/versus_bot_tests.gd 核对）。
@@ -11,28 +11,34 @@ enum { RAGE, RALLY, SUPPORT, INSPIRE, CORRODE }
 ## 第几位有多大机会轮到上前；上前一次平均交战几次
 const REACH := [1.0, 0.95, 0.85, 0.7, 0.55, 0.4, 0.3]
 const FIGHTS := 1.5
-## 一点战斗力算 1，别的各值多少
-const W_RAGE := 3.5
-const W_RALLY := 2.35
-const W_SUPPORT := 2.9
-const W_INSPIRE := 2.7
-const W_CORRODE := 2.6
-const W_SHELTER := 1.85
-const W_STURDY := 2.3
-const W_LETHAL := 2.05
-const W_ASSIST := 0.58
-const W_BACKLASH := 0.1
-const W_ENEMY_BACKLASH := 1.2
-const W_CLEAR := 0.54
-const W_COPY := 1.05
-const W_HALF := 1.2
-const W_AREA := 2.0
-const W_EXECUTE := 1.05
-const W_HALVE := 0.7
-const W_MIRROR := 3.7
-const W_IMMUNE := 1.9
-## 涨出来的战斗力（狂暴、集结、支援、振奋）越多越不值钱：同一个人涨得再高也只打得了那么几下。大约涨到自己本来的这么多倍之后，再涨就折半
-const GROWTH := 2.6
+## 涨出来的战斗力（狂暴、集结、支援、振奋）一点顶自己本来的几点
+const W_RAGE := 2.9
+const W_RALLY := 1.62
+const W_SUPPORT := 1.32
+const W_INSPIRE := 1.39
+## 一个人越高越不值钱：同一个人涨得再高也只打得了那么几下，高到一下的这么多倍之后明显打折；第几位的分量
+const TALL := 4.84
+const PLACE := [0.59, 0.68, 0.62, 0.66, 0.85, 0.89, 1.06]
+## 直接打出去的伤害，一点值多少：腐蚀、触发振奋时另打的（二郎真君）、打前几位的（大王花）、协战、给对方的反噬；坚固是每次少挨的
+const W_CORRODE := 1.15
+const W_HIT := 2.28
+const W_AREA := 1.34
+const W_ASSIST := 0.5
+const W_ENEMY_BACKLASH := 0.75
+const W_STURDY := 1.68
+## 抵对面几下的，一下多重是 BLOW + 自己平均战斗力的 BLOW_SHARE：庇护挡一下、致命和击杀打掉一个……
+const BLOW := 13.7
+const BLOW_SHARE := 0.72
+const W_SHELTER := 1.05
+const W_LETHAL := 0.95
+const W_EXECUTE := 1.28
+const W_CLEAR := 0.33
+const W_COPY := 0.48
+const W_HALF := 0.69
+const W_HALVE := 0.2
+const W_IMMUNE := 1.59
+## 对方每结算一下全队加的（八咫镜）
+const W_MIRROR := 1.84
 
 ## 口味：一个人机偏爱、看不上哪些路数，估的时候这一项乘它（下标同 Taste），不给是一视同仁
 enum Taste { RAGE, RALLY, INSPIRE, CORRODE, GUARD, STRIKE }
@@ -61,11 +67,14 @@ static func worth(units: Array, taste := PLAIN) -> float:
 	var n := units.size()
 	if n == 0:
 		return 1.0
+	var dealt := 0.0  # 打出去的
+	var blows := 0.0  # 抵对面几下
 	var total := 1.0
-	var grow := 0.0  # 涨出来的
-	var typical := 0.0  # 一下大概多重：拿自己的平均战斗力当对面的
+	var body := 0.0
 	var base := []
-	var gain := []
+	var gain := []  # 自己涨的（不含别人的振奋）
+	var tall := []  # 涨完之后多高（按上面的分量折过）
+	var cheered := []  # 别人的振奋一共加了多少
 	var again := []  # 腐蚀多结算几次
 	var sting := []  # 腐蚀每下多几点
 	var hit := []  # 触发一次振奋另打几点
@@ -78,16 +87,16 @@ static func worth(units: Array, taste := PLAIN) -> float:
 	var woken := []
 	var woken_pre := []
 	for u in units:
-		typical += u.power
+		body += u.power
+		tall.append(u.power)
 		base.append(u.base.duplicate())
-	for list in [gain, again, sting, hit, cheer, rage_boost, rally_boost, climb_corrode, climb_inspire, woken, woken_pre]:
+	for list in [gain, cheered, again, sting, hit, cheer, rage_boost, rally_boost, climb_corrode, climb_inspire, woken, woken_pre]:
 		list.resize(n)
 		list.fill(0.0)
 	for list in rounds:
 		list.resize(n)
 		list.fill(1.0)
-	var body := typical + 1.0
-	typical = typical / n + 4.0
+	var blow := BLOW + BLOW_SHARE * body / n
 	# 一直生效的：持有者还在场时才有，所以只算给自己和前面的
 	for j in n:
 		var special: Dictionary = units[j].special
@@ -133,7 +142,7 @@ static func worth(units: Array, taste := PLAIN) -> float:
 						woken_pre[j + 1] += runs[j][0] if early else 0.0
 				"bless":
 					if j + 1 < n:
-						total += taste[Taste.GUARD] * W_SHELTER * typical * p.amount * times * REACH[j + 1]
+						blows += taste[Taste.GUARD] * W_SHELTER * p.amount * times * REACH[j + 1]
 				"raise_skills":
 					for i in range(0 if early else j, n):
 						for k in 5:
@@ -146,32 +155,33 @@ static func worth(units: Array, taste := PLAIN) -> float:
 							if k >= 0:
 								base[j][k] += p.amount * (1 + times) / 2 * units[j].double
 							else:
-								total += taste[Taste.GUARD] * W_STURDY * minf(p.amount, typical) * times
+								dealt += taste[Taste.GUARD] * W_STURDY * p.amount * times
 						"allies":
 							for i in range(j, n):
 								base[i][k] += p.amount * times * units[i].double
 						"next":
 							for i in range(j + 1, mini(n, j + 1 + p.get("count", 1))):
 								if not units[i].special.has("lethal"):
-									total += taste[Taste.STRIKE] * W_LETHAL * typical * REACH[i]
+									blows += taste[Taste.STRIKE] * W_LETHAL * REACH[i]
 						"enemies":
-							total += W_ENEMY_BACKLASH * p.amount * times * (n - j)
+							dealt += W_ENEMY_BACKLASH * p.amount * times * (n - j)
 				"copy_skills":
-					total += W_COPY * typical * times * p.get("times", 1)
+					blows += W_COPY * times * p.get("times", 1)
 				"damage_half_strength":
-					total += W_HALF * typical * times
+					blows += W_HALF * times
 				"damage_targets":
-					total += taste[Taste.CORRODE] * W_AREA * p.amount * p.get("count", 1) * times
+					dealt += taste[Taste.CORRODE] * W_AREA * p.amount * p.get("count", 1) * times
 				"execute":
-					total += W_EXECUTE * typical * times
+					blows += W_EXECUTE * times
 				"clear_skills":
-					total += W_CLEAR * typical * times * p.get("count", 1)
+					blows += W_CLEAR * times * p.get("count", 1)
 				"on_enemy_resolve_gain_all":
 					total += W_MIRROR * p.amount * n * n
 				"gain_skill_sum":
 					for i in range(j, n):
 						for k in 5:
 							gain[j] += times * base[i][k]
+							tall[j] += W_RAGE * times * base[i][k]
 	# 基础技能，从前往后：越往后越晚轮到，前面触发过的"之后 +N"已经攒上了
 	var corroded := 0.0
 	var inspired := 0.0
@@ -192,30 +202,34 @@ static func worth(units: Array, taste := PLAIN) -> float:
 				continue
 			var before: bool = step == 0 or step == 3
 			if b[RAGE]:
-				grow += taste[Taste.RAGE] * W_RAGE * b[RAGE] * times
-				gain[i] += (b[RAGE] + rage_boost[i]) * times
+				var more: float = (b[RAGE] + rage_boost[i]) * times
+				gain[i] += more
+				tall[i] += taste[Taste.RAGE] * W_RAGE * more
 			if b[RALLY]:
 				var sum: float = ((rally_all if before else rally_left) + rally_boost[i]) * times
-				grow += taste[Taste.RALLY] * W_RALLY * sum
+				tall[i] += taste[Taste.RALLY] * W_RALLY * sum
 				gain[i] += sum
 			if b[SUPPORT] and i + 1 < n:
-				grow += taste[Taste.INSPIRE] * W_SUPPORT * b[SUPPORT] * times * REACH[i + 1]
+				tall[i + 1] += taste[Taste.INSPIRE] * W_SUPPORT * b[SUPPORT] * times
 				gain[i + 1] += b[SUPPORT] * times
 			if b[INSPIRE]:
-				grow += taste[Taste.INSPIRE] * W_INSPIRE * ((b[INSPIRE] + climb_inspire[i] * inspired) * (n if before else n - i) + hit[i]) * times
+				var each: float = (b[INSPIRE] + climb_inspire[i] * inspired) * times
+				for k in range(0 if before else i, n):
+					cheered[k] += each
+				dealt += taste[Taste.INSPIRE] * W_HIT * hit[i] * times
 				inspired += times
 			if b[CORRODE]:
-				total += taste[Taste.CORRODE] * W_CORRODE * (b[CORRODE] + sting[i] + climb_corrode[i] * corroded) * times * (1 + again[i])
+				dealt += taste[Taste.CORRODE] * W_CORRODE * (b[CORRODE] + sting[i] + climb_corrode[i] * corroded) * times * (1 + again[i])
 				corroded += times
 		if cheer[i] and (u.when[1] and b.any(func(x): return x > 0) or _enters(u.special)):
-			grow += taste[Taste.INSPIRE] * W_INSPIRE * cheer[i] * (n - i) * runs[i][1]
+			for k in range(i, n):
+				cheered[k] += cheer[i] * runs[i][1]
 		rally_left -= b[RALLY]
 	# 自己身上的
 	for j in n:
 		var special: Dictionary = units[j].special
 		var power: float = units[j].power
 		var grown := 0.0
-		total += power
 		for kind in special:
 			match kind:
 				"on_trigger_gain":
@@ -228,24 +242,23 @@ static func worth(units: Array, taste := PLAIN) -> float:
 						for k in 5:
 							grown += special[kind].amount * often if base[i][k] else 0.0
 				"shelter":
-					total += taste[Taste.GUARD] * W_SHELTER * typical * pow(special[kind], 0.8) * REACH[j]
+					blows += taste[Taste.GUARD] * W_SHELTER * pow(special[kind], 0.8) * REACH[j]
 				"sturdy":
-					total += taste[Taste.GUARD] * W_STURDY * minf(special[kind], typical) * FIGHTS * REACH[j]
-				"backlash":
-					total -= W_BACKLASH * special[kind] * REACH[j]
+					dealt += taste[Taste.GUARD] * W_STURDY * special[kind] * FIGHTS * REACH[j]
 				"lethal":
-					total += taste[Taste.STRIKE] * W_LETHAL * typical * REACH[j]
+					blows += taste[Taste.STRIKE] * W_LETHAL * REACH[j]
 				"halve_noncombat_damage", "halve_pre_battle_damage":
-					total += W_HALVE * typical * REACH[j]
+					blows += W_HALVE * REACH[j]
 				"immune_lethal":
-					total += W_IMMUNE * typical * REACH[j]
-		grow += taste[Taste.RAGE] * W_RAGE * grown * REACH[j]
+					blows += W_IMMUNE * REACH[j]
+		tall[j] += taste[Taste.RAGE] * W_RAGE * grown + taste[Taste.INSPIRE] * W_INSPIRE * cheered[j]
+		total += PLACE[j] * TALL * blow * log(1 + tall[j] / (TALL * blow))
 		if special.has("assist"):
 			var ahead := 0.0
 			for i in j:
 				ahead += REACH[i]
-			total += taste[Taste.STRIKE] * W_ASSIST * (power + (gain[j] + grown) * 0.5) * ahead * FIGHTS
-	return maxf(total + GROWTH * body * log(1 + grow / (GROWTH * body)), 1.0)
+			dealt += taste[Taste.STRIKE] * W_ASSIST * (power + (gain[j] + grown + cheered[j]) * 0.5) * ahead * FIGHTS
+	return maxf(total + dealt + blow * blows, 1.0)
 
 
 ## 这套阵容走的是哪一路（Taste）：去掉哪一项掉得最多；空场、哪项都没有是 -1

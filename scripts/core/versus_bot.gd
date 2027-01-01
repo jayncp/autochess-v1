@@ -26,6 +26,11 @@ const DEFAULTS := {
 	"fond": 1.4,  # 偏爱的乘多少
 	"looks": 0,  # 看不看这回合的对手（0、1）
 	"nerve": 20,  # 看到对手比自己强时，少留多少金币
+	"reach": 0,  # 到这一级之后，为了升下一级先攒着（0 是不攒）
+	"burst_gold": 999,  # 攒到这么多金币就一口气刷下去，直到剩 burst_left
+	"burst_level": 5,  # 至少几级才这么刷
+	"burst_left": 10,
+	"hunt": 0,  # 凑觉醒：按还差的那张几次能刷到来算（打算刷这么多次），0 是不算、用 pair
 	"pair": 0.1,  # 凑到两张时，合成之后的好处先算几成
 }
 ## 第几回合起想升到 2、3…7 级（第一个不用）
@@ -50,6 +55,8 @@ var _queue := []
 ## 逛完了
 var _shopped := false
 var _discarded := 0
+## 这一回合在一口气刷
+var _bursting := false
 ## 这一回合开始时能用几秒
 var _span := 0.0
 ## 种子和座位：一局不变的随机偏好用
@@ -91,6 +98,7 @@ func begin(field := false) -> void:
 	_queue = []
 	_shopped = false
 	_discarded = 0
+	_bursting = false
 	_span = clock.left()
 	clock.charge("start")
 	if state.talent_offer():
@@ -209,11 +217,24 @@ func appraise(id: String, price: int) -> Dictionary:
 	var gain: float = place.value / now - 1
 	var out := {"gain": gain, "at": place.at, "cost": price - (state.sell_price(place.drop) if place.drop else 0)}
 	if copies == 1 and _bench().size() < traits.bench:  # 凑成一对：上不了场也可以先留着
-		var hope: float = (_merged(units, id) / now - 1) * traits.pair
+		var hope: float = (_merged(units, id) / now - 1) * (_chance(id) if traits.hunt else traits.pair)
 		if hope > maxf(gain, 0):
 			return {"gain": hope, "at": -1, "cost": price}
 		out.gain += hope
 	return out
+
+
+## 再刷 hunt 次，刷到一张 id 的机会：看这个等级出这个星级的概率、牌库里还剩几张（牌面上都写着）
+func _chance(id: String) -> float:
+	var star: int = CardDB.card(id).star
+	var all := 0
+	for other in state.config.cards:
+		if CardDB.card(other).type == "character" and CardDB.card(other).star == star:
+			all += state.stock(other)
+	if all == 0:
+		return 0.0
+	var once: float = state.shop_odds()[star - 1] * state.stock(id) / all
+	return 1 - pow(1 - once, state.config.economy.shop.character * traits.hunt)
 
 
 ## 合成觉醒的之后阵容值多少：场上有一张就原地变，没有就按最好的放法
@@ -325,6 +346,11 @@ func floor_gold() -> int:
 	var loss := state.turn + 6.0  # 输一场大约扣多少
 	if state.turn >= traits.burst or state.life <= loss * traits.panic:
 		return 0
+	if _bursting or state.gold >= traits.burst_gold and state.level >= traits.burst_level:
+		_bursting = true
+		return traits.burst_left
+	if traits.reach and state.level >= traits.reach and state.level < LEVEL_TURNS.size():
+		return state.level_cost() + traits.keep
 	return maxi(traits.save - (traits.nerve if _behind > 0 else 0), 0)
 
 
