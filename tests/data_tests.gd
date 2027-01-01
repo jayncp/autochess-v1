@@ -36,6 +36,8 @@ func run() -> Array[String]:
 		keys.append("scope." + scope)
 	for target in CardDB.TARGETS:
 		keys.append("target." + target)
+	for n in range(1, CardDB.MAX_COUNT + 1):
+		keys.append("count.%d" % n)
 	keys.append("keyword." + CardDB.ANY)
 	keys.append("keyword.any_value")
 	# 按次数算的效果的次数（数据里只有 1、2）

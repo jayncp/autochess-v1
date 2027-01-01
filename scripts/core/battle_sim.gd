@@ -41,10 +41,12 @@ extends RefCounted
 ##       带来两次的持有者，两次的 again_by 都是它）。
 ##       拍里被动的效果（结算时、触发时、触发后，含听对方的八咫镜）带 holder（谁的被动）和 trigger（跟着哪个单位的结算或触发，
 ##       在这一拍的 actors 里）；没有这两个字段的是 actors 自己的技能。被动的 id 在 buff 的 skill、damage 的 source 上，
-##       拍里的 raise 都是触发后改数值（on_trigger_raise）
+##       拍里的 raise 都是触发后改数值（on_trigger_raise）。
+##       "己方角色触发〈时机〉时，己方全体战斗力 +N"（on_timing_gain_all）不放进拍里：单独一个 special 事件（skill 是它），
+##       跟在触发它的那一步（special）或那一拍（beat；没有效果、没记下的拍也一样跟在那个位置）后面，buff 带 holder 和 trigger
 
 ## 事件日志的版本，规则或事件格式变化时加一，供以后的重播判断版本是否一致
-const VERSION := 15
+const VERSION := 17
 ## 平局：连续多少次交战无人阵亡
 const NO_DEATH_ENGAGES := 20
 ## 一个时点里特殊技能的步骤（battle-rules.md 4.1）：记 → 增 → 删 → 改 → 加 → 减 → 醒 → 财，之后才是基础技能。
@@ -53,18 +55,18 @@ const NO_DEATH_ENGAGES := 20
 ## damage 里的减半）
 ## "记"这一步只读取场面（record_special），后面的步骤按记录结算，所以记下的效果也列在它生效的那一步里
 const STEPS := {
-	"record": ["copy_skills", "gain_skill_sum", "gain_all_if_outnumbered", "damage_half_strength", "execute"],
+	"record": ["copy_skills", "gain_skill_sum", "damage_half_strength", "execute"],
 	"grant": ["bless", "grant", "copy_skills"],
 	"clear": ["clear_skills"],
 	"raise": ["raise_skills"],
-	"gain": ["gain_skill_sum", "gain_all_if_outnumbered"],
-	"damage": ["damage_half_strength", "execute"],
+	"gain": ["gain_skill_sum"],
+	"damage": ["damage_half_strength", "damage_targets", "execute"],
 	"awaken": ["awaken"],
 	"wealth": ["wealth"],
 }
 ## 按方记下持有者的特殊技能：被动（不带时机的描述型特殊技能，挂在事件上）和协战
 const INDEXED := ["on_trigger_gain", "on_trigger_boost", "on_trigger_damage", "on_trigger_raise", "on_resolve_gain",
-	"on_resolve_bonus", "on_enemy_resolve_gain_all", "extra_resolve", "extra_round", "assist"]
+	"on_resolve_bonus", "on_enemy_resolve_gain_all", "on_timing_gain_all", "extra_resolve", "extra_round", "assist"]
 
 
 class Unit:
@@ -145,6 +147,8 @@ var _holders := {1: {}, 2: {}}
 var _records := {}
 ## 正在结算的时点，不在时点里（对撞、协战、反噬）是 ""
 var _timing := ""
+## 这一轮已经"触发〈时机〉"过的单位（on_timing_gain_all：一个单位一轮只算一次，battle-rules.md 4.4）；每一轮开始时清空
+var _acted := {}
 
 
 func _init(p1: Array, p2: Array) -> void:
@@ -276,7 +280,9 @@ func assist(fronts: Array) -> void:
 ## 一个时间节点（docs/design/battle-rules.md 4.1）：一轮从上到下是
 ## 特殊技能的各步 → 被唤醒的单位结算基础技能 → 原本在这个时机触发的单位结算基础技能。
 ## 每组都按拍结算，每拍双方同时，拍的顺序就是 CardDB.BASE_SKILLS。中途不判死。
-## 多一轮：有多一轮的单位把整轮再走一遍（来源相加），别的单位等着；第 2 轮起先记一个 round 事件
+## 多一轮：有多一轮的单位把整轮再走一遍（来源相加），别的单位等着；第 2 轮起先记一个 round 事件。
+## 每一轮里 group 的单位第一次结算东西（带这个时机的特殊技能的那一步，或基础技能的那一拍）算"触发〈时机〉"（_on_act）；
+## 被唤醒的那一组结算的不是它自己的时机，不算
 func resolve_timing(actors: Array, timing: String) -> void:
 	_timing = timing
 	var extra := {}  # 单位 -> 多出来的每一轮来自哪个持有者
@@ -291,8 +297,10 @@ func resolve_timing(actors: Array, timing: String) -> void:
 			group = actors.filter(func(u): return extra[u].size() >= r)
 			events.append({"type": "round", "round": r + 1, "units": group.map(func(u): return u.uid),
 				"sources": group.map(func(u): return extra[u][r - 1].uid)})
+		_acted = {}
 		resolve_beats(special_steps(group, timing), true)
 		resolve_beats(group.filter(func(u): return timing in u.timings), false)
+	_acted = {}
 	_timing = ""
 
 
@@ -300,7 +308,7 @@ func resolve_timing(actors: Array, timing: String) -> void:
 ## 列表里重复 times 次）。
 ## 范围：self 自身；allies 己方全体；first 开战时位于己方第 1 位的角色（持有者自己在第 1 位时没有效果）；
 ## self_and_second 自身和开战时位于己方第 2 位的角色（持有者自己在第 2 位时只算一次）；
-## self_and_front 自身和队列里紧挨在自己前面的那一位（按当时的队列）
+## self_and_front 自身和队列里排在自己前面的 count 位（按当时的队列，count 不写是 1）
 func _extra_rounds(u: Unit, timing: String) -> Array:
 	var sources := []
 	for holder in _holders[u.side].get("extra_round", []):
@@ -318,7 +326,9 @@ func _extra_rounds(u: Unit, timing: String) -> Array:
 			"self_and_second":
 				counts = holder == u or u.index == 1
 			"self_and_front":
-				counts = holder == u or next_unit(u) == holder
+				var line: Array = fields[u.side]
+				var ahead: int = line.find(holder) - line.find(u)
+				counts = holder == u or ahead >= 1 and ahead <= params.get("count", 1)
 		if counts:
 			for k in params.get("times", 1):
 				sources.append(holder)
@@ -328,14 +338,17 @@ func _extra_rounds(u: Unit, timing: String) -> Array:
 ## 一组单位按拍结算基础技能；woken 标记被唤醒的那一组，回放据此让它们出列。
 ## 一个单位的一个技能在一轮里：结算一下（连同"结算时"的被动）→ "触发时"的被动（一轮一次）→
 ## 多一次：同一拍里接着再结算，每一下分开走伤害流程、数值每次重新读、各带"结算时"的被动 →
-## 全部结算完，"触发后"的被动（一轮一次）。拍记下实际结算的单位（actors），没有对象的支援也在里面
+## 全部结算完，"触发后"的被动（一轮一次）。拍记下实际结算的单位（actors），没有对象的支援也在里面。
+## 不是被唤醒的那一组时，这一拍结算了技能的单位要是这一轮第一次结算东西，就是"触发〈时机〉"：拍之后结算 _on_act
 func resolve_beats(units: Array, woken: bool) -> void:
 	for skill in CardDB.BASE_SKILLS:
 		var effects := []
 		var actors := []
+		var fired := []
 		for u in units:
 			if u.base_skills.has(skill):
 				actors.append(u.uid)
+				fired.append(u)
 				effects.append_array(apply_skill(u, skill, u.base_skills[skill]))
 				effects.append_array(_on_resolve(u, skill))
 				effects.append_array(_on_trigger(u, skill))
@@ -349,12 +362,13 @@ func resolve_beats(units: Array, woken: bool) -> void:
 							f.again_by = sources[k].uid
 						effects.append_array(again)
 				effects.append_array(_after_trigger(u, skill))
-		if effects.is_empty():
-			continue
-		var beat := {"type": "beat", "skill": skill, "actors": actors, "effects": effects}
-		if woken:
-			beat.woken = true
-		events.append(beat)
+		if not effects.is_empty():
+			var beat := {"type": "beat", "skill": skill, "actors": actors, "effects": effects}
+			if woken:
+				beat.woken = true
+			events.append(beat)
+		if not woken:
+			_on_act(fired)
 
 
 ## 被动：〈范围〉〈技能〉多结算一次（extra_resolve），返回给 u 带来多一次的持有者（每个一次，带 times 的带来 times 次，
@@ -383,6 +397,7 @@ func special_steps(actors: Array, timing: String) -> Array:
 			if not present.has(skill):
 				continue
 			var effects := []
+			var fired := []
 			for u in actors:
 				var params = u.special_skills.get(skill)
 				if not (params is Dictionary and timing in params.timings):
@@ -391,8 +406,10 @@ func special_steps(actors: Array, timing: String) -> Array:
 					_records["%s/%s" % [u.uid, skill]] = record_special(u, skill)
 				else:
 					effects.append_array(apply_special(u, skill, params, woken))
+					fired.append(u)
 			if not effects.is_empty():
 				events.append({"type": "special", "skill": skill, "effects": effects})
+			_on_act(fired)
 	return woken
 
 
@@ -410,8 +427,6 @@ func record_special(u: Unit, skill: String) -> Variant:
 				for s in partner.base_skills:
 					total += partner.base_skills[s]
 			return total
-		"gain_all_if_outnumbered":
-			return enemies.size() > fields[u.side].size()
 		"execute":
 			# 眼镜王蛇：对方交战位此刻的战斗力高于自身时才有（被击杀的按负无穷比）
 			return enemies[0] if not enemies.is_empty() and enemies[0].rule_strength() > u.rule_strength() else null
@@ -427,22 +442,22 @@ func _record(u: Unit, skill: String) -> Variant:
 	return _records["%s/%s" % [u.uid, skill]]
 
 
-## 对象：自身、下一位、下两位 / 下三位（队列里排在自己后面的两位 / 三位）、己方全体、对方全体、对方前两位 / 前三位
-func targets(u: Unit, target: String) -> Array:
+## 对象（params 是效果的参数）：自身、下 count 位（队列里排在自己后面的）、己方全体、对方全体、对方前 count 位；
+## count 不写是 1
+func targets(u: Unit, params: Dictionary) -> Array:
+	var target: String = params.target
+	var count: int = params.get("count", 1)
 	match target:
 		"self":
 			return [u]
 		"next":
-			var next := next_unit(u)
-			return [next] if next else []
-		"next_two", "next_three":
-			return fields[u.side].slice(fields[u.side].find(u) + 1).slice(0, 2 if target == "next_two" else 3)
+			return fields[u.side].slice(fields[u.side].find(u) + 1).slice(0, count)
 		"allies":
 			return fields[u.side].duplicate()
 		"enemies":
 			return fields[3 - u.side].duplicate()
-		"enemy_first_two", "enemy_first_three":
-			return fields[3 - u.side].slice(0, 2 if target == "enemy_first_two" else 3)
+		"enemy_first":
+			return fields[3 - u.side].slice(0, count)
 	push_error("BattleSim：未知的对象 %s" % target)
 	return []
 
@@ -456,7 +471,7 @@ func apply_special(u: Unit, skill: String, params: Dictionary, woken: Array) -> 
 			return [grant(u, next, "shelter", params.amount)] if next else []
 		"grant":
 			# 〈对象〉获得〈技能或词条〉：没有的加上，已有的数值相加
-			return targets(u, params.target).map(func(t): return grant(u, t, params.skill, params.amount))
+			return targets(u, params).map(func(t): return grant(u, t, params.skill, params.amount))
 		"copy_skills":
 			# 鹦鹉：额外获得一份对方交战位的基础技能（和已有的相加，同"获得"）；带 times 的获得 times 份
 			var record: Array = _record(u, skill)
@@ -469,7 +484,7 @@ func apply_special(u: Unit, skill: String, params: Dictionary, woken: Array) -> 
 		"clear_skills":
 			# 美杜莎女王：清除对方前两位的基础技能（特殊技能不受影响）
 			var effects := []
-			for t in targets(u, params.target):
+			for t in targets(u, params):
 				if not t.base_skills.is_empty():
 					effects.append({"kind": "clear", "source": u.uid, "unit": t.uid, "skills": t.base_skills.keys()})
 					t.base_skills = {}
@@ -485,14 +500,13 @@ func apply_special(u: Unit, skill: String, params: Dictionary, woken: Array) -> 
 		"gain_skill_sum":
 			var amount: int = _record(u, skill)
 			return [buff(u, u, amount, skill)] if amount > 0 else []
-		"gain_all_if_outnumbered":
-			# 神裁者：对方角色多于己方时，己方全体战斗力 +N
-			if not _record(u, skill):
-				return []
-			return fields[u.side].map(func(t): return buff(u, t, params.amount, skill))
 		"damage_half_strength":
 			var record: Array = _record(u, skill)
 			return [damage(record[0], record[1], skill, u)] if record[0] else []
+		"damage_targets":
+			# 大王花：〈对象〉各受到 N 点伤害，走伤害流程。N 是特殊技能的参数，不是基础技能：
+			# 改基础技能数值、多结算一次、"伤害 +N"都不管它
+			return targets(u, params).map(func(t): return damage(t, params.amount, skill, u))
 		"execute":
 			# 致命伤害：庇护能挡（消耗一层），没挡下就击杀；对免疫致命的单位是 0 点，不消耗庇护
 			var target = _record(u, skill)
@@ -581,6 +595,24 @@ func _after_trigger(u: Unit, skill: String) -> Array:
 			if t.base_skills.has(skill):
 				effects.append(_passive(raise(holder, t, skill, holder.special_skills.on_trigger_raise.amount), holder, u))
 	return effects
+
+
+## "己方角色触发〈时机〉时，己方全体战斗力 +N"（on_timing_gain_all，神裁者）：units 是刚结算了东西的单位（一步或一拍里的），
+## 其中这一轮第一次结算的算一次触发（_acted；多一轮的每一轮各算一次）。持有者在队列中就生效、各加各的，只听己方；
+## 加给此刻己方的全体（含持有者、含触发的那一张）。效果单独记一个 special 事件，buff 带 holder 和 trigger
+func _on_act(units: Array) -> void:
+	var effects := []
+	for u in units:
+		if _acted.has(u):
+			continue
+		_acted[u] = true
+		for holder in _holders[u.side].get("on_timing_gain_all", []):
+			var params: Dictionary = holder.special_skills.on_timing_gain_all
+			if params.timing == _timing:
+				for t in fields[u.side]:
+					effects.append(_passive(buff(holder, t, params.amount, "on_timing_gain_all"), holder, u))
+	if not effects.is_empty():
+		events.append({"type": "special", "skill": "on_timing_gain_all", "effects": effects})
 
 
 ## 队列里紧挨在后面的己方单位，没有则返回 null

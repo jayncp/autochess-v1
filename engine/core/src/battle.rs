@@ -11,7 +11,7 @@ use crate::cards::{BaseSkills, CardIdx, Deck, Params, Pick, SpecialValue, Specia
 use crate::ids::{BaseSkill, Scope, SkillRef, Special, SpecialSet, Target, Timing, Timings};
 
 /// 和 `BattleSim.VERSION` 相同（测试会检查），规则变化时 GDScript 版先加一
-pub const VERSION: i32 = 15;
+pub const VERSION: i32 = 17;
 /// 平局：连续多少次交战无人阵亡
 pub const NO_DEATH_ENGAGES: u32 = 20;
 /// 一方最多几个单位
@@ -19,24 +19,15 @@ pub const MAX_UNITS: usize = 7;
 
 /// 一个时点里特殊技能的步骤（battle-rules.md 4.1）：记 → 增 → 删 → 改 → 加 → 减 → 醒 → 财，之后才是基础技能。
 /// 每一步列出属于它的带时机的特殊技能，双方同时结算；被动不占步骤，挂在事件上
-/// （`on_resolve`、`on_trigger`、`after_trigger`、`hit`、`resolve_beats` 里的多一次、`resolve_timing` 里的多一轮、`damage` 里的减半）。
+/// （`on_resolve`、`on_trigger`、`after_trigger`、`hit`、`on_act`、`resolve_beats` 里的多一次、`resolve_timing` 里的多一轮、`damage` 里的减半）。
 /// "记"这一步只读取场面（`record_special`），后面的步骤按记录结算，所以记下的效果也列在它生效的那一步里
 const STEPS: [(Step, &[Special]); 8] = [
-    (
-        Step::Record,
-        &[
-            Special::CopySkills,
-            Special::GainSkillSum,
-            Special::GainAllIfOutnumbered,
-            Special::DamageHalfStrength,
-            Special::Execute,
-        ],
-    ),
+    (Step::Record, &[Special::CopySkills, Special::GainSkillSum, Special::DamageHalfStrength, Special::Execute]),
     (Step::Grant, &[Special::Bless, Special::Grant, Special::CopySkills]),
     (Step::Clear, &[Special::ClearSkills]),
     (Step::Raise, &[Special::RaiseSkills]),
-    (Step::Gain, &[Special::GainSkillSum, Special::GainAllIfOutnumbered]),
-    (Step::Damage, &[Special::DamageHalfStrength, Special::Execute]),
+    (Step::Gain, &[Special::GainSkillSum]),
+    (Step::Damage, &[Special::DamageHalfStrength, Special::DamageTargets, Special::Execute]),
     (Step::Awaken, &[Special::Awaken]),
     (Step::Wealth, &[Special::Wealth]),
 ];
@@ -54,7 +45,7 @@ enum Step {
 }
 
 /// 按方记下持有者的特殊技能：被动（不带时机的描述型特殊技能，挂在事件上）和协战
-const INDEXED: [Special; 10] = [
+const INDEXED: [Special; 11] = [
     Special::OnTriggerGain,
     Special::OnTriggerBoost,
     Special::OnTriggerDamage,
@@ -62,6 +53,7 @@ const INDEXED: [Special; 10] = [
     Special::OnResolveGain,
     Special::OnResolveBonus,
     Special::OnEnemyResolveGainAll,
+    Special::OnTimingGainAll,
     Special::ExtraResolve,
     Special::ExtraRound,
     Special::Assist,
@@ -260,8 +252,6 @@ struct Records {
     copy_skills: BaseSkills,
     /// 炼药师：己方全体基础技能数值之和
     skill_sum: i32,
-    /// 对方人数比己方多
-    outnumbered: bool,
     /// 沼泽之王：对方交战位，和它此刻战斗力的一半
     half_strength: Option<(UnitId, i32)>,
     /// 眼镜王蛇：对方交战位，此刻战斗力高于自身时才有
@@ -330,6 +320,8 @@ pub struct Battle {
     holders: [Holders; 2],
     /// 正在结算的时点，不在时点里（对撞、协战、反噬）是 None（`BattleSim._timing`）
     timing: Option<Timing>,
+    /// 这一轮已经"触发〈时机〉"过的单位，按 `UnitId` 的位（`BattleSim._acted`）；每一轮开始时清空
+    acted: u16,
     /// 双方各得的财富（`BattleSim.wealth`）
     wealth: [i32; 2],
     /// 简要轨迹，打开时才记（`simulate_traced`）
@@ -347,6 +339,7 @@ impl Battle {
             no_death_engages: 0,
             holders: [Holders::default(); 2],
             timing: None,
+            acted: 0,
             wealth: [0; 2],
             trace: None,
         };
@@ -531,7 +524,8 @@ impl Battle {
     /// 一个时间节点（docs/design/battle-rules.md 4.1）：一轮从上到下是
     /// 特殊技能的各步 → 被唤醒的单位结算基础技能 → 原本在这个时机触发的单位结算基础技能。
     /// 每组都按拍结算，每拍双方同时，拍的顺序就是 `BaseSkill::ALL`。中途不判死。
-    /// 多一轮：有多一轮的单位把整轮再走一遍（来源相加），别的单位等着（`BattleSim.resolve_timing`）
+    /// 多一轮：有多一轮的单位把整轮再走一遍（来源相加），别的单位等着。
+    /// 每一轮里 group 的单位第一次结算东西算"触发〈时机〉"（`on_act`），被唤醒的那一组不算（`BattleSim.resolve_timing`）
     fn resolve_timing(&mut self, actors: Line, timing: Timing) {
         self.timing = Some(timing);
         let mut extra = [0; MAX_UNITS]; // 第 i 个单位多几轮
@@ -549,18 +543,20 @@ impl Battle {
                     group.push(u);
                 }
             }
+            self.acted = 0;
             let woken = self.special_steps(group, timing);
-            self.resolve_beats(woken);
+            self.resolve_beats(woken, true);
             let own = group.filter(|u| self.unit(u).timings.has(timing));
-            self.resolve_beats(own);
+            self.resolve_beats(own, false);
         }
+        self.acted = 0;
         self.timing = None;
     }
 
     /// 被动：〈范围〉〈时机〉多触发一轮（extra_round），返回给 u 带来几轮（每个持有者一轮，带 times 的 times 轮）。
     /// 范围：自身；己方全体；开战时位于己方第 1 位的角色（持有者自己在第 1 位时没有效果）；
     /// 自身和开战时位于己方第 2 位的角色（持有者自己在第 2 位时只算一次）；
-    /// 自身和队列里紧挨在自己前面的那一位（按当时的队列）（`BattleSim._extra_rounds`）
+    /// 自身和队列里排在自己前面的 count 位（按当时的队列）（`BattleSim._extra_rounds`）
     fn extra_rounds(&self, u: UnitId, timing: Timing) -> usize {
         let unit = self.unit(u);
         let mut count = 0;
@@ -574,7 +570,11 @@ impl Battle {
                 Scope::Allies => true,
                 Scope::First => unit.index == 0 && holder != u,
                 Scope::ItselfAndSecond => holder == u || unit.index == 1,
-                Scope::ItselfAndFront => holder == u || self.next_unit(u) == Some(holder),
+                Scope::ItselfAndFront => {
+                    let line = self.fields[unit.side];
+                    let ahead = line.position(holder).zip(line.position(u)).map_or(0, |(h, own)| h.saturating_sub(own));
+                    holder == u || (ahead >= 1 && ahead <= params.count())
+                }
             };
             if counts {
                 count += params.times();
@@ -586,13 +586,16 @@ impl Battle {
     /// 一组单位按拍结算基础技能（`BattleSim.resolve_beats`）。
     /// 一个单位的一个技能在一轮里：结算一下（连同"结算时"的被动）→ "触发时"的被动（一轮一次）→
     /// 多一次：同一拍里接着再结算，每一下分开走伤害流程、数值每次重新读、各带"结算时"的被动 →
-    /// 全部结算完，"触发后"的被动（一轮一次）
-    fn resolve_beats(&mut self, units: Line) {
+    /// 全部结算完，"触发后"的被动（一轮一次）。不是被唤醒的那一组时，这一拍结算了技能的单位这一轮第一次结算东西
+    /// 就是"触发〈时机〉"，拍之后结算 `on_act`
+    fn resolve_beats(&mut self, units: Line, woken: bool) {
         for skill in BaseSkill::ALL {
+            let mut fired = Line::default();
             for u in units {
                 let Some(value) = self.unit(u).base_skills.get(skill) else {
                     continue;
                 };
+                fired.push(u);
                 self.apply_skill(u, skill, value);
                 self.on_resolve(u, skill);
                 self.on_trigger(u, skill);
@@ -604,6 +607,9 @@ impl Battle {
                     }
                 }
                 self.after_trigger(u, skill);
+            }
+            if !woken {
+                self.on_act(fired);
             }
         }
     }
@@ -640,6 +646,7 @@ impl Battle {
                 if !present.has(skill) {
                     continue;
                 }
+                let mut fired = Line::default();
                 for (i, u) in actors.into_iter().enumerate() {
                     let Some(params) = self.unit(u).special_skills.params(skill) else {
                         continue;
@@ -651,8 +658,10 @@ impl Battle {
                         self.record_special(u, skill, &mut records[i]);
                     } else {
                         self.apply_special(u, skill, params, &records[i], &mut woken);
+                        fired.push(u);
                     }
                 }
+                self.on_act(fired);
             }
         }
         woken
@@ -672,9 +681,6 @@ impl Battle {
                 // 炼药师：己方全体基础技能数值之和
                 records.skill_sum = self.fields[side].into_iter().map(|p| self.unit(p).base_skills.sum()).sum();
             }
-            Special::GainAllIfOutnumbered => {
-                records.outnumbered = enemies.len() > self.fields[side].len();
-            }
             Special::DamageHalfStrength => {
                 // 沼泽之王：对方交战位此刻战斗力的一半，四舍五入（被击杀的是负无穷，按 0 算）
                 records.half_strength = enemies.first().map(|e| (e, round_half(self.unit(e).rule_strength_nonneg())));
@@ -688,11 +694,12 @@ impl Battle {
         }
     }
 
-    /// 对象：自身、下一位、下两位 / 下三位（队列里排在自己后面的两位 / 三位）、己方全体、对方全体、对方前两位 / 前三位
+    /// 对象（params 是效果的参数）：自身、下 count 位（队列里排在自己后面的）、己方全体、对方全体、对方前 count 位
     /// （`BattleSim.targets`）
-    fn targets(&self, u: UnitId, target: Target) -> Line {
+    fn targets(&self, u: UnitId, params: Params) -> Line {
         let side = self.unit(u).side;
-        match target {
+        let count = params.count();
+        match params.target.expect("校验过") {
             Target::Own => {
                 let mut line = Line::default();
                 line.push(u);
@@ -700,15 +707,7 @@ impl Battle {
             }
             Target::Next => {
                 let mut line = Line::default();
-                if let Some(next) = self.next_unit(u) {
-                    line.push(next);
-                }
-                line
-            }
-            Target::NextTwo | Target::NextThree => {
-                let mut line = Line::default();
                 let own = self.fields[side];
-                let count = if target == Target::NextTwo { 2 } else { 3 };
                 if let Some(position) = own.position(u) {
                     for k in 1..=count {
                         if let Some(next) = own.get(position + k) {
@@ -720,8 +719,7 @@ impl Battle {
             }
             Target::Allies => self.fields[side],
             Target::Enemies => self.fields[1 - side],
-            Target::EnemyFirstTwo => self.fields[1 - side].take(2),
-            Target::EnemyFirstThree => self.fields[1 - side].take(3),
+            Target::EnemyFirst => self.fields[1 - side].take(count),
         }
     }
 
@@ -737,7 +735,7 @@ impl Battle {
             }
             Special::Grant => {
                 // 〈对象〉获得〈技能或词条〉：没有的加上，已有的数值相加
-                for t in self.targets(u, params.target.expect("校验过")) {
+                for t in self.targets(u, params) {
                     self.grant(t, params.skill.expect("校验过"), params.amount);
                 }
             }
@@ -753,7 +751,7 @@ impl Battle {
             }
             Special::ClearSkills => {
                 // 美杜莎女王：清除对方前两位的基础技能（特殊技能不受影响）
-                for t in self.targets(u, params.target.expect("校验过")) {
+                for t in self.targets(u, params) {
                     self.unit_mut(t).base_skills = BaseSkills::default();
                 }
             }
@@ -773,17 +771,15 @@ impl Battle {
                     self.buff(u, records.skill_sum);
                 }
             }
-            Special::GainAllIfOutnumbered => {
-                // 神裁者：对方角色多于己方时，己方全体战斗力 +N
-                if records.outnumbered {
-                    for t in self.fields[side] {
-                        self.buff(t, params.amount());
-                    }
-                }
-            }
             Special::DamageHalfStrength => {
                 if let Some((target, amount)) = records.half_strength {
                     self.damage(target, amount, false);
+                }
+            }
+            Special::DamageTargets => {
+                // 大王花：〈对象〉各受到 N 点伤害，走伤害流程。N 是参数，不是基础技能：改基础技能数值、多结算一次、"伤害 +N"都不管它
+                for t in self.targets(u, params) {
+                    self.damage(t, params.amount(), false);
                 }
             }
             Special::Execute => {
@@ -887,6 +883,28 @@ impl Battle {
         for t in self.fields[side] {
             if self.unit(t).base_skills.has(skill) {
                 self.raise(t, skill, total);
+            }
+        }
+    }
+
+    /// "己方角色触发〈时机〉时，己方全体战斗力 +N"（on_timing_gain_all，神裁者）：units 是刚结算了东西的单位（一步或一拍里的），
+    /// 其中这一轮第一次结算的算一次触发（`acted`）。持有者在队列中就生效、各加各的，只听己方；
+    /// 加给此刻己方的全体（含持有者、含触发的那一张）（`BattleSim._on_act`）
+    fn on_act(&mut self, units: Line) {
+        for u in units {
+            let bit = 1u16 << u;
+            if self.acted & bit != 0 {
+                continue;
+            }
+            self.acted |= bit;
+            let side = self.unit(u).side;
+            for holder in self.holders[side].of(Special::OnTimingGainAll) {
+                let params = self.passive(holder, Special::OnTimingGainAll);
+                if params.timing == self.timing {
+                    for t in self.fields[side] {
+                        self.buff(t, params.amount());
+                    }
+                }
             }
         }
     }

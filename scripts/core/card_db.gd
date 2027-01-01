@@ -22,20 +22,20 @@ const BASE_SKILLS := ["rage", "rally", "support", "inspire", "corrode", "annihil
 const SPECIAL_SKILLS := ["backlash", "sturdy", "assist", "immune_lethal", "on_trigger_boost", "awaken", "shelter", "bless",
 	"lethal", "on_trigger_gain", "on_resolve_bonus", "halve_pre_battle_damage", "halve_noncombat_damage", "on_trigger_damage",
 	"on_trigger_raise", "on_resolve_gain",
-	"on_enemy_resolve_gain_all", "extra_resolve", "extra_round", "double_skills", "equipment_times", "copy_skills", "grant",
-	"clear_skills", "raise_skills", "gain_skill_sum", "gain_all_if_outnumbered", "damage_half_strength", "execute", "wealth",
-	"grow_each_round"]
+	"on_enemy_resolve_gain_all", "on_timing_gain_all", "extra_resolve", "extra_round", "double_skills", "equipment_times",
+	"copy_skills", "grant", "clear_skills", "raise_skills", "gain_skill_sum", "damage_half_strength", "damage_targets", "execute",
+	"wealth", "grow_each_round"]
 ## 描述型特殊技能：一种效果一个 id 加参数，不起词条名，卡面写整句（翻译 key 是 effect.<id>，{参数名} 换成参数）。
 ## grow_each_round（成长装备）是战斗外的效果：每回合开始时 RunState 给场上带着它的角色加战斗力（GROW），BattleSim 认得、不做事
 const DESCRIPTIVE_SPECIALS := ["on_trigger_boost", "on_trigger_gain", "on_resolve_bonus", "halve_pre_battle_damage",
 	"halve_noncombat_damage", "on_trigger_damage",
-	"on_trigger_raise", "on_resolve_gain", "on_enemy_resolve_gain_all", "extra_resolve", "extra_round", "double_skills",
-	"equipment_times", "copy_skills", "grant", "clear_skills", "raise_skills", "gain_skill_sum", "gain_all_if_outnumbered",
-	"damage_half_strength", "execute", "grow_each_round"]
+	"on_trigger_raise", "on_resolve_gain", "on_enemy_resolve_gain_all", "on_timing_gain_all", "extra_resolve", "extra_round",
+	"double_skills", "equipment_times", "copy_skills", "grant", "clear_skills", "raise_skills", "gain_skill_sum",
+	"damage_half_strength", "damage_targets", "execute", "grow_each_round"]
 ## 写成参数字典的特殊技能和它们的参数；不在这里的写数值（如庇护的层数）或 null（如致命、千机之匣）。
 ## timings：带时机的特殊技能在哪些时机生效（属于特殊技能本身，和卡牌的时机无关）；
 ## skill：基础技能（"any" 是任意 / 所有基础技能；获得的可以是词条）；amount：数值（获得没有数值的词条时是 null）；
-## scope：被动的范围（SCOPES）；timing：作用于哪个时机（多一轮）；target：对象（TARGETS）
+## scope：被动的范围（SCOPES）；timing：作用于哪个时机（多一轮、触发〈时机〉时）；target：对象（TARGETS）
 const SPECIAL_PARAMS := {
 	"awaken": ["timings"],
 	"bless": ["timings", "amount"],
@@ -46,6 +46,7 @@ const SPECIAL_PARAMS := {
 	"on_resolve_gain": ["skill", "amount"],
 	"on_resolve_bonus": ["skill", "amount"],
 	"on_enemy_resolve_gain_all": ["skill", "amount"],
+	"on_timing_gain_all": ["timing", "amount"],
 	"extra_resolve": ["scope", "skill"],
 	"extra_round": ["scope", "timing"],
 	"equipment_times": ["amount"],
@@ -54,8 +55,8 @@ const SPECIAL_PARAMS := {
 	"clear_skills": ["timings", "target"],
 	"raise_skills": ["timings", "skill", "amount"],
 	"gain_skill_sum": ["timings"],
-	"gain_all_if_outnumbered": ["timings", "amount"],
 	"damage_half_strength": ["timings"],
+	"damage_targets": ["timings", "target", "amount"],
 	"execute": ["timings"],
 	"wealth": ["timings", "amount"],
 	"grow_each_round": ["amount"],
@@ -65,10 +66,14 @@ const GROW := "grow_each_round"
 ## 按次数算的效果（多结算一次、多触发一轮、额外获得一份）的参数可以多写一个 times：正整数，不写等于 1（觉醒后是 2）
 const COUNTED_SPECIALS := ["extra_resolve", "extra_round", "copy_skills"]
 ## 被动的范围：自身、己方全体、开战时位于己方第 1 位的角色、自身和开战时位于己方第 2 位的角色、
-## 自身和队列里的前一位（翻译 key 是 scope.<id>）
+## 自身和队列里的前 N 位（翻译 key 是 scope.<id>）
 const SCOPES := ["self", "allies", "first", "self_and_second", "self_and_front"]
-## 对象：自身、下一位、下两位、己方全体、对方全体、对方前两位、下三位、对方前三位（翻译 key 是 target.<id>）
-const TARGETS := ["self", "next", "next_two", "allies", "enemies", "enemy_first_two", "next_three", "enemy_first_three"]
+## 对象：自身、下 N 位、己方全体、对方全体、对方前 N 位（翻译 key 是 target.<id>）
+const TARGETS := ["self", "next", "allies", "enemies", "enemy_first"]
+## 带位数的范围和对象（前 N 位、下 N 位、对方前 N 位）：参数可以多写一个 count，正整数，不写等于 1；
+## 卡面上的 {count} 是翻译表的 count.<位数>，最多 MAX_COUNT 位
+const COUNTED_RANGES := ["self_and_front", "next", "enemy_first"]
+const MAX_COUNT := 4
 ## "任意 / 所有基础技能"（翻译 key 是 keyword.any）
 const ANY := "any"
 ## 带数值的词条（庇护的层数等），数值是正整数；其余词条（如致命）不带数值，写 null
@@ -352,10 +357,14 @@ static func _valid_timings(value) -> bool:
 ## 按次数算的效果（COUNTED_SPECIALS）可以多写一个 times
 static func _check_params(params, keys: Array, effect: String) -> String:
 	var times: bool = effect in COUNTED_SPECIALS and params is Dictionary and params.has("times")
-	if not params is Dictionary or params.keys().size() != keys.size() + int(times) or not keys.all(func(k): return params.has(k)):
+	var count: bool = params is Dictionary and params.has("count") \
+		and (params.get("scope") in COUNTED_RANGES or params.get("target") in COUNTED_RANGES)
+	if not params is Dictionary or params.keys().size() != keys.size() + int(times) + int(count) or not keys.all(func(k): return params.has(k)):
 		return "应为 %s" % [keys]
 	if times and not _positive(params.times):
 		return " times 不对：%s" % params.times
+	if count and not (_positive(params.count) and params.count <= MAX_COUNT):
+		return " count 不对：%s" % params.count
 	for key in keys:
 		var ok: bool
 		match key:
