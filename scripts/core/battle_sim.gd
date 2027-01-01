@@ -46,7 +46,7 @@ extends RefCounted
 ##       跟在触发它的那一步（special）或那一拍（beat；没有效果、没记下的拍也一样跟在那个位置）后面，buff 带 holder 和 trigger
 
 ## 事件日志的版本，规则或事件格式变化时加一，供以后的重播判断版本是否一致
-const VERSION := 17
+const VERSION := 18
 ## 平局：连续多少次交战无人阵亡
 const NO_DEATH_ENGAGES := 20
 ## 一个时点里特殊技能的步骤（battle-rules.md 4.1）：记 → 增 → 删 → 改 → 加 → 减 → 醒 → 财，之后才是基础技能。
@@ -264,7 +264,7 @@ func engage_step() -> void:
 		events.append({"type": "backlash", "effects": backlash})
 
 
-## 协战：对撞之后，双方第 2 位起从前往后，同一位置上双方同时；对方交战位受到等于持有者战斗力的伤害
+## 协战：对撞之后，双方第 2 位起从前往后，同一位置上双方同时；对方交战位受到持有者战斗力一半（四舍五入）的伤害
 ## （持有者战斗力 ≤0 也照常，伤害不大于 0 就是 0）。持有者在交战位时不生效
 func assist(fronts: Array) -> void:
 	for k in range(1, maxi(fields[1].size(), fields[2].size())):
@@ -272,7 +272,7 @@ func assist(fronts: Array) -> void:
 		for side in [1, 2]:
 			var line: Array = fields[side]
 			if k < line.size() and line[k].special_skills.has("assist"):
-				effects.append(damage(fronts[2 - side], line[k].rule_strength_nonneg(), "assist", line[k]))
+				effects.append(damage(fronts[2 - side], roundi(line[k].rule_strength_nonneg() / 2.0), "assist", line[k]))
 		if not effects.is_empty():
 			events.append({"type": "assist", "effects": effects})
 
