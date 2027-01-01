@@ -75,6 +75,18 @@ func has_time() -> bool:
 	return not cut
 
 
+## 这回合打谁（镜像也算他），一直摆在屏幕上，不花时间；没有是 -1
+func glance_foe() -> int:
+	var run: VersusRun = _run.get_ref()
+	var pairing: Dictionary = run.history[-1]
+	for pair in pairing.pairs + ([pairing.mirror] if pairing.mirror else []):
+		if _seat == pair[0]:
+			return pair[1]
+		if _seat == pair[1] and pair in pairing.pairs:
+			return pair[0]
+	return -1
+
+
 ## 看一个别人：{life, level, gold, hand, streak, talents, lineup}，记一次的时间
 func look(seat: int) -> Dictionary:
 	assert(seat != _seat)

@@ -1,4 +1,6 @@
-"""纸面估算：只看一套阵容自己的卡面，估它值多少"战斗力"。人机用的是 scripts/core/bot_sense.gd，两边逐项对应（测试核对）。
+"""纸面估算：只看一套阵容自己的卡面，估它值多少"战斗力"。
+
+人机用的是 scripts/core/bot_sense.gd，两边逐项对应（测试核对）。
 
 这里用来校准分量：features 是各项的量，worth 把它们合起来；拿离线模拟的强度分当答案，强度分 ≈ 6.4·log(worth) − 41。
 """
@@ -21,9 +23,9 @@ FIGHTS = 1.5
 
 # 各项的分量，同 BotSense 的 W_*；涨出来的（GROWN）越多越不值钱，见 BotSense.GROWTH
 WEIGHTS = {
-    "strength": 1.0, "rage": 3.5, "rally": 2.35, "support": 2.9, "inspire": 2.7, "corrode": 2.6, "shelter": 1.85, "sturdy": 2.3,
-    "lethal": 2.05, "assist": 0.58, "backlash": 0.1, "enemy_backlash": 1.2, "clear": 0.54, "copy": 1.05, "half": 1.2, "area": 2.0,
-    "execute": 1.05, "halve": 0.7, "mirror": 3.7, "immune": 1.9,
+    "strength": 1.0, "rage": 3.5, "rally": 2.35, "support": 2.9, "inspire": 2.7, "corrode": 2.6, "shelter": 1.85,
+    "sturdy": 2.3, "lethal": 2.05, "assist": 0.58, "backlash": 0.1, "enemy_backlash": 1.2, "clear": 0.54, "copy": 1.05, "half": 1.2,
+    "area": 2.0, "execute": 1.05, "halve": 0.7, "mirror": 3.7, "immune": 1.9,
 }  # fmt: skip
 GROWN = ("rage", "rally", "support", "inspire")
 GROWTH = 2.6
@@ -32,7 +34,9 @@ NAMES = list(WEIGHTS)
 
 @cache
 def card(card_id: str) -> dict:
-    return {c["id"]: c for f in ("cards", "awakened") for c in json.loads((REPO / "data" / f"{f}.json").read_text())}[card_id]
+    return {c["id"]: c for f in ("cards", "awakened") for c in json.loads((REPO / "data" / f"{f}.json").read_text())}[
+        card_id
+    ]
 
 
 @cache
@@ -148,7 +152,9 @@ def features(lineup: list[list[str]]) -> np.ndarray:  # noqa: PLR0912, PLR0915
                         base[i][SKILLS.index(p["skill"])] += p["amount"] * times * units[i]["double"]
                 elif p["target"] == "next":
                     out["lethal"] += typical * sum(
-                        REACH[i] for i in range(j + 1, min(n, j + 1 + p.get("count", 1))) if "lethal" not in units[i]["special"]
+                        REACH[i]
+                        for i in range(j + 1, min(n, j + 1 + p.get("count", 1)))
+                        if "lethal" not in units[i]["special"]
                     )
                 elif p["target"] == "enemies":
                     out["enemy_backlash"] += p["amount"] * times * left

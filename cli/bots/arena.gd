@@ -45,8 +45,8 @@ func _initialize() -> void:
 
 
 ## 一种人机：base 是冻结的 RunBot，手速照游戏里现在的（versus.json 的 pace，没做完的最后一次做完）；
-## new 是新策略（VersusBot），new:save=10/burst=8 换几个参数（VersusBot.DEFAULTS）；sense、spend 只换一半（half_bot.gd）；
-## v2 这样的是冻结的旧版（tools/bots/freeze.sh）；
+## new 是新策略（VersusBot），new:save=10/burst=8 换几个参数（VersusBot.DEFAULTS，另有手速 slow）；sense、spend 只换一半（half_bot.gd）；
+## v2 这样的是冻结的旧版（tools/bots/freeze.sh）；mind 是新策略、每个座位由种子抽一组性格；
 ## human 是同样的打法、真人的手速（BotClock），human:2 是再慢一倍。没有这个名字是 false，base 是 null（VersusRun 用 RunBot）
 static func _make(name: String, run: VersusRun, seat: int) -> Variant:
 	var parts := name.split(":")
@@ -60,10 +60,12 @@ static func _make(name: String, run: VersusRun, seat: int) -> Variant:
 			for part in parts.slice(1):
 				for pair in part.split("/"):
 					var bits := pair.split("=")
-					if bits.size() != 2 or not VersusBot.DEFAULTS.has(bits[0]):
+					if bits.size() != 2 or not (VersusBot.DEFAULTS.has(bits[0]) or bits[0] == "slow"):
 						return false
 					changes[bits[0]] = str_to_var(bits[1])
-			return VersusBot.new(run, seat, changes)
+			return VersusBot.new(run, seat, changes, changes.get("slow", 1.0))
+		"mind":  # 每个座位由种子抽一组性格
+			return VersusBot.new(run, seat, VersusBot.draw_traits(run.config.rng_seed, seat))
 		"sense":  # 只有选牌、装备、站位是新的，花钱照 RunBot 的规矩
 			return HalfBot.Sense.new(run, seat)
 		"spend":  # 只有花钱是新的，选牌、装备、站位照 RunBot
@@ -200,6 +202,7 @@ func _game(seed_value: int, swap: int, order: Array) -> Array:
 ## earned 到现在总共拿到多少；ops {操作: 次数}（到点替他选的不算，次数在 auto）、looks 看了几个人；
 ## work 这些按 BotClock 的账真人要几秒、budget 能用几秒（到冻结为止）、done 第几秒点的准备（没点是 -1）、cut 时间不够没做完；
 ## lineup [[角色, 装备]…]、value 值多少金币、rate 强度分（没量的是 null）、result、loss；
+## route 走的是哪一路（BotSense.Taste）、likes 偏爱哪一路（-1 没有）；
 ## 沉默的毛病：empty 有空卡位而手牌里有角色、bare 有没带装备的角色而手牌里有装备（各几个）、bench 手牌里几张卡
 func _turn_row(run: VersusRun, seat: VersusRun.Seat, order: Array, note: Dictionary, bot: Variant) -> Dictionary:
 	var fight := run.fight_of(seat.index)
@@ -224,6 +227,7 @@ func _turn_row(run: VersusRun, seat: VersusRun.Seat, order: Array, note: Diction
 		"ops": note.ops, "auto": note.auto, "looks": looks, "work": snappedf(work, 0.1), "budget": budget, "done": snappedf(note.ready, 0.1),
 		"cut": clock != null and clock.cut,
 		"lineup": seat.lineup.map(func(u): return [u[0], u[1]]), "value": VersusRun.lineup_value(seat.lineup), "rate": snappedf(_stick.rate(seat.lineup), 0.01) if _rates and run.config.rng_seed % RATE_EVERY == 0 else null,
+		"route": BotSense.route(seat.lineup.map(func(u): return BotSense.unit(u[0], u[1]))), "likes": bot.traits.likes if bot is VersusBot else -1,
 		"result": fight.result if side == 0 else {"win": "loss", "loss": "win", "draw": "draw"}[fight.result], "loss": fight.losses[side],
 		"empty": mini(state.slots() - units.size(), hand.size() - gear), "bare": mini(units.filter(func(u): return u.equip.is_empty()).size(), gear),
 		"bench": hand.size()}

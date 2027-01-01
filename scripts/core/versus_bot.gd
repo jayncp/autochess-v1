@@ -20,7 +20,12 @@ const DEFAULTS := {
 	"price": 0.008,  # 占着 1 金币要换来阵容强多少（相对的）
 	"bench": 8,  # 手牌里最多留几张凑合成的
 	"picky": 3,  # 选天赋时最多弃几条看盖着的；-1 是不挑，选第一个
+	"whim": 0.0,  # 选天赋的偏好：每一类随机加减这么多
 	"overbid": 3.0,  # 拍卖出到卡价以上：阵容每强一成，多出几金币
+	"likes": -1,  # 偏爱哪一路（BotSense.Taste），-1 是没有
+	"fond": 1.4,  # 偏爱的乘多少
+	"looks": 0,  # 看不看这回合的对手（0、1）
+	"nerve": 20,  # 看到对手比自己强时，少留多少金币
 	"pair": 0.1,  # 凑到两张时，合成之后的好处先算几成
 }
 ## 第几回合起想升到 2、3…7 级（第一个不用）
@@ -31,8 +36,9 @@ const TALENT_WORTH := {
 	"equipment": [0.1, 0.3, 0.25], "shop": [0.15, 0.15, 0.1], "interest": [-0.2, 0.0, 0.1], "income": [-0.05, -0.1, -0.1],
 	"power": [-0.3, -0.3, -0.2], "awaken": [-0.55, -0.45, -0.2], "race": [-0.75, -0.6, -0.1], "item": [-1.0, -0.35, -0.15],
 }
-## 剩下的时间不够这么多秒就不逛商店了，留给调站位
+## 剩下的时间不够这么多秒就不逛商店了，留给调站位；手慢的要得多，但最多占这一回合的几成
 const TIDY_TIME := 10.0
+const TIDY_SHARE := 0.3
 ## 换装备、调站位要强这么多才动手（相对的）：一步、几步的
 const WORTH_MOVE := 0.01
 const WORTH_TRADE := 0.025
@@ -44,12 +50,40 @@ var _queue := []
 ## 逛完了
 var _shopped := false
 var _discarded := 0
+## 这一回合开始时能用几秒
+var _span := 0.0
+## 种子和座位：一局不变的随机偏好用
+var _who := 0
+var _taste := BotSense.PLAIN
+## 看到的对手比自己强多少（相对的），没看是 0
+var _behind := 0.0
 
 
 func _init(run: VersusRun, seat: int, changes := {}, slow := 1.0) -> void:
 	super(run.seats[seat].state)
 	traits = DEFAULTS.merged(changes, true)
 	clock = BotClock.new(run, seat, slow)
+	_who = hash([run.config.rng_seed, seat])
+	if traits.likes >= 0:
+		_taste = BotSense.PLAIN.duplicate()
+		_taste[traits.likes] = traits.fond
+
+
+## 抽一组性格：由对局的种子和座位定，一局不变
+static func draw_traits(seed_value: int, seat: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_value, "traits", seat])
+	var likes := rng.randi_range(-1, BotSense.PLAIN.size() - 1)
+	return {
+		"likes": likes,
+		"fond": rng.randf_range(1.1, 1.25) if likes == BotSense.Taste.GUARD else rng.randf_range(1.3, 1.7),
+		"save": [20, 30, 30, 40][rng.randi_range(0, 3)],
+		"tempo": [0, 0, 0, 1][rng.randi_range(0, 3)],
+		"rolls": rng.randi_range(1, 2),
+		"panic": rng.randf_range(1.5, 3.5),
+		"picky": rng.randi_range(1, 3),
+		"whim": 0.3,
+	}
 
 
 func begin(field := false) -> void:
@@ -57,6 +91,7 @@ func begin(field := false) -> void:
 	_queue = []
 	_shopped = false
 	_discarded = 0
+	_span = clock.left()
 	clock.charge("start")
 	if state.talent_offer():
 		clock.charge("read_talents")
@@ -83,8 +118,10 @@ func _act() -> bool:
 			return true
 	if _strip() or _field():
 		return true
+	if traits.looks > 0 and clock.looked.is_empty() and clock.glance_foe() >= 0:
+		return _look_at(clock.glance_foe())
 	if not _shopped:
-		if clock.left() > TIDY_TIME * clock.slow and (_buy() or _level() or _refresh()):
+		if clock.left() > minf(TIDY_TIME * clock.slow, _span * TIDY_SHARE) and (_buy() or _level() or _refresh()):
 			return true
 		_shopped = true
 	return _arrange() or _clear_hand()
@@ -108,15 +145,20 @@ func _look(item: Dictionary, equip: Dictionary, team := []) -> Dictionary:
 	return BotSense.unit(item.card, equip.get("card", ""), item.tags + team, equip.get("tags", []))
 
 
-static func _worth(units: Array) -> float:
-	return BotSense.worth(units.map(func(u): return u.unit))
+func _worth(units: Array) -> float:
+	return _value(units.map(func(u): return u.unit))
+
+
+## 按自己的口味估
+func _value(units: Array) -> float:
+	return BotSense.worth(units, _taste)
 
 
 ## 把第 k 个换成 unit 之后值多少
-static func _worth_with(units: Array, k: int, unit: Dictionary) -> float:
+func _worth_with(units: Array, k: int, unit: Dictionary) -> float:
 	var list := units.map(func(u): return u.unit)
 	list[k] = unit
-	return BotSense.worth(list)
+	return _value(list)
 
 
 ## 一张角色（一项）上场最多让阵容值多少：{value, at: 放到哪一格, drop: 换下来的角色的 id（空位是 ""）}。换下来的人的装备留给它
@@ -130,7 +172,7 @@ func _best_place(units: Array, item: Dictionary) -> Dictionary:
 		for k in [0, list.size() / 2, list.size()]:  # 站位以后还会调，按放得好的算
 			var trial := list.duplicate()
 			trial.insert(k, bare)
-			best = maxf(best, BotSense.worth(trial))
+			best = maxf(best, _value(trial))
 		return {"value": best, "at": empty, "drop": ""}
 	var found := {"value": 0.0, "at": -1, "drop": ""}
 	for k in units.size():
@@ -188,7 +230,7 @@ func _merged(units: Array, id: String) -> float:
 			list.append(BotSense.unit(awake, RunState.equip_id(u.item), u.item.tags + u.team, u.item.equip.get("tags", [])))
 		elif not u in held:
 			list.append(u.unit)
-	return BotSense.worth(list)
+	return _value(list)
 
 
 ## 普通的（没觉醒的）有几张
@@ -248,6 +290,18 @@ func _field() -> bool:
 	return best and _do("上场 %s" % CardDB.card_name(state.hand[best.hand].card), _op("drop", [[RunState.HAND, best.hand], [RunState.LINEUP, best.at]]))
 
 
+# ---- 看别人 ----
+
+## 看一眼这回合的对手（花时间），拿同样的眼光比一比谁强
+func _look_at(seat: int) -> bool:
+	var foe: Array = clock.look(seat).lineup
+	var theirs := BotSense.worth(foe.map(func(u): return BotSense.unit(u[0], u[1], u[2], u[3])))
+	_behind = theirs / _worth(_units()) - 1
+	if on_step.is_valid():
+		on_step.call("看对手，比自己强 %d%%" % roundi(_behind * 100), RunState.Outcome.new(""))
+	return true
+
+
 # ---- 花钱 ----
 
 ## 商店里最划算的一张
@@ -271,7 +325,7 @@ func floor_gold() -> int:
 	var loss := state.turn + 6.0  # 输一场大约扣多少
 	if state.turn >= traits.burst or state.life <= loss * traits.panic:
 		return 0
-	return traits.save
+	return maxi(traits.save - (traits.nerve if _behind > 0 else 0), 0)
 
 
 func _level() -> bool:
@@ -302,7 +356,7 @@ func _arrange() -> bool:
 			var trial := list.duplicate()
 			trial[i] = list[j]
 			trial[j] = list[i]
-			var value := BotSense.worth(trial)
+			var value := _value(trial)
 			if value > best:
 				best = value
 				pick = ["swap", i, j]
@@ -313,7 +367,7 @@ func _arrange() -> bool:
 			trial = list.duplicate()
 			trial[i] = _look(a, b.equip, units[i].team)
 			trial[j] = _look(b, a.equip, units[j].team)
-			value = BotSense.worth(trial)
+			value = _value(trial)
 			if value - now * WORTH_TRADE > best - now * WORTH_MOVE:
 				best = value
 				pick = ["trade", i, j]
@@ -370,7 +424,9 @@ func _pick_talent() -> bool:
 
 
 func _talent_worth(offer: Dictionary, p: int) -> float:
-	return TALENT_WORTH.get(TalentDB.talent(offer.slots[p][0]).category, [0.0, 0.0, 0.0])[clampi(offer.stage, 1, 3) - 1]
+	var category: String = TalentDB.talent(offer.slots[p][0]).category
+	var whim: float = (hash([_who, category]) % 1000 / 500.0 - 1) * traits.whim
+	return TALENT_WORTH.get(category, [0.0, 0.0, 0.0])[clampi(offer.stage, 1, 3) - 1] + whim
 
 
 ## 待选的牌：选让阵容最强的

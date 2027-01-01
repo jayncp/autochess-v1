@@ -91,10 +91,39 @@ def league(rows: list[Row]) -> None:
         gold = "/".join(f"{mean([r['gold'] for r in v]):.0f}" for v in at.values())
         level = "/".join(f"{mean([r['level'] for r in v]):.1f}" for v in at.values())
         steps = [sum(r["ops"].values()) for r in turns[bot]]
+        cut = mean([r["cut"] for r in turns[bot]])
         print(
             f"{mean(ranks):.2f} ±{np.std(ranks) / len(ranks) ** 0.5:.2f}   {mean([r <= 4 for r in ranks]):>4.0%}"
             f"  {mean([r == 1 for r in ranks]):>4.0%}  {len(ranks):>5}   {gold:>9}   {level:>12}"
-            f"   {np.median(steps):.0f}/{np.percentile(steps, 90):.0f}   {mean([r['cut'] for r in turns[bot]]):.1%}   {bot}"
+            f"   {np.median(steps):.0f}/{np.percentile(steps, 90):.0f}   {cut:.1%}   {bot}"
+        )
+
+
+ROUTES = ["狂暴", "集结", "振奋支援", "腐蚀", "防守", "协战致命"]
+
+
+def routes(turns: list[Row]) -> None:
+    """走哪一路：各路占多少、同桌几路、偏爱的和走的对不对得上。"""
+    for title, span in (("中期", MID), ("后期", LATE)):
+        part = [r for r in turns if r["turn"] in span and r.get("route", -1) >= 0]
+        if not part:
+            continue
+        seen = Counter(r["route"] for r in part)
+        tables = defaultdict(list)
+        for r in part:
+            tables[r["seed"], r["swap"], r["turn"]].append(r["route"])
+        fans = [r for r in part if r["likes"] >= 0]
+        luck = mean([seen[r["likes"]] / len(part) for r in fans])
+        print(
+            f"  {title}走哪一路："
+            + "，".join(f"{ROUTES[k]} {n / len(part):.0%}" for k, n in seen.most_common())
+            + "；同桌 "
+            f"{mean([len(g) for g in tables.values()]):.1f} 套有 {mean([len(set(g)) for g in tables.values()]):.1f} 路"
+            + (
+                f"；有偏爱的走成了 {mean([r['route'] == r['likes'] for r in fans]):.0%}（碰巧是 {luck:.0%}）"
+                if fans
+                else ""
+            )
         )
 
 
@@ -137,6 +166,7 @@ def summary(label: str, turns: list[Row], ends: list[Row]) -> None:
             f"常用角色约 {np.exp(-(share * np.log(share)).sum()):.0f} 种；"
             "最多：" + "、".join(f"{name(u)} {n / len(part):.0%}" for u, n in seen.most_common(6))
         )
+    routes(turns)
     last = {(r["seed"], r["swap"], r["seat"]): r for r in turns}
     print(
         "  沉默的毛病（每回合平均几张）："
