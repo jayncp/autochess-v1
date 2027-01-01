@@ -10,6 +10,7 @@ extends SceneTree
 
 const Versus := preload("res://cli/versus_common.gd")
 const PacedBot := preload("res://cli/bots/paced_bot.gd")
+const HalfBot := preload("res://cli/bots/half_bot.gd")
 const Yardstick := preload("res://cli/bots/yardstick.gd")
 const DIR := "res://tools/bots/runs"
 ## 每几个种子量一个的强度分（量一局要两秒，比打一局还久；曲线看的是平均，够用）
@@ -46,6 +47,12 @@ static func _make(name: String, run: VersusRun, seat: int) -> Variant:
 			return null
 		"human":
 			return PacedBot.new(run, seat, float(parts[1]) if parts.size() > 1 else 1.0)
+		"new":
+			return VersusBot.new(run, seat)
+		"sense":  # 只有选牌、装备、站位是新的，花钱照 RunBot 的规矩
+			return HalfBot.Sense.new(run, seat)
+		"spend":  # 只有花钱是新的，选牌、装备、站位照 RunBot
+			return HalfBot.Spend.new(run, seat)
 	return false
 
 
