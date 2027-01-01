@@ -6,9 +6,9 @@ const Versus := preload("res://cli/versus_common.gd")
 
 ## 几套阵容值多少，和 tools/tests/test_bots.py 的是同一份数（改了估算两边一起改）
 const KNOWN := [
-	[[["tiger", ""], ["soldier", "war_horn"], ["angel", "halo"]], 31.4723],
-	[[["chanter", "golden_serpent_head"], ["yum_kaax", "tiger_tally"], ["phantom_blade", "holy_sword"], ["knight_king", "general_token"]], 604.8623],
-	[[["dryad_awakened", "clockwork_box"], ["spider_lily", "moon_dial"], ["archdruid", "sludge_bolt"], ["shaman", "golden_bell"], ["dream_mushroom", ""]], 493.9376],
+	[[["tiger", ""], ["soldier", "war_horn"], ["angel", "halo"]], 18.8489],
+	[[["chanter", "golden_serpent_head"], ["yum_kaax", "tiger_tally"], ["phantom_blade", "holy_sword"], ["knight_king", "general_token"]], 388.9343],
+	[[["dryad_awakened", "clockwork_box"], ["spider_lily", "moon_dial"], ["archdruid", "sludge_bolt"], ["shaman", "golden_bell"], ["dream_mushroom", ""]], 259.9365],
 ]
 
 
@@ -17,7 +17,7 @@ func _init() -> void:
 
 
 func run() -> Array[String]:
-	for test in [_test_known, _test_reasons, _test_traits, _test_replace, _test_trade, _test_talent, _test_game]:
+	for test in [_test_known, _test_reasons, _test_traits, _test_replace, _test_trade, _test_third, _test_camp, _test_talent, _test_game]:
 		_groups += 1
 		test.call()
 	print("多人的人机：%d 组" % _groups)
@@ -96,6 +96,29 @@ func _test_trade() -> void:
 	for u in bot.state.lineup():
 		worn[u[0]] = u[1]
 	_same([worn.ninja, bot.state.hand], ["iron_sword", []], "剑给协战的，手牌里没剩")
+
+
+## 两张都在场上时刷到第三张：空出来的一格能补人、装备退得回来，所以合成是好事
+func _test_third() -> void:
+	var bot := _bot([], [["panda_hero", "wolf_fang_necklace"], ["scorpion", ""], ["panda_hero", "iron_sword"], ["mammoth", ""]])
+	var look := bot.appraise("panda_hero", 4)
+	_check(look.gain > 0, "第三张有好处：%.3f" % look.gain)
+	_same(look.at, -1, "先进手牌，自己合成")
+
+
+## 卡级：停在 5 级刷觉醒，凑够了、到了回合就不卡了
+func _test_camp() -> void:
+	var bot := _bot([], [["scorpion", ""]])
+	bot.traits.merge({"camp": 5, "camp_awake": 1, "camp_until": 11}, true)
+	bot.state.level = 5
+	bot.state.turn = 8
+	bot.state.gold = 200
+	_same([bot._camping(), bot._level()], [true, false], "卡着不升")
+	bot.state.lineup_slots[0].card = "scorpion_awakened"
+	_same(bot._camping(), false, "凑够了")
+	bot.state.lineup_slots[0].card = "scorpion"
+	bot.state.turn = 11
+	_same(bot._camping(), false, "到时候了")
 
 
 ## 天赋：弃掉别的看盖着的，选类别最好的

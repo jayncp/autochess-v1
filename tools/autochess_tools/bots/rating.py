@@ -54,7 +54,10 @@ def library() -> tuple[Ids, npt.NDArray[np.float64]]:
 
 @cache
 def ladder() -> Ids:
-    """每一格取 SAMPLE 套，按格子从低到高排。最上面接两格对手库没有的：7 人、价值 85 和 105 的均衡阵容（只在本机有的搜索结果）。"""
+    """每一格取 SAMPLE 套，按格子从低到高排。
+
+    最上面接两格对手库没有的：7 人、价值 85 和 105 的均衡阵容（只在本机有的搜索结果）。
+    """
     codes, ratings = library()
     bins = np.clip(((ratings - LOW) / WIDTH).astype(int), 0, BINS - 3)
     picks = []

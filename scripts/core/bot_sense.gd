@@ -47,14 +47,14 @@ const PLAIN := [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
 static var _known := {}
 
 
-## 一个角色带着一件装备的样子（CardDB.combine 合并之后的）：{power, when: [战前, 入场, 交战], base: 五种基础技能的数, special, double}
+## 一个角色带着一件装备的样子（CardDB.combine 合并之后的）：{card, equip, power, when: [战前, 入场, 交战], base: 五种基础技能的数, special, double}
 static func unit(card: String, equip := "", tags := [], equip_tags := []) -> Dictionary:
 	var plain := tags.is_empty() and equip_tags.is_empty()
 	var key := card + "+" + equip
 	if plain and _known.has(key):
 		return _known[key]
 	var c := CardDB.combine(card, equip, tags, equip_tags)
-	var out := {"power": float(c.strength), "when": CardDB.TIMINGS.map(func(t): return t in c.timings),
+	var out := {"card": card, "equip": equip, "power": float(c.strength), "when": CardDB.TIMINGS.map(func(t): return t in c.timings),
 		"base": SKILLS.map(func(s): return float(c.base_skills.get(s, 0))), "special": c.special_skills,
 		"double": 2.0 if c.special_skills.has("double_skills") else 1.0}
 	if plain:

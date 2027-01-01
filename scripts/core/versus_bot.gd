@@ -26,10 +26,10 @@ const DEFAULTS := {
 	"fond": 1.4,  # 偏爱的乘多少
 	"looks": 0,  # 看不看这回合的对手（0、1）
 	"nerve": 20,  # 看到对手比自己强时，少留多少金币
-	"reach": 0,  # 到这一级之后，为了升下一级先攒着（0 是不攒）
-	"burst_gold": 999,  # 攒到这么多金币就一口气刷下去，直到剩 burst_left
-	"burst_level": 5,  # 至少几级才这么刷
-	"burst_left": 10,
+	"camp": 0,  # 卡级：停在这一级刷觉醒，凑到 camp_awake 张、或者到了 camp_until 回合才接着升（0 是不卡）
+	"camp_awake": 3,
+	"camp_until": 11,
+	"camp_left": 10,  # 卡着刷的时候留多少金币
 	"hunt": 0,  # 凑觉醒：按还差的那张几次能刷到来算（打算刷这么多次），0 是不算、用 pair
 	"pair": 0.1,  # 凑到两张时，合成之后的好处先算几成
 }
@@ -41,6 +41,10 @@ const TALENT_WORTH := {
 	"equipment": [0.1, 0.3, 0.25], "shop": [0.15, 0.15, 0.1], "interest": [-0.2, 0.0, 0.1], "income": [-0.05, -0.1, -0.1],
 	"power": [-0.3, -0.3, -0.2], "awaken": [-0.55, -0.45, -0.2], "race": [-0.75, -0.6, -0.1], "item": [-1.0, -0.35, -0.15],
 }
+## 合成空出来的一格，再补一个人大约有原来那张的几成
+const FILL := 0.9
+## 几成人机喜欢卡在 5 级刷觉醒
+const CAMPERS := 0.25
 ## 剩下的时间不够这么多秒就不逛商店了，留给调站位；手慢的要得多，但最多占这一回合的几成
 const TIDY_TIME := 10.0
 const TIDY_SHARE := 0.3
@@ -55,8 +59,6 @@ var _queue := []
 ## 逛完了
 var _shopped := false
 var _discarded := 0
-## 这一回合在一口气刷
-var _bursting := false
 ## 这一回合开始时能用几秒
 var _span := 0.0
 ## 种子和座位：一局不变的随机偏好用
@@ -81,7 +83,7 @@ static func draw_traits(seed_value: int, seat: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_value, "traits", seat])
 	var likes := rng.randi_range(-1, BotSense.PLAIN.size() - 1)
-	return {
+	var traits_ := {
 		"likes": likes,
 		"fond": rng.randf_range(1.1, 1.25) if likes == BotSense.Taste.GUARD else rng.randf_range(1.3, 1.7),
 		"save": [20, 30, 30, 40][rng.randi_range(0, 3)],
@@ -91,6 +93,9 @@ static func draw_traits(seed_value: int, seat: int) -> Dictionary:
 		"picky": rng.randi_range(1, 3),
 		"whim": 0.3,
 	}
+	if rng.randf() < CAMPERS:
+		traits_.merge({"camp": 5, "hunt": 15, "camp_awake": rng.randi_range(2, 3)})
+	return traits_
 
 
 func begin(field := false) -> void:
@@ -98,7 +103,6 @@ func begin(field := false) -> void:
 	_queue = []
 	_shopped = false
 	_discarded = 0
-	_bursting = false
 	_span = clock.left()
 	clock.charge("start")
 	if state.talent_offer():
@@ -251,7 +255,19 @@ func _merged(units: Array, id: String) -> float:
 			list.append(BotSense.unit(awake, RunState.equip_id(u.item), u.item.tags + u.team, u.item.equip.get("tags", [])))
 		elif not u in held:
 			list.append(u.unit)
-	return _value(list)
+	if held.size() < 2:
+		return _value(list)
+	# 两张都在场上：合成空出一格，另一张的装备退回来给补上的人。补手牌里最好的；没有就当补上差一点的（同样的再来一张，打个折）
+	var at := units.find(held[1])
+	var gear: Dictionary = held[1].item.equip
+	var fill := list.duplicate()
+	fill.insert(at, BotSense.unit(id, gear.get("card", ""), [], gear.get("tags", [])))
+	var best := lerpf(_value(list), _value(fill), FILL)
+	for item in _bench():
+		if item.card != id:
+			fill[at] = _look(item, item.equip if item.equip else gear)
+			best = maxf(best, _value(fill))
+	return best
 
 
 ## 普通的（没觉醒的）有几张
@@ -346,15 +362,20 @@ func floor_gold() -> int:
 	var loss := state.turn + 6.0  # 输一场大约扣多少
 	if state.turn >= traits.burst or state.life <= loss * traits.panic:
 		return 0
-	if _bursting or state.gold >= traits.burst_gold and state.level >= traits.burst_level:
-		_bursting = true
-		return traits.burst_left
-	if traits.reach and state.level >= traits.reach and state.level < LEVEL_TURNS.size():
-		return state.level_cost() + traits.keep
+	if _camping():
+		return traits.camp_left
 	return maxi(traits.save - (traits.nerve if _behind > 0 else 0), 0)
 
 
+## 正卡在这一级刷觉醒
+func _camping() -> bool:
+	return traits.camp > 0 and state.level == traits.camp and state.turn < traits.camp_until \
+		and state.lineup_slots.filter(func(item): return CardDB.is_awakened(item.get("card", ""))).size() < traits.camp_awake
+
+
 func _level() -> bool:
+	if _camping():
+		return false
 	if state.level >= LEVEL_TURNS.size() or state.turn < LEVEL_TURNS[state.level] + traits.tempo or state.can_buy_level() != "":
 		return false
 	return state.gold - state.level_cost() >= traits.keep and _do("升级", _op("buy_level"))

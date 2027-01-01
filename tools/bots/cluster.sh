@@ -5,6 +5,12 @@ set -euo pipefail
 host=jayncp_gpu_pro5000
 home=/data/jayncp/autochess-v1
 cd "$(dirname "$0")/../.."
+# 先在本机每个进程打一局：有报错就不上（报错刷屏会把集群上的进程都堵住）
+trial=$(timeout 200 "${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}" --headless --path . --script res://cli/bots/arena.gd -- trial "$2" 6 1 2>&1)
+if grep -q "SCRIPT ERROR\|没有这种\|出错" <<<"$trial"; then
+    grep -m3 -A4 "SCRIPT ERROR\|没有这种\|种子" <<<"$trial" >&2
+    exit 1
+fi
 rsync -a --delete --exclude .git --exclude .godot --exclude build --exclude engine/target --exclude tools/.venv --exclude tools/bots/runs \
     --exclude tools/balance/runs --exclude docs ./ "$host:$home/"
 # shellcheck disable=SC2029
