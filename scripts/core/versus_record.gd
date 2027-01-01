@@ -368,6 +368,7 @@ class Replay:
 		if int(first.turn) == 1:
 			var config := RunConfig.for_versus(str(header.seed).to_int(), header.seats.size())
 			_take(VersusRun.new(config, _no_seconds, first.start.people))
+			run.bots = first.start.get("bots", "")
 			run.begin()
 		else:
 			_take(VersusRun.from_dict(first.start, _no_seconds))

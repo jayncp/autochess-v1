@@ -209,6 +209,8 @@ ui.settings.version,版本 %s
 ui.settings.dev,开发
 ui.settings.dev_mode,开发模式
 ui.settings.dev_mode_hint,打开后冒险里有调试控制台，图鉴里能改钻石和皮肤，关卡和难度都能选
+ui.settings.new_bots,新的人机（试玩）
+ui.settings.new_bots_hint,多人里由这台设备开的新局，人机用新的打法；已经开始的、存着的局不变
 ui.save.restored,存档读取失败，已用备份恢复。
 ui.save.reset,存档读取失败，进度已重置。
 ui.save.newer,存档来自更新版本的游戏，这次的进度不会保存。

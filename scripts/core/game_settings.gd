@@ -41,6 +41,8 @@ static var collapsed_view := "full"
 static var volumes := DEFAULT_VOLUMES.duplicate()
 static var sound_on := {"music": true, "sfx": true}
 static var dev_mode := false
+## 试玩：多人里新开的一局，人机用新策略（VersusBot）；只问 new_bots_on
+static var new_bots := false
 static var hide_welcome := false
 static var notes_seen := ""
 static var player_id := ""
@@ -60,6 +62,11 @@ static func dev_available() -> bool:
 	return OS.has_feature("editor") or OS.has_feature("dev")
 
 
+## 新开的一局用不用新策略的人机：开发模式关着时不用
+static func new_bots_on() -> bool:
+	return dev_mode and new_bots
+
+
 static func load() -> void:
 	speed = 1.0
 	compact = false
@@ -68,6 +75,7 @@ static func load() -> void:
 	volumes = DEFAULT_VOLUMES.duplicate()
 	sound_on = {"music": true, "sfx": true}
 	dev_mode = false
+	new_bots = false
 	hide_welcome = false
 	notes_seen = ""
 	player_id = ""
@@ -105,6 +113,9 @@ static func load() -> void:
 	var saved_dev = file.get_value("dev", "dev_mode", dev_mode)
 	if saved_dev is bool:
 		dev_mode = saved_dev and dev_available()
+	var saved_bots = file.get_value("dev", "new_bots", new_bots)
+	if saved_bots is bool:
+		new_bots = saved_bots
 	var saved_welcome = file.get_value("welcome", "hide", hide_welcome)
 	if saved_welcome is bool:
 		hide_welcome = saved_welcome
@@ -152,6 +163,7 @@ static func save() -> void:
 		file.set_value("audio", which, volumes[which])
 		file.set_value("audio", which + "_on", sound_on[which])
 	file.set_value("dev", "dev_mode", dev_mode)
+	file.set_value("dev", "new_bots", new_bots)
 	file.set_value("welcome", "hide", hide_welcome)
 	file.set_value("update_notes", "seen", notes_seen)
 	file.set_value("player", "id", player_id)

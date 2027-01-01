@@ -105,6 +105,19 @@ func run_all(parts := PARTS) -> void:
 		GameSettings.load()
 		if not GameSettings.dev_mode:
 			failures.append("[smoke-settings] 打开开发模式应立刻保存")
+		# 新的人机（试玩）：开发模式开着才显示、才算，默认关
+		var bots: CheckButton = settings.find_child("NewBots", true, false)
+		if bots == null or not bots.is_visible_in_tree() or bots.button_pressed or GameSettings.new_bots_on():
+			failures.append("[smoke-settings] 开发模式开着应有新的人机的开关，默认关")
+		else:
+			bots.button_pressed = true
+			GameSettings.load()
+			if not GameSettings.new_bots_on():
+				failures.append("[smoke-settings] 打开新的人机应立刻保存")
+			settings.set_dev_mode(false)
+			if bots.is_visible_in_tree() or GameSettings.new_bots_on():
+				failures.append("[smoke-settings] 开发模式关着时新的人机不显示、不算")
+			bots.button_pressed = false
 		settings.set_dev_mode(false)
 		GameSettings.load()
 		if GameSettings.dev_mode or dev.button_pressed:

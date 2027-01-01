@@ -46,6 +46,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `audio` | `music`、`sfx` | `60.0`、`80.0` | 音乐、音效的音量，0–100（[ui.md](ui.md) 6.7、第 7 节）。旧的设置文件没有，用默认的 |
 | `audio` | `music_on`、`sfx_on` | `true` | 音乐、音效开着没有（静音时音量留着） |
 | `dev` | `dev_mode` | `false` | 开发模式（[ui.md](ui.md) 6.7）。设置页面里切，开着时才有调试的入口：冒险的调试控制台、图鉴里改钻石和皮肤，教学关、难度都能选。玩家版的包里没有这个开关、读的时候当作关 |
+| `dev` | `new_bots` | `false` | 试玩：多人里由这台设备新开的局，人机用新的打法（`VersusBot`）；开发模式开着才算（`GameSettings.new_bots_on`） |
 | `welcome` | `hide` | `false` | 首次打开的对话框选了"不再弹出"（[ui.md](ui.md) 6.1），启动时不再弹。旧的设置文件没有这一项，当作没选过 |
 | `update_notes` | `seen` | `""` | 看过的更新公告里最新的一版（`data/update_notes.json` 的版本号，不带 `-alpha`；[ui.md](ui.md) 6.11）。打开更新公告就记下；公告里有比它新的一版时主菜单的按钮带红点。旧的设置文件没有这一项（空的），当作没看过 |
 | `player` | `id` | 空 | 多人里这台设备的编号：第一次打开多人的入口时随机生成（32 位十六进制），不显示、不能改，只发给房主；掉线、重开之后靠它认回自己的座位 |
@@ -213,6 +214,7 @@ Godot 的 `ConfigFile`（文本）。缺的项用默认值，不认识的项和�
 | `state_version`、`battle_version` | 写的时候的 `RunState.VERSION`、`BattleSim.VERSION` |
 | `run.seed`、`run.turn` | 种子（字符串）、第几回合；人数是 `seats` 的个数。规则（`data/versus_economy.json`、`data/versus.json`、经济规则、天赋）读的时候现读 |
 | `run.talent_order` | 这一局抽到的几次天赋的品质 |
+| `run.bots` | 这一局的人机是哪一种：`""` 是 `RunBot`，`"new"` 是新的打法（试玩）；开局时定，重开、重演都照它。以前存的没有，算 `""` |
 | `run.pool` | 共用的牌库，只写这一份；读回来所有座位指着同一个 |
 | `run.people` | 每个座位是谁：`who` 真人的编号（人机是空的）、`name`、`avatar`（一张卡的 id）；人机代打的另有 `was`：原来的真人 `{who, name, avatar}`，他回来就还给他（以前的存档没有，当作一开始就是人机） |
 | `run.seats` | 每个座位：`alive` 活着没有，`life` 生命（出局的可以是负数），`life_since` 什么时候变成这个数的 `[回合, 战斗阶段的第几秒]`（玩家列表的排序、名次用），`streak` 连胜（正）、连败（负），`rank`、`out_turn` 名次和第几回合出局（还没定是 0），`results` 打过的每一回合 `{turn, foe（对手的座位）, mirror（打的是不是他的镜像）, result}`（以前的存档没有，当作空的），`earned` 这一局一共拿到的金币，卖牌、取回存进天赋的本金不算（以前的存档没有，从 0 起），`lineup` 最近一场的阵容，`state` 是 `RunStateCodec` 的那一份（字段同 `run.player`，没有 `pool`） |

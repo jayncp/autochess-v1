@@ -33,6 +33,8 @@ extends RefCounted
 ## - settle {seat, result, loss, life, streak, gold, events}：一个座位的结算（life 可以是负数，gold 是赢一场和连胜连败给的）
 ## - out {seat, rank}：出局；over：这一局结束
 
+## bots 的一种：新策略的人机
+const NEW_BOTS := "new"
 ## 阶段：START 还没开始（新的一局，或者读回来还没接着走）
 const START := "start"
 const AUCTION := "auction"
@@ -152,6 +154,9 @@ var on_point := Callable()
 ## 人机要有 entry、begin(true)、next()、pick_bid（同 RunBot）。另有 pause(间隔的随机数) 的自己管时间：它返回做完上一步（或者刚开始）到下一步
 ## 隔几秒，不用 pace 的；到最后几秒还没做完的就不做了，不替它一次做完
 var brain := Callable()
+## 这一局的人机是哪一种：""（RunBot），NEW_BOTS 是新策略（VersusBot，性格由种子和座位定）。开局前定，一局不变，跟着存档、对局记录走；
+## 中途换成人机的座位也是它。给了 brain 时听 brain 的
+var bots := ""
 ## 重演：人机的步子也由外面照记录给
 var by_hand := false
 ## 回合开始时要不要写存档文件（VersusSave）
@@ -625,7 +630,9 @@ func _start_bot(seat: Seat) -> void:
 
 func _new_bot(seat: Seat) -> RefCounted:
 	var bot: RefCounted = brain.call(self, seat.index) if brain.is_valid() else null
-	return bot if bot else RunBot.new(seat.state)
+	if bot:
+		return bot
+	return VersusBot.new(self, seat.index, VersusBot.draw_traits(config.rng_seed, seat.index)) if bots == NEW_BOTS else RunBot.new(seat.state)
 
 
 ## 备战的人机隔多久做下一步：自己管时间的问它，别的按 pace 的 span
@@ -833,6 +840,7 @@ func to_dict() -> Dictionary:
 	return {
 		"seed": str(config.rng_seed),
 		"turn": turn,
+		"bots": bots,
 		"talent_order": config.talent_order.duplicate(),
 		"pool": pool.to_dict(),
 		"people": _people(),
@@ -850,6 +858,7 @@ static func from_dict(data: Dictionary, battle_seconds: Callable) -> VersusRun:
 	var people: Array = data.people.map(func(p): return p.merged({"online": p.who == ""}))
 	var run := VersusRun.new(run_config, battle_seconds, people)
 	run.turn = int(data.turn)
+	run.bots = data.get("bots", "")  # 以前存的没有
 	run.pool = CardPool.from_dict(data.pool)
 	for i in run.seats.size():
 		var saved: Dictionary = JsonIO.ints(data.seats[i])

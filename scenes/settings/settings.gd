@@ -35,6 +35,8 @@ var _copy: UiButton
 var _clear: UiButton
 var _cleared_hint: Label
 var _dev: CheckButton
+## 开发模式开着才显示
+var _bots_row: Control
 var _compact: CheckButton
 var _split: CheckButton
 ## 装着这一列的滚动区域（放得下时不出滚动条）
@@ -132,6 +134,13 @@ func set_dev_mode(on: bool) -> void:
 	GameSettings.dev_mode = on
 	GameSettings.save()
 	_dev.set_pressed_no_signal(on)
+	_bots_row.visible = on
+
+
+## 多人里新开的局用新策略的人机（试玩）；已经开了的、存着的不变
+func set_new_bots(on: bool) -> void:
+	GameSettings.new_bots = on
+	GameSettings.save()
 
 
 func copy_path() -> void:
@@ -226,8 +235,10 @@ func _build() -> void:
 
 	# 开发模式：玩家版的包里没有这一组（GameSettings.dev_available）
 	_dev = _switch("DevMode", GameSettings.dev_mode, set_dev_mode)
+	_bots_row = _row("ui.settings.new_bots", _hint("ui.settings.new_bots_hint"), _switch("NewBots", GameSettings.new_bots, set_new_bots))
+	_bots_row.visible = GameSettings.dev_mode
 	if GameSettings.dev_available():
-		_group("ui.settings.dev", [_row("ui.settings.dev_mode", _hint("ui.settings.dev_mode_hint"), _dev)])
+		_group("ui.settings.dev", [_row("ui.settings.dev_mode", _hint("ui.settings.dev_mode_hint"), _dev), _bots_row])
 
 	# 最下面一行：游戏的版本号，前面一个卷轴，点了打开更新公告；没有底板，颜色同说明文字，悬停亮一点
 	_content.add_child(_gap(16))

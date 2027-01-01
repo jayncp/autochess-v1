@@ -446,6 +446,7 @@ func _do_start(_person: Person) -> String:
 	if stage == PREP:
 		_take_run(VersusRun.new(RunConfig.for_versus(seed_value, _seats.size()), _seconds, _seats))
 		run.persist = persist
+		run.bots = VersusRun.NEW_BOTS if GameSettings.new_bots_on() else ""
 		record = VersusRecord.begin(run, _owner, persist)
 	stage = GAME
 	for person in _people:

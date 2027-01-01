@@ -14,7 +14,7 @@ func run() -> Array[String]:
 	var old_dir := VersusRecord.dir
 	VersusSave.path = TestFiles.path("versus_record.json")
 	VersusRecord.dir = _dir
-	for test in [_test_plain, _test_people, _test_restart, _test_restart_unknown, _test_mismatch, _test_replayable, _test_abandon, _test_files, _test_format]:
+	for test in [_test_plain, _test_people, _test_restart, _test_restart_unknown, _test_new_bots, _test_mismatch, _test_replayable, _test_abandon, _test_files, _test_format]:
 		_groups += 1
 		_empty_dir()
 		test.call()
@@ -74,6 +74,56 @@ func _ops(record: Dictionary, op: String) -> Array:
 func _clean_text(path: String, label: String) -> void:
 	var text := RecordFiles.text(path)
 	_check(text != "" and not text.contains("device-secret") and not text.contains("letmein"), "%s的文件里不应有编号、密码" % label)
+
+
+## 新的人机：开局时定，房主重开、开关关掉之后，每个座位还是同一种、性格一样，和没重开的一局打得一样；记录能重演
+func _test_new_bots() -> void:
+	var was := [GameSettings.dev_mode, GameSettings.new_bots]
+	GameSettings.dev_mode = false
+	GameSettings.new_bots = true
+	_same(_written(1).host.run.bots, "", "开发模式关着：RunBot")
+	var ends := []
+	for restarts in [[], [3, 5]]:
+		_empty_dir()
+		GameSettings.dev_mode = true
+		var table := _written(1)
+		_same(table.host.run.bots, VersusRun.NEW_BOTS, "开着：新策略")
+		GameSettings.dev_mode = false  # 开了局再关，这一局不变
+		for turn in restarts:
+			_idle(table, turn)
+			table.pass_(6)  # 人机做到一半
+			var before := _bots(table.host.run)
+			_check(before.size() == 5 and before.all(func(b): return b[1]), "第 %d 回合都是新的：%s" % [turn, before])
+			table.host.run.persist = false  # 就像进程没了
+			table.host.record.persist = false
+			table = Table.new(true)
+			var owner := table.add(0)
+			table.ask(owner, "ready", [true])
+			table.ask(owner, "start")
+			_idle(table, turn)
+			_same(_bots(table.host.run), before, "第 %d 回合重开，每个座位的人机、性格一样" % turn)
+		_idle(table, 99)
+		var record := VersusRecord.read(table.host.record.path)
+		_replays(record, "新的人机%s" % ("，重开过" if restarts else ""))
+		_same(_ops(record, "resume").size(), restarts.size(), "重开了几次")
+		_check(record.rounds.all(func(r): return r.start.bots == VersusRun.NEW_BOTS), "每回合都记着是哪一种")
+		ends.append(record.header.seats.map(func(s): return [s.rank, s.life, s.out_turn, s.lineup]))
+	_same(ends[1], ends[0], "重开过的和没重开的结果一样")
+	GameSettings.dev_mode = was[0]
+	GameSettings.new_bots = was[1]
+
+
+## 真人什么都不做（出手的时刻就不会因为重开而变），走到第 turn 回合的备战或者打完
+func _idle(table: Table, turn: int) -> void:
+	while table.host.run.phase != VersusRun.OVER and (table.host.run.turn < turn or table.host.run.phase != VersusRun.BUILD):
+		table.tick(table.step())
+
+
+## 备战里每个人机座位是哪一种、什么性格
+func _bots(run: VersusRun) -> Array:
+	return run.alive().filter(func(s): return s.is_bot()).map(func(s):
+		var bot := run._new_bot(s)
+		return [s.index, bot is VersusBot, bot.traits if bot is VersusBot else {}])
 
 
 ## 正常的一局：两个真人、别的人机，打完写成正式文件；内容和这一局对得上；接着记和不记，这一局一样
