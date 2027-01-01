@@ -3,6 +3,7 @@ extends SceneTree
 ## tools/autochess_tools/bots/report.py 做（just bot-report）。分给几个进程同时跑（一半的核心），结果和一个进程跑的一样。
 ## 用法：just bot-arena <名字> <一桌> [局数，默认 64] [第一个种子，默认 1]
 ## 一桌写成"人机*几个,人机*几个"，如 base*8、base*4,human*4；人机见 _make。座位怎么分由种子定；
+## 写成"人机|人机|…"（不带个数，可以多于一桌）是混桌：每个种子从里面抽 8 个不同的坐一桌，只打一局，扫参数用。
 ## 正好两种、各一半时同一个种子打两局，第二局两种对调座位：牌库、天赋、配对的运气抵消，比的就是人机（成对比较）。
 ##
 ## 每行：t 是回合的（一个座位一个回合，开战那一刻），或者是 end 的（一个座位一局）。字段见 _turn_row、_end_row。
@@ -13,11 +14,15 @@ const PacedBot := preload("res://cli/bots/paced_bot.gd")
 const HalfBot := preload("res://cli/bots/half_bot.gd")
 const Yardstick := preload("res://cli/bots/yardstick.gd")
 const DIR := "res://tools/bots/runs"
+## 混桌一桌几个
+const SEATS := 8
 ## 每几个种子量一个的强度分（量一局要两秒，比打一局还久；曲线看的是平均，够用）
 const RATE_EVERY := 4
 
 var _stick := Yardstick.new()
 var _bad := []
+## 量不量强度分：混桌不量
+var _rates := true
 
 
 func _initialize() -> void:
@@ -31,6 +36,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	if args.size() == 5:  # 分出来的一段：输出、一桌、局数、第一个种子、标记
+		_rates = not "|" in args[1]
 		_play(args[0], table, int(args[2]), int(args[3]))
 		quit(1 if _bad else 0)
 		return
@@ -39,6 +45,7 @@ func _initialize() -> void:
 
 
 ## 一种人机：base 是冻结的 RunBot，手速照游戏里现在的（versus.json 的 pace，没做完的最后一次做完）；
+## new 是新策略（VersusBot），new:save=10/burst=8 换几个参数（VersusBot.DEFAULTS）；sense、spend 只换一半（half_bot.gd）；
 ## human 是同样的打法、真人的手速（BotClock），human:2 是再慢一倍。没有这个名字是 false，base 是 null（VersusRun 用 RunBot）
 static func _make(name: String, run: VersusRun, seat: int) -> Variant:
 	var parts := name.split(":")
@@ -48,7 +55,14 @@ static func _make(name: String, run: VersusRun, seat: int) -> Variant:
 		"human":
 			return PacedBot.new(run, seat, float(parts[1]) if parts.size() > 1 else 1.0)
 		"new":
-			return VersusBot.new(run, seat)
+			var changes := {}
+			for part in parts.slice(1):
+				for pair in part.split("/"):
+					var bits := pair.split("=")
+					if bits.size() != 2 or not VersusBot.DEFAULTS.has(bits[0]):
+						return false
+					changes[bits[0]] = str_to_var(bits[1])
+			return VersusBot.new(run, seat, changes)
 		"sense":  # 只有选牌、装备、站位是新的，花钱照 RunBot 的规矩
 			return HalfBot.Sense.new(run, seat)
 		"spend":  # 只有花钱是新的，选牌、装备、站位照 RunBot
@@ -58,6 +72,16 @@ static func _make(name: String, run: VersusRun, seat: int) -> Variant:
 
 func _table(text: String) -> Array:
 	var table := []
+	if "|" in text:
+		for name in text.split("|"):
+			if _make(name, VersusRun.new(RunConfig.for_versus(1, 8), Versus.fake_seconds), 0) is bool:
+				printerr("没有这种人机：%s" % name)
+				return []
+			table.append(name)
+		if table.size() < SEATS:
+			printerr("混桌至少要 %d 种" % SEATS)
+			return []
+		return table
 	for part in text.split(","):
 		var pair := part.split("*")
 		if pair.size() != 2 or _make(pair[0], VersusRun.new(RunConfig.for_versus(1, 8), Versus.fake_seconds), 0) is bool:
@@ -76,7 +100,8 @@ func _split(name: String, table: String, games: int, first: int) -> int:
 	var folder := ProjectSettings.globalize_path(DIR)
 	DirAccess.make_dir_recursive_absolute(folder)
 	var target := folder.path_join(name + ".jsonl")
-	var parts := clampi(OS.get_processor_count() / 2, 1, games)
+	var wanted := OS.get_environment("ARENA_PROCS")  # 集群上给
+	var parts := clampi(int(wanted) if wanted else OS.get_processor_count() / 2, 1, games)
 	var running := []
 	for k in parts:
 		var from := games * k / parts
@@ -110,6 +135,7 @@ func _play(path: String, table: Array, games: int, first: int) -> void:
 			var held: String = order[i]
 			order[i] = order[j]
 			order[j] = held
+		order.resize(mini(order.size(), SEATS))
 		var kinds := {}
 		for name in order:
 			kinds[name] = kinds.get(name, 0) + 1
@@ -195,13 +221,13 @@ func _turn_row(run: VersusRun, seat: VersusRun.Seat, order: Array, note: Diction
 		"gold": note.gold, "left": state.gold, "level": state.level, "life": seat.life, "streak": seat.streak, "earned": seat.earned,
 		"ops": note.ops, "auto": note.auto, "looks": looks, "work": snappedf(work, 0.1), "budget": budget, "done": snappedf(note.ready, 0.1),
 		"cut": clock != null and clock.cut,
-		"lineup": seat.lineup.map(func(u): return [u[0], u[1]]), "value": VersusRun.lineup_value(seat.lineup), "rate": snappedf(_stick.rate(seat.lineup), 0.01) if run.config.rng_seed % RATE_EVERY == 0 else null,
+		"lineup": seat.lineup.map(func(u): return [u[0], u[1]]), "value": VersusRun.lineup_value(seat.lineup), "rate": snappedf(_stick.rate(seat.lineup), 0.01) if _rates and run.config.rng_seed % RATE_EVERY == 0 else null,
 		"result": fight.result if side == 0 else {"win": "loss", "loss": "win", "draw": "draw"}[fight.result], "loss": fight.losses[side],
 		"empty": mini(state.slots() - units.size(), hand.size() - gear), "bare": mini(units.filter(func(u): return u.equip.is_empty()).size(), gear),
 		"bench": hand.size()}
 
 
-## 一个座位一局：rank、turn 出局的回合（赢的是最后一个回合）、talents 各条的类别
+## 一个座位一局：rank、turn 出局的回合（赢的是最后一个回合）、talents 自己选的几条的 id（离线看哪一类值钱；人机只许看类别）
 func _end_row(run: VersusRun, seat: VersusRun.Seat, order: Array) -> Dictionary:
 	return {"t": "end", "p": order[seat.index], "seat": seat.index, "rank": seat.rank, "turn": seat.out_turn if seat.out_turn else run.turn,
-		"earned": seat.earned, "life": seat.life, "talents": seat.state.talents.map(func(t): return TalentDB.talent(t.id).category)}
+		"earned": seat.earned, "life": seat.life, "talents": seat.state.talents.filter(RunState.picked_talent).map(func(t): return t.id)}

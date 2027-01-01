@@ -12,12 +12,24 @@ extends RunBot
 ## 性格和打法的参数（以后每个人机由种子抽一组）
 const DEFAULTS := {
 	"save": 30,  # 平时留多少金币吃利息
-	"burst": 14,  # 第几回合起不留了
-	"panic": 3.0,  # 照现在这样输，只剩这么几个回合的生命时也不留了
-	"levels": [0, 2, 4, 6, 8, 11, 14],  # 第几回合起想升到 2、3…7 级（第一个不用）
+	"burst": 99,  # 第几回合起不留了
+	"panic": 2.5,  # 照现在这样输，只剩这么几个回合的生命时也不留了
+	"tempo": 0,  # 升级比 LEVEL_TURNS 晚几个回合（负的是早）
+	"keep": 2,  # 升级花完至少留多少金币
+	"rolls": 1,  # 不管留不留钱，每回合至少刷几次（手里还有 REFRESH_GOLD 就刷）
 	"price": 0.008,  # 占着 1 金币要换来阵容强多少（相对的）
-	"bench": 4,  # 手牌里最多留几张凑合成的
-	"pair": 0.2,  # 凑到两张时，合成之后的好处先算几成
+	"bench": 8,  # 手牌里最多留几张凑合成的
+	"picky": 3,  # 选天赋时最多弃几条看盖着的；-1 是不挑，选第一个
+	"overbid": 3.0,  # 拍卖出到卡价以上：阵容每强一成，多出几金币
+	"pair": 0.1,  # 凑到两张时，合成之后的好处先算几成
+}
+## 第几回合起想升到 2、3…7 级（第一个不用）
+const LEVEL_TURNS := [0, 0, 2, 4, 6, 9, 12]
+## 天赋只看类别（数值还会调）：第 1、2、3 次选到这一类，平均让名次好多少（同样的打法随机选天赋的上万局里量的）
+const TALENT_WORTH := {
+	"resource": [0.7, 0.45, 0.15], "gamble": [0.6, 0.2, 0.05], "character": [0.4, 0.25, 0.0], "level": [0.3, 0.1, 0.4],
+	"equipment": [0.1, 0.3, 0.25], "shop": [0.15, 0.15, 0.1], "interest": [-0.2, 0.0, 0.1], "income": [-0.05, -0.1, -0.1],
+	"power": [-0.3, -0.3, -0.2], "awaken": [-0.55, -0.45, -0.2], "race": [-0.75, -0.6, -0.1], "item": [-1.0, -0.35, -0.15],
 }
 ## 剩下的时间不够这么多秒就不逛商店了，留给调站位
 const TIDY_TIME := 10.0
@@ -27,9 +39,11 @@ const WORTH_TRADE := 0.025
 
 var clock: BotClock
 var traits := {}
-var _queue: Array[Callable] = []
+## 接着要做的几步（一件事要几步的）：[说明, 操作, 参数]
+var _queue := []
 ## 逛完了
 var _shopped := false
+var _discarded := 0
 
 
 func _init(run: VersusRun, seat: int, changes := {}, slow := 1.0) -> void:
@@ -42,6 +56,7 @@ func begin(field := false) -> void:
 	super(field)
 	_queue = []
 	_shopped = false
+	_discarded = 0
 	clock.charge("start")
 	if state.talent_offer():
 		clock.charge("read_talents")
@@ -57,9 +72,12 @@ func next() -> bool:
 
 func _act() -> bool:
 	if _queue:
-		return _queue.pop_front().call()
+		var step: Array = _queue.pop_front()
+		return _do(step[0], _op(step[1], step[2]))
 	if state.waiting():
-		return _resolve_one() if state.talent_offer() or state.card_offer().is_empty() else _pick_card()
+		if state.talent_offer():
+			return _pick_talent() if traits.picky >= 0 else _resolve_one()
+		return _resolve_one() if state.card_offer().is_empty() else _pick_card()
 	for i in state.hand.size():
 		if _use_item(i):
 			return true
@@ -257,13 +275,17 @@ func floor_gold() -> int:
 
 
 func _level() -> bool:
-	if state.level >= traits.levels.size() or state.turn < traits.levels[state.level] or state.can_buy_level() != "":
+	if state.level >= LEVEL_TURNS.size() or state.turn < LEVEL_TURNS[state.level] + traits.tempo or state.can_buy_level() != "":
 		return false
-	return state.gold - state.level_cost() >= mini(floor_gold(), 10) and _do("升级", _op("buy_level"))
+	return state.gold - state.level_cost() >= traits.keep and _do("升级", _op("buy_level"))
 
 
 func _refresh() -> bool:
-	return state.can_refresh() == "" and state.gold - state.refresh_cost() >= floor_gold() and _do("刷新", _op("refresh"))
+	var least := REFRESH_GOLD if _rolls < traits.rolls else floor_gold() + state.refresh_cost()
+	if state.gold < least or state.can_refresh() != "":
+		return false
+	_rolls += 1
+	return _do("刷新", _op("refresh"))
 
 
 # ---- 收拾 ----
@@ -308,9 +330,9 @@ func _arrange() -> bool:
 	# 卸下 at 的，装到 to 身上，换下来的那件（在手牌里同一个位置）再给 at
 	var swap_back: bool = not state.lineup_slots[to].equip.is_empty()
 	var hand := state.hand.size()
-	_queue = [func(): return _do("换装备", _op("drop", [[RunState.HAND, hand], [RunState.LINEUP, to]]))]
+	_queue = [["换装备", "drop", [[RunState.HAND, hand], [RunState.LINEUP, to]]]]
 	if swap_back:
-		_queue.append(func(): return _do("换装备", _op("drop", [[RunState.HAND, hand], [RunState.LINEUP, at]])))
+		_queue.append(["换装备", "drop", [[RunState.HAND, hand], [RunState.LINEUP, at]]])
 	return _do("卸下装备", _op("unequip", [at]))
 
 
@@ -332,6 +354,25 @@ func _junk(item: Dictionary) -> bool:
 
 # ---- 选 ----
 
+## 天赋：弃掉不是最好的、下面还盖着牌的，看看盖着的是什么（只花时间），都看过了选最好的
+func _pick_talent() -> bool:
+	var offer := state.talent_offer()
+	var best := -1
+	for p in offer.slots.size():
+		if offer.slots[p] and (best < 0 or _talent_worth(offer, p) > _talent_worth(offer, best)):
+			best = p
+	if _discarded < traits.picky:
+		for p in offer.slots.size():
+			if p != best and offer.slots[p].size() > 1 and state.can_discard_talent(p) == "":
+				_discarded += 1
+				return _do("弃天赋 %s" % TalentDB.desc(offer.slots[p][0]), _op("discard_talent", [p]))
+	return _do("选天赋 %s" % TalentDB.desc(offer.slots[best][0]), _op("choose_talent", [best]))
+
+
+func _talent_worth(offer: Dictionary, p: int) -> float:
+	return TALENT_WORTH.get(TalentDB.talent(offer.slots[p][0]).category, [0.0, 0.0, 0.0])[clampi(offer.stage, 1, 3) - 1]
+
+
 ## 待选的牌：选让阵容最强的
 func _pick_card() -> bool:
 	var cards: Array = state.card_offer().cards
@@ -345,15 +386,16 @@ func _pick_card() -> bool:
 	return _do("选 %s" % CardDB.card_name(cards[best]), _op("choose_card", [best]))
 
 
-## 拍卖：不超过卡价、付得起的里面好处最大的
+## 拍卖：付得起的里面好处最大的。卡价以内的钱卖得回来，超过的真花掉了，按好处的大小给（overbid）
 func pick_bid(cards: Array, _taste := 0) -> Array:
 	var best := []
 	var top := 0.0
 	for i in cards.size():
 		var c: Dictionary = cards[i]
-		if c.open and c.price <= CardDB.card(c.card).star and (c.price == 0 or c.price <= state.gold):
-			var score: float = appraise(c.card, c.price).gain - traits.price * c.price
-			if score > top:
+		if c.open and (c.price == 0 or c.price <= state.gold):
+			var gain: float = appraise(c.card, c.price).gain
+			var score: float = gain - traits.price * c.price
+			if score > top and c.price <= CardDB.card(c.card).star + gain * 10 * traits.overbid:
 				top = score
 				best = [i, c.price]
 	return best

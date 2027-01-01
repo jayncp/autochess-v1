@@ -79,6 +79,25 @@ def paired(rows: list[Row]) -> None:
     print(f"  按种子的差散开 {ranks.std():.2f}；对 {b} 最差的一成种子平均 {tail.mean():+.2f}")
 
 
+def league(rows: list[Row]) -> None:
+    """混桌：每种人机的平均名次，从强到弱。"""
+    turns, ends = defaultdict(list), defaultdict(list)
+    for r in rows:
+        (turns if r["t"] == "turn" else ends)[r["p"]].append(r)
+    print("平均名次 ±标准误   前四  第一   座位   回合开始的金币 5/9/13   等级 5/9/13   步数 中位/P90   没做完")
+    for bot, mine in sorted(ends.items(), key=lambda kv: mean([r["rank"] for r in kv[1]])):
+        ranks = [r["rank"] for r in mine]
+        at = {t: [r for r in turns[bot] if r["turn"] == t] for t in (5, 9, 13)}
+        gold = "/".join(f"{mean([r['gold'] for r in v]):.0f}" for v in at.values())
+        level = "/".join(f"{mean([r['level'] for r in v]):.1f}" for v in at.values())
+        steps = [sum(r["ops"].values()) for r in turns[bot]]
+        print(
+            f"{mean(ranks):.2f} ±{np.std(ranks) / len(ranks) ** 0.5:.2f}   {mean([r <= 4 for r in ranks]):>4.0%}"
+            f"  {mean([r == 1 for r in ranks]):>4.0%}  {len(ranks):>5}   {gold:>9}   {level:>12}"
+            f"   {np.median(steps):.0f}/{np.percentile(steps, 90):.0f}   {mean([r['cut'] for r in turns[bot]]):.1%}   {bot}"
+        )
+
+
 def summary(label: str, turns: list[Row], ends: list[Row]) -> None:
     ranks = [r["rank"] for r in ends]
     print(f"\n== {label}：{len(ends)} 个座位 ==")
@@ -185,6 +204,9 @@ def main() -> None:
         raise SystemExit("用法：just bot-report <名字> [名字 …]")
     by_bot: dict[str, tuple[list[Row], list[Row]]] = {}
     for run, rows in files.items():
+        if len({r["p"] for r in rows}) > 2:
+            league(rows)
+            return
         for bot in sorted({r["p"] for r in rows}):
             label = bot if len(files) == 1 else f"{run}/{bot}"
             mine = [r for r in rows if r["p"] == bot]
