@@ -1,5 +1,5 @@
 {
-  "build": {"seconds": [30, 40, 50, 60], "every": 5, "talent": 30},
+  "build": {"seconds": [60, 75, 90, 90], "every": 5, "talent": 30},
   "freeze": 5,
   "away": 10,
   "auction": {"seconds": 20, "extend": 3, "max": 40, "result": 3},

@@ -46,7 +46,11 @@ func _game(humans := 8, players := 8, seed_value := 1) -> VersusRun:
 
 func _raw(humans := 8, players := 8, seed_value := 1) -> VersusRun:
 	var people := range(humans).map(func(i): return {"who": "p%d" % i, "name": "玩家%d" % i, "avatar": "tiger"})
-	var run := VersusRun.new(RunConfig.for_versus(seed_value, players), _seconds, people)
+	var config := RunConfig.for_versus(seed_value, players)
+	# 备战的秒数用测试自己的一套（下面的用例按它写的），数据里的在 _test_data 核对
+	config.versus = config.versus.duplicate(true)
+	config.versus.build.seconds = [30, 40, 50, 60]
+	var run := VersusRun.new(config, _seconds, people)
 	run.on_op = func(seat, op, args, _events, auto): heard.append([seat, op, args, auto])
 	return run
 
@@ -126,6 +130,7 @@ func _test_data() -> void:
 		_same(entry.order.size(), economy.talent_turns.size(), "品质的个数同天赋的回合数")
 	_check(is_equal_approx(chance, 1), "品质的概率加起来是 1")
 	_same(rules.speeds, [[0.0, 1.0], [30.0, 2.0], [60.0, 5.0]], "倍速")
+	_same(rules.build, {"seconds": [60.0, 75.0, 90.0, 90.0], "every": 5.0, "talent": 30.0}, "备战的秒数")
 	_check(GameVersion.versus_fingerprint().length() == 16 and GameVersion.versus_fingerprint() != GameVersion.fingerprint(), "多人的指纹和冒险的不同")
 	_same(GameVersion._hash_files(GameVersion.DATA_FILES), GameVersion.fingerprint(), "冒险的指纹只算原来的九个文件")
 	var config := RunConfig.for_versus(1)
