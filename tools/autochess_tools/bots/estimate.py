@@ -1,6 +1,6 @@
 """纸面估算：只看一套阵容自己的卡面，估它值多少"战斗力"。人机用的是 scripts/core/bot_sense.gd，两边逐项对应（测试核对）。
 
-这里用来校准系数（fit）：拿离线模拟的强度分当答案，估算写成各项的和 w·φ，强度分 ≈ a·log(w·φ) + b。
+这里用来校准分量：features 是各项的量，worth 把它们合起来；拿离线模拟的强度分当答案，强度分 ≈ 6.4·log(worth) − 41。
 """
 
 from __future__ import annotations
@@ -19,10 +19,15 @@ SKILLS = ("rage", "rally", "support", "inspire", "corrode")
 REACH = (1.0, 0.95, 0.85, 0.7, 0.55, 0.4, 0.3)
 FIGHTS = 1.5
 
-NAMES = [
-    "strength", "rage", "rally", "support", "inspire", "corrode", "shelter", "sturdy", "lethal", "assist",
-    "backlash", "enemy_backlash", "clear", "copy", "half", "area", "execute", "halve", "mirror", "immune",
-]  # fmt: skip
+# 各项的分量，同 BotSense 的 W_*；涨出来的（GROWN）越多越不值钱，见 BotSense.GROWTH
+WEIGHTS = {
+    "strength": 1.0, "rage": 3.5, "rally": 2.35, "support": 2.9, "inspire": 2.7, "corrode": 2.6, "shelter": 1.85, "sturdy": 2.3,
+    "lethal": 2.05, "assist": 0.58, "backlash": 0.1, "enemy_backlash": 1.2, "clear": 0.54, "copy": 1.05, "half": 1.2, "area": 2.0,
+    "execute": 1.05, "halve": 0.7, "mirror": 3.7, "immune": 1.9,
+}  # fmt: skip
+GROWN = ("rage", "rally", "support", "inspire")
+GROWTH = 2.6
+NAMES = list(WEIGHTS)
 
 
 @cache
@@ -218,3 +223,14 @@ def features(lineup: list[list[str]]) -> np.ndarray:  # noqa: PLR0912, PLR0915
         if "immune_lethal" in special:
             out["immune"] += typical * REACH[j]
     return np.array([out[k] for k in NAMES])
+
+
+def worth(lineup: list[list[str]]) -> float:
+    """同 BotSense.worth。"""
+    if not lineup:
+        return 1.0
+    parts = dict(zip(NAMES, features(lineup), strict=True))
+    body = parts["strength"] + 1.0
+    grown = sum(WEIGHTS[k] * parts[k] for k in GROWN)
+    fixed = sum(WEIGHTS[k] * parts[k] for k in NAMES if k not in GROWN)
+    return max(1.0 + fixed + GROWTH * body * float(np.log1p(grown / (GROWTH * body))), 1.0)

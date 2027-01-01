@@ -12,25 +12,27 @@ enum { RAGE, RALLY, SUPPORT, INSPIRE, CORRODE }
 const REACH := [1.0, 0.95, 0.85, 0.7, 0.55, 0.4, 0.3]
 const FIGHTS := 1.5
 ## 一点战斗力算 1，别的各值多少
-const W_RAGE := 1.13
-const W_RALLY := 0.61
-const W_SUPPORT := 1.03
-const W_INSPIRE := 0.74
-const W_CORRODE := 1.0
-const W_SHELTER := 0.87
-const W_STURDY := 1.0
-const W_LETHAL := 1.6
-const W_ASSIST := 0.56
-const W_BACKLASH := 0.94
-const W_ENEMY_BACKLASH := 0.71
-const W_CLEAR := 0.34
-const W_COPY := 0.63
-const W_HALF := 0.62
-const W_AREA := 0.95
-const W_EXECUTE := 0.74
-const W_HALVE := 0.13
-const W_MIRROR := 1.5
-const W_IMMUNE := 0.97
+const W_RAGE := 3.5
+const W_RALLY := 2.35
+const W_SUPPORT := 2.9
+const W_INSPIRE := 2.7
+const W_CORRODE := 2.6
+const W_SHELTER := 1.85
+const W_STURDY := 2.3
+const W_LETHAL := 2.05
+const W_ASSIST := 0.58
+const W_BACKLASH := 0.1
+const W_ENEMY_BACKLASH := 1.2
+const W_CLEAR := 0.54
+const W_COPY := 1.05
+const W_HALF := 1.2
+const W_AREA := 2.0
+const W_EXECUTE := 1.05
+const W_HALVE := 0.7
+const W_MIRROR := 3.7
+const W_IMMUNE := 1.9
+## 涨出来的战斗力（狂暴、集结、支援、振奋）越多越不值钱：同一个人涨得再高也只打得了那么几下。大约涨到自己本来的这么多倍之后，再涨就折半
+const GROWTH := 2.6
 
 static var _known := {}
 
@@ -56,6 +58,7 @@ static func worth(units: Array) -> float:
 	if n == 0:
 		return 1.0
 	var total := 1.0
+	var grow := 0.0  # 涨出来的
 	var typical := 0.0  # 一下大概多重：拿自己的平均战斗力当对面的
 	var base := []
 	var gain := []
@@ -79,6 +82,7 @@ static func worth(units: Array) -> float:
 	for list in rounds:
 		list.resize(n)
 		list.fill(1.0)
+	var body := typical + 1.0
 	typical = typical / n + 4.0
 	# 一直生效的：持有者还在场时才有，所以只算给自己和前面的
 	for j in n:
@@ -184,23 +188,23 @@ static func worth(units: Array) -> float:
 				continue
 			var before: bool = step == 0 or step == 3
 			if b[RAGE]:
-				total += W_RAGE * b[RAGE] * times
+				grow += W_RAGE * b[RAGE] * times
 				gain[i] += (b[RAGE] + rage_boost[i]) * times
 			if b[RALLY]:
 				var sum: float = ((rally_all if before else rally_left) + rally_boost[i]) * times
-				total += W_RALLY * sum
+				grow += W_RALLY * sum
 				gain[i] += sum
 			if b[SUPPORT] and i + 1 < n:
-				total += W_SUPPORT * b[SUPPORT] * times * REACH[i + 1]
+				grow += W_SUPPORT * b[SUPPORT] * times * REACH[i + 1]
 				gain[i + 1] += b[SUPPORT] * times
 			if b[INSPIRE]:
-				total += W_INSPIRE * ((b[INSPIRE] + climb_inspire[i] * inspired) * (n if before else n - i) + hit[i]) * times
+				grow += W_INSPIRE * ((b[INSPIRE] + climb_inspire[i] * inspired) * (n if before else n - i) + hit[i]) * times
 				inspired += times
 			if b[CORRODE]:
 				total += W_CORRODE * (b[CORRODE] + sting[i] + climb_corrode[i] * corroded) * times * (1 + again[i])
 				corroded += times
 		if cheer[i] and (u.when[1] and b.any(func(x): return x > 0) or _enters(u.special)):
-			total += W_INSPIRE * cheer[i] * (n - i) * runs[i][1]
+			grow += W_INSPIRE * cheer[i] * (n - i) * runs[i][1]
 		rally_left -= b[RALLY]
 	# 自己身上的
 	for j in n:
@@ -231,13 +235,13 @@ static func worth(units: Array) -> float:
 					total += W_HALVE * typical * REACH[j]
 				"immune_lethal":
 					total += W_IMMUNE * typical * REACH[j]
-		total += W_RAGE * grown * REACH[j]
+		grow += W_RAGE * grown * REACH[j]
 		if special.has("assist"):
 			var ahead := 0.0
 			for i in j:
 				ahead += REACH[i]
 			total += W_ASSIST * (power + (gain[j] + grown) * 0.5) * ahead * FIGHTS
-	return maxf(total, 1.0)
+	return maxf(total + GROWTH * body * log(1 + grow / (GROWTH * body)), 1.0)
 
 
 ## 有入场的特殊技能
