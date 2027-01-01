@@ -4,6 +4,7 @@ extends "res://tests/run_harness.gd"
 ## 规则在 docs/design/versus.md 第 2 节。真人的座位编号是 p0、p1……；一场回放多久由 length 定（默认 10 秒）。
 
 const Versus := preload("res://cli/versus_common.gd")
+const PacedBot := preload("res://cli/bots/paced_bot.gd")
 
 ## 假的回放时长（1 倍速的秒数）；lengths 给了时按双方活下来的人数取：{存活数: 秒}
 var length := 10.0
@@ -18,7 +19,7 @@ func _init() -> void:
 
 func run() -> Array[String]:
 	for test in [_test_data, _test_pairings, _test_pick, _test_seats, _test_phases, _test_freeze, _test_ready, _test_away, _test_rest,
-			_test_pace, _test_pace_ready, _test_pace_freeze, _test_pace_people, _test_owed, _test_settle, _test_streaks, _test_out, _test_ranks, _test_mirror, _test_results, _test_earned, _test_earned_sell, _test_value, _test_final_info, _test_countdown, _test_auction_bids, _test_auction_time, _test_auction_award,
+			_test_pace, _test_pace_ready, _test_pace_freeze, _test_pace_people, _test_brain, _test_brain_cut, _test_clock_look, _test_owed, _test_settle, _test_streaks, _test_out, _test_ranks, _test_mirror, _test_results, _test_earned, _test_earned_sell, _test_value, _test_final_info, _test_countdown, _test_auction_bids, _test_auction_time, _test_auction_award,
 			_test_auction_draw, _test_auction_bots, _test_ops, _test_people, _test_pause_finish, _test_save, _test_view, _test_view_spectator, _test_full_games]:
 		_groups += 1
 		length = 10.0
@@ -521,6 +522,69 @@ func _test_pace_people() -> void:
 	_same(run.auction.leading(3), -1, "拍卖里换成人机：不马上出价")
 	_pass(run, 6.01)
 	_check(run.auction.leading(3) >= 0, "过一会儿出价")
+
+
+## 一个座位用哪个人机（brain）：返回 null 的和没给时一样；自己管时间的按自己的间隔走，别的座位照旧；同一个种子两次一样
+func _test_brain() -> void:
+	var logs := []
+	for brain in [Callable(), func(_r, _i): return null, func(r, i): return PacedBot.new(r, i, 2.0) if i == 0 else null, func(r, i): return PacedBot.new(r, i, 2.0) if i == 0 else null]:
+		var run := _raw(0)
+		var log := []
+		run.on_op = func(seat, op, args, _events, _auto): log.append([seat, op, args, run.time])
+		run.brain = brain
+		run.begin()
+		run.advance(0)
+		_goto(run, 3, VersusRun.BATTLE)
+		logs.append(log)
+		run.on_op = Callable()
+		run.brain = Callable()
+	_same(logs[1], logs[0], "返回 null 是 RunBot")
+	_same(logs[3], logs[2], "同一个种子两次一样")
+	var first := func(log, seat): return log.filter(func(e): return e[0] == seat)[0][3]
+	_check(first.call(logs[2], 0) >= 3.0 * 2 * 0.6, "自己管时间：第一步按自己的账等")
+	_same(first.call(logs[2], 1), first.call(logs[0], 1), "别的座位的间隔不变")
+
+
+## 自己管时间的到冻结没做完就没做：不替它一次做完，没选的天赋到点随机选
+func _test_brain_cut() -> void:
+	var run := _raw(1)
+	var clocks := {}
+	run.brain = func(r, i):
+		var bot := PacedBot.new(r, i, 12.0)
+		clocks[i] = bot.clock
+		return bot
+	run.begin()
+	run.advance(0)
+	_pass(run, 24.9)
+	var before := heard.size()
+	_pass(run, 0.2)
+	_check(heard.slice(before).all(func(h): return h[1] == "ready"), "冻结时只点准备 %s" % [heard.slice(before)])
+	_check(run.seats.slice(1).all(func(s): return s.bot == null), "都停了")
+	_check(clocks.values().any(func(c): return c.cut), "记下时间不够")
+	_jump(run, 3)
+	_pass(run, 55.1)
+	_check(run.seats.slice(1).any(func(s): return s.state.talent_offer() and not s.ready), "天赋没选完的没准备")
+	heard.clear()
+	_end_phase(run)
+	_check(heard.any(func(h): return h[1] == "choose_talent" and h[3]), "到点随机选")
+	run.brain = Callable()
+
+
+## 时间的账：看一个人要记时间，拿到的是公开信息；记着的等一次就清掉
+func _test_clock_look() -> void:
+	var run := _game()
+	var clock := BotClock.new(run, 0, 2.0)
+	var rng := RandomNumberGenerator.new()
+	_same(clock.pause(rng), 0.0, "没做事不用等")
+	_same(clock.look(3), VersusView.public_info(run, run.seats[3]), "看到的是公开信息")
+	clock.charge("refresh")
+	var wait := clock.pause(rng)
+	var full := (BotClock.cost("look") + BotClock.cost("refresh")) * 2
+	_check(wait >= full * BotClock.SPREAD[0] and wait <= full * BotClock.SPREAD[1], "看一个人、刷新一次要等 %.1f 秒" % wait)
+	_same([clock.pause(rng), clock.looked], [0.0, [3]], "等过就清掉，记着看过谁")
+	_check(clock.has_time() and is_equal_approx(clock.left(), 25.0), "离冻结 25 秒")
+	_pass(run, 23)
+	_check(not clock.has_time() and clock.cut, "剩下不够一步了")
 
 
 # ---- 天赋：欠着的牌 ----

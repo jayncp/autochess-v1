@@ -88,6 +88,15 @@ versus-demo *args:
 versus-stats *args:
     {{limit}} {{godot}} --headless --path . --script res://cli/versus_stats.gd -- {{args}}
 
+# 人机的竞技场：几种人机同桌打完整的多人对局，每个座位每个回合一行明细，写到 tools/bots/runs/<名字>.jsonl（不进 git）；一桌写成"人机*几个,…"，
+# 如 base*8、base*4,human*4（各一半时同一个种子对调座位打两局）；参数：<名字> <一桌> [局数，默认 64] [第一个种子]。人机见 cli/bots/arena.gd
+bot-arena *args:
+    {{limit}} {{godot}} --headless --path . --script res://cli/bots/arena.gd -- {{args}}
+
+# 竞技场明细的统计（名次、成对比较、操作和时间的账、阵容的花样、沉默的毛病、随回合的曲线），另写一页曲线 tools/bots/runs/<第一个名字>.html
+bot-report *names:
+    cd tools && uv run python -m autochess_tools.bots.report {{names}}
+
 # 多人真的走网络：本机起无头的房主和客户端（真的 WebSocket），先测连接本身，再同时打两局：一局打到出名次，一局中途杀掉客户端、房主再起来；两局的对局记录都读回来重演核对；
 # 每个进程用自己的设置和存档目录。会占用端口（46000、46010 起），所以不在 just test 里；参数：[真人数，默认 4] [人数（8 或 6）] [种子]
 versus-lan *args:

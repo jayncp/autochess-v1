@@ -101,7 +101,7 @@ class Seat:
 	## 人机代打时原来是谁 {who, name, avatar}：他回来、这里还是人机，就还给他（VersusHost）；一开始就是人机、换了别的真人是空的
 	var was := {}
 	## 人机：这一回合备战的机器人（做完了、不在备战是 null）、下一步什么时候做（没有是 INF）、间隔的随机数（_start_bot 重新播种，不用存）
-	var bot: RunBot
+	var bot: RefCounted
 	var bot_at := INF
 	var pace := RandomNumberGenerator.new()
 
@@ -148,6 +148,10 @@ var rng := RandomNumberGenerator.new()
 var seconds: Callable
 var on_op := Callable()
 var on_point := Callable()
+## 一个座位用哪个人机：brain.call(这一局, 座位) → 一个人机；没给、返回 null 的是 RunBot。每个备战、每次出价现要一个新的。
+## 人机要有 entry、begin(true)、next()、pick_bid（同 RunBot）。另有 pause(间隔的随机数) 的自己管时间：它返回做完上一步（或者刚开始）到下一步
+## 隔几秒，不用 pace 的；到最后几秒还没做完的就不做了，不替它一次做完
+var brain := Callable()
 ## 重演：人机的步子也由外面照记录给
 var by_hand := false
 ## 回合开始时要不要写存档文件（VersusSave）
@@ -613,10 +617,20 @@ func _start_bot(seat: Seat) -> void:
 			if auction.leading(seat.index) < 0:
 				seat.bot_at = time + _wait(seat, rules.pace.bid)
 		BUILD:
-			seat.bot = RunBot.new(seat.state)
+			seat.bot = _new_bot(seat)
 			seat.bot.entry = _bot_act.bind(seat.index)
 			seat.bot.begin(true)
-			seat.bot_at = time + (_wait(seat, rules.pace.start) if frozen.is_empty() else 0.0)
+			seat.bot_at = time + (_pause(seat, rules.pace.start) if frozen.is_empty() else 0.0)
+
+
+func _new_bot(seat: Seat) -> RefCounted:
+	var bot: RefCounted = brain.call(self, seat.index) if brain.is_valid() else null
+	return bot if bot else RunBot.new(seat.state)
+
+
+## 备战的人机隔多久做下一步：自己管时间的问它，别的按 pace 的 span
+func _pause(seat: Seat, span: Array) -> float:
+	return seat.bot.pause(seat.pace) if seat.bot.has_method("pause") else _wait(seat, span)
 
 
 func _wait(seat: Seat, span: Array) -> float:
@@ -644,12 +658,12 @@ func _bot_step(seat: Seat) -> void:
 	elif frozen or not seat.bot.next():
 		_finish_bot(seat)
 	else:
-		seat.bot_at = time + _wait(seat, rules.pace.step)
+		seat.bot_at = time + _pause(seat, rules.pace.step)
 
 
-## 剩下的一次做完，准备
+## 剩下的一次做完（自己管时间的不做了），准备
 func _finish_bot(seat: Seat) -> void:
-	while seat.bot.next():
+	while not seat.bot.has_method("pause") and seat.bot.next():
 		pass
 	seat.bot = null
 	seat.bot_at = INF
@@ -659,7 +673,7 @@ func _finish_bot(seat: Seat) -> void:
 func _bot_bid(seat: Seat) -> void:
 	var shown := range(auction.cards.size()).map(func(i): return {"card": auction.cards[i].card, "price": auction.next_price(i),
 		"open": time < auction.cards[i].ends})
-	var bid := RunBot.new(seat.state).pick_bid(shown, hash([config.rng_seed, "taste", seat.index, turn]))
+	var bid: Array = _new_bot(seat).pick_bid(shown, hash([config.rng_seed, "taste", seat.index, turn]))
 	if bid:
 		act(seat.index, "bid", bid)
 
