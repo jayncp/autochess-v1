@@ -52,7 +52,7 @@
 |---|---|
 | [roadmap.md](roadmap.md) | 路线图：接下来的安排、各阶段的细节、功能待办 |
 | [../PROCESS.md](../PROCESS.md) | 进度：做完的（每一件的计划和 issue）、进行中、留着的问题 |
-| [plans/](plans/) | 进行中和没做的计划，每个阶段开工前写一份，用户确认后开 issue。现在没有进行中的 |
+| [plans/](plans/) | 进行中和没做的计划，每个阶段开工前写一份，用户确认后开 issue。现在有一份：[bot-heuristic.md](plans/bot-heuristic.md)（多人的人机用启发式学习迭代策略，参考资料 [bot-heuristic-notes.md](plans/bot-heuristic-notes.md)） |
 
 ## 存档（不再更新）
 
