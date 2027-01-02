@@ -49,7 +49,7 @@ func _initialize() -> void:
 
 ## 一种人机：base 是冻结的 RunBot，手速照游戏里现在的（versus.json 的 pace，没做完的最后一次做完）；
 ## new 是新策略（VersusBot），new:save=10/burst=8 换几个参数（VersusBot.DEFAULTS，另有手速 slow）；sense、spend 只换一半（half_bot.gd）；
-## v4 这样的是冻结的旧版（tools/bots/freeze.sh），v4:mind 带性格；mind 是新策略、每个座位由种子抽一组性格，后面也能换参数；
+## v11 这样的是冻结的旧版（tools/bots/freeze.sh，只留上一版，更早的从提交里取），v11:mind 带性格；mind 是新策略、每个座位由种子抽一组性格，后面也能换参数；
 ## human 是同样的打法、真人的手速（BotClock），human:2 是再慢一倍。没有这个名字是 false，base 是 null（VersusRun 用 RunBot）
 static func _make(name: String, run: VersusRun, seat: int) -> Variant:
 	var parts := name.split(":")
