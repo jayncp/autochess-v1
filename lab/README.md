@@ -4,6 +4,7 @@
 
 | | |
 |---|---|
+| [report-2027-01.md](report-2027-01.md) | 阶段性报告：做了什么、走错的路、定稿的结果、怎么实装 |
 | [path.md](path.md) | 路径：按时间，每一轮试了什么、结果、为什么转向。只加不改 |
 | [lessons.md](lessons.md) | 经验：结论、证据、条件、状态；推翻了的留着 |
 | [design-lessons.md](design-lessons.md) | 对卡牌设计有用的结论 |
