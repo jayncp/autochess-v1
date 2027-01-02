@@ -1,0 +1,2 @@
+cd /tmp/bot-lab/lab10 && CLUSTER_HOME=/data/jayncp/autochess-abc ARENA_RATE=0 tools/bots/cluster.sh omix7 "$(cat /tmp/bot-lab/mix7)" 2000 101001 > /tmp/bot-lab/go7o.log 2>&1
+cd /tmp/bot-lab/lab11 && CLUSTER_HOME=/data/jayncp/autochess-abc2 ARENA_RATE=0 tools/bots/cluster.sh nmix7 "$(cat /tmp/bot-lab/mix7)" 2000 101001 nB16t5 "mind:cores=1/core_fond=1.6/twin=0.5*8" 300 70001 nt5vsmind "mind:cores=1/core_fond=1.6/twin=0.5*4,mind*4" 300 99001 > /tmp/bot-lab/go7n.log 2>&1; echo 第七批完

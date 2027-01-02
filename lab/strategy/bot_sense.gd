@@ -45,6 +45,10 @@ enum Taste { RAGE, RALLY, INSPIRE, CORRODE, GUARD, STRIKE }
 const PLAIN := [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
 ## 口味后面可以多给一项，只乘协战（不含致命），规则试验用
 const ASSIST := 6
+## 再后面几项（不给是 1）：战前减半、清除技能、第二张起的协战
+const HALVE := 7
+const CLEAR := 8
+const TWIN := 9
 
 static var _known := {}
 
@@ -176,7 +180,7 @@ static func worth(units: Array, taste := PLAIN) -> float:
 				"execute":
 					blows += W_EXECUTE * times
 				"clear_skills":
-					blows += W_CLEAR * times * p.get("count", 1)
+					blows += (taste[CLEAR] if taste.size() > CLEAR else 1.0) * W_CLEAR * times * p.get("count", 1)
 				"on_enemy_resolve_gain_all":
 					total += W_MIRROR * p.amount * n * n
 				"gain_skill_sum":
@@ -227,6 +231,7 @@ static func worth(units: Array, taste := PLAIN) -> float:
 			for k in range(i, n):
 				cheered[k] += cheer[i] * runs[i][1]
 		rally_left -= b[RALLY]
+	var strikers := 0
 	# 自己身上的
 	for j in n:
 		var special: Dictionary = units[j].special
@@ -250,16 +255,17 @@ static func worth(units: Array, taste := PLAIN) -> float:
 				"lethal":
 					blows += taste[Taste.STRIKE] * W_LETHAL * REACH[j]
 				"halve_noncombat_damage", "halve_pre_battle_damage":
-					blows += W_HALVE * REACH[j]
+					blows += (taste[HALVE] if taste.size() > HALVE else 1.0) * W_HALVE * REACH[j]
 				"immune_lethal":
 					blows += W_IMMUNE * REACH[j]
 		tall[j] += taste[Taste.RAGE] * W_RAGE * grown + taste[Taste.INSPIRE] * W_INSPIRE * cheered[j]
 		total += PLACE[j] * TALL * blow * log(1 + tall[j] / (TALL * blow))
 		if special.has("assist"):
+			strikers += 1
 			var ahead := 0.0
 			for i in j:
 				ahead += REACH[i]
-			dealt += taste[Taste.STRIKE] * (taste[ASSIST] if taste.size() > ASSIST else 1.0) * W_ASSIST * (power + (gain[j] + grown + cheered[j]) * 0.5) * ahead * FIGHTS
+			dealt += taste[Taste.STRIKE] * (taste[ASSIST] if taste.size() > ASSIST else 1.0) * (taste[TWIN] if strikers > 1 and taste.size() > TWIN else 1.0) * W_ASSIST * (power + (gain[j] + grown + cheered[j]) * 0.5) * ahead * FIGHTS
 	return maxf(total + dealt + blow * blows, 1.0)
 
 

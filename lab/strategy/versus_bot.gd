@@ -37,6 +37,13 @@ const DEFAULTS := {
 	"peek": 3,  # 第 PEEK_TURN 回合起，逛商店之前看几家的阵容（时间够才看）
 	"crowd": 0.2,  # 看到一家在用的 4 星以上的牌，买它的好处乘 1 减这么多；有两家在用，手里的对子也不等了
 	"assist": 1.0,  # 看重协战几倍（规则试验用）
+	"reserve": 0,  # 手里最多备几张对策卡：逛完商店看这回合的对手，用得上才换上去
+	"answer": 1.0,  # 换对策卡时，克他的那几项多看重几倍
+	"stock_up": 0.5,  # 买来备着的好处打几折（再乘上看到几成人走那一路）
+	"twin": 1.0,  # 第二张起的协战看重几倍
+	"counter": 0.0,  # 看到的人里走腐蚀的越多，越看重抗腐蚀的（庇护、坚固、战前减半）
+	"rcores": 0,  # 同 cores，狂暴的
+	"rcore_fond": 1.6,
 	"cores": 0,  # 手里（场上、手牌）有几张腐蚀的核心就开始往腐蚀凑；0 是不凑
 	"core_fond": 1.6,  # 凑的时候腐蚀多看重几倍
 	"core_turn": 6,  # 第几回合起才凑
@@ -87,6 +94,15 @@ var _span := 0.0
 ## 种子和座位：一局不变的随机偏好用
 var _who := 0
 var _taste := BotSense.PLAIN
+## 看过的人走不走腐蚀：{座位: 是不是}；这回合的对手走不走
+var _poison := {}
+## 看过的人走哪一路：{座位: Taste}；这回合的对手走哪一路（-1 没看）
+var _roads := {}
+var _foe_road := -1
+## 换对策卡之前场上的牌（换下来的不卖，下回合换回去）；备着的对策卡：{id: true}
+var _main := {}
+var _stash := {}
+var _foe_poison := false
 ## 没在凑的时候的口味
 var _own_taste := BotSense.PLAIN
 ## 看到的对手比自己强多少（相对的），没看是 0
@@ -105,6 +121,9 @@ func _init(run: VersusRun, seat: int, changes := {}, slow := 1.0) -> void:
 		_taste[traits.likes] = traits.fond
 	if traits.assist != 1.0:
 		_taste = _taste + [traits.assist]
+	if traits.twin != 1.0:
+		_taste = _pad(_taste)
+		_taste[BotSense.TWIN] = traits.twin
 	_own_taste = _taste
 
 
@@ -136,6 +155,8 @@ func begin(field := false) -> void:
 	_discarded = 0
 	_steps = 0
 	_span = clock.left()
+	_foe_poison = false
+	_foe_road = -1
 	clock.charge("start")
 	if state.talent_offer():
 		clock.charge("read_talents")
@@ -150,18 +171,93 @@ func next() -> bool:
 
 
 ## 手里的腐蚀核心够了就往腐蚀凑（卖掉了、不够了就放下）：只乘腐蚀，别的口味照旧
+static func _pad(taste: Array) -> Array:
+	var out := taste.duplicate()
+	while out.size() < 10:
+		out.append(1.0)
+	return out
+
+
+## 克某一路的口味：腐蚀怕坚固、庇护、战前减半，集结怕清除技能和狂暴，防守怕狂暴；别的没有是空
+func _against(road: int) -> Array:
+	var more: float = 1 + traits.answer
+	var out := _pad(_taste)
+	match road:
+		BotSense.Taste.CORRODE:
+			out[BotSense.Taste.GUARD] *= more
+			out[BotSense.HALVE] *= 1 + 3 * traits.answer
+		BotSense.Taste.RALLY:
+			out[BotSense.CLEAR] *= more
+			out[BotSense.Taste.RAGE] *= 1 + traits.answer * 0.3
+		BotSense.Taste.GUARD:
+			out[BotSense.Taste.RAGE] *= more
+		_:
+			return []
+	return out
+
+
+## 这张买来备着值多少：对上看到的人里最怕它的那一路，能强多少，打折
+func _hedge(id: String, units: Array) -> float:
+	if traits.reserve <= 0 or state.turn < PEEK_TURN or _roads.is_empty() or _stash.size() >= traits.reserve or CardDB.card(id).type != "character":
+		return 0.0
+	var normal := _taste
+	var best := 0.0
+	for road in [BotSense.Taste.CORRODE, BotSense.Taste.RALLY, BotSense.Taste.GUARD]:
+		var share := _roads.values().count(road) / float(_roads.size())
+		var tilted := _against(road)
+		if share <= 0:
+			continue
+		_taste = tilted
+		var now := _worth(units)
+		best = maxf(best, (_best_place(units, RunState.new_item(id)).value / now - 1) * share * traits.stock_up)
+		_taste = normal
+	return best
+
+
+## 手里备着的、换下来的：不卖
+func _saved(id: String) -> bool:
+	return traits.reserve > 0 and (_stash.has(id) or _main.has(id))
+
+
 func _lean() -> void:
-	if traits.cores <= 0:
+	_lean_route()
+	if traits.reserve > 0 and _shopped and _foe_road >= 0:
+		var tilted := _against(_foe_road)
+		if tilted:
+			_taste = tilted
+	if traits.counter <= 0 or _poison.is_empty():
+		return
+	var share := _poison.values().count(true) / float(_poison.size())
+	if _foe_poison:
+		share = 1.0
+	if share <= 0:
+		return
+	_taste = _taste.duplicate()
+	while _taste.size() < 8:
+		_taste.append(1.0)
+	_taste[BotSense.Taste.GUARD] *= 1 + traits.counter * share
+	_taste[7] *= 1 + 3 * traits.counter * share
+
+
+func _lean_route() -> void:
+	_taste = _own_taste
+	if traits.cores <= 0 and traits.rcores <= 0:
 		return
 	_taste = _own_taste
 	if state.turn < traits.core_turn:
 		return
 	var found := 0
+	var raging := 0
 	for item in state.hand + state.lineup_slots:
 		if item and CardDB.has(item.get("card", "")):
 			found += _core(item.card)
 			found += _core(item.equip.card) if item.get("equip", {}) else 0
-	if found >= traits.cores:
+			raging += _rage_core(item.card)
+			raging += _rage_core(item.equip.card) if item.get("equip", {}) else 0
+	if traits.rcores > 0 and raging >= traits.rcores and (traits.cores <= 0 or raging > found):
+		_taste = _own_taste.duplicate()
+		_taste[BotSense.Taste.RAGE] *= traits.rcore_fond
+	elif traits.cores > 0 and found >= traits.cores:
 		_taste = _own_taste.duplicate()
 		_taste[BotSense.Taste.CORRODE] *= traits.core_fond
 
@@ -177,6 +273,16 @@ static func _core(id: String) -> int:
 	var big: bool = c.type == "character" and c.star >= 4 and c.get("skills_1") is Dictionary and c.skills_1.has("corrode")
 	_cores[id] = (2 if CardDB.is_awakened(id) else 1) if engine or big else 0
 	return _cores[id]
+
+
+## 交战流派的固定核心：让己方多触发一轮交战的（不只自己），交战时给下一位神佑的；觉醒的算两张。中间的位置随便换
+static func _rage_core(id: String) -> int:
+	var special: Variant = CardDB.card(id).get("special_skills")
+	if not special is Dictionary:
+		return 0
+	var more: bool = special.get("extra_round") is Dictionary and special.extra_round.timing == "on_engage" and special.extra_round.scope != "self"
+	var bless: bool = special.get("bless") is Dictionary and "on_engage" in special.bless.get("timings", [])
+	return (2 if CardDB.is_awakened(id) else 1) if more or bless else 0
 
 
 func _act() -> bool:
@@ -201,6 +307,17 @@ func _act() -> bool:
 		if _steps < _busy() and clock.left() > minf(TIDY_TIME * clock.slow, _span * TIDY_SHARE) and (_buy() or _level() or _refresh()):
 			return true
 		_shopped = true
+		if traits.reserve > 0:
+			_main = {}
+			for item in state.lineup_slots:
+				if item:
+					_main[item.card] = true
+					if item.equip:
+						_main[item.equip.card] = true
+			for id in _stash.keys():  # 卖掉了的、成了主力的不算备着
+				if _main.has(id) or state.owned(id) == 0:
+					_stash.erase(id)
+			return _act()
 	return _steps < _busy() + TIDY_STEPS and _arrange() or _clear_hand()
 
 
@@ -402,6 +519,10 @@ func _field() -> bool:
 ## 看一眼这回合的对手（花时间），拿同样的眼光比一比谁强
 func _look_at(seat: int) -> bool:
 	var foe: Array = clock.look(seat).lineup
+	_foe_poison = BotSense.route(foe.map(func(u): return BotSense.unit(u[0], u[1], u[2], u[3]))) == BotSense.Taste.CORRODE
+	_poison[seat] = _foe_poison
+	_foe_road = BotSense.route(foe.map(func(u): return BotSense.unit(u[0], u[1], u[2], u[3])))
+	_roads[seat] = _foe_road
 	var theirs := BotSense.worth(foe.map(func(u): return BotSense.unit(u[0], u[1], u[2], u[3])))
 	_behind = theirs / _worth(_units()) - 1
 	if on_step.is_valid():
@@ -418,7 +539,10 @@ func _peek() -> bool:
 	if best < 0:
 		return false
 	var mine := {}
-	for u in clock.look(best).lineup:
+	var seen: Array = clock.look(best).lineup
+	_poison[best] = BotSense.route(seen.map(func(u): return BotSense.unit(u[0], u[1], u[2], u[3]))) == BotSense.Taste.CORRODE
+	_roads[best] = BotSense.route(seen.map(func(u): return BotSense.unit(u[0], u[1], u[2], u[3])))
+	for u in seen:
 		for id in [u[0], u[1]]:
 			if id:
 				mine[CardDB.base_id(id)] = true
@@ -442,11 +566,18 @@ func _buy() -> bool:
 		var id: String = state.shop[slot]
 		if CardDB.card(id).star >= SCARCE_STAR and not (CardDB.card(id).type == "character" and _plain(id) == 2):
 			gain *= pow(_free(id), traits.scarce) * pow(1 - traits.crowd, _users.get(id, 0))
+		if traits.reserve > 0:
+			var hedge := _hedge(id, _units())
+			if hedge > gain and not _stash.has(id):
+				gain = hedge
+				look = {"gain": hedge, "at": -1, "cost": state.buy_cost(id), "hedge": true}
 		var score: float = gain - traits.price * maxf(look.cost, 0.0)
 		if score > best.get("score", 0.0):
 			best = look.merged({"score": score, "slot": slot})
 	if best.is_empty():
 		return false
+	if best.has("hedge"):
+		_stash[state.shop[best.slot]] = true
 	var to := [RunState.LINEUP, best.at] if best.at >= 0 else [RunState.HAND, state.hand.size()]
 	return _do("买 %s" % CardDB.card_name(state.shop[best.slot]), _op("drop", [[RunState.SHOP, best.slot], to]))
 
@@ -553,6 +684,8 @@ func _clear_hand() -> bool:
 
 ## 手牌里的这张用不上：能上场的都上过了，所以装备、觉醒的、凑不成对的角色都是
 func _junk(item: Dictionary) -> bool:
+	if _saved(item.card):
+		return false
 	if _is(item, "equipment"):
 		return not _grows(item.card)
 	return _is(item, "character") and (CardDB.is_awakened(item.card) or _plain(item.card) < 2 or _hopeless(item.card))
