@@ -1,0 +1,3 @@
+A=/tmp/bot-lab; B="cores=1/core_fond=1.6/looks=1/nerve=0/versus=1.0"; Z="reserve=2/stock_up=1.0"
+T="new:$B/table=0.5/book=2|new:$B/table=0.5/book=2/$Z|new:$B/table=0.5/book=3|new:$B/table=0.75/book=3|new:$B/table=1.0/book=3|new:$B/table=0.5/book=3/$Z|new:$B/table=0.75/book=3/$Z|new:$B/table=0.75/book=3/rcores=1/rcore_fond=1.6|new:$B/table=0.75/book=3/rcores=2/rcore_fond=2.2|new:$B/table=1.0/book=3/rcores=1/rcore_fond=1.6|new:$B/table=0.5/book=3/versus=0.5"
+bash $A/cl.sh lab15 autochess-abc2 tmix11 "$T" 2000 130001 tS3 "mind:$B/table=0.75/book=3*8" 300 70001 tS3r "mind:$B/table=0.75/book=3/$Z*8" 300 70001 tS3vs "mind:$B/table=0.75/book=3*4,mind:$B/table=0.5/book=2*4" 200 132001; echo 第十一批完

@@ -1,0 +1,12 @@
+== tmix11  名次 前四 | 胜率 6–10/11–15/16起 | 腐蚀·狂暴 同 | 16起：集结 协战0/2+ 石化之眼 美杜莎 幻灵刀客 苦无
+3.69 ±0.06 65% | 56%/57%/53% | 5%·12%/4%·5%/10%·4% | 79% 49%/3% 59% 50% 50% 4%  new:cores=1/core_fond=1.6/looks=1/nerve=0/versus=1.0/table=0.5/book=2 (1436)
+4.01 ±0.06 58% | 54%/53%/54% | 6%·11%/5%·4%/12%·5% | 75% 56%/3% 56% 58% 41% 6%  new:cores=1/core_fond=1.6/looks=1/nerve=0/versus=1.0/table=0.5/book=2/reserve=2/stock_up=1.0 (1435)
+4.16 ±0.06 57% | 53%/54%/49% | 10%·12%/9%·8%/16%·10% | 63% 53%/3% 53% 42% 43% 5%  new:cores=1/core_fond=1.6/looks=1/nerve=0/versus=1.0/table=0.5/book=3/versus=0.5 (1452)
+4.31 ±0.06 54% | 52%/52%/49% | 9%·11%/9%·7%/14%·10% | 64% 56%/4% 52% 41% 39% 4%  new:cores=1/core_fond=1.6/looks=1/nerve=0/versus=1.0/table=0.5/book=3 (1450)
+4.52 ±0.06 50% | 50%/50%/49% | 11%·14%/9%·10%/16%·11% | 57% 67%/3% 54% 41% 30% 2%  new:cores=1/core_fond=1.6/looks=1/nerve=0/versus=1.0/table=0.75/book=3 (1442)
+4.54 ±0.06 48% | 50%/49%/50% | 11%·13%/9%·11%/15%·12% | 59% 67%/2% 48% 39% 30% 3%  new:cores=1/core_fond=1.6/looks=1/nerve=0/versus=1.0/table=0.75/book=3/rcores=1/rcore_fond=1.6 (1485)
+4.57 ±0.06 49% | 49%/50%/49% | 11%·13%/10%·10%/14%·10% | 60% 66%/2% 53% 38% 30% 4%  new:cores=1/core_fond=1.6/looks=1/nerve=0/versus=1.0/table=0.75/book=3/rcores=2/rcore_fond=2.2 (1521)
+4.83 ±0.06 44% | 49%/47%/47% | 14%·14%/13%·11%/19%·11% | 50% 76%/1% 46% 40% 21% 2%  new:cores=1/core_fond=1.6/looks=1/nerve=0/versus=1.0/table=1.0/book=3 (1446)
+4.89 ±0.06 44% | 45%/47%/49% | 10%·12%/8%·8%/11%·9% | 67% 56%/5% 43% 55% 41% 4%  new:cores=1/core_fond=1.6/looks=1/nerve=0/versus=1.0/table=0.5/book=3/reserve=2/stock_up=1.0 (1425)
+4.93 ±0.06 42% | 48%/45%/47% | 15%·16%/13%·14%/18%·11% | 52% 73%/1% 49% 38% 26% 1%  new:cores=1/core_fond=1.6/looks=1/nerve=0/versus=1.0/table=1.0/book=3/rcores=1/rcore_fond=1.6 (1448)
+5.04 ±0.06 40% | 44%/45%/52% | 12%·13%/11%·10%/12%·10% | 64% 63%/3% 44% 54% 33% 3%  new:cores=1/core_fond=1.6/looks=1/nerve=0/versus=1.0/table=0.75/book=3/reserve=2/stock_up=1.0 (1460)
