@@ -17,6 +17,7 @@ from autochess_tools.bots.report import AWAKENED, CARDS, STRIKERS, Row, base, lo
 from autochess_tools.data import name
 
 BANDS = {"1–5": range(1, 6), "6–10": range(6, 11), "11–15": range(11, 16), "16 起": range(16, 99)}
+BUFFS = ("集结", "支援", "振奋")
 GROUPS = ("腐蚀", "狂暴", "庇护坚固", "致命", "增益", "协战", "纯数值")
 ROUTE = {"corrode": 0, "rage": 1, "shelter": 2, "sturdy": 2, "lethal": 3, "rally": 4, "support": 4, "inspire": 4}
 # 特殊技能按它帮的是哪一路分；没列的（唤醒、多触发、财富、复制……）不偏哪一路
@@ -47,6 +48,32 @@ def leaning(card_id: str) -> np.ndarray:
     elif not c.get("special_skills"):
         out[-1] = value
     return out
+
+
+@cache
+def buffs(card_id: str) -> np.ndarray:
+    """增益里三种各占多少：按数值大小不好比，只数有没有，乘星级。"""
+    out = np.zeros(len(BUFFS))
+    if base(card_id) in CARDS:
+        c = card(card_id)
+        special = c.get("special_skills") or {}
+        skills = {s for key in ("skills_1", "skills_2") if isinstance(c.get(key), dict) for s in c[key]}
+        skills |= {p.get("skill") for p in special.values() if isinstance(p, dict)}
+        if {"on_timing_gain_all", "on_trigger_damage"} & set(special):
+            skills.add("inspire")
+        for k, skill in enumerate(("rally", "support", "inspire")):
+            out[k] = c["star"] * (GROWN if card_id.endswith(AWAKENED) else 1) * (skill in skills)
+    return out
+
+
+def fine(row: Row) -> int:
+    """细分的路：增益按三种里最多的再分；别的不变，接在后面编号。"""
+    if row["route"] != 4:
+        return row["route"] if row["route"] < 4 else row["route"] + 2
+    return 4 + int(sum((buffs(c) for u in row["lineup"] for c in u if c), np.zeros(len(BUFFS))).argmax())
+
+
+FINE = (*GROUPS[:4], *BUFFS, *GROUPS[5:])
 
 
 def route(row: Row) -> int:
@@ -118,7 +145,10 @@ def edge(turns: list[Row], span: range) -> dict[str, tuple[float, float, int]]:
                 if c in at:
                     x[i, at[c]] += sign
     w, err = logistic(
-        x, np.array([y for *_, y in found]), np.r_[0.01, 0.01, np.full(len(names), 3.0)], np.array([a["seed"] for a, *_ in found])
+        x,
+        np.array([y for *_, y in found]),
+        np.r_[0.01, 0.01, np.full(len(names), 3.0)],
+        np.array([a["seed"] for a, *_ in found]),
     )
     return {c: (1 / (1 + np.exp(-w[k])) - 0.5, err[k] / 4, every[c]) for c, k in at.items()}
 
@@ -139,7 +169,9 @@ def study(run: str) -> dict[str, Any]:  # noqa: PLR0915
         out[f"{band} 协战 0/1/2/3+"] = " / ".join(f"{many[k] / n:.0%}" for k in range(4))
         out[f"{band} 幻灵/忍者/苦无"] = " / ".join(f"{mean([c in strikers(r) for r in part]):.0%}" for c in STRIKERS)
         hosts = Counter(base(u) for r in part for u, e in r["lineup"] if e == "kunai")
-        out[f"{band} 苦无带在"] = "、".join(f"{name(c)}{k / max(1, hosts.total()):.0%}" for c, k in hosts.most_common(5))
+        out[f"{band} 苦无带在"] = "、".join(
+            f"{name(c)}{k / max(1, hosts.total()):.0%}" for c, k in hosts.most_common(5)
+        )
     for who, part in (
         *((band, [r for r in turns if r["turn"] in span]) for band, span in BANDS.items()),
         ("前四最后的阵容", [r for k, r in last.items() if ends[k]["rank"] <= 4]),
@@ -148,15 +180,26 @@ def study(run: str) -> dict[str, Any]:  # noqa: PLR0915
         seen = Counter(r["route"] for r in part if r["route"] >= 0)
         shares = [seen[k] / seen.total() for k in range(len(GROUPS))]
         out[f"{who} 路数"] = " ".join(f"{g}{s:.0%}" for g, s in zip(GROUPS, shares, strict=True))
-        out[f"{who} 约几路平分"] = f"{spread(shares):.2f}，不算协战的 {spread([s / (1 - shares[5]) for k, s in enumerate(shares) if k != 5]):.2f}"
+        rest = [s / (1 - shares[5]) for k, s in enumerate(shares) if k != 5]
+        out[f"{who} 约几路平分"] = f"{spread(shares):.2f}，不算协战的 {spread(rest):.2f}"
+        detail = Counter(fine(r) for r in part if r["route"] >= 0)
+        shares = [detail[k] / detail.total() for k in range(len(FINE))]
+        out[f"{who} 细分"] = (
+            " ".join(f"{g}{s:.0%}" for g, s in zip(FINE, shares, strict=True)) + f"；约 {spread(shares):.2f} 路"
+        )
         cards = Counter(c for r in part for c in {base(c) for u in r["lineup"] for c in u if c})
         share = np.array(list(cards.values())) / cards.total()
         out[f"{who} 常用几种牌"] = f"{np.exp(-(share * np.log(share)).sum()):.0f}"
         out[f"{who} 最多的牌"] = "、".join(f"{name(c)}{k / len(part):.0%}" for c, k in cards.most_common(8))
         out[f"{who} 留意的"] = "、".join(f"{name(c)}{cards[c] / len(part):.0%}" for c in WATCH)
-        out[f"{who} 两个以上虎尾神鞭"] = f"{mean([sum(e == 'tiger_tail_whip' for _, e in r['lineup']) >= 2 for r in part]):.1%}"
-        sturdy = [any("sturdy" in (card(c).get("special_skills") or {}) for u in r["lineup"] for c in u if base(c) in CARDS) for r in part]
-        out[f"{who} 有坚固的"] = f"{mean(sturdy):.0%}"
+        out[f"{who} 两个以上虎尾神鞭"] = (
+            f"{mean([sum(e == 'tiger_tail_whip' for _, e in r['lineup']) >= 2 for r in part]):.1%}"
+        )
+        sturdy = [
+            any("sturdy" in (card(c).get("special_skills") or {}) for u in r["lineup"] for c in u if base(c) in CARDS)
+            for r in part
+        ]
+        out[f"{who} 有坚固的"] = f"{np.mean(sturdy):.0%}"
     tables = defaultdict(set)
     size = Counter()
     for r in turns:
@@ -172,7 +215,9 @@ def study(run: str) -> dict[str, Any]:  # noqa: PLR0915
                 if c in found:
                     d, err, n = found[c]
                     place = [x for _, x in peers].index(c) + 1
-                    out[f"{band} 同价值多带{name(c)}"] = f"{d:+.1%} ±{2 * err:.1%}（{star}★ 里第 {place}/{len(peers)}，{n} 套）"
+                    out[f"{band} 同价值多带{name(c)}"] = (
+                        f"{d:+.1%} ±{2 * err:.1%}（{star}★ 里第 {place}/{len(peers)}，{n} 套）"
+                    )
         best = sorted(found.items(), key=lambda kv: -kv[1][0])
         out[f"{band} 同价值最赚的"] = "、".join(f"{name(c)}{v[0]:+.0%}" for c, v in best[:8])
         out[f"{band} 同价值最亏的"] = "、".join(f"{name(c)}{v[0]:+.0%}" for c, v in best[-8:])
@@ -182,8 +227,15 @@ def study(run: str) -> dict[str, Any]:  # noqa: PLR0915
             x[i, -1] = (a["value"] - b["value"]) / (a["value"] + b["value"]) * 10
             x[i, a["route"]] += 1
             x[i, b["route"]] -= 1
-        w, err = logistic(x, np.array([y for *_, y in pairs]), np.r_[np.full(len(GROUPS), 0.5), 0.01], np.array([a["seed"] for a, *_ in pairs]))
-        out[f"{band} 同价值各路胜率"] = " ".join(f"{g}{1 / (1 + np.exp(-v)):.0%}" for g, v in zip(GROUPS, w, strict=False))
+        w, err = logistic(
+            x,
+            np.array([y for *_, y in pairs]),
+            np.r_[np.full(len(GROUPS), 0.5), 0.01],
+            np.array([a["seed"] for a, *_ in pairs]),
+        )
+        out[f"{band} 同价值各路胜率"] = " ".join(
+            f"{g}{1 / (1 + np.exp(-v)):.0%}" for g, v in zip(GROUPS, w, strict=False)
+        )
     for band, span in BANDS.items():
         part = [r for r in turns if r["turn"] in span and r["seat"] < r["foe"]]
         secs, engages = [r["secs"] for r in part], [r["engages"] for r in part]
@@ -194,8 +246,13 @@ def study(run: str) -> dict[str, Any]:  # noqa: PLR0915
     for (seed, swap, _), r in ends.items():
         games[seed, swap].append((r["rank"], r["turn"]))
     length = [max(t for _, t in g) for g in games.values()]
-    out["一局几回合 平均/P10/P90"] = f"{mean(length):.1f} ±{np.std(length) / len(length) ** 0.5:.1f} / {np.percentile(length, 10):.0f} / {np.percentile(length, 90):.0f}"
-    out["第 8…2 名哪回合出局"] = " ".join(f"{mean([t for g in games.values() for k, t in g if k == rank]):.1f}" for rank in range(8, 1, -1))
+    out["一局几回合 平均/P10/P90"] = (
+        f"{mean(length):.1f} ±{np.std(length) / len(length) ** 0.5:.1f}"
+        f" / {np.percentile(length, 10):.0f} / {np.percentile(length, 90):.0f}"
+    )
+    out["第 8…2 名哪回合出局"] = " ".join(
+        f"{mean([t for g in games.values() for k, t in g if k == rank]):.1f}" for rank in range(8, 1, -1)
+    )
     return out
 
 

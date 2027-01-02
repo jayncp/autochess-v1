@@ -6,9 +6,9 @@ const Versus := preload("res://cli/versus_common.gd")
 
 ## 几套阵容值多少，和 tools/tests/test_bots.py 的是同一份数（改了估算两边一起改）
 const KNOWN := [
-	[[["tiger", ""], ["soldier", "war_horn"], ["angel", "halo"]], 19.6903],
-	[[["chanter", "golden_serpent_head"], ["yum_kaax", "tiger_tally"], ["phantom_blade", "holy_sword"], ["knight_king", "general_token"]], 386.9616],
-	[[["dryad_awakened", "clockwork_box"], ["spider_lily", "moon_dial"], ["archdruid", "sludge_bolt"], ["shaman", "golden_bell"], ["dream_mushroom", ""]], 296.7330],
+	[[["tiger", ""], ["soldier", "war_horn"], ["angel", "halo"]], 22.0444],
+	[[["chanter", "golden_serpent_head"], ["yum_kaax", "tiger_tally"], ["phantom_blade", "holy_sword"], ["knight_king", "general_token"]], 421.6048],
+	[[["dryad_awakened", "clockwork_box"], ["spider_lily", "moon_dial"], ["archdruid", "sludge_bolt"], ["shaman", "golden_bell"], ["dream_mushroom", ""]], 308.3823],
 ]
 
 

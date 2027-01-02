@@ -3,7 +3,7 @@
 # 用法：tools/bots/cluster.sh <名字> <一桌> <局数> <第一个种子> [再来一批的四个 …]（同 just bot-arena）；几批分着用 180 个进程同时跑
 set -euo pipefail
 host=jayncp_gpu_pro5000
-home=/data/jayncp/autochess-v1
+home=${CLUSTER_HOME:-/data/jayncp/autochess-v1}
 cd "$(dirname "$0")/../.."
 [ $# -ge 4 ] && [ $(($# % 4)) -eq 0 ] || { echo "要四个一组：<名字> <一桌> <局数> <第一个种子>" >&2; exit 1; }
 # 先在本机每种桌打一局（同时 5 个）：有报错就不上（报错刷屏会把集群上的进程都堵住）
