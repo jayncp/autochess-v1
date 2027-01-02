@@ -1,0 +1,6 @@
+## nS2vsS
+
+成对比较（200 个种子，各打两局对调座位）：mind:cores=1/core_fond=1.6/looks=1/nerve=0/versus=1.0/table=0.5/book=2 减 mind:cores=1/core_fond=1.6/looks=1/nerve=0/versus=1.0/table=0.5
+  平均名次差 -0.08（95% 区间 -0.22 到 +0.05，负的是 mind:cores=1/core_fond=1.6/looks=1/nerve=0/versus=1.0/table=0.5/book=2 强）
+  前四的比例差 +2.4%
+  按种子的差散开 0.96；对 mind:cores=1/core_fond=1.6/looks=1/nerve=0/versus=1.0/table=0.5/book=2 最差的一成种子平均 +1.60

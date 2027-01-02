@@ -37,6 +37,7 @@ const DEFAULTS := {
 	"peek": 3,  # 第 PEEK_TURN 回合起，逛商店之前看几家的阵容（时间够才看）
 	"crowd": 0.2,  # 看到一家在用的 4 星以上的牌，买它的好处乘 1 减这么多；有两家在用，手里的对子也不等了
 	"assist": 1.0,  # 看重协战几倍（规则试验用）
+	"book": 1,  # 用第几轮学的小表
 	"table": 0.0,  # 离线学的小表（单牌站哪、核心搭配）信几成
 	"versus": 0.0,  # 对手表（对走腐蚀、靠集结、靠交战的人，哪张好）信几成：换对策卡、买来备着时用
 	"reserve": 0,  # 手里最多备几张对策卡：逛完商店看这回合的对手，用得上才换上去
@@ -118,8 +119,10 @@ var _users := {}
 
 func _init(run: VersusRun, seat: int, changes := {}, slow := 1.0) -> void:
 	super(run.seats[seat].state)
-	if _book.is_empty():
-		_book = JSON.parse_string(FileAccess.get_file_as_string("res://scripts/core/bot_table.json"))
+	var which: int = changes.get("book", DEFAULTS.book)
+	if not _books.has(which):
+		_books[which] = JSON.parse_string(FileAccess.get_file_as_string("res://scripts/core/bot_table%s.json" % ("" if which == 1 else str(which))))
+	_book = _books[which]
 	traits = DEFAULTS.merged(changes, true)
 	clock = BotClock.new(run, seat, slow)
 	_who = hash([run.config.rng_seed, seat])
@@ -375,7 +378,8 @@ func _value(units: Array) -> float:
 
 
 const SPOT := [0, 1, 1, 2, 2, 3, 3]
-static var _book := {}
+static var _books := {}
+var _book := {}
 ## 正照着哪种对手估："" 是一般的
 var _facing := ""
 
