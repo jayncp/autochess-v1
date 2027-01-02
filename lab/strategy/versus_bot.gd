@@ -37,6 +37,8 @@ const DEFAULTS := {
 	"peek": 3,  # 第 PEEK_TURN 回合起，逛商店之前看几家的阵容（时间够才看）
 	"crowd": 0.2,  # 看到一家在用的 4 星以上的牌，买它的好处乘 1 减这么多；有两家在用，手里的对子也不等了
 	"assist": 1.0,  # 看重协战几倍（规则试验用）
+	"table": 0.0,  # 离线学的小表（单牌站哪、核心搭配）信几成
+	"versus": 0.0,  # 对手表（对走腐蚀、靠集结、靠交战的人，哪张好）信几成：换对策卡、买来备着时用
 	"reserve": 0,  # 手里最多备几张对策卡：逛完商店看这回合的对手，用得上才换上去
 	"answer": 1.0,  # 换对策卡时，克他的那几项多看重几倍
 	"stock_up": 0.5,  # 买来备着的好处打几折（再乘上看到几成人走那一路）
@@ -99,6 +101,9 @@ var _poison := {}
 ## 看过的人走哪一路：{座位: Taste}；这回合的对手走哪一路（-1 没看）
 var _roads := {}
 var _foe_road := -1
+## 同上，按对手表的分法
+var _sorts := {}
+var _foe_sort := ""
 ## 换对策卡之前场上的牌（换下来的不卖，下回合换回去）；备着的对策卡：{id: true}
 var _main := {}
 var _stash := {}
@@ -113,6 +118,8 @@ var _users := {}
 
 func _init(run: VersusRun, seat: int, changes := {}, slow := 1.0) -> void:
 	super(run.seats[seat].state)
+	if _book.is_empty():
+		_book = JSON.parse_string(FileAccess.get_file_as_string("res://scripts/core/bot_table.json"))
 	traits = DEFAULTS.merged(changes, true)
 	clock = BotClock.new(run, seat, slow)
 	_who = hash([run.config.rng_seed, seat])
@@ -157,6 +164,7 @@ func begin(field := false) -> void:
 	_span = clock.left()
 	_foe_poison = false
 	_foe_road = -1
+	_foe_sort = ""
 	clock.charge("start")
 	if state.talent_offer():
 		clock.charge("read_talents")
@@ -202,6 +210,15 @@ func _hedge(id: String, units: Array) -> float:
 		return 0.0
 	var normal := _taste
 	var best := 0.0
+	if traits.versus > 0:
+		for sort in ["corrode", "rally", "engage"]:
+			var often := _sorts.values().count(sort) / float(maxi(_sorts.size(), 1))
+			if often > 0:
+				_facing = sort
+				var base := _worth(units)
+				best = maxf(best, (_best_place(units, RunState.new_item(id)).value / base - 1) * often * traits.stock_up)
+		_facing = ""
+		return best
 	for road in [BotSense.Taste.CORRODE, BotSense.Taste.RALLY, BotSense.Taste.GUARD]:
 		var share := _roads.values().count(road) / float(_roads.size())
 		var tilted := _against(road)
@@ -221,7 +238,8 @@ func _saved(id: String) -> bool:
 
 func _lean() -> void:
 	_lean_route()
-	if traits.reserve > 0 and _shopped and _foe_road >= 0:
+	_facing = _foe_sort if traits.versus > 0 and _shopped else ""
+	if traits.versus <= 0 and traits.reserve > 0 and _shopped and _foe_road >= 0:
 		var tilted := _against(_foe_road)
 		if tilted:
 			_taste = tilted
@@ -350,7 +368,59 @@ func _worth(units: Array) -> float:
 
 ## 按自己的口味估
 func _value(units: Array) -> float:
-	return BotSense.worth(units, _taste)
+	var value := BotSense.worth(units, _taste)
+	if traits.table <= 0 and (traits.versus <= 0 or _facing == ""):
+		return value
+	return value * exp(clampf(_booked(units), -3.0, 3.0) / _book.scale)
+
+
+const SPOT := [0, 1, 1, 2, 2, 3, 3]
+static var _book := {}
+## 正照着哪种对手估："" 是一般的
+var _facing := ""
+
+
+## 小表上这套阵容加减多少（胜率的对数几率）
+func _booked(units: Array) -> float:
+	var total := 0.0
+	var n := units.size()
+	var ids := []
+	for u in units:
+		ids.append([CardDB.base_id(u.card), CardDB.base_id(u.equip) if u.equip else ""])
+	var foe: Dictionary = _book.versus.get(_facing, {}) if _facing else {}
+	for i in n:
+		var spot: int = SPOT[i]
+		for id in ids[i]:
+			if id == "" or not _book.cards.has(id):
+				continue
+			if traits.table > 0:
+				total += traits.table * _book.cards[id][spot]
+			if foe:
+				total += traits.versus * foe[id][spot]
+		if traits.table > 0 and CardDB.is_awakened(units[i].card):
+			total += traits.table * _book.awake.get(ids[i][0], 0.0)
+	if traits.table > 0:
+		for core in _book.pairs:
+			var at := -1
+			for i in n:
+				if core in ids[i]:
+					at = i
+					break
+			if at < 0:
+				continue
+			var mates: Dictionary = _book.pairs[core]
+			for i in n:
+				for id in ids[i]:
+					if id != core and mates.has(id):
+						total += traits.table * mates[id][1 if i > at else 0]
+	return total
+
+
+## 一套别人的阵容是哪种对手
+static func _sort(units: Array) -> String:
+	if BotSense.route(units) == BotSense.Taste.CORRODE:
+		return "corrode"
+	return "engage" if units.filter(func(u): return u.when[2]).size() * 2 > units.size() else "rally"
 
 
 ## 把第 k 个换成 unit 之后值多少
@@ -522,6 +592,8 @@ func _look_at(seat: int) -> bool:
 	_foe_poison = BotSense.route(foe.map(func(u): return BotSense.unit(u[0], u[1], u[2], u[3]))) == BotSense.Taste.CORRODE
 	_poison[seat] = _foe_poison
 	_foe_road = BotSense.route(foe.map(func(u): return BotSense.unit(u[0], u[1], u[2], u[3])))
+	_foe_sort = _sort(foe.map(func(u): return BotSense.unit(u[0], u[1], u[2], u[3])))
+	_sorts[seat] = _foe_sort
 	_roads[seat] = _foe_road
 	var theirs := BotSense.worth(foe.map(func(u): return BotSense.unit(u[0], u[1], u[2], u[3])))
 	_behind = theirs / _worth(_units()) - 1
@@ -541,6 +613,7 @@ func _peek() -> bool:
 	var mine := {}
 	var seen: Array = clock.look(best).lineup
 	_poison[best] = BotSense.route(seen.map(func(u): return BotSense.unit(u[0], u[1], u[2], u[3]))) == BotSense.Taste.CORRODE
+	_sorts[best] = _sort(seen.map(func(u): return BotSense.unit(u[0], u[1], u[2], u[3])))
 	_roads[best] = BotSense.route(seen.map(func(u): return BotSense.unit(u[0], u[1], u[2], u[3])))
 	for u in seen:
 		for id in [u[0], u[1]]:

@@ -1,0 +1,12 @@
+## nSvs
+
+成对比较（200 个种子，各打两局对调座位）：mind:cores=1/core_fond=1.6/table=0.5/looks=1/nerve=0/versus=1.0 减 mind
+  平均名次差 -1.30（95% 区间 -1.44 到 -1.16，负的是 mind:cores=1/core_fond=1.6/table=0.5/looks=1/nerve=0/versus=1.0 强）
+  前四的比例差 +23.1%
+  按种子的差散开 1.01；对 mind:cores=1/core_fond=1.6/table=0.5/looks=1/nerve=0/versus=1.0 最差的一成种子平均 +0.47
+## oSvs
+
+成对比较（200 个种子，各打两局对调座位）：mind:cores=1/core_fond=1.6/table=0.5/looks=1/nerve=0/versus=1.0 减 mind
+  平均名次差 -1.24（95% 区间 -1.38 到 -1.10，负的是 mind:cores=1/core_fond=1.6/table=0.5/looks=1/nerve=0/versus=1.0 强）
+  前四的比例差 +22.1%
+  按种子的差散开 0.98；对 mind:cores=1/core_fond=1.6/table=0.5/looks=1/nerve=0/versus=1.0 最差的一成种子平均 +0.53
