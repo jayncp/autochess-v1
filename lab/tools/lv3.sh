@@ -1,0 +1,5 @@
+A=/tmp/bot-lab; K="cores=1/core_fond=1.6/book=6"; F="$K/looks=1/nerve=0/versus=1.0/table=0.5/style=1"
+H2="mind:$F/bent=0.3"; H3="mind:$F/bent=0.25/fog=0.15"; M="mind:$K/table=0.25/style=1/bent=0.25/fog=0.5"; M2="mind:$K/table=0.3/style=1/bent=0.25/fog=0.4"; E2="mind:style=1/bent=0.3/fog=0.7/whim=0.6/picky=1/tidy=5"; E3="mind:cores=1/core_fond=1.4/style=1/bent=0.3/fog=0.8/whim=0.6/picky=1/tidy=5"
+bash $A/cl.sh lab23 autochess-abc lvH2M "$H2*4,$M*4" 150 222001 lvH3M "$H3*4,$M*4" 150 222001 lvH2M2 "$H2*4,$M2*4" 150 222001 lvME2 "$M*4,$E2*4" 150 223001 lvME3 "$M*4,$E3*4" 150 223001 lvM2E2 "$M2*4,$E2*4" 150 223001 lvH2 "$H2*8" 200 227001 lvH3 "$H3*8" 200 227001 lvE2 "$E2*8" 200 227001 lvM2 "$M2*8" 200 227001
+bash $A/py.sh $A/pair.py lvH2M lvH3M lvH2M2 lvME2 lvME3 lvM2E2 | grep -E "##|平均名次差" | cut -c1-60; bash $A/py.sh $A/share.py lvH2M lvH3M lvH2M2 lvME2 lvME3 lvM2E2; bash $A/py.sh $A/silly.py lvH lvH2 lvM lvM2 lvE lvE2
+for r in lvH2 lvH3 lvM2 lvE2; do (RAYON_NUM_THREADS=1 bash $A/pyj.sh $A/vary.py $r >$A/va_$r 2>&1)& done; wait; cat $A/va_lvH2 $A/va_lvH3 $A/va_lvM2 $A/va_lvE2; echo 分档三完

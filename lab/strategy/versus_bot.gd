@@ -37,6 +37,10 @@ const DEFAULTS := {
 	"peek": 3,  # 第 PEEK_TURN 回合起，逛商店之前看几家的阵容（时间够才看）
 	"crowd": 0.2,  # 看到一家在用的 4 星以上的牌，买它的好处乘 1 减这么多；有两家在用，手里的对子也不等了
 	"assist": 1.0,  # 看重协战几倍（规则试验用）
+	"style": 0,  # 1 是每局给座位发一种路线（STYLES），同一桌不重样；顶替 likes、fond
+	"bent": 0.0,  # 多想凑这条路线的时机：全队都是这个时机时，阵容多看重几成
+	"fog": 0.0,  # 看牌的误差：每局、每个座位对每张牌固定地看高看低，1 约是阵容的 5%
+	"tidy": 7,  # 不逛之后最多再调几步站位、装备
 	"book": 1,  # 用第几轮学的小表
 	"table": 0.0,  # 离线学的小表（单牌站哪、核心搭配）信几成
 	"versus": 0.0,  # 对手表（对走腐蚀、靠集结、靠交战的人，哪张好）信几成：换对策卡、买来备着时用
@@ -68,7 +72,10 @@ const FILL := 0.9
 const CAMPERS := 0.25
 ## 后期多做几步；不逛了之后最多再做几步（调站位、收拾），必须做的（选牌、上场、带装备）不受限制
 const BUSY_LATE := 3
-const TIDY_STEPS := 7
+## 一局里发给座位的路线：[靠哪个时机（0 战前、1 入场、2 交战）, 靠什么（BotSense.Taste）]
+const STYLES := [[1, 1], [1, 2], [1, 3], [2, 0], [2, 1], [2, 2], [0, 1], [0, 2], [0, 3], [2, 4]]
+## 看牌的误差 1 是阵容的几成
+const FOG := 0.05
 const PEEK_TURN := 9
 ## 牌库里剩的不到这么多张，就别等第三张了
 const HOPE_LEFT := 3
@@ -111,6 +118,8 @@ var _stash := {}
 var _foe_poison := false
 ## 没在凑的时候的口味
 var _own_taste := BotSense.PLAIN
+## 这一局发到的路线（STYLES 的一项），没发是空
+var _style := []
 ## 看到的对手比自己强多少（相对的），没看是 0
 var _behind := 0.0
 ## 看过的人里几家在用：{id: 几家}
@@ -126,6 +135,19 @@ func _init(run: VersusRun, seat: int, changes := {}, slow := 1.0) -> void:
 	traits = DEFAULTS.merged(changes, true)
 	clock = BotClock.new(run, seat, slow)
 	_who = hash([run.config.rng_seed, seat])
+	if traits.style > 0:
+		var order := range(STYLES.size())
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([run.config.rng_seed, "styles"])
+		for i in range(order.size() - 1, 0, -1):
+			var j := rng.randi_range(0, i)
+			var held: int = order[i]
+			order[i] = order[j]
+			order[j] = held
+		_style = STYLES[order[seat % order.size()]]
+		traits.likes = _style[1]
+		if traits.likes == BotSense.Taste.GUARD:
+			traits.fond = minf(traits.fond, 1.25)
 	if traits.likes >= 0:
 		_taste = BotSense.PLAIN.duplicate()
 		_taste[traits.likes] = traits.fond
@@ -339,7 +361,7 @@ func _act() -> bool:
 				if _main.has(id) or state.owned(id) == 0:
 					_stash.erase(id)
 			return _act()
-	return _steps < _busy() + TIDY_STEPS and _arrange() or _clear_hand()
+	return _steps < _busy() + traits.tidy and _arrange() or _clear_hand()
 
 
 ## 做到第几步就不逛了
@@ -371,12 +393,36 @@ func _worth(units: Array) -> float:
 
 ## 按自己的口味估
 func _value(units: Array) -> float:
-	var value := BotSense.worth(units, _taste)
+	var value := BotSense.worth(units, _taste) * _leaning(units)
 	if traits.table <= 0 and (traits.versus <= 0 or _facing == ""):
 		return value
 	return value * exp(clampf(_booked(units), -3.0, 3.0) / _book.scale)
 
 
+## 按发到的路线、看牌的误差多看重几倍
+func _leaning(units: Array) -> float:
+	if units.is_empty() or traits.fog <= 0 and (traits.bent <= 0 or _style.is_empty()):
+		return 1.0
+	var more := 0.0
+	if traits.bent > 0 and _style:
+		more += traits.bent * units.filter(func(u): return u.when[_style[0]]).size() / float(units.size())
+	if traits.fog > 0:
+		for u in units:
+			more += FOG * traits.fog * (_blur(u.card) + (_blur(u.equip) if u.equip else 0.0))
+	return exp(clampf(more, -6.0, 6.0))
+
+
+## 对一张牌固定看高看低多少（大约是标准正态）
+func _blur(id: String) -> float:
+	var key := CardDB.base_id(id)
+	if not _blurs.has(key):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([_who, "blur", key])
+		_blurs[key] = clampf(rng.randfn(), -2.5, 2.5)
+	return _blurs[key]
+
+
+var _blurs := {}
 const SPOT := [0, 1, 1, 2, 2, 3, 3]
 static var _books := {}
 var _book := {}
