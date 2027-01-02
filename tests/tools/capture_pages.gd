@@ -106,6 +106,12 @@ func screens(manager: Node) -> void:
 	await runner.create_timer(CardDetail.open_time() + 0.05).timeout
 	await runner.shot("detail_awakened")
 	detail.free()
+	# 觉醒后多一个时机（美杜莎女王）、三个维度都加强（雪域神牛）
+	for id in ["medusa", "snow_yak"]:
+		detail = book.open_detail(id)
+		await runner.create_timer(CardDetail.open_time() + 0.05).timeout
+		await runner.shot("detail_awakened_" + id)
+		detail.free()
 	book.set_awakened(false)
 	await _skin_shots(book)
 	detail = CardDetail.open(book, "tiger_man", "war_banner")

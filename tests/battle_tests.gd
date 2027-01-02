@@ -146,8 +146,8 @@ func _test_event_details() -> void:
 	if rounds != [[2, ["1-0"], ["1-0"]], [3, ["1-0"], ["1-0"]]]:
 		failures.append("[unit-events] 熊猫大侠（觉醒）的两轮应都来自自己，实际 %s" % [rounds])
 	var assists: Array = events.call("rule-assist-order").filter(func(e): return e.type == "assist").map(func(e): return e.effects.map(func(f): return f.by))
-	if assists != [["1-1"], ["1-2"]]:
-		failures.append("[unit-events] 协战应按位置分成两个事件（1-1、1-2），实际 %s" % [assists])
+	if assists != [["1-1"], ["1-2"], ["1-2"]]:
+		failures.append("[unit-events] 协战应按位置分成两个事件（1-1、1-2，第二次交战只剩 1-2），实际 %s" % [assists])
 	var grants: Array = events.call("rule-extra-round-special").filter(func(e): return e.type == "special" and e.skill == "bless").map(
 		func(e): return e.effects.map(func(f): return [f.unit, f.skill, f.amount, f.value]))
 	if grants != [[["1-1", "shelter", 2, 2]], [["1-1", "shelter", 2, 4]]]:

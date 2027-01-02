@@ -16,7 +16,7 @@ docs/design/card-workbook.xlsx 和 data/awaken-templates.json。
   对象"下两位""对方前两位"变成"下三位""对方前三位"（数据里 count 加一；只有一位的不加）。
   后两种没有 1.5 倍，只要不是 1 就加强。
 - 不带数值的词条（致命、协战、免疫致命）和没有数值的效果（唤醒、清除、一半、减半、之和）不变。
-- 个别数值不按倍数算，写在 OVERRIDES 里；个别范围不加宽，写在 KEEP_RANGE 里。
+- 个别数值不按倍数算，写在 OVERRIDES 里；个别范围不加宽，写在 KEEP_RANGE 里；个别多一个时机，写在 EXTRA_TIMINGS 里。
 """
 
 import copy
@@ -40,9 +40,11 @@ COUNTED = ("extra_resolve", "extra_round", "copy_skills")
 OVERRIDES = {("clockwork_witch", "equipment_times"): 4, ("vajra_arhat", "sturdy"): 30}
 """不按倍数算的数值：(角色 id, 效果) -> 觉醒后的数（千机魔女 3 倍 → 4 倍，记作特殊技能 ×1.5；
 金刚罗汉的坚固 20 → 30，庇护照方案 ×2）"""
-KEEP_RANGE = {("rafflesia", "damage_targets")}
+KEEP_RANGE = {("rafflesia", "damage_targets"), ("medusa", "clear_skills")}
 """范围不加宽的：(角色 id, 效果)。大王花入场打对方前两位，觉醒只加伤害（10 → 15，特殊技能 ×1.5），还是前两位；
-美杜莎女王、石化之眼的清除照常加宽"""
+美杜莎女王觉醒多一个清除的时机（EXTRA_TIMINGS），也还是前两位"""
+EXTRA_TIMINGS = {("medusa", "clear_skills"): ["on_engage"]}
+"""觉醒后特殊技能多出来的时机：(角色 id, 效果) -> 加在原来的时机后面。美杜莎女王的清除从入场变成入场和交战"""
 DIMENSIONS = ("战力", "基础技能", "特殊技能")
 TEMPLATES = data.REPO / "data" / "awaken-templates.json"
 AWAKENED = data.REPO / "data" / "awakened.json"
@@ -86,6 +88,9 @@ def awakened(card: data.Card, strength: float = 2, skills: float = 2, special: f
                 wider = "target" in value and isinstance(count, int) and count > 1
                 if wider and (card["id"], effect) not in KEEP_RANGE:
                     value["count"] = int(count) + 1
+                timings = value.get("timings")
+                if isinstance(timings, list):
+                    value["timings"] = timings + EXTRA_TIMINGS.get((card["id"], effect), [])
     return new
 
 

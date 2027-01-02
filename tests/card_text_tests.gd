@@ -83,10 +83,11 @@ func _test_awakened_text() -> void:
 func _test_awakening_changes() -> void:
 	var cases := {
 		"soldier": ["战斗力 3 → 6"],
+		"snow_yak": ["战斗力 24 → 48", "狂暴 5 → 10", "庇护 1 → 2"],
 		"paladin_awakened": ["战斗力 9 → 18", "庇护 1 → 2"],
 		"forest_archer": ["自身腐蚀多结算一次 → 两次"],
 		"spider_lily": ["下两位 → 下三位"],
-		"medusa": ["对方前两位 → 对方前三位"],
+		"medusa": ["入场 → 入场、交战：清除对方前两位的基础技能"],
 		"erlang": ["狂暴 6 → 12", "集结 3 → 6", "振奋 2 → 4", "对方交战位受到 5 → 10 点伤害"],
 		"star_mage": ["自身战斗力 +3 → +6"],
 		"clockwork_witch": ["从装备获得的战斗力和基础技能数值变为 3 → 4 倍"],

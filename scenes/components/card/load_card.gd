@@ -131,7 +131,8 @@ static func _times(skill: String, value) -> String:
 
 ## 觉醒后变了什么（细看面板，以后商店的细看也用）：给角色的 id（原卡、觉醒牌都行），返回几行文字，只写数值的变化，按卡面的顺序：
 ## 战斗力、基础技能、词条的数值写"支援 13 → 20""庇护 1 → 2"；描述型的写数值所在的那一小句，数值写成"旧 → 新"
-## （"自身战斗力 +4 → +8""自身腐蚀多结算一次 → 两次"）；对象只写"下两位 → 下三位"。没有觉醒版（装备）时是空的
+## （"自身战斗力 +4 → +8""自身腐蚀多结算一次 → 两次"）；对象只写"下两位 → 下三位"；
+## 多了时机的写"入场 → 入场、交战：清除对方前两位的基础技能"。没有觉醒版（装备）时是空的
 static func awakening_changes(id: String) -> Array:
 	var awakened := CardDB.awakened_id(id)
 	if awakened == "":
@@ -169,6 +170,11 @@ static func _special_changes(skill: String, old, new) -> Array:
 		if key == "amount" and skill not in CardDB.DESCRIPTIVE_SPECIALS:
 			# 神佑、财富：词条加数值
 			lines.append(UiLabel.translate("ui.detail.change") % [UiLabel.translate("keyword." + skill), before, new[key]])
+		elif key == "timings":
+			var effect: Dictionary = new.duplicate()
+			effect.erase("timings")
+			var timings := UiLabel.translate("ui.detail.arrow") % [timing_name(before), timing_name(new[key])]
+			lines.append(UiLabel.translate("ui.card.timed_special") % [timings, one_skill_text(skill, effect)])
 		elif key == "count":
 			var kind := "target" if new.has("target") else "scope"
 			lines.append(UiLabel.translate("ui.detail.arrow") % [_range(kind, old), _range(kind, new)])

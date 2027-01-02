@@ -61,7 +61,7 @@
 
 ## 进行中
 
-- [ ] 协战减半、11 张牌和新的人机三档（计划 [docs/plans/assist-half-and-bots.md](docs/plans/assist-half-and-bots.md)）：把探索分支 `bot-heuristic-assist` 上定稿的做进游戏，分两个 PR，先牌后人机。
+- [ ] 协战减半、11 张牌和新的人机三档（计划 [docs/plans/assist-half-and-bots.md](docs/plans/assist-half-and-bots.md)）：把探索分支 `bot-heuristic-assist` 上定稿的做进游戏，分两个 PR，先牌后人机。第一个（#130，分支 `assist-half`）：规则（`BattleSim.VERSION` 18）、11 张牌、觉醒的新档和例外、教学关第 8 关、文字做完了；剩均衡搜索、对手库重新量分和导出。
 - [ ] 用户整体试玩（用调试工具，问题先攒着，随时讨论）：四个事件回合各选一次、七个事件都见过（调试控制台的"指定下一个事件"）；额外的天赋（"给一条天赋"，或选到 t132、t133）；每种效果牌各用一次（"拿一张效果牌"）。
 
 ## 待办

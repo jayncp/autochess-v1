@@ -15,7 +15,7 @@ def test_every_character_has_a_template() -> None:
 
 
 def test_keep_range() -> None:
-    """大王花觉醒只加伤害（10 → 15）、范围还是对方前两位（KEEP_RANGE）；美杜莎女王的清除照常加宽到前三位。"""
+    """范围不加宽的两张（KEEP_RANGE），都还是对方前两位：大王花觉醒只加伤害（10 → 15），美杜莎女王多一个清除的时机。"""
     cards = {card["id"]: card for card in awaken.awakened_cards()}
 
     def special(card_id: str, effect: str) -> dict:
@@ -31,4 +31,8 @@ def test_keep_range() -> None:
         "count": 2,
         "amount": 15,
     }
-    assert special("medusa_awakened", "clear_skills")["count"] == 3
+    assert special("medusa_awakened", "clear_skills") == {
+        "timings": ["on_enter", "on_engage"],
+        "target": "enemy_first",
+        "count": 2,
+    }

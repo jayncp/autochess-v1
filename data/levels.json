@@ -6,7 +6,7 @@
 {"id": "tut_lethal", "group": "tutorial", "slots": 3, "diamonds": 1, "terms": ["lethal", "shelter"], "enemy": [["paladin", ""], ["mammoth", ""]], "hand": ["maneater", "soldier", "soldier", "sludge"]},
 {"id": "tut_awaken", "group": "tutorial", "slots": 3, "diamonds": 1, "terms": ["awaken"], "enemy": [["mammoth", ""], ["dryad", ""]], "hand": ["wisp", "fey_tiger", "pixie", "soldier"]},
 {"id": "tut_special", "group": "tutorial", "slots": 3, "diamonds": 1, "terms": [], "enemy": [["mammoth", ""], ["scorpion", ""]], "hand": ["paladin", "tiger", "soldier", "venom_fang", "wooden_sword"]},
-{"id": "tut_assist", "group": "tutorial", "slots": 3, "diamonds": 1, "terms": ["backlash", "assist"], "enemy": [["porcupine", ""], ["scorpion", ""]], "hand": ["ninja", "shield_guard", "paladin"]},
+{"id": "tut_assist", "group": "tutorial", "slots": 3, "diamonds": 1, "terms": ["backlash", "assist"], "enemy": [["scorpion", ""], ["porcupine", ""]], "hand": ["ninja", "shield_guard", "paladin"]},
 {"id": "tut_captain", "group": "tutorial", "slots": 3, "diamonds": 1, "terms": [], "enemy": [["naga", ""], ["naga", ""]], "hand": ["captain", "soldier", "soldier", "tiger"]},
 {"id": "tut_final", "group": "tutorial", "slots": 4, "diamonds": 1, "terms": [], "enemy": [["naga", "holy_shield"], ["mammoth", "holy_shield"], ["pegasus", ""]], "hand": ["shield_guard", "maneater", "wisp", "fey_tiger", "sludge", "venom_fang"]}
 ]

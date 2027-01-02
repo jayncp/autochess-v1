@@ -11,7 +11,7 @@ use crate::cards::{BaseSkills, CardIdx, Deck, Params, Pick, SpecialValue, Specia
 use crate::ids::{BaseSkill, Scope, SkillRef, Special, SpecialSet, Target, Timing, Timings};
 
 /// 和 `BattleSim.VERSION` 相同（测试会检查），规则变化时 GDScript 版先加一
-pub const VERSION: i32 = 17;
+pub const VERSION: i32 = 18;
 /// 平局：连续多少次交战无人阵亡
 pub const NO_DEATH_ENGAGES: u32 = 20;
 /// 一方最多几个单位
@@ -506,7 +506,7 @@ impl Battle {
         }
     }
 
-    /// 协战：对撞之后，双方第 2 位起从前往后，同一位置上双方同时；对方交战位受到等于持有者战斗力的伤害
+    /// 协战：对撞之后，双方第 2 位起从前往后，同一位置上双方同时；对方交战位受到持有者战斗力一半（四舍五入）的伤害
     /// （持有者战斗力 ≤0 也照常，伤害不大于 0 就是 0）。持有者在交战位时不生效（`BattleSim.assist`）
     fn assist(&mut self, fronts: [UnitId; 2]) {
         let depth = self.fields[0].len().max(self.fields[1].len());
@@ -515,7 +515,7 @@ impl Battle {
                 if let Some(holder) = self.fields[side].get(k)
                     && self.unit(holder).special_skills.has(Special::Assist)
                 {
-                    self.damage(fronts[1 - side], self.unit(holder).rule_strength_nonneg(), false);
+                    self.damage(fronts[1 - side], round_half(self.unit(holder).rule_strength_nonneg()), false);
                 }
             }
         }

@@ -55,19 +55,19 @@ func run_all() -> void:
 			[["vulture", ""], ["parrot", ""], ["tumbleweed", ""], ["medusa", ""], ["swamp_king", ""], ["soldier", ""]], -1,
 			["copy", "clear", "raise", "raise@beat", "grant", "damage_half_strength", "gain_skill_sum", "on_timing_gain_all"]],
 		# 数值校正加的新机制
-		["mechanics-4", [["forest_archer", ""], ["soldier", "yata_mirror"], ["captain", ""], ["star_mage", ""], ["pure_sage", ""],
+		["mechanics-4", [["forest_archer", ""], ["soldier", "yata_mirror"], ["captain", "iron_sword"], ["star_mage", ""], ["pure_sage", ""],
 				["tiger", "tiger_tail_whip"], ["arbiter", ""]],
 			[["snow_yak", ""], ["king_cobra", ""], ["forest_archer", ""], ["king_cobra", "iron_sword"], ["king_cobra", ""],
 				["white_wolf_king", "iron_sword"], ["tiger", "legion_shield"]], -1,
 			["on_trigger_boost", "on_resolve_gain", "on_enemy_resolve_gain_all", "execute", "execute@immune", "halved", "round"]],
 		# 入场的两个效果：大王花入场打对方前两位（第一轮被圣骑士的庇护挡下，骑士王多一轮再打一次）；
-		# 对方的神裁者：己方士兵入场时全体 +5
+		# 对方的神裁者：己方士兵入场时全体 +3
 		["enter-effects", [["rafflesia", ""], ["knight_king", ""]], [["paladin", ""], ["soldier", ""], ["arbiter", ""]], -1,
 			["damage_targets", "damage_targets@shelter", "on_timing_gain_all", "round"]],
-		# 觉醒牌：多结算两次、多触发两轮、下三位获得、清除对方前三位
+		# 觉醒牌：多结算两次、多触发两轮、下三位获得、美杜莎女王在交战时也清除
 		["awakened", [["forest_archer_awakened", ""], ["spider_lily_awakened", ""], ["tiger", ""], ["tiger", ""], ["soldier", ""], ["pixie", ""]],
 			[["medusa_awakened", ""], ["panda_hero_awakened", ""], ["tiger", ""], ["soldier", ""]], -1,
-			["again-twice", "round-twice", "grant-three", "clear_skills-three"]],
+			["again-twice", "round-twice", "grant-three", "clear_skills-engage"]],
 		# 触发时造成伤害：二郎真君自己交战时振奋，别人入场振奋也打；被庇护挡下的一下
 		["trigger-damage", [["angel", ""], ["erlang", ""]], [["paladin", ""], ["tiger", ""], ["soldier", ""]], -1,
 			["on_trigger_damage", "on_trigger_damage@shelter"]],
@@ -162,7 +162,9 @@ func _event_marks(events: Array) -> Array:
 			var second: Array = events.filter(func(g): return g.type == "round" and g.round == 2 and g.units == e.units)
 			if not second.is_empty() and second[-1].sources == e.sources:
 				marks["round-twice"] = true
-		if e.type == "special" and e.skill in ["clear_skills", "grant"]:
+		if e.type == "special" and e.skill == "clear_skills" and marks.has("engage"):
+			marks["clear_skills-engage"] = true
+		if e.type == "special" and e.skill == "grant":
 			var counts := {}
 			for f in e.effects:
 				counts[f.source] = counts.get(f.source, 0) + 1
