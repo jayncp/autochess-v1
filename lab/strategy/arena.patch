@@ -1,0 +1,12 @@
+--- cli/bots/arena.gd
++++ cli/bots/arena.gd
+@@ -72,6 +72,9 @@
+ 	var past := "res://cli/bots/past/%s_bot.gd" % parts[0]
+ 	if not ResourceLoader.exists(past):
+ 		return false
++	if parts.size() > 1 and parts[1] != "mind":
++		var changes: Variant = _changes(parts)
++		return load(past).new(run, seat, changes) if changes is Dictionary else false
+ 	return load(past).new(run, seat, load(past).draw_traits(run.config.rng_seed, seat) if parts.size() > 1 and parts[1] == "mind" else {})
+ 
+ 
